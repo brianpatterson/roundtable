@@ -698,7 +698,10 @@ test("the credential patterns are guard-secrets.sh's", () => {
 
 test('every recorded fixture holds no credential and was recorded by this gather', () => {
   const history = new URL('history/', import.meta.url);
-  const files = existsSync(history) ? readdirSync(history).filter((f) => f.endsWith('.json')) : [];
+
+  const files = existsSync(history)
+    ? readdirSync(history).filter((f) => /^[0-9]+\.json$/.test(f))
+    : [];
 
   for (const file of files) {
     const text = readFileSync(new URL(file, history), 'utf8');

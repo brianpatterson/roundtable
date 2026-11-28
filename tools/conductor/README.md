@@ -74,7 +74,8 @@ gather (GitHub)  →  raw  →  observe(raw, at)  →  state  →  decide(state,
   - **On the pull request,** as `attempt.sh next` and `sweep-prs.sh` decide: a conflict goes to
     the resolver (the factory's own pull requests, two Attempts per commit of `main`), and
     mergeability `UNKNOWN` waits for GitHub; CI not started after 30 minutes or running after 90
-    is handed over; a failure goes to the CI fixer (labeled `factory` or `autofix`, two Attempts
+    is handed over (only skipped checks, a label's workflow whose job didn't apply, aren't CI
+    started); a failure goes to the CI fixer (labeled `factory` or `autofix`, two Attempts
     since the last human push); a cancelled check is rerun once; a pass goes to the reviewer,
     except on a pull request with only Dependabot's commits; `changes` go to Rework (the factory's
     own, two Attempts), and a ready Review with minor findings gets one Minor pass. A pull request
@@ -172,9 +173,12 @@ than one does); any other is a Work item of its own.
 - The head at `at` is the latest commit _committed_ by then: GitHub doesn't say when a commit was
   pushed. A rebase or a force push makes a past head approximate.
 - The list of Blockers is today's: GitHub's timeline doesn't hold when a dependency was added.
-- A past Review comes from the `factory` status after each review ("Done: ready for you", "Done:
-  changes needed") and the `factory-review-changes` comments, which a later review deletes; where
-  neither says, it is `unknown`.
+- A past Review is none before the reviewer's comment was posted, and the comment's own once it
+  was last edited (it showed the same then). Before that edit, it comes from the `factory` status
+  after each review ("Done: ready for you", "Done: changes needed") and the
+  `factory-review-changes` comments, which a later review deletes; a head with no `factory` status
+  on a pull request that has one elsewhere was never reviewed (the reviewer sets it on every
+  commit it starts on, ADR-0063); otherwise it is `unknown`.
 - A change merged before the oldest of the 100 deploys read counts as Deployed only from that
   deploy on.
 
@@ -211,12 +215,54 @@ close a Work item is in `why`.
 `decide` is tested on the factory's real past, not only on cases written by hand. The recorder
 saves `gather`'s raw responses for a list of past Work items, chosen to cover every state at least
 once, as fixtures in `history/`, and derives what the factory did next after each event in their
-lives (the next marker comment, label, push or merge). The history test runs
-`decide(observe(raw, at))` at every one of those moments and expects the state and action the
-factory took. Where today's workflows were wrong (a `needs-human` pull request holding the whole
-queue, say), the fixture names the fault, and the test expects the Conductor's answer instead.
-The fixtures hold only what GitHub shows publicly on this repository: never a token, never a
-User report.
+lives (the next marker comment, label, push or merge). The history test (`history.test.ts`) runs
+`decide(observe(raw, at))` at every one of those moments not marked `unknown`, with the Tickets the
+dispatcher then said were in flight standing in as `building`, and expects the action the factory
+took. It runs offline (it replaces `fetch` with one that refuses), in well under its 10 seconds,
+and prints each state of `decide`'s that no checkpoint reached. The fixtures hold only what GitHub
+shows publicly on this repository: never a token, never a User report.
+
+A difference fails the test, one line each: the Work item, the checkpoint's time and events, the
+action the factory took (and its evidence), and the action, state and reason `decide` returned. It
+is either a bug in the Conductor, fixed in `observe` or `decide` with a case of its own in their
+tests, or a known fault, listed. The test never changes to fit a fixture.
+
+### Known faults
+
+`history/known-faults.json` lists each checkpoint where what the factory did isn't what the
+Conductor should do, and the test expects the listed action there instead:
+
+```json
+{
+  "item": 136,
+  "at": "2026-11-23T06:35:05.000Z",
+  "kind": "workflow",
+  "fault": "Rework gave #136 a second Minor pass, …",
+  "action": { "type": "nothing" }
+}
+```
+
+- `item` and `at`: the fixture's number and the checkpoint's `at`, exactly as the fixture has it.
+- `kind`: `workflow`, a fault of the workflows then (the Conductor does better), or `record`, what
+  the fixture can't show `decide`: another Work item's events (the build slot freed when the Ticket
+  in flight was Deployed), or a Review a later one edited over, at a moment no `factory` status
+  says what it was.
+- `fault`: what went wrong, in a sentence or two.
+- `action`: what `decide` returns there, as the fixture's actions are written (a hand-over's or
+  withdrawal's reason isn't compared).
+
+A listed checkpoint where `decide` now does what the factory did fails the test, as does one no
+fixture has: take it off, so the list never goes stale. A start's head and a rerun's commit match
+by their first characters.
+
+### Adding a Work item to the history
+
+1. Record it (below), and commit `history/<n>.json`.
+2. Run `pnpm --filter @roundtable/conductor test history.test.ts`.
+3. For each difference, find whose fault it is. A bug in `observe` or `decide`: fix it, with a unit
+   case. Otherwise list it in `known-faults.json`, with the action `decide` returns.
+4. Read the states the test says no checkpoint reaches: a Work item that reached one is worth
+   recording.
 
 ### Recording a Work item
 

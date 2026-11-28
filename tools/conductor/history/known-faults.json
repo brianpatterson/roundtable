@@ -1,0 +1,149 @@
+[
+  {
+    "item": 135,
+    "at": "2026-11-22T17:57:48.000Z",
+    "kind": "record",
+    "fault": "The deploy freed #135's Blocker, and the dispatcher said 23 seconds later that #132 was in flight. The queue the fixture holds is the dispatcher's last comment before then, which named only the Blocker, so decide sees the build slot free.",
+    "action": { "type": "start", "executor": "build", "item": 135, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 135,
+    "at": "2026-11-22T23:21:25.000Z",
+    "kind": "record",
+    "fault": "The dispatcher said #134 was in flight; #135's build started when #134 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 135,
+    "at": "2026-11-23T00:34:04.000Z",
+    "kind": "record",
+    "fault": "The reviewer's comment was posted then and edited by a later Review, and #135 predates the factory status (ADR-0063), so the Review then can't be read; neither can mergeability, which shows only as it is now.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 135,
+    "at": "2026-11-23T03:55:44.000Z",
+    "kind": "record",
+    "fault": "CI passed on f04b681, and #135 predates the factory status (ADR-0063), so whether the edited reviewer's comment had reviewed it then can't be read.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 136,
+    "at": "2026-11-23T04:27:40.000Z",
+    "kind": "record",
+    "fault": "The reviewer's comment was posted then and edited by a later Review, and #136 predates the factory status (ADR-0063), so the Review then can't be read.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 136,
+    "at": "2026-11-23T04:32:03.000Z",
+    "kind": "record",
+    "fault": "CI passed on e7a5b83, and #136 predates the factory status (ADR-0063), so whether the edited reviewer's comment had reviewed it then can't be read; neither can mergeability, which shows only as it is now.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 136,
+    "at": "2026-11-23T06:33:27.000Z",
+    "kind": "record",
+    "fault": "CI passed on c8fcd8a, and #136 predates the factory status (ADR-0063), so whether the edited reviewer's comment had reviewed it then can't be read.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 136,
+    "at": "2026-11-23T06:35:05.000Z",
+    "kind": "workflow",
+    "fault": "Rework gave #136 a second Minor pass, after the conflict resolution, with no human push between: ADR-0053 allows one per human push, which attempt.sh enforces now.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T14:06:34.000Z",
+    "kind": "record",
+    "fault": "The dispatcher's first comment, a minute later, said #218 was in flight; before it the fixture holds no queue, so decide sees the build slot free.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T23:05:21.000Z",
+    "kind": "record",
+    "fault": "The dispatcher said #221 was in flight; #222's build started when #221 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 255,
+    "at": "2026-11-26T17:56:00.000Z",
+    "kind": "record",
+    "fault": "The deploy freed #255's Blocker, and the dispatcher said 24 seconds later that #254 was in flight. The queue the fixture holds is the dispatcher's last comment before then, which named only the Blocker, so decide sees the build slot free.",
+    "action": { "type": "start", "executor": "build", "item": 255, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 255,
+    "at": "2026-11-26T17:56:24.000Z",
+    "kind": "record",
+    "fault": "The dispatcher said #254 was in flight; #255's build started when #254 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 255,
+    "at": "2026-11-26T18:32:05.000Z",
+    "kind": "record",
+    "fault": "The reviewer's comment was posted then and edited by a later Review, and its factory status came seconds after, so the Review at that moment can't be read.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 256,
+    "at": "2026-11-26T16:23:22.000Z",
+    "kind": "record",
+    "fault": "The dispatcher's first comment, four minutes later, said #253 was in flight; before it the fixture holds no queue, so decide sees the build slot free.",
+    "action": { "type": "start", "executor": "build", "item": 256, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 256,
+    "at": "2026-11-26T18:17:26.000Z",
+    "kind": "record",
+    "fault": "The dispatcher said #255 was in flight; #256's build started when #255 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 271,
+    "at": "2026-11-27T06:42:48.000Z",
+    "kind": "record",
+    "fault": "The reviewer's comment was posted then and edited by a later Review, and its factory status came seconds after, so the Review at that moment can't be read.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 272,
+    "at": "2026-11-27T10:52:00.000Z",
+    "kind": "record",
+    "fault": "The reviewer's comment was posted then and edited by a later Review, and its factory status came seconds after, so the Review at that moment can't be read.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 273,
+    "at": "2026-11-27T11:26:15.000Z",
+    "kind": "record",
+    "fault": "The reviewer's comment was posted then and edited by a later Review, and its factory status came seconds after, so the Review at that moment can't be read.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 275,
+    "at": "2026-11-27T10:37:31.000Z",
+    "kind": "record",
+    "fault": "The deploy freed #275's Blocker, and the dispatcher said 25 seconds later that #272 was in flight. The queue the fixture holds is the dispatcher's last comment before then, which named only the Blocker, so decide sees the build slot free.",
+    "action": { "type": "start", "executor": "build", "item": 275, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 275,
+    "at": "2026-11-27T11:14:41.000Z",
+    "kind": "record",
+    "fault": "The dispatcher said #273 was in flight; #275's build started when #273 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "action": { "type": "nothing" }
+  },
+  {
+    "item": 275,
+    "at": "2026-11-27T12:26:31.000Z",
+    "kind": "record",
+    "fault": "The reviewer's comment was posted then and edited by a later Review, and its factory status came seconds after, so the Review at that moment can't be read.",
+    "action": { "type": "nothing" }
+  }
+]
