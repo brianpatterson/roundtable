@@ -493,15 +493,23 @@ function reviewNow(comments: readonly Comment[]): Review | null {
 }
 
 /**
- * The Review of `head` at a past moment, from what has timestamps: the `factory` status set after
- * each review (ADR-0063) and the comment a re-review asking for changes posts (ADR-0046).
+ * The Review of `head` at a past moment. Without the reviewer's comment by then there was none. A
+ * comment not edited since showed then what it shows now. Otherwise it comes from what has
+ * timestamps: the `factory` status set after each review (ADR-0063) and the comment a re-review
+ * asking for changes posts (ADR-0046).
  */
 function reviewThen(
   raw: RawWorkItem,
   comments: readonly Comment[],
   head: string,
   when: number,
-): Review {
+): Review | null {
+  const reviewer = comments.filter((comment) => comment.body.startsWith(REVIEW)).at(-1);
+
+  if (reviewer === undefined) return null;
+
+  if (reviewer.updated <= when) return reviewNow(comments);
+
   const signals: { at: number; verdict: Review['verdict'] }[] = [];
 
   for (const status of statusesAt(raw, head, when)) {
@@ -524,6 +532,22 @@ function reviewThen(
   }
 
   const latest = signals.sort((a, b) => a.at - b.at).at(-1);
+
+  // Since ADR-0063 the reviewer sets the `factory` status on the commit it starts on: once the
+  // pull request has one anywhere, a head without one was never reviewed.
+  const statusSince = new Read(raw.statuses, 'statuses').items().some((entry) =>
+    entry
+      .field('statuses')
+      .items()
+      .some(
+        (status) =>
+          status.field('context').text() === 'factory' && status.field('created_at').time() <= when,
+      ),
+  );
+
+  const onHead = statusesAt(raw, head, when).some((status) => status.context === 'factory');
+
+  if (latest === undefined && statusSince && !onHead) return null;
 
   if (latest === undefined) {
     throw new Missing(
