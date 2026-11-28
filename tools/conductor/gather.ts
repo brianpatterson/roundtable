@@ -2,6 +2,7 @@
 // and returns GitHub's answers trimmed to the fields `observe` reads. The only code here that reads
 // GitHub (README.md); it decides nothing and reads no clock.
 
+import { closingCommit, includes, readTimeline } from './evidence.ts';
 import { type Json, type JsonObject, Missing, Read, parseJson } from './json.ts';
 import { CONDUCTOR, DISPATCH, MINOR_FINDING, STATE, isMarked } from './markers.ts';
 import {
@@ -10,7 +11,6 @@ import {
   type OpenWorkItem,
   type UnreadableWorkItem,
   type WorkItemRef,
-  closerCommit,
   isExecutorRun,
 } from './raw.ts';
 import { parseRunName } from './run-name.ts';
@@ -390,24 +390,8 @@ function trimBody(body: string): string {
 }
 
 /** The commit that closed an issue the last time, and when: what a deploy must include. */
-function closingCommit(issue: Read): { commit: string; at: number } | null {
-  const closes = issue
-    .field('timeline')
-    .items()
-    .filter((event) => event.field('__typename').text() === 'ClosedEvent');
-
-  const last = closes.at(-1);
-
-  if (last === undefined) return null;
-
-  const closer = last.field('closer');
-
-  if (closer.absent()) return null;
-
-  const commit = closerCommit(closer);
-
-  return commit === null ? null : { commit, at: last.field('createdAt').time() };
-}
+const closingOf = (issue: Read): { commit: string; at: number } | null =>
+  closingCommit(readTimeline(issue.field('timeline')));
 
 /** What a run of `gather` reads once, for every Work item. */
 interface Shared {
@@ -453,7 +437,7 @@ async function readInclusions(
 
       inclusions.push({ commit, deploy: deploy.sha, status });
 
-      if (status === 'ahead' || status === 'identical') break;
+      if (includes(status)) break;
     }
   }
 
@@ -502,7 +486,7 @@ async function readWorkItem(
 
     ticket = { ...issue, edits, comments };
 
-    const closing = closingCommit(new Read(issue, 'ticket'));
+    const closing = closingOf(new Read(issue, 'ticket'));
 
     if (closing !== null) merges.push(closing);
 
@@ -511,7 +495,7 @@ async function readWorkItem(
       'blockedBy',
     ])) {
       const blocker = await readIssue(github, new Read(node, 'blocker').field('number').number());
-      const blockerClosing = closingCommit(new Read(blocker, 'blocker'));
+      const blockerClosing = closingOf(new Read(blocker, 'blocker'));
 
       blockers.push(blocker);
 

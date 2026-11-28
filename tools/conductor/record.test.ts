@@ -711,6 +711,18 @@ test('every recorded fixture holds no credential and was recorded by this gather
   }
 });
 
+test("every recorded fixture's checkpoints are what record derives from its raw answers", () => {
+  // The history test compares decide(observe(raw, at)) with these: both read the raw answers
+  // through Evidence, so the two readings can't drift apart unnoticed.
+  const history = new URL('history/', import.meta.url);
+
+  for (const file of readdirSync(history).filter((f) => /^[0-9]+\.json$/.test(f))) {
+    const fixture = parseFixture(readFileSync(new URL(file, history), 'utf8'), file);
+
+    assert.deepEqual(checkpointsOf(fixture.raw), fixture.checkpoints, file);
+  }
+});
+
 test('the same Work item recorded twice with nothing new is byte for byte the same', async () => {
   const first = await run(['record', '40', '50']);
   const again = await run(['record', '40', '50'], fakeGitHub(true));

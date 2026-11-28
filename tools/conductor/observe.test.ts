@@ -257,16 +257,6 @@ describe('Blockers', () => {
     assert.deepEqual(blockersAt(30)[0]?.deployed, { known: true, value: true });
   });
 
-  test("a deploy that doesn't include the merge doesn't Deploy it", () => {
-    const raw = with_({
-      blockers: [blocker([closedByMerge(5, 'm1')])],
-      ...deployed,
-      inclusions: [{ commit: 'm1', deploy: 'd1', status: 'behind' }],
-    });
-
-    assert.deepEqual(known(ticketAt(raw, 30).blockers)[0]?.deployed, { known: true, value: false });
-  });
-
   test('closed by hand, or reopened and then closed by hand, is closed unmerged', () => {
     const byHand = with_({ blockers: [blocker([closedByHand(5)])] });
 
@@ -616,27 +606,6 @@ describe('the pull request', () => {
     });
   });
 
-  test("a heading or footer inside the review's own text never decides the Review", () => {
-    // What trimBody keeps of a review whose text holds a decoy heading and an older footer.
-    const decoy = comment(
-      31,
-      [
-        '<!-- factory-review -->',
-        '### Factory review: ✋ Changes needed',
-        '### Factory review: ✅ Ready for you',
-        `<sub>Commit ${sha(2)}, reviewed by the factory's reviewer agent (ADR-0026).</sub>`,
-        `<sub>Commit ${sha(3)}, reviewed by the factory's reviewer agent (ADR-0026). It never approves; the owner merges.</sub>`,
-      ].join('\n'),
-    );
-
-    assert.deepEqual(known(pullRequestAt({ ...raw, comments: [decoy] }, 60).review), {
-      verdict: 'changes',
-      commit: sha(3),
-      at: time(31),
-      minor: 0,
-    });
-  });
-
   test('before the latest event, a reviewer comment not edited since shows the Review then, and none means no Review', () => {
     const unedited = { ...raw, comments: [review('✅ Ready for you', sha(2))] };
 
@@ -782,13 +751,6 @@ describe('Executor runs', () => {
   test('the runs started in the 24 hours before `at`, for this Work item and in all', () => {
     assert.deepEqual(runsAt(45).startedLastDay, { item: 2, all: 3 });
     assert.deepEqual(runsAt(-5).startedLastDay, { item: 1, all: 1 });
-  });
-
-  test("a run not started by `workflow_dispatch` is never an Executor run, whatever it's called", () => {
-    assert.deepEqual(runsAt(50).active, [
-      { name: 'ci-fix #10 abcdef0', kind: 'ci-fix', sha: 'abcdef0', status: 'in_progress' },
-    ]);
-    assert.deepEqual(runsAt(50).startedLastDay, { item: 2, all: 3 });
   });
 
   test("those finished by `at` are this Work item's, of the last 24 hours, with when each was asked for", () => {

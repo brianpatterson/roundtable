@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { type Surface, WORKFLOWS, type Write, act, plan, stateBody } from './act.ts';
 import type { Action, Decision, StateName } from './decide.ts';
+import { statusMeaning } from './evidence.ts';
 import type { GitHub } from './gather.ts';
 import type { JsonObject } from './json.ts';
 import { RUN_KINDS } from './run-name.ts';
@@ -315,6 +316,71 @@ describe('the factory status', () => {
         description: 'Done: needs-human, your turn',
         target_url: null,
       },
+    );
+  });
+
+  test('what act writes reads back as Evidence with the meaning it was written for', () => {
+    const described = (d: Decision, pr: PullRequestState): string => {
+      const description = String(
+        status(planned(d, state(ticket(), pr), comment(d.state)))?.description ?? '',
+      );
+
+      assert.notEqual(description, '', `a status for ${d.state}`);
+
+      return description;
+    };
+
+    const reviewedWith = (verdict: 'ready' | 'changes', minor: number) =>
+      statusMeaning(
+        described(
+          decision(10, 'reviewed', NOTHING),
+          pullRequest({ review: known({ verdict, commit: HEAD, at: AT, minor }) }),
+        ),
+      );
+
+    assert.deepEqual(reviewedWith('ready', 0), { kind: 'review-ended', verdict: 'ready' });
+    assert.deepEqual(reviewedWith('ready', 2), { kind: 'review-ended', verdict: 'ready' });
+    assert.deepEqual(reviewedWith('changes', 0), { kind: 'review-ended', verdict: 'changes' });
+
+    const reviewing = decision(10, 'reviewing', {
+      type: 'start',
+      executor: 'review',
+      item: 10,
+      head: HEAD,
+      attempt: null,
+      minor: false,
+    });
+
+    assert.deepEqual(statusMeaning(described(reviewing, pullRequest())), {
+      kind: 'review-started',
+    });
+
+    const reworking = (attempt: number | null, minor: boolean) =>
+      statusMeaning(
+        described(
+          decision(10, 'reworking', {
+            type: 'start',
+            executor: 'rework',
+            item: 10,
+            head: HEAD,
+            attempt,
+            minor,
+          }),
+          pullRequest(),
+        ),
+      );
+
+    assert.deepEqual(reworking(2, false), { kind: 'rework-started', attempt: 2 });
+    assert.deepEqual(reworking(null, true), { kind: 'minor-pass-started' });
+    assert.equal(
+      statusMeaning(described(decision(10, 'fixing', NOTHING), pullRequest())),
+      null,
+      'a state that is no step of a Review shows none',
+    );
+    assert.equal(
+      statusMeaning(described(decision(10, 'needs-human', NOTHING), pullRequest())),
+      null,
+      'a hand-over shows no step of a Review',
     );
   });
 

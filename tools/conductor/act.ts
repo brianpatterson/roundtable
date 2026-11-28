@@ -6,7 +6,19 @@
 import type { Action, Decision, StateName } from './decide.ts';
 import type { GitHub } from './gather.ts';
 import { type JsonObject, Read, type Json } from './json.ts';
-import { CONDUCTOR, STATE } from './markers.ts';
+import {
+  CHANGES_NEEDED,
+  CONDUCTOR,
+  DONE,
+  FIXING_MINOR,
+  READY_FOR_YOU,
+  REVIEWING,
+  REWORKING,
+  STATE,
+  WITH_MINOR,
+  WORKING,
+  YOUR_TURN,
+} from './markers.ts';
 import { type RunKind, parseRunName } from './run-name.ts';
 import type { PullRequestState, TicketState, WorkItemState } from './state.ts';
 
@@ -137,19 +149,39 @@ export interface FactoryStatus {
   readonly url: string | null;
 }
 
+/** A success description that hands the pull request to the Owner (`Done: …, your turn`). */
+const yourTurn = (what: string): string => `${DONE}${what}${YOUR_TURN}`;
+
 /** The description of a `reviewed` pull request's status, in ADR-0063's words. */
 function reviewedDescription(pr: PullRequestState, head: string): string {
-  if (pr.dependabotOnly) return 'Done: CI passed, your turn';
+  if (pr.dependabotOnly) return yourTurn('CI passed');
 
   const review = pr.review.known ? pr.review.value : null;
 
-  if (review === null || !sameCommit(review.commit, head)) return 'Done: your turn';
+  if (review === null || !sameCommit(review.commit, head)) return `${DONE}your turn`;
 
-  if (review.verdict === 'changes') return 'Done: changes needed, your turn';
+  if (review.verdict === 'changes') return `${CHANGES_NEEDED}${YOUR_TURN}`;
 
-  return (review.minor ?? 0) > 0
-    ? 'Done: ready for you, with minor findings'
-    : 'Done: ready for you';
+  return (review.minor ?? 0) > 0 ? `${READY_FOR_YOU}${WITH_MINOR}` : READY_FOR_YOU;
+}
+
+/**
+ * The description of a pending status. A Review or Rework start is written in the words Review and
+ * Rework write (`REVIEWING`, `REWORKING` with its Attempt, `FIXING_MINOR`), so Evidence reads what
+ * `act` writes as the step it shows; any other state is `Working: <state>`, which reads as no step.
+ */
+function workingDescription(decision: Decision): string {
+  const { action } = decision;
+
+  if (decision.state === 'reviewing') return REVIEWING;
+
+  if (decision.state !== 'reworking') return `${WORKING}${decision.state}`;
+
+  if (action.type !== 'start') return REWORKING;
+
+  if (action.minor) return FIXING_MINOR;
+
+  return action.attempt === null ? REWORKING : `${REWORKING}, attempt ${action.attempt}`;
 }
 
 /**
@@ -168,18 +200,18 @@ export function factoryStatus(
   const head = pr.head.value;
 
   if (decision.state === 'needs-human')
-    return { state: 'success', description: 'Done: needs-human, your turn', url: null };
+    return { state: 'success', description: yourTurn('needs-human'), url: null };
 
   if (decision.state === 'reviewed')
     return { state: 'success', description: reviewedDescription(pr, head), url: null };
 
   // A pull request the factory doesn't look after, waiting on the Owner (Dependabot's, CI failed).
   if (decision.ownersTurn === true)
-    return { state: 'success', description: `Done: ${decision.state}, your turn`, url: null };
+    return { state: 'success', description: yourTurn(decision.state), url: null };
 
   const working: FactoryStatus = {
     state: 'pending',
-    description: `Working: ${decision.state}`,
+    description: workingDescription(decision),
     url: null,
   };
 
