@@ -103,19 +103,41 @@ const showing = (name: StateName, reason: string): Surface['stateComment'] => ({
 });
 
 describe('starting an Executor', () => {
-  test('every kind is started through its workflow in the one table, with item, kind, sha and attempt', () => {
+  test('every kind is started through its workflow in the one table, with item, kind, sha, attempt and its run name', () => {
     const cases: [Action, Record<string, string>][] = [
       [
         { type: 'start', executor: 'ci-fix', item: 11, head: HEAD, attempt: 2, minor: false },
-        { item: '11', kind: 'ci-fix', sha: HEAD, attempt: '2' },
+        {
+          item: '11',
+          kind: 'ci-fix',
+          sha: HEAD,
+          attempt: '2',
+          name: `ci-fix #11 ${HEAD.slice(0, 7)}`,
+        },
       ],
       [
         { type: 'start', executor: 'review', item: 11, head: HEAD, attempt: null, minor: false },
-        { item: '11', kind: 'review', sha: HEAD, attempt: '' },
+        {
+          item: '11',
+          kind: 'review',
+          sha: HEAD,
+          attempt: '',
+          name: `review #11 ${HEAD.slice(0, 7)}`,
+        },
       ],
       [
         { type: 'start', executor: 'rework', item: 11, head: HEAD, attempt: null, minor: true },
-        { item: '11', kind: 'rework', sha: HEAD, attempt: 'minor' },
+        {
+          item: '11',
+          kind: 'rework',
+          sha: HEAD,
+          attempt: 'minor',
+          name: `rework #11 ${HEAD.slice(0, 7)}`,
+        },
+      ],
+      [
+        { type: 'start', executor: 'build', item: 12, head: null, attempt: 1, minor: false },
+        { item: '12', kind: 'build', sha: '', attempt: '1', name: 'build #12 -' },
       ],
     ];
 

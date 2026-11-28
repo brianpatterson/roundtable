@@ -19,12 +19,12 @@ import {
   WORKING,
   YOUR_TURN,
 } from './markers.ts';
-import { type RunKind, parseRunName } from './run-name.ts';
+import { type RunKind, makeRunName, parseRunName } from './run-name.ts';
 import type { PullRequestState, TicketState, WorkItemState } from './state.ts';
 
 /**
  * The workflow each kind of Executor is started through, by `workflow_dispatch` on `main`, with the
- * inputs `item`, `kind`, `sha` and `attempt` (README.md). The Owner's wiring must match it.
+ * inputs `item`, `kind`, `sha`, `attempt` and `name` (README.md). The Owner's wiring must match it.
  */
 export const WORKFLOWS: Readonly<Record<RunKind, string>> = {
   build: 'factory.yml',
@@ -354,6 +354,9 @@ function actionWrites(plan: Plan, undo: Write | null): Write[] {
       kind: action.executor,
       sha: action.head ?? '',
       attempt: attemptInput(action),
+      // The run's name, for its workflow's `run-name`: GitHub's expressions can't cut a commit to
+      // seven characters, and `gather` finds queued and running Executors by these names.
+      name: makeRunName({ kind: action.executor, item: action.item, sha: action.head }),
     };
 
     return [
