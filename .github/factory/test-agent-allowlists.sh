@@ -26,7 +26,9 @@ count=$(checks_of "$here/../../package.json" | wc -l | tr -d ' ')
 
 # Shell scripts: the agent writes them under scripts/ and deploy/, and must be able to make them
 # executable, ShellCheck them and run their tests, all refused 8 times in one batch (retro #281).
-scripts=('Bash(shellcheck:*)' 'Bash(scripts/test-*.sh)' 'Bash(deploy/test-*.sh)' 'Bash(chmod +x scripts/*)' 'Bash(chmod +x deploy/*)' 'Bash(git update-index --chmod=+x:*)')
+# `chmod` on disk still failed in the sandbox, so a new test runs through `bash`, which needs no
+# executable bit: refused twice in #293's build (retro #300).
+scripts=('Bash(shellcheck:*)' 'Bash(scripts/test-*.sh)' 'Bash(deploy/test-*.sh)' 'Bash(bash scripts/test-*.sh)' 'Bash(bash deploy/test-*.sh)' 'Bash(chmod +x scripts/*)' 'Bash(chmod +x deploy/*)' 'Bash(git update-index --chmod=+x:*)')
 
 for file in "$workflows"/*.yml; do
   while IFS=: read -r line text; do

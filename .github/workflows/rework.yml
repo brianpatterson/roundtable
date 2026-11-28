@@ -200,8 +200,12 @@ jobs:
         if: steps.current.outputs.stale != 'true'
 
       # Only the factory's own comments reach the agent as the review: anyone can comment on a
-      # pull request in a public repository. `.factory/` is git-ignored.
+      # pull request in a public repository. `.factory/` is git-ignored. The current description
+      # goes to pr-body-current.md for the agent to correct (retro #300), only from a pull request
+      # the factory opened: only it and the repository's writers can edit that one's description.
+      # Copying it publishes nothing: attempt.sh publishes only pr-body.md.
       - name: Gather the review
+
         if: steps.current.outputs.stale != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -211,6 +215,8 @@ jobs:
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- factory-review -->") or startswith("<!-- factory-rework -->"))) | .body + "\n\n---\n"' \
             > .factory/review.md
           grep -q '<!-- factory-review -->' .factory/review.md || { echo "::error::#$PR has no factory review."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
+            --jq 'select(.user.login == "claude[bot]") | .body // ""' > .factory/pr-body-current.md
 
       - name: Brief the agent
         if: steps.current.outputs.stale != 'true'
@@ -240,7 +246,7 @@ jobs:
             --max-turns 100
             --permission-mode acceptEdits
             --append-system-prompt-file ${{ runner.temp }}/implementer.md
-            --allowedTools "Edit,Write,MultiEdit,Bash(cd:*),Bash(pnpm check),Bash(pnpm check:effect),Bash(pnpm check:deps),Bash(pnpm check:adrs),Bash(pnpm check:format),Bash(pnpm check:boundaries),Bash(pnpm check:migrations),Bash(shellcheck:*),Bash(scripts/test-*.sh),Bash(deploy/test-*.sh),Bash(infra/test-cloud-init.sh),Bash(chmod +x scripts/*),Bash(chmod +x deploy/*),Bash(git update-index --chmod=+x:*),Bash(pnpm prettier:*),Bash(pnpm audit:*),Bash(pnpm format:*),Bash(pnpm lint),Bash(pnpm lint:fix),Bash(pnpm typecheck),Bash(pnpm --filter @roundtable/api typecheck),Bash(pnpm --filter @roundtable/web typecheck),Bash(pnpm --filter @roundtable/contract typecheck),Bash(pnpm --filter @roundtable/conductor typecheck),Bash(pnpm --filter @roundtable/conductor test:*),Bash(pnpm test:*),Bash(pnpm --filter @roundtable/web test:*),Bash(pnpm --filter @roundtable/api test:*),Bash(pnpm vitest:*),Bash(pnpm db:generate:*),Bash(pnpm --filter @roundtable/web test:browser:*),Bash(pnpm --filter @roundtable/web test:mutation:*),Bash(pnpm --filter @roundtable/api test:mutation:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(git push),Bash(git push origin:*),Bash(git fetch:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(ls:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh issue view:*)"
+            --allowedTools "Edit,Write,MultiEdit,Bash(cd:*),Bash(pnpm check),Bash(pnpm check:effect),Bash(pnpm check:deps),Bash(pnpm check:adrs),Bash(pnpm check:format),Bash(pnpm check:boundaries),Bash(pnpm check:migrations),Bash(shellcheck:*),Bash(scripts/test-*.sh),Bash(deploy/test-*.sh),Bash(bash scripts/test-*.sh),Bash(bash deploy/test-*.sh),Bash(infra/test-cloud-init.sh),Bash(chmod +x scripts/*),Bash(chmod +x deploy/*),Bash(git update-index --chmod=+x:*),Bash(pnpm prettier:*),Bash(pnpm audit:*),Bash(pnpm format:*),Bash(pnpm lint),Bash(pnpm lint:fix),Bash(pnpm typecheck),Bash(pnpm --filter @roundtable/api typecheck),Bash(pnpm --filter @roundtable/web typecheck),Bash(pnpm --filter @roundtable/contract typecheck),Bash(pnpm --filter @roundtable/conductor typecheck),Bash(pnpm --filter @roundtable/conductor test:*),Bash(pnpm test:*),Bash(pnpm --filter @roundtable/web test:*),Bash(pnpm --filter @roundtable/api test:*),Bash(pnpm vitest:*),Bash(pnpm db:generate:*),Bash(pnpm --filter @roundtable/web test:browser:*),Bash(pnpm --filter @roundtable/web test:mutation:*),Bash(pnpm --filter @roundtable/api test:mutation:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(git push),Bash(git push origin:*),Bash(git fetch:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(ls:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh issue view:*)"
             --disallowedTools "WebFetch,WebSearch,Bash(pnpm exec:*),Bash(pnpm dlx:*),Bash(pnpx:*),Bash(npx:*),Bash(git config:*),Bash(git remote:*),Bash(git -c:*),Bash(git --config-env:*),Bash(git --config-env=*),Bash(git credential:*),Read(./.git/**),Grep(./.git/**),Glob(./.git/**),Edit(./.git/**),Write(./.git/**),Edit(./.github/**),Write(./.github/**),Edit(./.claude/**),Write(./.claude/**),Edit(./CLAUDE.md),Write(./CLAUDE.md)"
             --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["fixed","needs-human"]},"summary":{"type":"string"}},"required":["outcome","summary"],"additionalProperties":false}'
 
