@@ -326,9 +326,9 @@ why you didn't.
 
 ### The description
 
-When fixing CI or reworking a review, you can't edit the pull request (`gh pr edit` and
-`gh pr view` are refused). The current description is in `.factory/pr-body-current.md` (empty on
-a pull request the factory didn't open). If your change makes it wrong (a file moved, a behavior
+When fixing CI or reworking a review, you can't edit the pull request (`gh pr edit` is refused).
+The current description is already in `.factory/pr-body-current.md` (empty on a pull request the
+factory didn't open), so there's no need to fetch it. If your change makes it wrong (a file moved, a behavior
 it describes changed), or a finding is about the description itself, copy that file to
 `.factory/pr-body.md` and edit only what changed there, keeping its `Closes #<n>` first line.
 Only `.factory/pr-body.md` is published, after you finish, with your attempt's comment saying so. Write it only when the description needs to

@@ -205,7 +205,6 @@ jobs:
       # the factory opened: only it and the repository's writers can edit that one's description.
       # Copying it publishes nothing: attempt.sh publishes only pr-body.md.
       - name: Gather the review
-
         if: steps.current.outputs.stale != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
