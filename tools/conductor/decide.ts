@@ -494,7 +494,9 @@ function checks(
   const { policy } = context;
   const attempts = pr.attempts;
 
-  if (list.length === 0) {
+  // A skipped check is a workflow some other event started whose job didn't apply (a label added
+  // starts Review's): CI's own checks can still be a second away, so it hasn't started yet.
+  if (list.every((check) => check.conclusion === 'skipped')) {
     const minutes = pr.headAt.known ? minutesBetween(pr.headAt.value, at) : 0;
 
     if (minutes > policy.stale.ciStart) {

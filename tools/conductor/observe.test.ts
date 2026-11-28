@@ -571,11 +571,12 @@ describe('the pull request', () => {
     assert.equal(pullRequestAt(raw, 35).mergeable.known, false);
   });
 
-  const review = (verdict: string, commitSha: string) =>
-    comment(
-      31,
-      `<!-- factory-review -->\n### Factory review: ${verdict}\n<sub>Commit ${commitSha}, reviewed by the factory's reviewer agent (ADR-0026). It never approves; the owner merges.</sub>`,
-    );
+  const review = (verdict: string, commitSha: string, editedAt = 31): Json => ({
+    user: { login: 'github-actions[bot]' },
+    created_at: time(31),
+    updated_at: time(editedAt),
+    body: `<!-- factory-review -->\n### Factory review: ${verdict}\n<sub>Commit ${commitSha}, reviewed by the factory's reviewer agent (ADR-0026). It never approves; the owner merges.</sub>`,
+  });
 
   test("now, the Review is the reviewer's comment", () => {
     assert.deepEqual(
@@ -636,8 +637,21 @@ describe('the pull request', () => {
     });
   });
 
-  test('before the latest event, the Review comes from the factory status and the changes comment, or is unknown', () => {
-    const edited = { ...raw, comments: [review('✅ Ready for you', sha(2))] };
+  test('before the latest event, a reviewer comment not edited since shows the Review then, and none means no Review', () => {
+    const unedited = { ...raw, comments: [review('✅ Ready for you', sha(2))] };
+
+    assert.deepEqual(known(pullRequestAt(unedited, 35).review), {
+      verdict: 'ready',
+      commit: sha(2),
+      at: time(31),
+      minor: 0,
+    });
+    assert.equal(known(pullRequestAt(unedited, 30).review), null, 'not posted yet');
+  });
+
+  test('before the latest event, an edited Review comes from the factory status and the changes comment, or is unknown', () => {
+    // Posted at 31 and edited by a re-review at 50: at 35 its text is a later Review's.
+    const edited = { ...raw, comments: [review('✅ Ready for you', sha(2), 50)] };
 
     assert.equal(
       pullRequestAt(edited, 35).review.known,
@@ -663,6 +677,19 @@ describe('the pull request', () => {
       at: time(32),
       minor: null,
     });
+
+    // The reviewer sets the factory status on every commit it starts on (ADR-0063): once the pull
+    // request has one, a head without one was never reviewed.
+    const otherHead = {
+      ...edited,
+      statuses: [
+        { sha: sha(1), statuses: [status(33, 'Done: ready for you')] },
+        { sha: sha(2), statuses: [] },
+      ],
+    };
+
+    assert.equal(known(pullRequestAt(otherHead, 35).review), null);
+    assert.equal(pullRequestAt(otherHead, 32).review.known, false, 'no factory status yet');
 
     const nudged = {
       ...edited,
