@@ -590,6 +590,19 @@ describe("a pull request: attempt.sh's and sweep-prs.sh's cases", () => {
     expect(onPr({ checks: known([]), headAt: known(ago(31)) }), 'needs-human: hand-over');
   });
 
+  test("only skipped checks (a label's workflow whose job didn't apply): CI hasn't started, so no Review yet", () => {
+    const skipped = passed({ name: 'review', conclusion: 'skipped' });
+
+    expect(
+      onPr({ checks: known([skipped]), headAt: known(ago(1)), review: known(null) }),
+      'checking: nothing',
+    );
+    expect(
+      onPr({ checks: known([skipped, passed()]), headAt: known(ago(1)), review: known(null) }),
+      'reviewing: start review',
+    );
+  });
+
   test('CI running: wait, then hand over after 90 minutes', () => {
     const running = (minutes: number) =>
       onPr({
