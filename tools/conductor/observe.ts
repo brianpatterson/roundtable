@@ -411,9 +411,14 @@ function statusState(read: Read): CommitStatus['state'] {
 }
 
 function statusesAt(raw: RawWorkItem, head: string, when: number): CommitStatus[] {
+  return statusesBy(forCommit(raw.statuses, 'statuses', head), when);
+}
+
+/** A commit's latest status per context set by `when`, from its entry in `raw.statuses`. */
+function statusesBy(entry: Read, when: number): CommitStatus[] {
   const latest = new Map<string, { at: number; status: CommitStatus }>();
 
-  for (const read of forCommit(raw.statuses, 'statuses', head).field('statuses').items()) {
+  for (const read of entry.field('statuses').items()) {
     const at = read.field('created_at').time();
 
     if (at > when) continue;
@@ -535,15 +540,9 @@ function reviewThen(
 
   // Since ADR-0063 the reviewer sets the `factory` status on the commit it starts on: once the
   // pull request has one anywhere, a head without one was never reviewed.
-  const statusSince = new Read(raw.statuses, 'statuses').items().some((entry) =>
-    entry
-      .field('statuses')
-      .items()
-      .some(
-        (status) =>
-          status.field('context').text() === 'factory' && status.field('created_at').time() <= when,
-      ),
-  );
+  const statusSince = new Read(raw.statuses, 'statuses')
+    .items()
+    .some((entry) => statusesBy(entry, when).some((status) => status.context === 'factory'));
 
   const onHead = statusesAt(raw, head, when).some((status) => status.context === 'factory');
 

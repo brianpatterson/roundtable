@@ -35,6 +35,13 @@ const files = readdirSync(HISTORY)
   .filter((file) => /^[0-9]+\.json$/.test(file))
   .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
 
+function readFixture(file: string): Fixture {
+  return parseFixture(
+    readFileSync(new URL(file, HISTORY), 'utf8'),
+    `tools/conductor/history/${file}`,
+  );
+}
+
 function parseKind(read: Read): RunKind {
   const kind = RUN_KINDS.find((candidate) => candidate === read.text());
 
@@ -183,7 +190,7 @@ function decideAt(fixture: Fixture, checkpoint: Checkpoint): Decision {
 }
 
 /** Every way `decide` differs at the fixture's settled checkpoints, one line each; none when it agrees. */
-function differences(fixture: Fixture, reached: Set<StateName>, listed: Set<KnownFault>): string[] {
+function differences(fixture: Fixture, reached: Set<StateName>): string[] {
   const found: string[] = [];
 
   for (const checkpoint of fixture.checkpoints) {
@@ -208,8 +215,6 @@ function differences(fixture: Fixture, reached: Set<StateName>, listed: Set<Know
       continue;
     }
 
-    listed.add(fault);
-
     if (sameAction(factory, decision.action)) {
       found.push(
         `${where}: ${FAULTS} lists it ("${fault.fault}"), but decide now does what the factory did (${describeAction(factory)}): take it off the list.`,
@@ -226,7 +231,6 @@ function differences(fixture: Fixture, reached: Set<StateName>, listed: Set<Know
 
 describe('the history test', { timeout: 10_000 }, () => {
   const reached = new Set<StateName>();
-  const listed = new Set<KnownFault>();
   let realFetch: typeof fetch;
 
   before(() => {
@@ -241,16 +245,25 @@ describe('the history test', { timeout: 10_000 }, () => {
 
   for (const file of files) {
     test(`#${file.replace('.json', '')}: decide does at every settled checkpoint what the factory did, or what ${FAULTS} says`, () => {
-      const path = `tools/conductor/history/${file}`;
-      const fixture = parseFixture(readFileSync(new URL(file, HISTORY), 'utf8'), path);
-      const found = differences(fixture, reached, listed);
+      const found = differences(readFixture(file), reached);
 
       if (found.length > 0) assert.fail(`\n${found.join('\n')}`);
     });
   }
 
   test(`every entry in ${FAULTS} is a settled checkpoint of a recorded Work item`, () => {
-    const stale = faults.filter((fault) => !listed.has(fault));
+    // Read from the fixtures themselves, so it doesn't depend on the tests above having run.
+    const settled = new Set(
+      files.flatMap((file) => {
+        const fixture = readFixture(file);
+
+        return fixture.checkpoints
+          .filter((checkpoint) => 'action' in checkpoint.next)
+          .map((checkpoint) => `#${fixture.number} at ${checkpoint.at}`);
+      }),
+    );
+
+    const stale = faults.filter((fault) => !settled.has(`#${fault.item} at ${fault.at}`));
 
     assert.deepEqual(
       stale.map((fault) => `#${fault.item} at ${fault.at}`),
