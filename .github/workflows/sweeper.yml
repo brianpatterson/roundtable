@@ -50,10 +50,18 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/factory
-      - env:
+      # While the Conductor is on (ADR-0075, ADR-0077), its policy holds the sweeper's rules: the clock
+      # wakes it here instead, and the heartbeat below still shows the clock is alive.
+      - if: vars.FACTORY_CONDUCTOR != 'on'
+        env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: .github/factory/sweep-prs.sh
+      - name: Wake the Conductor
+        if: vars.FACTORY_CONDUCTOR == 'on' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run conductor.yml -R "$GITHUB_REPOSITORY" --ref main
       # The dead man's switch (ADR-0060). A sweep that fails or never runs sends nothing, and
       # Better Stack alerts when an hour passes without a ping. Skipped until the secret is set.
       - name: Report to the heartbeat monitor

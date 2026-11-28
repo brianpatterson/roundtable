@@ -5,8 +5,9 @@ The factory's Conductor ([ADR-0075](../../docs/adr/0075-factory-conductor.md), a
 GitHub shows about every open Work item, decides each one's next step, and starts an Executor to
 take it. The words are the factory's ([`docs/factory/GLOSSARY.md`](../../docs/factory/GLOSSARY.md)).
 
-**Status:** being built. Nothing here runs in production until the Owner's wiring (below), so a
-change to it changes nothing live. It is an Owner path (ADR-0074).
+**Status:** wired, and off until the Owner sets the `FACTORY_CONDUCTOR` repository variable to
+`on` (below, [ADR-0077](../../docs/adr/0077-wire-the-conductor.md)). Once it's on, a change here
+changes what the factory does on the next run. It is an Owner path (ADR-0074).
 
 ## Rules for this package
 
@@ -345,12 +346,37 @@ time once, at its start.
 
 ## The Owner's wiring
 
-Under `.github/`, which the factory can't write, and built after this package:
+Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-wire-the-conductor.md)):
 
-- `conductor.yml`: one concurrency group, woken by issue, pull request, comment and workflow
-  events, the Executors and the factory clock, running `main.ts run`.
-- Each Executor gets a `workflow_dispatch` entry with its inputs, its run name, and its own
-  guards: the Owner's Approval with no edit since, the head it was started for, no
-  `needs-human`, a hard cap of Attempts, and the dispatch budget.
-- The `FACTORY_CONDUCTOR` repository variable: `on` turns the Conductor on and today's deciding
-  workflows off, `off` turns them back.
+- **`conductor.yml`** runs `node tools/conductor/main.ts run` from `main`, in one concurrency
+  group that never cancels. It's woken by issue, pull request and comment events, by CI, CodeQL,
+  Dependency review and Deploy finishing, by each Executor's `wake` job, and by the factory clock
+  through the sweeper.
+- **The Executors are today's workflows**, each with a `workflow_dispatch` entry for `act`'s five
+  inputs and `run-name: ${{ inputs.name }}`: `factory.yml` (build, CI fix, and `@claude` as the
+  `mention` job), `review.yml`, `rework.yml` and `resolve-conflicts.yml`. Each first runs
+  `.github/factory/executor-guard.sh`, its own guards:
+  - the dispatch budget, from `budget.env`;
+  - for a build, the dispatcher's `--verify` (the Owner's Approval, no edit since, Blockers
+    deployed) and at most two builds;
+  - on a pull request, open and at the head it was started for, not `needs-human`, and under the
+    Attempts `attempt.sh next` counts.
+
+  Then it runs the agent job today's selector feeds, and ends by dispatching `conductor.yml`.
+
+- **The `FACTORY_CONDUCTOR` repository variable:** `on` runs the Conductor and the dispatch paths,
+  and turns today's deciding paths off (the gate, `implement`, `verify`, `select-fix`, Review's
+  triggers, Rework's and the resolver's `select`, `dispatch.sh` and `sweep-prs.sh`). While it's on,
+  the Conductor alone sets the `factory` status. Unset or `off` is today's factory.
+- **`test-conductor-wiring.sh`** fails if `WORKFLOWS`, `act`'s inputs or the budget drift from the
+  workflows.
+
+### Switching it on
+
+1. Wait for a quiet moment: nothing `building`, no Executor running.
+2. Run `scripts/factory-why.sh <n>` on every open Work item, and `node tools/conductor/main.ts run
+--dry-run`, and check each decision.
+3. Set `FACTORY_CONDUCTOR` to `on` (Settings → Secrets and variables → Actions → Variables), and
+   watch one Ticket go through.
+4. Set it to `off` to go back. Today's workflows pick up from what GitHub shows, as the Conductor
+   does.
