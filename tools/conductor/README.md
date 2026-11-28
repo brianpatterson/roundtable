@@ -26,14 +26,23 @@ change to it changes nothing live. It is an Owner path (ADR-0074).
 ## How it decides
 
 ```
-gather (GitHub)  →  raw  →  observe(raw, at)  →  state  →  decide(state, policy)  →  {state, action, reason}  →  act (GitHub)
+gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →  decide(state, policy)  →  {state, action, reason}  →  act (GitHub)
 ```
 
 - **`gather`** (`gather.ts`) reads everything one Work item's state depends on, as GitHub returns
   it, trimmed to the fields `observe` reads (below, and `raw.ts`). A Work item GitHub fails or
   refuses to answer about comes back unreadable, with the reason, and the rest are still read.
+- **Evidence** (`evidence.ts`) reads the raw answers into typed, dated events: commits with
+  whether a human wrote them, timeline events (labels, edits, closes and what closed them), the
+  factory's marker comments with their kind, Attempt, Minor pass and commit, `factory` statuses
+  with what each means, named Executor runs, and when each merge was Deployed. It is pure, and
+  the only code that knows GitHub's shapes and parses the words the factory leaves there: every
+  marker and status description is a constant in `markers.ts`, which `act` writes from and
+  Evidence reads, so a change of wording is made once. Each reader returns every event of its kind
+  and throws `Missing` for what it can't read. `observe` and the recorder (`record.ts`) both read
+  through it, so the history test compares `decide` with the factory's past, not two parsers.
 - **`observe(raw, at)`** (`observe.ts`) builds the Work item's state (`state.ts`) **as it was at
-  time `at`**, ignoring everything later. Run with now, it is the state today; run with a past
+  time `at`** from its Evidence, keeping only events at or before `at`. Run with now, it is the state today; run with a past
   time, it is the state then, which is what the history test needs. What GitHub only shows as it
   is now (mergeability, the reviewer's comment, which is edited in place) is `unknown` when `at`
   is before the Work item's latest event, and `decide` handles `unknown` anyway: GitHub answers
@@ -282,7 +291,8 @@ runs for a query, so a longer list is refused rather than read without its oldes
 - **`raw`**: what `gather` returned, trimmed as it trims, with the lists GitHub doesn't promise an
   order for (check runs, statuses, runs) sorted by their content. Keys are sorted too, so the same
   Work item recorded again with nothing new on GitHub is byte for byte the same file.
-- **`checkpoints`** (`record.ts`, pure): one at every moment something happened in the Work item's
+- **`checkpoints`** (`record.ts`, pure, walking the Work item's Evidence; `record.test.ts` checks
+  every fixture's are still what it derives): one at every moment something happened in the Work item's
   life (a label added or removed, a title or description edit, a push, a check finished, a
   comment from the factory or the Owner's `@claude`, the pull request opened, a merge, a close, a
   deploy that includes a merge, a Blocker closed), with its time, what happened, the Tickets the

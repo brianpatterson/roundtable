@@ -23,6 +23,10 @@ workflows are what's true.
   from what GitHub shows at that moment, and starts an Executor to take it.
 - **Deployed**: a merged change is Deployed once a deploy that includes it has succeeded. Merged
   isn't Deployed: a deploy can fail, or be skipped.
+- **Evidence**: what a Work item's past shows on GitHub, as dated events: commits and who wrote
+  them, labels and other timeline events, the factory's marker comments and `factory` statuses,
+  named Executor runs, and deploys. The Conductor's state, and the history test's record of what
+  the factory did, are both read from it (`tools/conductor/evidence.ts`).
 - **Executor** _(planned, ADR-0075)_: a run that takes one step for one Work item (a build, a CI
   fix, a review, a Rework, a conflict resolution, an answer to `@claude`) without deciding
   whether to. It refuses a step that would do harm on its own, whatever the Conductor decided.

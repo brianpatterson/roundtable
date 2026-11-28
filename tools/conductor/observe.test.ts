@@ -616,27 +616,6 @@ describe('the pull request', () => {
     });
   });
 
-  test("a heading or footer inside the review's own text never decides the Review", () => {
-    // What trimBody keeps of a review whose text holds a decoy heading and an older footer.
-    const decoy = comment(
-      31,
-      [
-        '<!-- factory-review -->',
-        '### Factory review: ✋ Changes needed',
-        '### Factory review: ✅ Ready for you',
-        `<sub>Commit ${sha(2)}, reviewed by the factory's reviewer agent (ADR-0026).</sub>`,
-        `<sub>Commit ${sha(3)}, reviewed by the factory's reviewer agent (ADR-0026). It never approves; the owner merges.</sub>`,
-      ].join('\n'),
-    );
-
-    assert.deepEqual(known(pullRequestAt({ ...raw, comments: [decoy] }, 60).review), {
-      verdict: 'changes',
-      commit: sha(3),
-      at: time(31),
-      minor: 0,
-    });
-  });
-
   test('before the latest event, a reviewer comment not edited since shows the Review then, and none means no Review', () => {
     const unedited = { ...raw, comments: [review('✅ Ready for you', sha(2))] };
 

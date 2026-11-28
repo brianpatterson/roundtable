@@ -3,19 +3,30 @@
 // are its only input, so the same raw always gives the same checkpoints. `fixture.ts` saves them.
 
 import type { Action } from './decide.ts';
-import { Read } from './json.ts';
 import {
-  CI_FIX,
-  CONFLICT,
-  DISPATCH,
-  REVIEW,
-  REVIEW_CHANGES,
-  REWORK,
-  REWORK_MINOR,
-} from './markers.ts';
-import { isHuman } from './observe.ts';
-import { type RawWorkItem, isExecutorRun } from './raw.ts';
-import { type RunKind, parseRunName } from './run-name.ts';
+  type Commit,
+  type DispatchComment,
+  type Issue,
+  type MarkerComment,
+  type PullRequest,
+  fullSha,
+  headAt,
+  headBefore,
+  isHuman,
+  readBlockers,
+  readChecks,
+  readComments,
+  readCommits,
+  readDeployments,
+  readDispatches,
+  readMentions,
+  readPullRequest,
+  readRuns,
+  readStatuses,
+  readTicket,
+} from './evidence.ts';
+import type { RawWorkItem } from './raw.ts';
+import type { RunKind } from './run-name.ts';
 
 export type StartAction = Extract<Action, { readonly type: 'start' }>;
 
@@ -84,62 +95,18 @@ const RERUN_GROUP_MS = 10 * 60_000;
 /** A rerun this close to a CI fixer's comment is the CI fixer's ("re-ran the failed jobs"). */
 const FIXER_RERUN_MS = 30 * 60_000;
 
-/** The raw answers as `Read`s, with the pull request's commits read once. */
-class Raw {
+/** The Work item's Evidence that every part of the recorder reads, read once. */
+interface Item {
   readonly raw: RawWorkItem;
-  readonly ticket: Read;
-  readonly pr: Read;
+  readonly ticket: Issue | null;
+  readonly pr: PullRequest | null;
   /** The pull request's commits, oldest committed first. */
-  readonly commits: readonly {
-    readonly sha: string;
-    readonly at: number;
-    readonly logins: readonly (string | null)[];
-  }[];
-
-  constructor(raw: RawWorkItem) {
-    this.raw = raw;
-    this.ticket = new Read(raw.ticket, 'ticket');
-    this.pr = new Read(raw.pullRequest, 'pullRequest');
-    this.commits = this.pr.absent()
-      ? []
-      : this.pr
-          .field('commits')
-          .items()
-          .map((node) => node.field('commit'))
-          .map((commit) => ({
-            sha: commit.field('oid').text(),
-            at: commit.field('committedDate').time(),
-            logins: commit
-              .field('authors')
-              .field('nodes')
-              .items()
-              .map((author) =>
-                author.field('user').absent()
-                  ? null
-                  : author.field('user').field('login').optionalText(),
-              ),
-          }))
-          .sort((a, b) => a.at - b.at);
-  }
-
-  /** A commit's full sha from its first characters, when the pull request has it. */
-  full(sha: string): string {
-    return this.commits.find((commit) => commit.sha.startsWith(sha))?.sha ?? sha;
-  }
-
-  /** The head before `when`: the latest commit committed before it, as `observe` reads a head. */
-  headBefore(when: number): string | null {
-    return this.commits.filter((commit) => commit.at < when).at(-1)?.sha ?? null;
-  }
-
-  /** The head at `when`: the latest commit committed by then. */
-  headAt(when: number): string | null {
-    return this.commits.filter((commit) => commit.at <= when).at(-1)?.sha ?? null;
-  }
+  readonly commits: readonly Commit[];
+  readonly dispatches: readonly DispatchComment[];
 }
 
 const start = (
-  raw: Raw,
+  item: Item,
   executor: RunKind,
   head: string | null,
   attempt: number | null,
@@ -147,85 +114,66 @@ const start = (
 ): StartAction => ({
   type: 'start',
   executor,
-  item: raw.raw.number,
+  item: item.raw.number,
   head,
   attempt,
   minor,
 });
 
-/** The attempt a marker comment's heading names (`CI fix, attempt 1 of 2`), or `null`. */
-const attemptIn = (body: string): number | null => {
-  const found = /attempt ([0-9]+)/.exec(body)?.[1];
-
-  return found === undefined ? null : Number(found);
-};
-
 /** The Executor a factory marker comment ends, and what it was started for. */
-function commentAction(raw: Raw, body: string, at: number): StartAction | null {
-  const commit = (pattern: RegExp): string | null => {
-    const sha = pattern.exec(body)?.[1];
+function commentAction(item: Item, comment: MarkerComment): StartAction | null {
+  // A comment that names no commit was about the head before it, as `observe` reads a head.
+  const commit =
+    comment.commit === null
+      ? (headBefore(item.commits, comment.at)?.sha ?? null)
+      : fullSha(item.commits, comment.commit);
 
-    return sha === undefined ? raw.headBefore(at) : raw.full(sha);
-  };
+  if (comment.kind === 'ci-fix') return start(item, 'ci-fix', commit, comment.attempt);
 
-  if (body.startsWith(CI_FIX))
-    return start(raw, 'ci-fix', commit(/for commit ([0-9a-f]{7,40})/), attemptIn(body));
-
-  if (body.startsWith(REWORK)) {
-    const head = commit(/review of commit ([0-9a-f]{7,40})/);
-
-    return body.includes(REWORK_MINOR)
-      ? start(raw, 'rework', head, null, true)
-      : start(raw, 'rework', head, attemptIn(body));
+  if (comment.kind === 'rework') {
+    return comment.minor
+      ? start(item, 'rework', commit, null, true)
+      : start(item, 'rework', commit, comment.attempt);
   }
 
-  if (body.startsWith(CONFLICT))
-    return start(raw, 'conflict', commit(/into commit ([0-9a-f]{7,40})/), attemptIn(body));
+  if (comment.kind === 'conflict') return start(item, 'conflict', commit, comment.attempt);
 
-  if (body.startsWith(REVIEW_CHANGES))
-    return start(raw, 'review', commit(/Re-reviewed ([0-9a-f]{7,40})/), null);
+  if (comment.kind === 'review-changes') return start(item, 'review', commit, null);
 
   return null;
 }
 
 /** The Ticket's events: its labels, title, description, closing, and the dispatcher's comments. */
-function ticketHappenings(raw: Raw, owner: string): Happening[] {
-  if (raw.ticket.absent()) return [];
+function ticketHappenings(item: Item, owner: string): Happening[] {
+  if (item.ticket === null) return [];
 
   const happenings: Happening[] = [];
-  const timeline = raw.ticket.field('timeline').items();
+  const timeline = item.ticket.timeline;
 
   const factoryLabeled = (name: string, at: number): boolean =>
     timeline.some(
       (event) =>
-        event.field('__typename').text() === 'LabeledEvent' &&
-        event.field('label').field('name').optionalText() === name &&
-        event.field('actor').field('login').optionalText() !== owner &&
-        Math.abs(event.field('createdAt').time() - at) <= 60_000,
+        event.kind === 'labeled' &&
+        event.label === name &&
+        event.actor !== owner &&
+        Math.abs(event.at - at) <= 60_000,
     );
 
   for (const event of timeline) {
-    const type = event.field('__typename').text();
-    const at = event.field('createdAt').time();
-    const actor = event.field('actor').field('login').optionalText();
-
-    const label = event.field('label').absent()
-      ? null
-      : event.field('label').field('name').optionalText();
-
+    const { at, actor, label } = event;
     const byOwner = actor === owner;
 
-    if (type === 'LabeledEvent' || type === 'UnlabeledEvent') {
-      const added = type === 'LabeledEvent';
+    if (event.kind === 'labeled' || event.kind === 'unlabeled') {
+      const added = event.kind === 'labeled';
       let evidence: Evidence | null = byOwner ? { kind: 'owner' } : null;
 
       if (!byOwner && added && label === 'building')
-        evidence = { kind: 'start', action: start(raw, 'build', null, 1) };
+        evidence = { kind: 'start', action: start(item, 'build', null, 1) };
 
       if (!byOwner && added && label === 'needs-human') evidence = { kind: 'hand-over' };
 
       if (!byOwner && added && label === 'needs-info')
-        evidence = { kind: 'done', action: start(raw, 'build', null, 1), end: true };
+        evidence = { kind: 'done', action: start(item, 'build', null, 1), end: true };
 
       // The build swaps `ready` for `needs-info` when it stops with questions: that isn't a withdrawal.
       if (!byOwner && !added && label === 'ready' && !factoryLabeled('needs-info', at))
@@ -236,79 +184,63 @@ function ticketHappenings(raw: Raw, owner: string): Happening[] {
         what: `Ticket: \`${label ?? ''}\` ${added ? 'added' : 'removed'} by ${actor ?? 'someone'}`,
         evidence,
       });
-    } else if (type === 'RenamedTitleEvent') {
+    } else if (event.kind === 'renamed') {
       happenings.push({
         at,
         what: `Ticket: title edited by ${actor ?? 'someone'}`,
         evidence: byOwner ? { kind: 'owner' } : null,
       });
-    } else if (type === 'ClosedEvent') {
+    } else if (event.kind === 'closed') {
       // Closed by what merged is the merge's doing; closed by hand is the Owner's.
-      const byMerge = !event.field('closer').absent();
-
       happenings.push({
         at,
         what: 'Ticket: closed',
-        evidence: byMerge ? null : { kind: 'owner' },
+        evidence: event.closer !== null ? null : { kind: 'owner' },
       });
-    } else if (type === 'ReopenedEvent') {
+    } else if (event.kind === 'reopened') {
       happenings.push({ at, what: 'Ticket: reopened', evidence: { kind: 'owner' } });
     }
   }
 
-  for (const edit of raw.ticket.field('edits').items()) {
-    const editor = edit.field('editor').field('login').optionalText();
-
+  for (const edit of item.ticket.edits) {
     happenings.push({
-      at: edit.field('editedAt').time(),
-      what: `Ticket: description edited by ${editor ?? 'someone'}`,
-      evidence: editor === owner ? { kind: 'owner' } : null,
+      at: edit.at,
+      what: `Ticket: description edited by ${edit.editor ?? 'someone'}`,
+      evidence: edit.editor === owner ? { kind: 'owner' } : null,
     });
   }
 
-  const comments = raw.ticket.field('comments');
-
-  for (const comment of comments.absent() ? [] : comments.items()) {
-    happenings.push({
-      at: comment.field('created_at').time(),
-      what: 'Ticket: the dispatcher commented',
-      evidence: null,
-    });
+  for (const comment of item.dispatches) {
+    happenings.push({ at: comment.at, what: 'Ticket: the dispatcher commented', evidence: null });
   }
 
   return happenings;
 }
 
 /** The pull request's events: opened, labels, pushes, checks, comments, mentions, merge. */
-function pullRequestHappenings(raw: Raw, owner: string): Happening[] {
-  if (raw.pr.absent()) return [];
+function pullRequestHappenings(item: Item, owner: string): Happening[] {
+  const pr = item.pr;
+
+  if (pr === null) return [];
 
   const happenings: Happening[] = [];
-  const opened = raw.pr.field('createdAt').time();
-  const author = raw.pr.field('author').field('login').optionalText();
 
   happenings.push({
-    at: opened,
-    what: `pull request #${raw.pr.field('number').number()} opened by ${author ?? 'someone'}`,
+    at: pr.createdAt,
+    what: `pull request #${pr.number} opened by ${pr.author ?? 'someone'}`,
     // The implementer opens the factory's pull requests as the end of its build.
-    evidence: isHuman(author)
+    evidence: isHuman(pr.author)
       ? { kind: 'owner' }
-      : raw.ticket.absent()
+      : item.ticket === null
         ? null
-        : { kind: 'done', action: start(raw, 'build', null, 1), end: true },
+        : { kind: 'done', action: start(item, 'build', null, 1), end: true },
   });
 
-  for (const event of raw.pr.field('timeline').items()) {
-    const type = event.field('__typename').text();
-    const at = event.field('createdAt').time();
-    const actor = event.field('actor').field('login').optionalText();
+  for (const event of pr.timeline) {
+    const { at, actor, label } = event;
 
-    const label = event.field('label').absent()
-      ? null
-      : event.field('label').field('name').optionalText();
-
-    if (type === 'LabeledEvent' || type === 'UnlabeledEvent') {
-      const added = type === 'LabeledEvent';
+    if (event.kind === 'labeled' || event.kind === 'unlabeled') {
+      const added = event.kind === 'labeled';
       let evidence: Evidence | null = actor === owner ? { kind: 'owner' } : null;
 
       if (actor !== owner && added && label === 'needs-human') evidence = { kind: 'hand-over' };
@@ -318,83 +250,71 @@ function pullRequestHappenings(raw: Raw, owner: string): Happening[] {
         what: `pull request: \`${label ?? ''}\` ${added ? 'added' : 'removed'} by ${actor ?? 'someone'}`,
         evidence,
       });
-    } else if (type === 'MergedEvent') {
+    } else if (event.kind === 'merged') {
       happenings.push({ at, what: 'pull request: merged', evidence: { kind: 'owner' } });
-    } else if (type === 'ClosedEvent') {
+    } else if (event.kind === 'closed') {
       happenings.push({ at, what: 'pull request: closed', evidence: null });
-    } else if (type === 'ReopenedEvent') {
+    } else if (event.kind === 'reopened') {
       happenings.push({ at, what: 'pull request: reopened', evidence: { kind: 'owner' } });
     }
   }
 
   // Pushes, by when each commit was committed: GitHub doesn't say when a commit was pushed.
-  for (const commit of raw.commits) {
-    const human = commit.logins.some(isHuman);
-    const dependabot = commit.logins.every((login) => login?.startsWith('dependabot') ?? false);
-
+  for (const commit of item.commits) {
     happenings.push({
       at: commit.at,
-      what: `push: ${short(commit.sha)} by ${commit.logins.map((login) => login ?? 'no login').join(', ')}`,
+      what: `push: ${short(commit.sha)} by ${commit.authors.map((login) => login ?? 'no login').join(', ')}`,
       // A factory commit: whose, the Executor comment that follows it says (below).
-      evidence: human
+      evidence: commit.human
         ? { kind: 'owner' }
-        : dependabot
+        : commit.dependabot
           ? null
           : { kind: 'done', action: null, end: false },
     });
   }
 
-  for (const entry of new Read(raw.raw.checks, 'checks').items()) {
-    for (const run of entry.field('checkRuns').items()) {
-      const completed = run.field('completed_at').optionalTime();
-
-      if (completed === null) continue;
+  for (const { sha, events } of readChecks(item.raw)) {
+    for (const run of events) {
+      if (run.completedAt === null) continue;
 
       happenings.push({
-        at: completed,
-        what: `check: ${run.field('name').text()} ended ${run.field('conclusion').optionalText() ?? 'without a conclusion'} on ${short(entry.field('sha').text())}`,
+        at: run.completedAt,
+        what: `check: ${run.name} ended ${run.conclusion ?? 'without a conclusion'} on ${short(sha)}`,
         evidence: null,
       });
     }
   }
 
-  for (const comment of new Read(raw.raw.comments, 'comments').items()) {
-    const body = comment.field('body').text();
-    const at = comment.field('created_at').time();
-    const updated = comment.field('updated_at').optionalTime() ?? at;
-    const marker = body.split('\n')[0] ?? '';
+  for (const comment of readComments(item.raw)) {
+    const { at, updated, marker } = comment;
 
-    if (body.startsWith(REVIEW)) {
-      // The comment shows only its latest Review: its footer names the commit of that one.
-      const sha = /^<sub>Commit ([0-9a-f]{7,40}),/m.exec(body)?.[1];
+    if (comment.kind === 'review') {
+      const head = headAt(item.commits, at)?.sha ?? null;
 
       happenings.push({
         at,
         what: `comment: ${marker}`,
-        evidence: { kind: 'done', action: start(raw, 'review', raw.headAt(at), null), end: true },
+        evidence: { kind: 'done', action: start(item, 'review', head, null), end: true },
       });
 
       if (updated !== at) {
+        // The comment shows only its latest Review: its footer names the commit of that one.
+        const reviewed =
+          comment.commit === null
+            ? (headAt(item.commits, updated)?.sha ?? null)
+            : fullSha(item.commits, comment.commit);
+
         happenings.push({
           at: updated,
           what: `comment: ${marker} edited`,
-          evidence: {
-            kind: 'done',
-            action: start(
-              raw,
-              'review',
-              sha === undefined ? raw.headAt(updated) : raw.full(sha),
-              null,
-            ),
-            end: true,
-          },
+          evidence: { kind: 'done', action: start(item, 'review', reviewed, null), end: true },
         });
       }
 
       continue;
     }
 
-    const action = commentAction(raw, body, at);
+    const action = commentAction(item, comment);
 
     happenings.push({
       at,
@@ -403,48 +323,30 @@ function pullRequestHappenings(raw: Raw, owner: string): Happening[] {
     });
   }
 
-  for (const mention of new Read(raw.raw.mentions, 'mentions').items()) {
-    if (mention.field('user').field('login').optionalText() !== owner) continue;
-
-    happenings.push({
-      at: mention.field('created_at').time(),
-      what: MENTIONED,
-      evidence: { kind: 'owner' },
-    });
+  for (const at of readMentions(item.raw)) {
+    happenings.push({ at, what: MENTIONED, evidence: { kind: 'owner' } });
   }
 
   return happenings;
 }
 
 /** The `factory` statuses that show a Review or a Rework starting or ending (ADR-0063). Not events. */
-function statusHappenings(raw: Raw): Happening[] {
+function statusHappenings(item: Item): Happening[] {
   const happenings: Happening[] = [];
 
-  for (const entry of new Read(raw.raw.statuses, 'statuses').items()) {
-    const sha = entry.field('sha').text();
-
-    for (const status of entry.field('statuses').items()) {
-      if (status.field('context').text() !== 'factory') continue;
-
-      const at = status.field('created_at').time();
-      const description = status.field('description').optionalText() ?? '';
+  for (const { sha, events } of readStatuses(item.raw)) {
+    for (const { at, meaning } of events) {
       let evidence: Evidence | null = null;
 
-      if (description.startsWith('Working: reviewing')) {
-        evidence = { kind: 'start', action: start(raw, 'review', sha, null) };
-      } else if (description.startsWith('Working: reworking')) {
-        evidence = { kind: 'start', action: start(raw, 'rework', sha, attemptIn(description)) };
-      } else if (description.startsWith('Working: fixing the minor findings')) {
-        evidence = { kind: 'start', action: start(raw, 'rework', sha, null, true) };
-      } else if (
-        description.startsWith('Working: reviewed') ||
-        description.startsWith('Done: ready for you') ||
-        description.startsWith('Done: changes needed')
-      ) {
-        // Rework's own end says "Done: ready for you; the minor findings are yours".
-        evidence = description.startsWith('Done: ready for you;')
-          ? null
-          : { kind: 'done', action: start(raw, 'review', sha, null), end: true };
+      if (meaning?.kind === 'review-started') {
+        evidence = { kind: 'start', action: start(item, 'review', sha, null) };
+      } else if (meaning?.kind === 'rework-started') {
+        evidence = { kind: 'start', action: start(item, 'rework', sha, meaning.attempt) };
+      } else if (meaning?.kind === 'minor-pass-started') {
+        evidence = { kind: 'start', action: start(item, 'rework', sha, null, true) };
+      } else if (meaning?.kind === 'review-ended') {
+        // The end of the Minor pass (`minor-pass-ended`) is Rework's, not a Review's.
+        evidence = { kind: 'done', action: start(item, 'review', sha, null), end: true };
       }
 
       if (evidence !== null) happenings.push({ at, what: null, evidence });
@@ -455,23 +357,18 @@ function statusHappenings(raw: Raw): Happening[] {
 }
 
 /** Checks run again on the same commit, not skipped: the sweeper's rerun, unless the CI fixer's. */
-function rerunHappenings(raw: Raw, fixerComments: readonly number[]): Happening[] {
+function rerunHappenings(item: Item, fixerComments: readonly number[]): Happening[] {
   const happenings: Happening[] = [];
 
-  for (const entry of new Read(raw.raw.checks, 'checks').items()) {
-    const sha = entry.field('sha').text();
+  for (const { sha, events } of readChecks(item.raw)) {
     const byName = new Map<string, number[]>();
 
-    for (const run of entry.field('checkRuns').items()) {
-      const started = run.field('started_at').optionalTime();
-
+    for (const run of events) {
       // A skipped run is a workflow some other event started, whose job didn't apply: a label
       // added several times in seconds starts Review that many times. Nothing reran it.
-      if (started === null || run.field('conclusion').optionalText() === 'skipped') continue;
+      if (run.startedAt === null || run.skipped) continue;
 
-      const name = run.field('name').text();
-
-      byName.set(name, [...(byName.get(name) ?? []), started]);
+      byName.set(run.name, [...(byName.get(run.name) ?? []), run.startedAt]);
     }
 
     const reruns = [...byName]
@@ -514,52 +411,18 @@ function rerunHappenings(raw: Raw, fixerComments: readonly number[]): Happening[
 }
 
 /** The deploys that included a merge, and the Blockers' closing: events the Ticket waits on. */
-function deployHappenings(raw: Raw): Happening[] {
-  const happenings: Happening[] = [];
-  const completed = new Map<string, number>();
+function deployHappenings(item: Item): Happening[] {
+  const happenings: Happening[] = readDeployments(item.raw).map(({ commit, deploy, at }) => ({
+    at,
+    what: `deploy: ${short(deploy)} includes ${short(commit)}`,
+    evidence: null,
+  }));
 
-  for (const deploy of new Read(raw.raw.deploys, 'deploys').items()) {
-    const sha = deploy.field('head_sha').text();
-    const at = deploy.field('updated_at').time();
+  for (const blocker of readBlockers(item.raw)) {
+    for (const event of blocker.timeline) {
+      if (event.kind !== 'closed') continue;
 
-    completed.set(sha, Math.min(at, completed.get(sha) ?? at));
-  }
-
-  const included = new Map<string, { at: number; deploy: string }>();
-
-  for (const inclusion of new Read(raw.raw.inclusions, 'inclusions').items()) {
-    const status = inclusion.field('status').text();
-
-    if (status !== 'ahead' && status !== 'identical') continue;
-
-    const commit = inclusion.field('commit').text();
-    const deploy = inclusion.field('deploy').text();
-    const at = completed.get(deploy);
-
-    if (at === undefined) continue;
-
-    const previous = included.get(commit);
-
-    if (previous === undefined || at < previous.at) included.set(commit, { at, deploy });
-  }
-
-  for (const [commit, { at, deploy }] of included) {
-    happenings.push({
-      at,
-      what: `deploy: ${short(deploy)} includes ${short(commit)}`,
-      evidence: null,
-    });
-  }
-
-  for (const blocker of new Read(raw.raw.blockers, 'blockers').items()) {
-    for (const event of blocker.field('timeline').items()) {
-      if (event.field('__typename').text() !== 'ClosedEvent') continue;
-
-      happenings.push({
-        at: event.field('createdAt').time(),
-        what: `Blocker #${blocker.field('number').number()}: closed`,
-        evidence: null,
-      });
+      happenings.push({ at: event.at, what: `Blocker #${blocker.number}: closed`, evidence: null });
     }
   }
 
@@ -572,31 +435,22 @@ interface NamedRuns {
 }
 
 /** This Work item's named Executor runs, and the start each shows. */
-function namedRuns(raw: Raw): NamedRuns {
+function namedRuns(item: Item): NamedRuns {
   const runs: NamedRun[] = [];
   const happenings: Happening[] = [];
   const builds: number[] = [];
 
-  const items = new Read(raw.raw.runs, 'runs')
-    .items()
-    .filter(isExecutorRun)
-    .map((run) => ({ run, parsed: parseRunName(run.field('display_title').optionalText() ?? '') }))
-    .sort((a, b) => a.run.field('created_at').time() - b.run.field('created_at').time());
+  for (const run of readRuns(item.raw)) {
+    if (run.item !== item.raw.number) continue;
 
-  for (const { run, parsed } of items) {
-    if (parsed === null || parsed.item !== raw.raw.number) continue;
+    const from = run.at;
 
-    const from = run.field('created_at').time();
+    runs.push({ name: run.name, kind: run.kind, from, to: run.finishedAt ?? Infinity });
 
-    const to =
-      run.field('status').text() === 'completed' ? run.field('updated_at').time() : Infinity;
-
-    runs.push({ name: run.field('display_title').text(), kind: parsed.kind, from, to });
-
-    const head = parsed.sha === null ? null : raw.full(parsed.sha);
+    const head = run.sha === null ? null : fullSha(item.commits, run.sha);
     let attempt: number | null = null;
 
-    if (parsed.kind === 'build') {
+    if (run.kind === 'build') {
       builds.push(from);
       attempt = builds.length;
     }
@@ -604,7 +458,7 @@ function namedRuns(raw: Raw): NamedRuns {
     happenings.push({
       at: from,
       what: null,
-      evidence: { kind: 'start', action: start(raw, parsed.kind, head, attempt) },
+      evidence: { kind: 'start', action: start(item, run.kind, head, attempt) },
     });
   }
 
@@ -617,8 +471,8 @@ function namedRuns(raw: Raw): NamedRuns {
  * its own. A factory commit belongs to the Executor whose comment comes next, or to the build before
  * the pull request.
  */
-function attribute(raw: Raw, happenings: readonly Happening[]): void {
-  const opened = raw.pr.absent() ? Infinity : raw.pr.field('createdAt').time();
+function attribute(item: Item, happenings: readonly Happening[]): void {
+  const opened = item.pr?.createdAt ?? Infinity;
 
   happenings.forEach((happening, index) => {
     const evidence = happening.evidence;
@@ -637,8 +491,8 @@ function attribute(raw: Raw, happenings: readonly Happening[]): void {
     }
 
     if (evidence.kind === 'done' && evidence.action === null) {
-      if (happening.at <= opened && !raw.ticket.absent()) {
-        happening.evidence = { kind: 'done', action: start(raw, 'build', null, 1), end: false };
+      if (happening.at <= opened && item.ticket !== null) {
+        happening.evidence = { kind: 'done', action: start(item, 'build', null, 1), end: false };
       } else if (end?.evidence?.kind === 'done' && end.evidence.action !== null) {
         happening.evidence = { kind: 'done', action: end.evidence.action, end: false };
       }
@@ -730,25 +584,12 @@ const NAMES: Readonly<Record<RunKind, string>> = {
 };
 
 /** The Tickets the dispatcher last said were in flight, by `when`. */
-function queueAt(raw: Raw, when: number): number[] {
-  const comments = raw.ticket.absent() ? null : raw.ticket.field('comments');
-
-  if (comments === null || comments.absent()) return [];
-
-  const latest = comments
-    .items()
-    .filter((comment) => comment.field('body').text().startsWith(DISPATCH))
-    .map((comment) => ({
-      at: comment.field('created_at').time(),
-      body: comment.field('body').text(),
-    }))
-    .filter((comment) => comment.at <= when)
-    .sort((a, b) => a.at - b.at)
+function queueAt(item: Item, when: number): readonly number[] {
+  const latest = item.dispatches
+    .filter((comment) => comment.inFlight !== null && comment.at <= when)
     .at(-1);
 
-  const refs = /, and (#[0-9]+(?:, #[0-9]+)*) (?:is|are) in flight/.exec(latest?.body ?? '')?.[1];
-
-  return refs === undefined ? [] : refs.split(', ').map((ref) => Number(ref.slice(1)));
+  return latest?.inFlight ?? [];
 }
 
 function describe(happening: Happening): string {
@@ -843,9 +684,16 @@ function nextAfter(
  * Events at the same moment are one checkpoint.
  */
 export function checkpoints(rawItem: RawWorkItem): Checkpoint[] {
-  const raw = new Raw(rawItem);
+  const item: Item = {
+    raw: rawItem,
+    ticket: readTicket(rawItem),
+    pr: readPullRequest(rawItem),
+    commits: readCommits(rawItem),
+    dispatches: readDispatches(rawItem),
+  };
+
   const owner = rawItem.owner;
-  const life = [...ticketHappenings(raw, owner), ...pullRequestHappenings(raw, owner)];
+  const life = [...ticketHappenings(item, owner), ...pullRequestHappenings(item, owner)];
 
   const fixerComments = life.flatMap((happening) =>
     happening.evidence?.kind === 'done' &&
@@ -855,13 +703,13 @@ export function checkpoints(rawItem: RawWorkItem): Checkpoint[] {
       : [],
   );
 
-  const named = namedRuns(raw);
+  const named = namedRuns(item);
 
   const happenings = [
     ...life,
-    ...deployHappenings(raw),
-    ...statusHappenings(raw),
-    ...rerunHappenings(raw, fixerComments),
+    ...deployHappenings(item),
+    ...statusHappenings(item),
+    ...rerunHappenings(item, fixerComments),
     ...named.happenings,
   ]
     // Stable: at one moment, what's an event in its life first, in the order read.
@@ -869,7 +717,7 @@ export function checkpoints(rawItem: RawWorkItem): Checkpoint[] {
     .sort((a, b) => a.happening.at - b.happening.at || a.index - b.index)
     .map(({ happening }) => happening);
 
-  attribute(raw, happenings);
+  attribute(item, happenings);
   dropRepeats(happenings);
 
   const running = spans(happenings);
@@ -884,7 +732,7 @@ export function checkpoints(rawItem: RawWorkItem): Checkpoint[] {
   return [...moments].map(([at, events]) => ({
     at: iso(at),
     events,
-    building: queueAt(raw, at).filter((number) => number !== rawItem.number),
+    building: queueAt(item, at).filter((number) => number !== rawItem.number),
     // The mention Executor answers without a marker comment: only its named run shows it, and
     // another Executor's run after the mention isn't its answer.
     next:
