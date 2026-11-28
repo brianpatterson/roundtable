@@ -1000,7 +1000,7 @@ jobs:
             outcome=needs-human
           fi
           gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "$summary"
-          [ "$outcome" = done ] || gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --add-label needs-human
+          [ "$outcome" = "done" ] || gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --add-label needs-human
 
       - name: Take down anything that looks like a credential
         if: always()

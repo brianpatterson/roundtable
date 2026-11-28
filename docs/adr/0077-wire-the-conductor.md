@@ -43,7 +43,7 @@ Building it raised four questions those ADRs didn't settle:
   (build, CI fix, `@claude`), `review.yml`, `rework.yml` and `resolve-conflicts.yml`. Each runs
   `executor-guard.sh` first, in a job with no secrets, then hands its outputs to the agent job
   that today's selector feeds, unchanged. A last `wake` job dispatches `conductor.yml`.
-- **`executor-guard.sh`** enforces the dispatch budget (`budget.env`, which
+- **`executor-guard.sh`** enforces the dispatch budget (`budget.sh`, which
   `test-conductor-wiring.sh` holds to `policy.ts`'s numbers). It reuses today's checks rather than
   writing them again:
   - a build goes through `dispatch.sh --verify` (the Owner's `ready`, no edit since, every Blocker

@@ -356,7 +356,7 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   inputs and `run-name: ${{ inputs.name }}`: `factory.yml` (build, CI fix, and `@claude` as the
   `mention` job), `review.yml`, `rework.yml` and `resolve-conflicts.yml`. Each first runs
   `.github/factory/executor-guard.sh`, its own guards:
-  - the dispatch budget, from `budget.env`;
+  - the dispatch budget, from `budget.sh`;
   - for a build, the dispatcher's `--verify` (the Owner's Approval, no edit since, Blockers
     deployed) and at most two builds;
   - on a pull request, open and at the head it was started for, not `needs-human`, and under the

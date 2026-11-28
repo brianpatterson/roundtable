@@ -32,9 +32,9 @@ for file in $table; do
   grep -q 'gh workflow run conductor.yml' "$path" || fail "$file doesn't wake the Conductor when it ends"
 done
 
-# The budget: budget.env against policy.ts's `budget`.
-# shellcheck source=.github/factory/budget.env
-. "$here/budget.env"
+# The budget: budget.sh against policy.ts's `budget`.
+# shellcheck source=.github/factory/budget.sh
+. "$here/budget.sh"
 policy=$(grep -oE 'budget: \{ item: [0-9]+, all: [0-9]+ \}' "$conductor/policy.ts")
 expect "the guards' budget is policy.ts's" "budget: { item: $BUDGET_ITEM, all: $BUDGET_ALL }" "$policy"
 

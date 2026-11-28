@@ -5,7 +5,7 @@
 # `decide`, so a wrong decision can't build an unapproved Ticket or retry without end:
 #
 # - the dispatch budget: at most BUDGET_ITEM runs named for this Work item, and BUDGET_ALL
-#   Executor runs in all, started in the last 24 hours (budget.env), this run included;
+#   Executor runs in all, started in the last 24 hours (budget.sh), this run included;
 # - a build: the Owner's `ready`, nothing edited since, nothing blocking it, and the dispatcher's
 #   own check (`dispatch.sh --verify`), and at most two builds;
 # - on a pull request: it's open, not `needs-human` (nor its Ticket), still at the commit the
@@ -27,8 +27,8 @@ GH=${GH:-gh}
 ATTEMPT_SH=${ATTEMPT_SH:-$here/attempt.sh}
 DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
 repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY}
-# shellcheck source=.github/factory/budget.env
-. "$here/budget.env"
+# shellcheck source=.github/factory/budget.sh
+. "$here/budget.sh"
 
 kind=${1:-} item=${2:-} sha=${3:-} attempt=${4:-}
 
