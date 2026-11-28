@@ -2,7 +2,7 @@
 
 The factory's Conductor ([ADR-0075](../../docs/adr/0075-factory-conductor.md), amended by
 [ADR-0076](../../docs/adr/0076-conductor-budget-in-executors-and-its-parts.md)): it reads what
-GitHub shows about every open Work item, decides each one's next step, and starts an Executor to
+GitHub shows about every open Work item (and each merged Ticket until it's Deployed), decides each one's next step, and starts an Executor to
 take it. The words are the factory's ([`docs/factory/GLOSSARY.md`](../../docs/factory/GLOSSARY.md)).
 
 **Status:** being built. Nothing here runs in production until the Owner's wiring (below), so a
@@ -121,7 +121,7 @@ runs ended. A history fixture never holds it.
 | **hand over**                                                | label `needs-human` (the Ticket, or the pull request without one), take `building` off the Ticket, and comment the reason                                                                                                                                                                                                                                 |
 | **withdraw**                                                 | take `ready` off the Ticket, and comment the reason                                                                                                                                                                                                                                                                                                       |
 | **rerun**                                                    | rerun the failed jobs of each Actions run that made one of the checks, once per run                                                                                                                                                                                                                                                                       |
-| a Ticket from its build until it's Deployed (or handed over) | the `building` label, for people to see: `decide` never reads it to decide whether a Ticket builds. `deployed` and `needs-human` take it off                                                                                                                                                                                                              |
+| a Ticket from its build until it's Deployed (or handed over) | the `building` label, for people to see: `decide` never reads it to decide whether a Ticket builds. `deployed` and `needs-human` take it off, from a closed Ticket too, which never has it added                                                                                                                                                          |
 | every Work item                                              | one `<!-- factory-state -->` comment on the Ticket (or the pull request without one): the state, the reason and the time. Posted the first time, edited only when the state or the reason changes (a minute count moving on isn't a change). Once handed over it keeps the hand-over's reason                                                             |
 | a Work item with an open pull request                        | the `factory` status on its head ([ADR-0063](../../docs/adr/0063-factory-status-check.md)), only when it changes: success when it's the Owner's turn (`reviewed`, `needs-human`, or a wait on them for a pull request the factory doesn't look after), error when the Executor run of the head that finished last stopped (linking it), pending otherwise |
 
@@ -163,6 +163,15 @@ The Executor names its run from them (`<kind> #<item> <sha7>`, above).
 `needs-human`, and every open pull request labeled `factory` or `autofix` or opened by Dependabot.
 A pull request that closes a listed issue belongs to that issue's Work item (the latest, if more
 than one does); any other is a Work item of its own.
+
+**The merged Tickets, until Deployed:** every issue with one of those labels that a merged pull
+request closed in the window, `policy.undeployedMinutes` plus a day before `at`, is a Work item
+too, with that pull request. It holds the build slot as `dispatch.sh` does, is handed over when its
+merge isn't Deployed in time, and has `building` taken off by `act` once it is. It stays listed
+until its merge is Deployed and `building` is off it (Evidence's reading of the deploys, as
+`observe`'s), then drops out. An issue closed by hand, by a commit, by a pull request that didn't
+merge, or before the window isn't listed. A history fixture is recorded as before, one Work item
+each, so it still can't show another Ticket's deploy freeing the slot (`known-faults.json`).
 
 **For each Work item**, every connection and list followed through all its pages:
 

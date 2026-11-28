@@ -103,6 +103,9 @@ async function conduct(gh: GitHub, at: Date): Promise<Decided[]> {
     since: new Date(at.getTime() - DAY),
     until: null,
     commits: 'head',
+    // A merged Ticket stays in view past the time `decide` hands an undeployed merge over, with a
+    // day's margin for a Conductor that didn't run then.
+    mergedSince: new Date(at.getTime() - policy.undeployedMinutes * 60_000 - DAY),
   });
 
   const states = gathered.map((item): WorkItemState => {
@@ -238,7 +241,7 @@ async function explain(args: readonly string[], io: Io): Promise<number> {
 
   if (found === undefined) {
     io.err(
-      `#${number} isn't an open Work item: an open issue labeled ready, building, needs-info or needs-human, or an open pull request labeled factory or autofix or opened by Dependabot.`,
+      `#${number} isn't an open Work item: an open issue labeled ready, building, needs-info or needs-human, one a merged pull request closed that isn't Deployed yet, or an open pull request labeled factory or autofix or opened by Dependabot.`,
     );
 
     return 1;

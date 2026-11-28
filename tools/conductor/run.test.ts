@@ -129,6 +129,9 @@ function answerGraphql(w: World, query: string, variables: Read): Json {
   const issue = w.issues.get(number);
   const pull = w.pulls.get(number);
 
+  // No Ticket here is closed.
+  if (query.includes('issues(states: CLOSED')) return repository({ issues: page([]) });
+
   if (query.includes('issues(states')) {
     const listed = [...w.issues.values()].filter((candidate) =>
       labelsOf(candidate.events).some((label) =>

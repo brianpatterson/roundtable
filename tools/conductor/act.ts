@@ -322,7 +322,8 @@ function labelChanges(
   // An answered Ticket's questions are settled once it's built again (`dispatch.sh`).
   if (action.type === 'start' && action.executor === 'build') ticketRemove.add('needs-info');
 
-  if (BUILDING.includes(decision.state)) ticketAdd.add('building');
+  // Only an open Ticket starts `building`: a closed one keeps the label it had, until it's Deployed.
+  if (BUILDING.includes(decision.state) && ticket?.open === true) ticketAdd.add('building');
 
   if (NOT_BUILDING.includes(decision.state)) ticketRemove.add('building');
 
@@ -417,10 +418,9 @@ export function plan(input: Plan): Write[] {
   const item = decision.number;
   const action = decision.action;
 
-  const ticket =
-    state.ticket.known && state.ticket.value !== null && state.ticket.value.open
-      ? state.ticket.value
-      : null;
+  // A closed Ticket is labeled too: a merged one keeps `building` until it's Deployed, and is
+  // labeled `needs-human` when its merge isn't.
+  const ticket = state.ticket.known ? state.ticket.value : null;
 
   const pr =
     state.pullRequest.known &&

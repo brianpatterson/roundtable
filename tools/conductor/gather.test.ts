@@ -39,6 +39,41 @@ const pullRequestOpen = (
   closingIssuesReferences: { nodes: closes.map((n) => ({ number: n })) },
 });
 
+const closedBy = (pr: number, merged: boolean): Json => ({
+  __typename: 'PullRequest',
+  number: pr,
+  merged,
+  mergeCommit: merged ? { oid: `m${pr}` } : null,
+});
+
+/**
+ * The closed Tickets, by number: when each closed, its labels, and what closed it. A deploy at
+ * time(-10) includes #33's and #35's merges, not #31's.
+ */
+const CLOSED: ReadonlyMap<number, { at: number; labels: string[]; closer: Json }> = new Map([
+  // Merged, not Deployed.
+  [30, { at: -60, labels: ['ready', 'building'], closer: closedBy(31, true) }],
+  // Merged and Deployed, still labeled `building` for act to take off.
+  [32, { at: -60, labels: ['ready', 'building'], closer: closedBy(33, true) }],
+  // Merged and Deployed, `building` already off.
+  [34, { at: -60, labels: ['ready'], closer: closedBy(35, true) }],
+  // Closed by a pull request that didn't merge.
+  [36, { at: -60, labels: ['ready', 'building'], closer: closedBy(37, false) }],
+  // Merged before the window.
+  [38, { at: -300, labels: ['ready', 'building'], closer: closedBy(39, true) }],
+  // Closed by hand.
+  [40, { at: -60, labels: ['ready', 'building'], closer: null }],
+]);
+
+/** The closed Tickets' pull requests, by number, with the Ticket each closed. */
+const CLOSERS: ReadonlyMap<number, number> = new Map([
+  [31, 30],
+  [33, 32],
+  [35, 34],
+  [37, 36],
+  [39, 38],
+]);
+
 interface Answer {
   readonly status?: number;
   readonly body: Json;
@@ -53,6 +88,20 @@ function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<numbe
 
   if (refuse.has(number))
     return { body: { errors: [{ message: `Could not resolve to an issue #${number}` }] } };
+
+  // GitHub lists every closed issue updated since `$since`, however long ago it closed.
+  if (query.includes('issues(states: CLOSED')) {
+    return repository({
+      issues: page(
+        [...CLOSED].map(([closed, { at, labels, closer }]) => ({
+          number: closed,
+          closedAt: time(at),
+          labels: { nodes: labels.map((name) => ({ name })) },
+          timelineItems: { nodes: [{ closer }] },
+        })),
+      ),
+    });
+  }
 
   if (query.includes('issues(states'))
     return repository({ issues: page([{ number: 10 }, { number: 20 }]) });
@@ -100,6 +149,19 @@ function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<numbe
       });
     }
 
+    const closed = CLOSED.get(number);
+
+    if (closed !== undefined) {
+      return repository({
+        issue: {
+          timelineItems: page([
+            ...closed.labels.map((label, i) => labeled(closed.at - 20 + i, label)),
+            { __typename: 'ClosedEvent', createdAt: time(closed.at), closer: closed.closer },
+          ]),
+        },
+      });
+    }
+
     const nodes = cursor === null ? timeline10.slice(0, 100) : timeline10.slice(100);
 
     return repository({ issue: { timelineItems: page(nodes, cursor === null ? 't2' : null) } });
@@ -132,19 +194,43 @@ function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<numbe
     });
   }
 
+  // A closed Ticket's pull request merged when the Ticket closed, if it merged.
+  const closes = CLOSED.get(CLOSERS.get(number) ?? 0);
+  const mergedAs = closes === undefined ? null : new Read(closes.closer, 'closer');
+
+  const merge =
+    mergedAs !== null && closes !== undefined && mergedAs.field('merged').boolean()
+      ? { at: closes.at, oid: `m${number}` }
+      : null;
+
   if (query.includes('pullRequest(number') && query.includes('timelineItems')) {
-    return repository({ pullRequest: { timelineItems: page([labeled(4, 'factory')]) } });
+    return repository({
+      pullRequest: {
+        timelineItems: page([
+          labeled(closes === undefined ? 4 : -200, 'factory'),
+          ...(merge === null
+            ? []
+            : [
+                {
+                  __typename: 'MergedEvent',
+                  createdAt: time(merge.at),
+                  commit: { oid: merge.oid },
+                },
+              ]),
+        ]),
+      },
+    });
   }
 
   if (query.includes('pullRequest(number')) {
     return repository({
       pullRequest: {
         number,
-        createdAt: time(4),
+        createdAt: time(closes === undefined ? 4 : -200),
         author: { login: 'claude' },
         headRefOid: `h${number}`,
-        mergeable: 'MERGEABLE',
-        mergeCommit: null,
+        mergeable: merge === null ? 'MERGEABLE' : 'UNKNOWN',
+        mergeCommit: merge === null ? null : { oid: merge.oid },
       },
     });
   }
@@ -206,6 +292,11 @@ function answerRest(path: string, search: URLSearchParams): Answer {
   }
 
   if (path === '/repos/o/r/compare/m3...d1') return { body: { status: 'ahead', files: [] } };
+
+  // The deploy includes #33's and #35's merges; #31's came after it on main.
+  if (path === '/repos/o/r/compare/m31...d1') return { body: { status: 'behind' } };
+
+  if (/^\/repos\/o\/r\/compare\/m3[35]\.\.\.d1$/.test(path)) return { body: { status: 'ahead' } };
 
   if (/^\/repos\/o\/r\/commits\/[gh]\d+\/check-runs$/.test(path)) {
     // Two pages, linked the way GitHub links them.
@@ -378,7 +469,16 @@ function fakeGitHub(refuse: ReadonlySet<number> = new Set()): FakeGitHub {
   return { github: { fetch: fakeFetch, token: 'token', repository: 'o/r' }, requests };
 }
 
-const options = { since: new Date(time(-24 * 60)), until: null, commits: 'head' } as const;
+// Every closed Ticket here closed before `mergedSince`, so only the open Work items are read.
+const options = {
+  since: new Date(time(-24 * 60)),
+  until: null,
+  commits: 'head',
+  mergedSince: new Date(time(0)),
+} as const;
+
+// Every closed Ticket here closed since `mergedSince` but #38.
+const recent = { ...options, mergedSince: new Date(time(-200)) };
 
 function readable(items: readonly GatheredOpenWorkItem[], number: number): OpenWorkItem {
   const item = items.find((candidate) => candidate.number === number);
@@ -389,19 +489,68 @@ function readable(items: readonly GatheredOpenWorkItem[], number: number): OpenW
 }
 
 test("the Work items: tickets by label, and factory, autofix and Dependabot's pull requests, each with the Ticket it closes", async () => {
-  assert.deepEqual(await listWorkItems(fakeGitHub().github), [
-    { number: 10, ticket: 10, pullRequest: 11 },
-    { number: 12, ticket: null, pullRequest: 12 },
-    { number: 13, ticket: null, pullRequest: 13 },
-    { number: 15, ticket: null, pullRequest: 15 },
-    { number: 20, ticket: 20, pullRequest: null },
+  assert.deepEqual(await listWorkItems(fakeGitHub().github, null), [
+    { number: 10, ticket: 10, pullRequest: 11, merged: null },
+    { number: 12, ticket: null, pullRequest: 12, merged: null },
+    { number: 13, ticket: null, pullRequest: 13, merged: null },
+    { number: 15, ticket: null, pullRequest: 15, merged: null },
+    { number: 20, ticket: 20, pullRequest: null, merged: null },
   ]);
+});
+
+test('a Ticket a merged pull request closed within the window is listed with that pull request; closed unmerged, by hand or before it, not', async () => {
+  const listed = await listWorkItems(fakeGitHub().github, new Date(time(-200)));
+
+  assert.deepEqual(
+    listed.filter((ref) => ref.merged !== null),
+    [
+      { number: 30, ticket: 30, pullRequest: 31, merged: { building: true } },
+      { number: 32, ticket: 32, pullRequest: 33, merged: { building: true } },
+      { number: 34, ticket: 34, pullRequest: 35, merged: { building: false } },
+    ],
+  );
+  assert.deepEqual(
+    listed.map((ref) => ref.number),
+    [10, 12, 13, 15, 20, 30, 32, 34],
+  );
+});
+
+test('a merged Ticket is gathered until its merge is Deployed and `building` is off it, and observe sees it merged, not Deployed', async () => {
+  const items = await gather(fakeGitHub().github, recent);
+
+  assert.deepEqual(
+    items.map((item) => item.number),
+    [10, 12, 13, 15, 20, 30, 32],
+  );
+
+  const undeployed = readable(items, 30);
+
+  assert.equal(new Read(undeployed.pullRequest, 'pr').field('number').number(), 31);
+  assert.equal(new Read(undeployed.surface, 'surface').field('target').number(), 30);
+
+  const state = observe(undeployed, new Date(time(10)));
+
+  assert.ok(state.ticket.known && state.ticket.value !== null);
+  assert.equal(state.ticket.value.open, false);
+  assert.ok(state.pullRequest.known && state.pullRequest.value !== null);
+  assert.equal(state.pullRequest.value.status, 'merged');
+  assert.deepEqual(state.pullRequest.value.merged, {
+    commit: 'm31',
+    at: time(-60),
+    deployed: { known: true, value: false },
+  });
+
+  // Deployed, but still labeled `building`: gathered once more, so act can take the label off.
+  const deployed = observe(readable(items, 32), new Date(time(10)));
+
+  assert.ok(deployed.pullRequest.known);
+  assert.deepEqual(deployed.pullRequest.value?.merged?.deployed, { known: true, value: true });
 });
 
 test("the listing follows the pull requests' pages", async () => {
   const { github, requests } = fakeGitHub();
 
-  await listWorkItems(github);
+  await listWorkItems(github, null);
 
   assert.equal(
     requests.filter((request) => request.startsWith('POST /graphql')).length,
