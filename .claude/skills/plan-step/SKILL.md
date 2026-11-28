@@ -79,6 +79,12 @@ in build order. Each draft starts with `# Title`.
 - **Packages:** for every import a ticket implies, check the importing workspace's
   `package.json` declares it. The factory never adds a package (ADR-0050); a missing one stops
   the build with `needs-info`. Name it to the owner now, so they add it before filing.
+- **Consumers:** for each ticket with a `Blocked by`, walk its acceptance criteria and list every
+  fact or item each one needs from earlier work: a field of the state, an entry in a list, an
+  option, an endpoint's response. Check that a blocker's acceptance criteria produce each one,
+  and add what's missing to the blocker (the consumer's exact shape, as "Writing a ticket" in
+  `docs/agents/issue-tracker.md` asks). Show the owner the pairs you checked. Skipping this cost
+  the Conductor batch its most expensive build and left a rule that can't fire (retro #300).
 
 Run `scripts/file-batch.sh --dry-run <dir>`. Show the owner its output and the draft paths, with a
 short summary of each ticket's acceptance criteria. Done when they approve the drafts.

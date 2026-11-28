@@ -127,12 +127,18 @@ These apply to every run: building, follow-ups, fixing CI and reworking a review
 allowlist, and every part of a chain has to be on it, so a refused call costs a turn and shows up
 in the run's report.
 
-- **Tests:** `pnpm test`, one package's with `pnpm --filter @roundtable/web test` (or `api`, or
-  `conductor`, whose tests are `node --test`, so Vitest's arguments don't apply),
+- **Tests:** `pnpm test`, one package's with `pnpm --filter @roundtable/web test` (or `api`),
   optionally with Vitest's arguments after it (`… test -t "name"`; no `--`, which makes Vitest
   ignore them and run everything), or `pnpm vitest` after `cd` into the package.
-  Never `npx` or `pnpm exec`: they're refused, and `npx` marks the run suspicious for a human
-  because it can download and run a package.
+  The conductor's tests are `node --test`, so Vitest's arguments don't apply: run them with
+  `pnpm --filter @roundtable/conductor test`, one file with `… conductor test decide.test.ts`,
+  or one test by name with `… conductor test --test-name-pattern "<name>"`. Never `cd` into
+  `tools/conductor` and run `node` yourself: that's refused.
+- **Flagged commands:** `npx`, `pnpm exec`, `git remote`, `git config`, `git -c`,
+  `git credential` and reading `.git/` are refused, and they also mark the run suspicious, which
+  stops it at `needs-human` for the owner: `npx` can download and run a package, and git's
+  remote and config can hold the token the run pushes with. You never need them. The repository
+  is `brianpatterson/roundtable` (`$GITHUB_REPOSITORY` in code), so don't ask git for it.
 - **Typecheck:** `pnpm typecheck`, or one package's with `pnpm --filter @roundtable/api typecheck` (or
   `web`, `contract`, `conductor`).
 - **Output:** don't pipe through `grep`, `head`, `tail` or `sed`. They're refused, and the whole
@@ -146,10 +152,11 @@ in the run's report.
 - **Files:** change and delete them with your Edit and Write tools, or `git rm` and `git mv`, never
   `sed -i`, `rm`, `echo >` or a script: those are refused. That includes `python3` or `node`
   scripts (or heredocs) that rewrite a file: use Edit, once per change.
-- **Shell scripts:** a script you add under `scripts/` or `deploy/` needs its executable bit:
-  `chmod +x <file>` on disk, and `git update-index --chmod=+x <file>` if it's already staged.
-  ShellCheck it with `shellcheck <files>`, and run its test by path (`scripts/test-<name>.sh`,
-  `deploy/test-<name>.sh`). CI runs every `test-*.sh` in those folders without being told, so
+- **Shell scripts:** a script you add under `scripts/` or `deploy/` needs its executable bit in
+  git: `git add` it, then `git update-index --chmod=+x <file>`. Don't `chmod` it on disk, which
+  fails in your sandbox. ShellCheck it with `shellcheck <files>`, and run its test through bash
+  (`bash scripts/test-<name>.sh`, `bash deploy/test-<name>.sh`), which needs no bit on disk. The
+  test runs the script the same way (`bash "$here/<name>.sh"`, as `scripts/test-factory-why.sh` does). CI runs every `test-*.sh` in those folders without being told, so
   a new test needs no change to `.github/`.
 - **Waiting:** don't wait for CI or anything else with `sleep`, a loop or Monitor: they're refused.
   Push, finish, and return: a failed CI run starts the fixer by itself.
@@ -320,10 +327,11 @@ why you didn't.
 ### The description
 
 When fixing CI or reworking a review, you can't edit the pull request (`gh pr edit` is refused).
-If your change makes its description wrong (a file moved, a behavior it describes changed), or a
-finding is about the description itself, write the whole corrected description to
-`.factory/pr-body.md`, keeping its `Closes #<n>` first line, and the workflow publishes it after
-you finish, with your attempt's comment saying so. Write it only when the description needs to
+The current description is already in `.factory/pr-body-current.md` (empty on a pull request the
+factory didn't open), so there's no need to fetch it. If your change makes it wrong (a file moved, a behavior
+it describes changed), or a finding is about the description itself, copy that file to
+`.factory/pr-body.md` and edit only what changed there, keeping its `Closes #<n>` first line.
+Only `.factory/pr-body.md` is published, after you finish, with your attempt's comment saying so. Write it only when the description needs to
 change: without the file, it stays as it is. On the minor pass, a finding only about the
 description is fixed by that file alone: push nothing for it.
 
