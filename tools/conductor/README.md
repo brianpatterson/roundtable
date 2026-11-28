@@ -147,15 +147,16 @@ write.
 | `conflict` | `resolve-conflicts.yml` |
 | `mention`  | `factory.yml`           |
 
-Every start sends four string inputs:
+Every start sends five string inputs:
 
 - `item`: the Work item's number (the Ticket's, or the pull request's when there's no Ticket);
 - `kind`: one of the kinds above, so a workflow with more than one tells them apart;
 - `sha`: the head commit it was started for, empty before there's a pull request;
 - `attempt`: which Attempt of its kind it is, `minor` for Rework's Minor pass, or empty for a run
-  that isn't an Attempt (a review, a mention).
-
-The Executor names its run from them (`<kind> #<item> <sha7>`, above).
+  that isn't an Attempt (a review, a mention);
+- `name`: the run's name (`<kind> #<item> <sha7>`, above), which the Executor's workflow sets with
+  `run-name: ${{ inputs.name }}`. GitHub's expressions can't cut a commit to seven characters, so
+  `act` sends the name whole (`makeRunName`).
 
 ## What `gather` reads
 

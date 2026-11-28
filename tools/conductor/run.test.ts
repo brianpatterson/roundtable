@@ -325,10 +325,8 @@ function applyWrite(w: World, method: string, path: string, body: Read): boolean
     method === 'POST' &&
     /^\/repos\/o\/r\/actions\/workflows\/[a-z-]+\.yml\/dispatches$/.test(path)
   ) {
-    const inputs = body.field('inputs');
-    const sha = inputs.field('sha').text();
-    const kind = inputs.field('kind').text();
-    const name = `${kind} #${inputs.field('item').text()} ${sha === '' ? '-' : sha.slice(0, 7)}`;
+    // The Executor's workflow names its run with `run-name: ${{ inputs.name }}`.
+    const name = body.field('inputs').field('name').text();
     const parsed = parseRunName(name);
 
     if (parsed === null) return false;
@@ -469,7 +467,7 @@ describe('run', () => {
     assert.deepEqual(w.writes[0]?.body, { labels: ['building'] });
     assert.deepEqual(w.writes[1]?.body, {
       ref: 'main',
-      inputs: { item: '10', kind: 'build', sha: '', attempt: '1' },
+      inputs: { item: '10', kind: 'build', sha: '', attempt: '1', name: 'build #10 -' },
     });
 
     const comment = new Read(w.writes[2]?.body, 'comment').field('body').text();
