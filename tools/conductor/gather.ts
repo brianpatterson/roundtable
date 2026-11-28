@@ -2,13 +2,14 @@
 // and returns GitHub's answers trimmed to the fields `observe` reads. The only code here that reads
 // GitHub (README.md); it decides nothing and reads no clock.
 
-import { closingCommit, includes, readTimeline } from './evidence.ts';
+import { closingCommit, includes, readDeployments, readTicket, readTimeline } from './evidence.ts';
 import { type Json, type JsonObject, Missing, Read, parseJson } from './json.ts';
 import { CONDUCTOR, DISPATCH, MINOR_FINDING, STATE, isMarked } from './markers.ts';
 import {
   type GatheredOpenWorkItem,
   type GatheredWorkItem,
   type OpenWorkItem,
+  type RawWorkItem,
   type UnreadableWorkItem,
   type WorkItemRef,
   isExecutorRun,
@@ -32,6 +33,15 @@ export interface GatherOptions {
    * history fixture needs to observe a past head.
    */
   readonly commits: 'head' | 'all';
+}
+
+/** What `gather` reads for `run` and `why`: every open Work item, and recently merged Tickets. */
+export interface OpenGatherOptions extends GatherOptions {
+  /**
+   * A Ticket closed by a merged pull request since then stays a Work item until its merge is
+   * Deployed: long enough before `at` for `decide` to hand over a merge that never deploys.
+   */
+  readonly mergedSince: Date;
 }
 
 /**
@@ -219,6 +229,24 @@ const LIST_ISSUES = `query($owner: String!, $name: String!, $cursor: String) {
   }
 }`;
 
+// Closed Tickets updated since `$since`, which every one closed since then is: the last close's
+// closer says whether a merged pull request closed it, and which.
+const LIST_CLOSED_ISSUES = `query($owner: String!, $name: String!, $cursor: String, $since: DateTime) {
+  repository(owner: $owner, name: $name) {
+    issues(states: CLOSED, labels: ${JSON.stringify(TICKET_LABELS)}, filterBy: { since: $since }, first: 100, after: $cursor) {
+      ${PAGE}
+      nodes {
+        number
+        closedAt
+        labels(first: 100) { nodes { name } }
+        timelineItems(itemTypes: [CLOSED_EVENT], last: 1) {
+          nodes { ... on ClosedEvent { closer { __typename ... on PullRequest { number merged } } } }
+        }
+      }
+    }
+  }
+}`;
+
 const LIST_PULL_REQUESTS = `query($owner: String!, $name: String!, $cursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: OPEN, first: 100, after: $cursor) {
@@ -302,8 +330,55 @@ const PULL_REQUEST_TIMELINE = `query($owner: String!, $name: String!, $number: I
   }
 }`;
 
-/** Every open Work item: its Ticket, its pull request, or both. */
-export async function listWorkItems(github: GitHub): Promise<WorkItemRef[]> {
+/**
+ * The Tickets a merged pull request closed since `mergedSince`, each with that pull request: they
+ * hold the build slot until the merge is Deployed (ADR-0047). Closed by hand, by a commit or by a
+ * pull request that didn't merge, or longer ago, they aren't listed.
+ */
+async function listMergedTickets(github: GitHub, mergedSince: Date): Promise<WorkItemRef[]> {
+  const nodes = await connection(github, LIST_CLOSED_ISSUES, { since: mergedSince.toISOString() }, [
+    'issues',
+  ]);
+
+  return nodes.flatMap((node): WorkItemRef[] => {
+    const issue = new Read(node, 'closed issue');
+    const closedAt = issue.field('closedAt').optionalTime();
+    const closer = issue.field('timelineItems').field('nodes').items().at(-1)?.field('closer');
+
+    if (closedAt === null || closedAt < mergedSince.getTime()) return [];
+
+    if (closer === undefined || closer.absent()) return [];
+
+    if (closer.field('__typename').text() !== 'PullRequest' || !closer.field('merged').boolean())
+      return [];
+
+    const number = issue.field('number').number();
+
+    const labels = issue
+      .field('labels')
+      .field('nodes')
+      .items()
+      .map((label) => label.field('name').text());
+
+    return [
+      {
+        number,
+        ticket: number,
+        pullRequest: closer.field('number').number(),
+        merged: { building: labels.includes('building') },
+      },
+    ];
+  });
+}
+
+/**
+ * Every open Work item, its Ticket, its pull request, or both; and, with `mergedSince`, every Ticket
+ * a merged pull request closed since then, with that pull request.
+ */
+export async function listWorkItems(
+  github: GitHub,
+  mergedSince: Date | null,
+): Promise<WorkItemRef[]> {
   const tickets = (await connection(github, LIST_ISSUES, {}, ['issues'])).map((node) =>
     new Read(node, 'issue').field('number').number(),
   );
@@ -341,18 +416,27 @@ export async function listWorkItems(github: GitHub): Promise<WorkItemRef[]> {
   // A pull request that closes a listed issue belongs to that issue's Work item: the latest one,
   // when more than one does.
   const items = new Map<number, WorkItemRef>(
-    tickets.map((number) => [number, { number, ticket: number, pullRequest: null }]),
+    tickets.map((number) => [number, { number, ticket: number, pullRequest: null, merged: null }]),
   );
 
   for (const pr of pullRequests.sort((a, b) => a.number - b.number)) {
     const ticket = pr.closes.find((number) => tickets.includes(number));
 
     if (ticket === undefined) {
-      items.set(pr.number, { number: pr.number, ticket: null, pullRequest: pr.number });
+      items.set(pr.number, {
+        number: pr.number,
+        ticket: null,
+        pullRequest: pr.number,
+        merged: null,
+      });
     } else {
-      items.set(ticket, { number: ticket, ticket, pullRequest: pr.number });
+      items.set(ticket, { number: ticket, ticket, pullRequest: pr.number, merged: null });
     }
   }
+
+  const merged = mergedSince === null ? [] : await listMergedTickets(github, mergedSince);
+
+  for (const ref of merged) if (!items.has(ref.number)) items.set(ref.number, ref);
 
   return [...items.values()].sort((a, b) => a.number - b.number);
 }
@@ -807,6 +891,7 @@ export async function gatherWorkItem(github: GitHub, number: number): Promise<Ga
         number,
         ticket: number,
         pullRequest: pullRequests.length === 0 ? null : Math.max(...pullRequests),
+        merged: null,
       };
     } else {
       const closes = numbers('closingIssuesReferences');
@@ -817,7 +902,7 @@ export async function gatherWorkItem(github: GitHub, number: number): Promise<Ga
         );
       }
 
-      ref = { number, ticket: null, pullRequest: number };
+      ref = { number, ticket: null, pullRequest: number, merged: null };
     }
 
     // The runs of its life only: a list from then until now grows by every sweep's run.
@@ -844,21 +929,42 @@ export async function gatherWorkItem(github: GitHub, number: number): Promise<Ga
 }
 
 /**
- * Reads every open Work item. One GitHub fails or refuses to answer about is returned as
- * unreadable, with the reason, and the rest are still read. Fails only when the list itself, or
- * what every Work item shares (deploys, Executor runs), can't be read.
+ * Whether a merged Ticket's merge is Deployed, by Evidence's reading of the deploys, as `observe`
+ * reads it. One whose last close put nothing on `main` (reopened and closed by hand since it was
+ * listed) has no merge left to wait for, so it counts as Deployed too.
+ */
+function mergeDeployed(item: RawWorkItem): boolean {
+  const ticket = readTicket(item);
+  const closing = ticket === null ? null : closingCommit(ticket.timeline);
+
+  return (
+    closing === null ||
+    readDeployments(item).some((deployment) => deployment.commit === closing.commit)
+  );
+}
+
+/**
+ * Reads every open Work item, and every Ticket a merged pull request closed since `mergedSince`
+ * until its merge is Deployed and `building` is off it. One GitHub fails or refuses to answer about
+ * is returned as unreadable, with the reason, and the rest are still read. Fails only when the list
+ * itself, or what every Work item shares (deploys, Executor runs), can't be read.
  */
 export async function gather(
   github: GitHub,
-  options: GatherOptions,
+  options: OpenGatherOptions,
 ): Promise<GatheredOpenWorkItem[]> {
-  const refs = await listWorkItems(github);
+  const refs = await listWorkItems(github, options.mergedSince);
   const shared = await readShared(github, options);
   const gathered: GatheredOpenWorkItem[] = [];
 
   for (const ref of refs) {
     try {
-      gathered.push(await readWorkItem(github, ref, options, shared));
+      const item = await readWorkItem(github, ref, options, shared);
+
+      // Deployed, with nothing left for `act` to take off: no longer a Work item.
+      if (ref.merged !== null && !ref.merged.building && mergeDeployed(item)) continue;
+
+      gathered.push(item);
     } catch (error) {
       gathered.push(unreadable(ref.number, error instanceof Error ? reason(error) : String(error)));
     }

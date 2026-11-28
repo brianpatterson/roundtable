@@ -23,12 +23,18 @@ export function closerCommit(closer: Read): string | null {
 export const isExecutorRun = (run: Read): boolean =>
   run.field('event').optionalText() === 'workflow_dispatch';
 
-/** The open Work items, as `gather` lists them before reading each one. */
+/** The Work items, as `gather` lists them before reading each one. */
 export interface WorkItemRef {
   /** The Ticket's number, or the pull request's when there's no Ticket. */
   readonly number: number;
   readonly ticket: number | null;
   readonly pullRequest: number | null;
+  /**
+   * Set for a Ticket listed because a merged pull request closed it, until its merge is Deployed:
+   * whether it's labeled `building`, which keeps it listed once Deployed until `act` takes it off.
+   * `null` for an open Work item, and for one recorded as a history fixture.
+   */
+  readonly merged: { readonly building: boolean } | null;
 }
 
 export interface RawWorkItem {

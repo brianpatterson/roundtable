@@ -465,6 +465,39 @@ describe('what ADR-0075 changes', () => {
     assert.match(late.reason, /c0ffee1/);
     expect(merged(180), 'merged: nothing', { ...policy, undeployedMinutes: 240 });
   });
+
+  /** Ticket #10 as `gather` lists it once its pull request merged `minutes` ago: closed, with the merge. */
+  const mergedTicket = (minutes: number, deployed: boolean) => {
+    const merge = { at: ago(minutes), commit: 'c0ffee1234567', deployed: known(deployed) };
+
+    return item({
+      ticket: known(building({ open: false, closed: { merged: true, ...merge } })),
+      pullRequest: known(pullRequest({ status: 'merged', merged: merge })),
+    });
+  };
+
+  const next = item({ number: 12, ticket: known(ticket({ number: 12 })) });
+
+  test('a closed Ticket whose merge is not Deployed holds the build slot, as dispatch.sh does', () => {
+    const [merged, waiting] = all([mergedTicket(30, false), next]);
+
+    assert.equal(merged && outcome(merged), 'merged: nothing');
+    assert.equal(waiting && outcome(waiting), 'waiting: nothing');
+    assert.match(waiting?.reason ?? '', /#10 is in flight until it is Deployed/);
+
+    const [deployed, started] = all([mergedTicket(30, true), next]);
+
+    assert.equal(deployed && outcome(deployed), 'deployed: nothing');
+    assert.equal(started && outcome(started), 'building: start build');
+  });
+
+  test("a closed Ticket's merge not Deployed after the policy's 3 hours is handed over, naming the merge commit and the wait, and frees the slot", () => {
+    const [late, started] = all([mergedTicket(200, false), next]);
+
+    assert.equal(late && outcome(late), 'needs-human: hand-over');
+    assert.match(late?.reason ?? '', /merge c0ffee1 is not Deployed 200 minutes after it merged/);
+    assert.equal(started && outcome(started), 'building: start build');
+  });
 });
 
 describe("a pull request: attempt.sh's and sweep-prs.sh's cases", () => {

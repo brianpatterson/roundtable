@@ -10,7 +10,7 @@
     "item": 135,
     "at": "2026-11-22T23:21:25.000Z",
     "kind": "record",
-    "fault": "The dispatcher said #134 was in flight; #135's build started when #134 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "fault": "The dispatcher said #134 was in flight; #135's build started when #134 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment. It still differs with gather keeping a merged Ticket in view until Deployed (#302): a fixture records one Work item, so the replay has only the dispatcher's word that #134 was in flight, never its deploy.",
     "action": { "type": "nothing" }
   },
   {
@@ -66,7 +66,7 @@
     "item": 222,
     "at": "2026-11-25T23:05:21.000Z",
     "kind": "record",
-    "fault": "The dispatcher said #221 was in flight; #222's build started when #221 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "fault": "The dispatcher said #221 was in flight; #222's build started when #221 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment. It still differs with gather keeping a merged Ticket in view until Deployed (#302): a fixture records one Work item, so the replay has only the dispatcher's word that #221 was in flight, never its deploy.",
     "action": { "type": "nothing" }
   },
   {
@@ -80,7 +80,7 @@
     "item": 255,
     "at": "2026-11-26T17:56:24.000Z",
     "kind": "record",
-    "fault": "The dispatcher said #254 was in flight; #255's build started when #254 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "fault": "The dispatcher said #254 was in flight; #255's build started when #254 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment. It still differs with gather keeping a merged Ticket in view until Deployed (#302): a fixture records one Work item, so the replay has only the dispatcher's word that #254 was in flight, never its deploy.",
     "action": { "type": "nothing" }
   },
   {
@@ -101,7 +101,7 @@
     "item": 256,
     "at": "2026-11-26T18:17:26.000Z",
     "kind": "record",
-    "fault": "The dispatcher said #255 was in flight; #256's build started when #255 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "fault": "The dispatcher said #255 was in flight; #256's build started when #255 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment. It still differs with gather keeping a merged Ticket in view until Deployed (#302): a fixture records one Work item, so the replay has only the dispatcher's word that #255 was in flight, never its deploy.",
     "action": { "type": "nothing" }
   },
   {
@@ -136,7 +136,7 @@
     "item": 275,
     "at": "2026-11-27T11:14:41.000Z",
     "kind": "record",
-    "fault": "The dispatcher said #273 was in flight; #275's build started when #273 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment.",
+    "fault": "The dispatcher said #273 was in flight; #275's build started when #273 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment. It still differs with gather keeping a merged Ticket in view until Deployed (#302): a fixture records one Work item, so the replay has only the dispatcher's word that #273 was in flight, never its deploy.",
     "action": { "type": "nothing" }
   },
   {

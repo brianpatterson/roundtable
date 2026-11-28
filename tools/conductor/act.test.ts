@@ -236,6 +236,70 @@ describe('a Hand-over and a withdrawn Approval', () => {
   });
 });
 
+describe('a merged Ticket', () => {
+  const merge = { at: AT, commit: 'c0ffee1234567', deployed: known(true) };
+
+  const closed = state(
+    ticket({
+      labels: ['ready', 'building'],
+      open: false,
+      closed: { merged: true, ...merge },
+      building: { since: AT },
+    }),
+    pullRequest({ status: 'merged', merged: merge }),
+  );
+
+  test('keeps `building` while its merge waits for a deploy', () => {
+    const writes = planned(
+      decision(10, 'merged', NOTHING, 'It waits for a deploy.'),
+      closed,
+      surface({ stateComment: showing('merged', 'It waits for a deploy.') }),
+    );
+
+    assert.deepEqual(writes, []);
+  });
+
+  test('has `building` taken off once the deploy includes its merge', () => {
+    const writes = planned(
+      decision(10, 'deployed', NOTHING, 'It is Deployed.'),
+      closed,
+      surface({ stateComment: showing('deployed', 'It is Deployed.') }),
+    );
+
+    assert.deepEqual(
+      writes.map((write) => write.what),
+      ['unlabel #10 building'],
+    );
+  });
+
+  test('is labeled `needs-human` when its merge is handed over, and never gets `building` once closed', () => {
+    const handedOver = planned(
+      decision(10, 'needs-human', { type: 'hand-over', reason: 'It is yours.' }, 'It is yours.'),
+      closed,
+      surface({ said: '<!-- factory-conductor -->\nIt is yours.' }),
+    );
+
+    assert.deepEqual(handedOver.map((write) => write.what).slice(0, 2), [
+      'label #10 needs-human',
+      'unlabel #10 building',
+    ]);
+
+    const unlabeled = state(
+      ticket({ labels: ['ready'], open: false, closed: { merged: true, ...merge } }),
+      pullRequest({ status: 'merged', merged: merge }),
+    );
+
+    assert.deepEqual(
+      planned(
+        decision(10, 'merged', NOTHING, 'It waits for a deploy.'),
+        unlabeled,
+        surface({ stateComment: showing('merged', 'It waits for a deploy.') }),
+      ),
+      [],
+    );
+  });
+});
+
 describe('the state comment', () => {
   const d = decision(10, 'waiting', NOTHING, 'It is blocked by #3.');
   const s = state(ticket(), null);
