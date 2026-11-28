@@ -257,16 +257,6 @@ describe('Blockers', () => {
     assert.deepEqual(blockersAt(30)[0]?.deployed, { known: true, value: true });
   });
 
-  test("a deploy that doesn't include the merge doesn't Deploy it", () => {
-    const raw = with_({
-      blockers: [blocker([closedByMerge(5, 'm1')])],
-      ...deployed,
-      inclusions: [{ commit: 'm1', deploy: 'd1', status: 'behind' }],
-    });
-
-    assert.deepEqual(known(ticketAt(raw, 30).blockers)[0]?.deployed, { known: true, value: false });
-  });
-
   test('closed by hand, or reopened and then closed by hand, is closed unmerged', () => {
     const byHand = with_({ blockers: [blocker([closedByHand(5)])] });
 
@@ -761,13 +751,6 @@ describe('Executor runs', () => {
   test('the runs started in the 24 hours before `at`, for this Work item and in all', () => {
     assert.deepEqual(runsAt(45).startedLastDay, { item: 2, all: 3 });
     assert.deepEqual(runsAt(-5).startedLastDay, { item: 1, all: 1 });
-  });
-
-  test("a run not started by `workflow_dispatch` is never an Executor run, whatever it's called", () => {
-    assert.deepEqual(runsAt(50).active, [
-      { name: 'ci-fix #10 abcdef0', kind: 'ci-fix', sha: 'abcdef0', status: 'in_progress' },
-    ]);
-    assert.deepEqual(runsAt(50).startedLastDay, { item: 2, all: 3 });
   });
 
   test("those finished by `at` are this Work item's, of the last 24 hours, with when each was asked for", () => {

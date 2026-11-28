@@ -10,7 +10,10 @@ import {
   CHANGES_NEEDED,
   CONDUCTOR,
   DONE,
+  FIXING_MINOR,
   READY_FOR_YOU,
+  REVIEWING,
+  REWORKING,
   STATE,
   WITH_MINOR,
   WORKING,
@@ -163,6 +166,25 @@ function reviewedDescription(pr: PullRequestState, head: string): string {
 }
 
 /**
+ * The description of a pending status. A Review or Rework start is written in the words Review and
+ * Rework write (`REVIEWING`, `REWORKING` with its Attempt, `FIXING_MINOR`), so Evidence reads what
+ * `act` writes as the step it shows; any other state is `Working: <state>`, which reads as no step.
+ */
+function workingDescription(decision: Decision): string {
+  const { action } = decision;
+
+  if (decision.state === 'reviewing') return REVIEWING;
+
+  if (decision.state !== 'reworking') return `${WORKING}${decision.state}`;
+
+  if (action.type !== 'start') return REWORKING;
+
+  if (action.minor) return FIXING_MINOR;
+
+  return action.attempt === null ? REWORKING : `${REWORKING}, attempt ${action.attempt}`;
+}
+
+/**
  * The `factory` status for a pull request's head (ADR-0063): success when it's the Owner's turn,
  * error when the Executor run of this head that finished last stopped, pending otherwise.
  */
@@ -187,10 +209,9 @@ export function factoryStatus(
   if (decision.ownersTurn === true)
     return { state: 'success', description: yourTurn(decision.state), url: null };
 
-  // `Working: reviewing` is `REVIEWING`, the word Review writes: Evidence reads both the same.
   const working: FactoryStatus = {
     state: 'pending',
-    description: `${WORKING}${decision.state}`,
+    description: workingDescription(decision),
     url: null,
   };
 

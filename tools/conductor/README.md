@@ -36,9 +36,12 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
   whether a human wrote them, timeline events (labels, edits, closes and what closed them), the
   factory's marker comments with their kind, Attempt, Minor pass and commit, `factory` statuses
   with what each means, named Executor runs, and when each merge was Deployed. It is pure, and
-  the only code that knows GitHub's shapes and parses the words the factory leaves there: every
-  marker and status description is a constant in `markers.ts`, which `act` writes from and
-  Evidence reads, so a change of wording is made once. Each reader returns every event of its kind
+  the only code that knows GitHub's shapes and parses the words the factory leaves there. The
+  first line of every marker comment and every `factory` status description is a constant in
+  `markers.ts`, which `act` writes from and Evidence reads, so a change of that wording is made
+  once (`markers.test.ts` checks each still appears in `.github/`). The rest of what Evidence
+  parses in a comment's body (the reviewer's verdict heading, its `<sub>Commit` footer, the commit
+  an Attempt names) stays in `evidence.ts`, next to the reader that uses it. Each reader returns every event of its kind
   and throws `Missing` for what it can't read. `observe` and the recorder (`record.ts`) both read
   through it, so the history test compares `decide` with the factory's past, not two parsers.
 - **`observe(raw, at)`** (`observe.ts`) builds the Work item's state (`state.ts`) **as it was at

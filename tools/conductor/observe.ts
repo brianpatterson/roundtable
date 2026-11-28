@@ -14,6 +14,7 @@ import {
   WORKFLOW,
   checksOf,
   closingCommit,
+  fact,
   headAt,
   latestEvent,
   readBlockers,
@@ -50,15 +51,6 @@ import type {
 } from './state.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
-
-/** A part of the state, or `unknown` with what stopped it being read. */
-function fact<T>(read: () => T): Fact<T> {
-  try {
-    return { known: true, value: read() };
-  } catch (error) {
-    return { known: false, missing: error instanceof Error ? error.message : String(error) };
-  }
-}
 
 const iso = (time: number): string => new Date(time).toISOString();
 

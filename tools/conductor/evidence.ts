@@ -30,8 +30,11 @@ import { type RawWorkItem, closerCommit, isExecutorRun } from './raw.ts';
 import { type RunKind, parseRunName } from './run-name.ts';
 import type { CommitStatus, Fact } from './state.ts';
 
-/** A part of an event that may not read, without stopping the rest of the event. */
-function fact<T>(read: () => T): Fact<T> {
+/**
+ * A part that may not read, or `unknown` with what stopped it, without stopping the rest: of an
+ * event here, of the state in `observe`.
+ */
+export function fact<T>(read: () => T): Fact<T> {
   try {
     return { known: true, value: read() };
   } catch (error) {

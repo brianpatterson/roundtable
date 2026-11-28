@@ -354,6 +354,29 @@ describe('the factory status', () => {
     assert.deepEqual(statusMeaning(described(reviewing, pullRequest())), {
       kind: 'review-started',
     });
+
+    const reworking = (attempt: number | null, minor: boolean) =>
+      statusMeaning(
+        described(
+          decision(10, 'reworking', {
+            type: 'start',
+            executor: 'rework',
+            item: 10,
+            head: HEAD,
+            attempt,
+            minor,
+          }),
+          pullRequest(),
+        ),
+      );
+
+    assert.deepEqual(reworking(2, false), { kind: 'rework-started', attempt: 2 });
+    assert.deepEqual(reworking(null, true), { kind: 'minor-pass-started' });
+    assert.equal(
+      statusMeaning(described(decision(10, 'fixing', NOTHING), pullRequest())),
+      null,
+      'a state that is no step of a Review shows none',
+    );
     assert.equal(
       statusMeaning(described(decision(10, 'needs-human', NOTHING), pullRequest())),
       null,

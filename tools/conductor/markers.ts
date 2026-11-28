@@ -1,7 +1,9 @@
 // The strings the factory leaves on GitHub as evidence of a step: the first line of each marker
 // comment a workflow leaves, and the `factory` status's descriptions. Named once here, with the
 // exact strings the scripts in `.github/` write (`markers.test.ts` checks each still appears
-// there). `evidence.ts` parses them; nothing else reads them.
+// there). `evidence.ts` parses them, `act` writes the statuses and its own comments, and `gather`
+// uses the markers only to pick out and trim the comments it keeps, parsing none of them. The rest of a comment's body that
+// Evidence parses (the verdict heading, the `<sub>Commit` footer) stays in `evidence.ts`.
 
 /** The CI fixer's comment after each Attempt (`attempt.sh`, ADR-0028). */
 export const CI_FIX = '<!-- factory-ci-fix -->';
