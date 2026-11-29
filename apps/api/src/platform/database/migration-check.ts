@@ -116,6 +116,7 @@ const hasDefault =
 function captures(re: RegExp, text: string): readonly [string, string] | undefined {
   const match = re.exec(text);
 
+  // Stryker disable next-line StringLiteral: every pattern's first group always takes part in a match, and callers read the second only from patterns whose second group always does
   return match ? [match[1] ?? '', match[2] ?? ''] : undefined;
 }
 
@@ -206,6 +207,7 @@ function alterTableAction(table: string, action: string): Change[] {
 
 /** `"public"."Rounds"` → `Rounds`, `Rounds` → `rounds`: how Postgres resolves the name. */
 function name(raw: string) {
+  // Stryker disable next-line OptionalChaining: topLevel always returns at least one part, so at(-1) is never undefined
   const last = topLevel(raw.trim(), '.').at(-1)?.trim() ?? raw;
 
   return last.startsWith('"') ? last.slice(1, -1).replaceAll('""', '"') : last.toLowerCase();

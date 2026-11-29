@@ -134,6 +134,37 @@ describe('classifyMigration', () => {
     ],
     ['UPDATE "rounds" SET "status" = \'done\'', []],
     ['GRANT SELECT ON "rounds" TO someone', []],
+    ['ALTER TABLE "rounds" ALTER COLUMN "status" SET DEFAULT \'a\'', []],
+    // Names: spaces around a schema's dot, a doubled quote inside a quoted identifier.
+    ['DROP TABLE "public" . "rounds"', [{ kind: 'drop-table', table: 'rounds' }]],
+    ['CREATE TABLE "Say""Hi" ("id" uuid)', [{ kind: 'create-table', table: 'Say"Hi' }]],
+    // Only a trailing CASCADE or RESTRICT is the DROP's option, not a name that starts like one.
+    [
+      'DROP TABLE "rounds", restricted_notes',
+      [
+        { kind: 'drop-table', table: 'rounds' },
+        { kind: 'drop-table', table: 'restricted_notes' },
+      ],
+    ],
+    // Commas and dots split a list only outside quoted identifiers, strings and parentheses.
+    [
+      'DROP TABLE "a,b", "c.d"',
+      [
+        { kind: 'drop-table', table: 'a,b' },
+        { kind: 'drop-table', table: 'c.d' },
+      ],
+    ],
+    [
+      'ALTER TABLE "rounds" ADD COLUMN "notes" text DEFAULT \'x, DROP COLUMN legacy\'',
+      [{ kind: 'add-column', table: 'rounds', column: 'notes', notNullWithoutDefault: false }],
+    ],
+    [
+      'ALTER TABLE "rounds" ADD COLUMN "amount" numeric(10, 2) NOT NULL, DROP COLUMN "legacy"',
+      [
+        { kind: 'add-column', table: 'rounds', column: 'amount', notNullWithoutDefault: true },
+        { kind: 'drop-column', table: 'rounds', column: 'legacy' },
+      ],
+    ],
   ])('%s', (sql, changes) => {
     expect(classifyMigration(sql)).toEqual([{ sql, changes }]);
   });
