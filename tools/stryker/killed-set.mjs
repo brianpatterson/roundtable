@@ -13,20 +13,25 @@
 //   node killed-set.mjs compare <base mutation.json> <head mutation.json>
 //     Prints what the base kills that the head doesn't, and exits 1 if there's any.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import console from 'node:console';
 import process from 'node:process';
+import { pathToFileURL } from 'node:url';
 
 // Stryker counts a timed-out mutant as detected, like a killed one.
 const detected = new Set(['Killed', 'Timeout']);
 
-/** A source file Stryker may mutate: under src/, TypeScript, not a test, not a re-export. */
+/**
+ * A source file Stryker may mutate: under src/, TypeScript, not a test, a re-export, test support
+ * or a Drizzle table (`--mutate` replaces the configs' excludes, so the main ones are repeated here).
+ */
 function mutable(file) {
   return (
     /^src\/.+\.tsx?$/.test(file) &&
     !/\.test\.tsx?$/.test(file) &&
-    !/(^|\/)index\.ts$/.test(file) &&
+    !/(^|\/)(index|schema|columns|test-setup)\.ts$/.test(file) &&
+    !/(^|\/)testing\//.test(file) &&
     !file.includes('..')
   );
 }
@@ -121,7 +126,7 @@ export function compare(base, head) {
   return { killed: before.size, lost: [...before].filter((k) => !after.has(k)).sort() };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [command, ...args] = process.argv.slice(2);
 
   if (command === 'targets' && args.length >= 3) {

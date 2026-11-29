@@ -71,12 +71,15 @@ as_app() {
 
 say() { echo "#$1: $2"; }
 
-# How many unexpired artifacts named $1 the workflow runs $2 (ids, one per line) left.
+# How many unexpired artifacts named $1 the workflow runs $2 (ids, one per line) left. Fails
+# when a read does: the caller assigns the count first, so set -e stops the decision.
 artifacts() {
-  local name=$1 run count=0
+  local name=$1 run n count=0
   for run in $2; do
-    count=$((count + $("$GH" api "repos/$repo/actions/runs/$run/artifacts" \
-      --jq "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | length")))
+    n=$("$GH" api "repos/$repo/actions/runs/$run/artifacts" \
+      --jq "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | length") || return 1
+    [[ $n =~ ^[0-9]+$ ]] || return 1
+    count=$((count + n))
   done
   echo "$count"
 }
@@ -96,7 +99,7 @@ The factory won't merge this Mutation pull request itself: $reason. It's yours t
 }
 
 decide() {
-  local number=$1 pr sha branch ticket state labels files outside flagged removes behind checks status review mergeable runs
+  local number=$1 pr sha branch ticket state labels files outside flagged removes behind checks status review mergeable runs reports kept
 
   pr=$("$GH" api "repos/$repo/pulls/$number")
   sha=$(jq -r .head.sha <<<"$pr")
@@ -175,11 +178,13 @@ decide() {
   # killed-set-kept only when the killed-set check passed.
   runs=$("$GH" api "repos/$repo/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
     --jq '.workflow_runs[] | select(.name == "CI") | .id')
-  if [ "$(artifacts mutation-check "$runs")" -eq 0 ]; then
+  reports=$(artifacts mutation-check "$runs")
+  kept=$(artifacts killed-set-kept "$runs")
+  if [ "$reports" -eq 0 ]; then
     to_owner "$number" "$sha" "CI's Stryker run on the ticket's file left no report, so nothing checked its mutants"
     return 0
   fi
-  if [ -n "$removes" ] && [ "$(artifacts killed-set-kept "$runs")" -eq 0 ]; then
+  if [ -n "$removes" ] && [ "$kept" -eq 0 ]; then
     to_owner "$number" "$sha" "a removed line held a test or an assertion, in $removes, and CI's killed-set check didn't show that the remaining tests still detect every mutant they detected"
     return 0
   fi

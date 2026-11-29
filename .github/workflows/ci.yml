@@ -175,7 +175,8 @@ jobs:
   mutation:
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/issue-')
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    # Three Stryker runs of up to 25 minutes, plus setup.
+    timeout-minutes: 95
     continue-on-error: true
     permissions:
       contents: read
@@ -278,8 +279,9 @@ jobs:
           pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force
           mkdir -p "$RUNNER_TEMP/killed-set"
           mv "apps/$APP/reports/mutation/mutation.json" "$RUNNER_TEMP/killed-set/base.json"
-          # The pull request's tests run next, and could rewrite this file. A step's output they can't.
-          echo "sha=$(sha256sum "$RUNNER_TEMP/killed-set/base.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          cp tools/stryker/killed-set.mjs "$RUNNER_TEMP/killed-set/killed-set.mjs"
+          # The pull request's tests run next, and could rewrite these files. A step's output they can't.
+          (cd "$RUNNER_TEMP/killed-set" && echo "sums=$(sha256sum base.json killed-set.mjs | base64 -w0)") >> "$GITHUB_OUTPUT"
       # Always, so the runs below see the head's tests even when the base's run failed or timed out.
       - name: Put the head's tests back
         if: ${{ !cancelled() && steps.killed.outputs.mutate != '' }}
@@ -328,13 +330,15 @@ jobs:
         if: ${{ !cancelled() && steps.killed-head.outcome == 'success' }}
         continue-on-error: true
         env:
-          BASE_SHA: ${{ steps.killed-base.outputs.sha }}
+          SUMS: ${{ steps.killed-base.outputs.sums }}
         run: |
           set -o pipefail
-          # The base's report as its run left it, before any of the pull request's tests ran.
-          echo "$BASE_SHA  $RUNNER_TEMP/killed-set/base.json" | sha256sum --check --strict
-          node tools/stryker/killed-set.mjs compare "$RUNNER_TEMP/killed-set/base.json" "$RUNNER_TEMP/killed-set/head.json" |
-            tee "$RUNNER_TEMP/killed-set/verdict.txt" "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP/killed-set"
+          # The base's report and the comparator as they were before any of the pull request's tests ran.
+          base64 -d <<<"$SUMS" | sha256sum --check --strict
+          node killed-set.mjs compare base.json head.json | tee verdict.txt "$GITHUB_STEP_SUMMARY"
+          # A comparator that printed nothing passed nothing.
+          grep -q "still detect all" verdict.txt
       # Uploaded only when nothing was lost: mutation-merge.sh reads its presence as the verdict.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.killed-compare.outcome == 'success' }}

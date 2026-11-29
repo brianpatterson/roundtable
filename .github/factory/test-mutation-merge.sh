@@ -122,6 +122,14 @@ echo '{"artifacts":[{"name":"killed-set-kept","expired":false}]}' >"$work/artifa
 expect_in "nor one on another workflow's run" "$(run 17)" "#17: the Owner's (a removed line held a test"
 echo '{"artifacts":[{"name":"mutation-check","expired":false},{"name":"killed-set-kept","expired":false}]}' >"$work/artifacts-817.json"
 expect_in "a removed test with the verdict merges" "$(run 17)" "#17: merge"
+good 21
+edit files-21.json '.[0].patch = "@@ -3 +3 @@\n-  expect(a).toBe(1);\n+  expect(a).toBe(2);"'
+rm "$work/artifacts-821.json"
+status=0
+output=$(run 21) || status=$?
+case "$output" in *"#21: merge"* | *"#21: the Owner"*) fail "a failed artifacts read still reached a decision: $output" ;; esac
+[ "$status" -ne 0 ] || fail "a failed artifacts read exits 0"
+case "$(calls)" in *"pr merge"*) fail "it merged after a failed artifacts read" ;; esac
 good 20
 edit files-20.json '.[0].patch = "@@ -3 +3 @@\n-  expect(a).toBe(1);\n+  expect(a).toBe(2);"'
 echo '{"artifacts":[{"name":"mutation-check","expired":false}]}' >"$work/artifacts-820.json"

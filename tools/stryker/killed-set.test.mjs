@@ -2,7 +2,7 @@
 // scripts/test-stryker-killed-set.sh, which CI's script tests run.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -38,7 +38,13 @@ const imports = [
   "import { seed } from './helpers.test';",
   "import { missing } from './missing';",
   "import type { Thing } from '../../../outside';",
+  "import { table } from './schema';",
+  "import { fake } from '../../shared/testing/fake-api';",
 ];
+
+write('src/modules/a/schema.ts');
+
+write('src/shared/testing/fake-api.ts');
 
 write('src/modules/a/A.test.tsx', [...imports, "import { format } from './format.js';"].join('\n'));
 
@@ -185,5 +191,16 @@ test('the command line: compare exits 1 with the lost mutants, 0 without', () =>
       { encoding: 'utf8' },
     ).trim(),
     'src/modules/a/A.tsx,src/modules/a/format.ts,src/shared/api.ts',
+  );
+});
+
+test('the command line runs through a symlink and a path with a space in it', () => {
+  const dir = join(app, 'a dir');
+
+  mkdirSync(dir);
+  symlinkSync(join(import.meta.dirname, 'killed-set.mjs'), join(dir, 'killed-set.mjs'));
+  assert.throws(
+    () => execFileSync('node', [join(dir, 'killed-set.mjs')], { encoding: 'utf8', stdio: 'pipe' }),
+    (error) => error.status === 2 && /usage/.test(error.stderr),
   );
 });

@@ -48,9 +48,10 @@ Option 3.
   test the pull request wrote has run. `killed-set.mjs compare` then lists every mutant (same file,
   place, mutator and replacement) that the base's run detected, Killed or Timeout, and the head's
   didn't, within those files. Only when that list is empty does the job upload the
-  `killed-set-kept` artifact. The base's report is written before the pull request's tests run,
-  and its SHA-256 goes into a step output, which those tests can't change; the comparison checks
-  the file against it.
+  `killed-set-kept` artifact. The base's report, and a copy of the comparator, are written before
+  the pull request's tests run. Their SHA-256 sums go into a step output, which those tests can't
+  change, and the comparison checks both files against them, runs that copy, and passes only on
+  its "still detect all" line.
 - **The gate.** In `mutation-merge.sh`, a removed line that held a test or an assertion no longer
   sends a pull request to the Owner by itself. Once CI has finished, the pull request also needs
   `killed-set-kept` on CI's run on its head. Without it (a mutant lost, a run that failed or timed
@@ -70,10 +71,11 @@ skips; no Stryker comments; up to date with main; green; reviewed ✅.
   when nothing it removed was doing work the rest doesn't. The Owner sees only the ones where
   something was lost, or the check couldn't run.
 - Those pull requests take longer in CI: up to two more Stryker runs, on more files than the
-  ticket's. The web app's take seconds; the API's minutes. The job's limit goes from 40 to 80
-  minutes, and each run keeps its own 25-minute limit. Pull requests that only add lines run nothing
+  ticket's. The web app's take seconds; the API's minutes. The job's limit goes from 40 to 95
+  minutes, three runs of up to 25 minutes each plus setup. Pull requests that only add lines run nothing
   more.
-- The check covers only the source files the shrinking tests import directly. It doesn't follow
+- The check covers only the source files the shrinking tests import directly (`from '…'`; not
+  side-effect imports, `vi.mock` or dynamic `import()`). It doesn't follow
   what those files import in turn, imports through a path alias, or an `index.ts` re-export (a
   component imported from `design-system/` isn't mutated). So a removed test whose only unique kill
   was elsewhere passes: if `Rounds.test.tsx` lost the assertions that kill `Chip`'s mutants, `Chip`
