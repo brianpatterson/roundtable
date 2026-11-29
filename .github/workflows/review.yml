@@ -174,7 +174,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pick.outputs.pr }}
         run: |
-          branch=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
+          # A failed read means no check, never a failed select, which would stop every review;
+          # mutation-merge.sh hands over a pull request reviewed with no check (ADR-0084).
+          branch=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName) || exit 0
           [[ "$branch" =~ ^claude/issue-([0-9]+)- ]] || exit 0
           ticket=$(gh issue view "${BASH_REMATCH[1]}" -R "$GITHUB_REPOSITORY" --json labels,title) || exit 0
           jq -e 'any(.labels[]; .name == "mutation")' <<<"$ticket" >/dev/null || exit 0
@@ -225,7 +227,8 @@ jobs:
   # socket (Docker's included), and nothing writable but Stryker's own folders. So nothing they
   # start outlives them to read the Claude token, write the Actions cache or set an output. Before
   # the last run, the working tree must hold nothing but what the check and the agent write, and
-  # node_modules is installed again, so nothing the agent's sandbox let a test change carries over.
+  # node_modules is copied from the store again (both installs copy rather than hard-link, so the
+  # store is never written through it), so nothing the agent's sandbox let a test change carries over.
   # A failure anywhere means no status, never a red Review; only a suspicious agent run fails it,
   # as the reviewer's own does.
   verify:
@@ -325,8 +328,11 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      # Copied from the store, not hard-linked: a test that writes into node_modules (the agent's
+      # sandbox lets it) would otherwise change the store, and the reinstall before the last run
+      # would link the change straight back. Only the flag sets this; pnpm ignores the variable.
       - if: steps.find.outputs.disables != ''
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --package-import-method=copy
       - name: Switch the comments off
         if: steps.find.outputs.disables != ''
         env:
@@ -438,9 +444,10 @@ jobs:
             echo "::error::apps/$APP/$FILE changed after its comments were switched off."
             exit 1
           }
-          # And node_modules, which git doesn't track, from the store again.
+          # And node_modules, which git doesn't track, copied from the store again (see the first
+          # install: nothing written into the copies reached the store).
           find . -name node_modules -type d -prune -exec rm -rf {} +
-          pnpm install --frozen-lockfile --offline
+          pnpm install --frozen-lockfile --offline --package-import-method=copy
           rm -rf .stryker-tmp "apps/$APP/reports"
           # Hidden from it: the job's temporary files (the agent's output among them) and Claude's own.
           SANDBOX_HIDE="$RUNNER_TEMP $HOME/.claude $HOME/.claude.json" \
@@ -678,10 +685,16 @@ jobs:
   # The factory status once the review is over (ADR-0063): done, unless Rework takes the pull
   # request from here and sets its own, or stopped if the review didn't finish. A job of its own, so
   # the reviewer's job, which runs the agent, gets no permission to set statuses. A review cancelled
-  # for a newer commit leaves its commit alone: the pull request page shows only the newest.
+  # for a newer commit leaves its commit alone: the pull request page shows only the newest. So does
+  # one the disable check skipped for the same reason: its verify job cancelled by a newer run, or
+  # the head moved on before disables-status (ADR-0084), when that newer run sets the status.
   status:
-    needs: [select, review]
-    if: always() && needs.select.outputs.pr != '' && needs.review.result != 'cancelled' && needs.select.outputs.conductor != 'true'
+    needs: [select, verify, disables-status, review]
+    if: >-
+      always() && needs.select.outputs.pr != '' && needs.review.result != 'cancelled' &&
+      needs.select.outputs.conductor != 'true' &&
+      (needs.select.outputs.verify_file == '' ||
+        (needs.verify.result != 'cancelled' && needs.disables-status.outputs.current == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

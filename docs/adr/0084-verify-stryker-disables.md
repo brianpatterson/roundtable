@@ -95,7 +95,9 @@ Option 4.
   - Claude Code's sandbox does let what the agent runs, the pull request's tests included, write
     the working tree. So before the last run the tree must differ from the commit only by the
     ticket's file, the agent's `*.verify.test.*` files and what Stryker and Vite write, and the
-    ticket's file must match the copy saved when its comments were switched off. `node_modules`, which git doesn't track, is installed again from the store.
+    ticket's file must match the copy saved when its comments were switched off. `node_modules`, which git doesn't track, is copied from the store again. Both installs copy
+    (`--package-import-method=copy`) rather than hard-link, so a test that writes into
+    `node_modules` changes only its copy, never the store the reinstall reads.
 
   The check's script, the sandbox, the agent's instructions, the denial report and the secret guard
   are copied from main to outside the working tree, where nothing sandboxed can change them. The
