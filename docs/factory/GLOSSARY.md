@@ -59,7 +59,7 @@ workflows are what's true.
   headings, built into one pull request that closes it.
 - **User report**: a Ticket filed from a user's report in the app. The report itself stays
   private: the factory reads it only while building, and never quotes it.
-- **Verifier**: the agent in Review's `verify` job (between two Stryker jobs) that tries to write tests killing the mutants a
+- **Verifier**: the agent in Review's `verify` job, between its two Stryker runs, that tries to write tests killing the mutants a
   Mutation pull request's disable comments hide. It decides nothing: Stryker does (ADR-0084).
 - **Work item** _(planned, ADR-0075)_: a Ticket and its pull request, followed together from
   Approval to Deployed. A pull request with no Ticket (Dependabot's, the Owner's) is a Work item

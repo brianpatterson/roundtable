@@ -39,11 +39,11 @@ removed tests with Stryker's verdict. This does the same for disables.
 
 Option 4.
 
-- **Where.** Three jobs in the Review workflow, before the review, on a Mutation ticket's pull
+- **Where.** A `verify` job in the Review workflow, before the review, on a Mutation ticket's pull
   request whose diff adds `Stryker disable` to the ticket's file and changes nothing but module test
-  files and that file (`select` reads both from GitHub's diff; anything wider can't merge itself
-  anyway). They're part of the review Executor the Conductor already starts, so the budget
-  (ADR-0076) covers them, and they need no new kind of Executor.
+  files and that file, none of them named `*.verify.test.*` (`select` reads that from GitHub's diff;
+  anything wider can't merge itself anyway). It's part of the review Executor the Conductor already
+  starts, so the budget (ADR-0076) covers it, and it needs no new kind of Executor.
 - **The comments it checks.** `tools/stryker/disables.mjs find` lists what the pull request adds to
   the ticket's file. Only `// Stryker disable next-line <Mutator>[,<Mutator>…]: <reason>` on a line of
   its own counts. Any other change to the file (code, a block `disable`, `all`, a comment after code)
@@ -53,32 +53,37 @@ Option 4.
   mutates the ticket's file twice, and the same check decides each time: every comment hides at
   least one mutant and all of them survive (`Survived` or `NoCoverage`; `Killed`, `Timeout`,
   `Ignored` and errors don't count).
-  - `verify-tests`, holding no secret, runs Stryker with the pull request's tests.
-  - Only if that passes does `verify` start the verifier agent (`.github/factory/verifier.md`,
-    Opus, 80 turns). It may only write `*.verify.test.ts(x)` files under the app's `src/` and run
-    the app's `test src/…` and `test:mutation` scripts, through its Bash tool, inside its bubblewrap
-    sandbox. Its test files leave as the `verify-tests` artifact, plainly named, small and past the
-    secret guard. Its own account of each comment goes in the job summary, for the Owner only.
-  - `verify-again`, holding no secret, puts those files in place (never over a file the pull request
-    has) and runs Stryker once more.
+  - First with the pull request's tests.
+  - Only if that passes does the verifier agent start (`.github/factory/verifier.md`, Opus, 80
+    turns). It may only write `*.verify.test.ts(x)` files under the app's `src/` and run the app's
+    `test src/…` and `test:mutation` scripts. Its account of each comment goes in the job summary,
+    for the Owner only.
+  - Then, only if the agent finished and returned its report, again with its tests in place. An
+    agent that failed, ran out of turns or never started tested nothing, so it passes nothing.
 - **The verdict.** A separate `disables-status` job, which runs no agent and no pull request code,
   sets the `stryker-disables` commit status to success only when both runs passed. It labels the
   pull request `needs-human` if the verifier's run was suspicious (ADR-0029). The review waits for
-  it, so a ✅ comment always comes after the status. The jobs share no concurrency group: a second
-  Review of the same commit runs the check again rather than cancelling it.
+  it, so a ✅ comment always comes after the status. There's no concurrency group: a second Review
+  of the same commit runs the check again rather than cancelling it.
 - **The gate.** `mutation-merge.sh` now lets the ticket's file through its scope gate when all its
   diff adds is such comments, and then requires `stryker-disables` = success on the head, set by
   `github-actions[bot]`. Without it, it's the Owner's, with a comment saying why. Stryker comments in
   test files, and every other gate, are unchanged.
-- **Trust.** The pull request's code never runs outside a sandbox in a job that holds a secret. The
-  agent's job installs only what main would (the scope above) and runs tests only through the
-  agent. So the agent's instructions, the denial report and the secret guard it uses are main's,
-  untouched. In the two Stryker jobs, the pull request's tests (and the agent's) run unsandboxed but
-  next to nothing worth stealing. They could rewrite the copied check, so its SHA-256 goes into a
-  step output first and each use checks it, as ADR-0083 does with its comparator. Stryker runs
-  without the runner's file-command variables (`GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH`,
-  `GITHUB_STEP_SUMMARY`), and the step's own shell writes `passed=true`. The check's failures never
-  turn Review red; a suspicious verifier run does, like the reviewer's own (ADR-0029).
+- **Trust.** The job holds the Claude token, and the pull request's code never runs unsandboxed in
+  it. What it installs is main's (the scope above). The agent's commands run in Claude Code's
+  sandbox (ADR-0029). Both Stryker runs go through `.github/factory/sandbox.sh`, the same kind of
+  bubblewrap sandbox:
+  - its own PID namespace, so nothing they start outlives them to read the token or another
+    process's memory;
+  - an environment with no runner, cache, OIDC or GitHub token, so they can't write the Actions
+    cache, which main's CI restores (ADR-0030), or set a step's output;
+  - nothing writable but the working tree, and in it not `.git`, `.github`, `.claude` or
+    `CLAUDE.md`, so the agent's settings and what later steps run stay main's.
+
+  The check's script, the sandbox, the agent's instructions, the denial report and the secret guard
+  are copied from main to outside the working tree, where the sandboxed runs can't change them.
+  The check's failures never turn Review red; a suspicious verifier run does, like the reviewer's
+  own.
 
 ## Consequences
 
@@ -86,17 +91,17 @@ Option 4.
   sees the ones where a test kills a "equivalent" mutant, where the agent's test does, and every
   disable the check doesn't cover (block disables, `restore` spans, comments after code).
 - Each such pull request's review costs one more Opus run and two Stryker runs: seconds for a web
-  file, minutes for an API one. The jobs' limits are 35, 45 and 35 minutes; the review waits for them.
+  file, minutes for an API one. The job's limit is 75 minutes; the review waits for it.
 - **What's left to trust:**
   - **A lazy or weak adversary.** One that writes nothing, or nothing good, passes the claim. Its
     notes in the summary show how hard it tried. A stronger model or prompt would make this check
     stronger.
-  - **Forged reports and outputs.** The pull request's tests could fake Stryker's report, as
-    ADR-0083 accepts. A test that hunts down the runner's file-command files on disk could still
-    write a step output; that takes code written to attack the factory, which the reviewer reads.
+  - **Forged reports.** The pull request's tests run in the same working tree as Stryker and
+    could fake its report, as ADR-0083 accepts. That takes code written to attack the factory,
+    which the reviewer reads.
   - **`NoCoverage`.** It counts as surviving. A mutant no test reaches proves little either way,
     and the agent is asked to reach it first.
-- This makes the Review workflow run a pull request's code for the first time: in two jobs that
-  hold no secret, and inside the verifier's sandbox. The review itself still only reads.
+- This makes the Review workflow run a pull request's code for the first time, always sandboxed. The
+  review itself still only reads.
 - Revisit if a merged disable later turns out to hide a killable mutant: give the agent more turns,
   a different model, or the Owner's last word back.

@@ -178,6 +178,9 @@ expect_in "disables in a file other than the ticket's are the Owner's" "$(run 24
 disabled 25 "$ok_patch"
 echo '{"title":"Mutation: test `apps/web/src/../x/A.tsx`"}' >"$work/ticket-25.json"
 expect_in "a ticket title naming no plain file allows no source change" "$(run 25)" "#25: the Owner's (it changes more than"
+good 27
+edit files-27.json '. + [{filename:"apps/web/src/modules/a/A.verify.test.tsx",status:"added",patch:"@@ -0,0 +1 @@\n+export {};"}]'
+expect_in "a file with the verifier's name is the Owner's" "$(run 27)" '`apps/web/src/modules/a/A.verify.test.tsx` (added)'
 disabled 26 "$ok_patch"
 edit files-26.json '.[0].patch = "@@ -1 +1,2 @@\n+  // Stryker disable next-line StringLiteral: in a test file"'
 echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s26.json"

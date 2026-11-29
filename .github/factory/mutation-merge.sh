@@ -155,8 +155,11 @@ decide() {
   if [ "$disables" -gt 0 ]; then
     files=$(jq -c --arg src "$source" 'map(select(.filename != $src))' <<<"$files")
   fi
+  # A `*.verify.test.*` file is the disable verifier's name (ADR-0084); one of the pull request's own
+  # could stand in for its tests.
   outside=$(jq -r --arg scope "$scope" '[.[] | select((.status == "added" or .status == "modified")
-      and (.filename | test($scope)) | not) | "`\(.filename)` (\(.status))"] | join(", ")' <<<"$files")
+      and (.filename | test($scope)) and (.filename | test("\\.verify\\.test\\.") | not) | not)
+      | "`\(.filename)` (\(.status))"] | join(", ")' <<<"$files")
   if [ -n "$outside" ]; then
     to_owner "$number" "$sha" "it changes more than a module's test files: $outside"
     return 0
