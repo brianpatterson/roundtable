@@ -38,6 +38,7 @@ export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps
   const done = toggle.isPending ? toggle.variables : task.completedAt !== null;
 
   const [open, setOpen] = useState(false);
+  // Stryker disable next-line StringLiteral: openDialog sets the title before the dialog shows or sends it
   const [title, setTitle] = useState('');
   const [choice, setChoice] = useState(NO_SKILL);
   const [problem, setProblem] = useState<string>();
@@ -136,6 +137,7 @@ export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps
         />
         <Select
           label="Skill"
+          // Stryker disable next-line ArrayDeclaration: skillGroups lists no entry without an id or archivedAt, so any filler acts as []
           groups={skillGroups(skills ?? [], persona, task.skillId)}
           value={choice}
           onValueChange={setChoice}
