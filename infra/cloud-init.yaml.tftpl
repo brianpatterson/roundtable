@@ -33,14 +33,11 @@ users:
 disable_root: true
 ssh_pwauth: false
 
-# A fixed SSH host key from OpenTofu (keys.tf) instead of a random one per boot: CI can verify
-# the server's identity, and the key survives droplet replacement.
+# The server boots with a throwaway ed25519 host key. OpenTofu then replaces it over SSH with the
+# fixed one from keys.tf (terraform_data.host_key in main.tf), which CI pins and which survives
+# droplet replacement. user_data stays readable on the server, so it holds public keys only.
 ssh_deletekeys: true
-ssh_genkeytypes: [ed25519] # we supply this one, so nothing is generated
-ssh_keys:
-  ed25519_private: |
-    ${indent(4, host_private_key)}
-  ed25519_public: ${host_public_key}
+ssh_genkeytypes: [ed25519]
 
 write_files:
   - path: /etc/ssh/sshd_config.d/99-hardening.conf
@@ -61,6 +58,22 @@ write_files:
   - path: /etc/docker/daemon.json
     content: |
       { "log-driver": "local", "log-opts": { "max-size": "20m", "max-file": "5" } }
+  # Containers have no use for the droplet metadata service (169.254.169.254). Drop their traffic
+  # to it in Docker's DOCKER-USER chain, again whenever Docker (re)starts. The host still reaches it.
+  - path: /etc/systemd/system/container-metadata-block.service
+    content: |
+      [Unit]
+      Description=Drop container traffic to the droplet metadata service
+      After=docker.service
+      PartOf=docker.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/bin/sh -c 'iptables -C DOCKER-USER -d 169.254.169.254 -j DROP 2>/dev/null || iptables -I DOCKER-USER -d 169.254.169.254 -j DROP'
+
+      [Install]
+      WantedBy=docker.service
 
 runcmd:
   # Attach the data volume at /srv/data. The attachment can land a few seconds after boot.
@@ -80,5 +93,6 @@ runcmd:
   # droplet replacement; /opt/interview-app points at it.
   - mkdir -p /srv/data/app && chown ops:docker /srv/data/app && chmod 770 /srv/data/app
   - ln -sfn /srv/data/app /opt/interview-app
-  - systemctl enable --now docker fail2ban
+  - systemctl daemon-reload
+  - systemctl enable --now docker fail2ban container-metadata-block
   - systemctl restart ssh

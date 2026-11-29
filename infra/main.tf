@@ -56,10 +56,49 @@ resource "digitalocean_droplet" "app" {
   user_data = templatefile("${path.module}/cloud-init.yaml.tftpl", {
     admin_ssh_public_key  = trimspace(file(pathexpand(var.admin_ssh_public_key_path)))
     deploy_ssh_public_key = trimspace(tls_private_key.deploy.public_key_openssh)
-    host_private_key      = tls_private_key.host.private_key_openssh
-    host_public_key       = trimspace(tls_private_key.host.public_key_openssh)
     volume_device         = local.volume_device
   })
+}
+
+# Installs the fixed SSH host key (keys.tf) over SSH once cloud-init has finished, instead of
+# passing it in user_data, which DigitalOcean keeps and serves on the droplet for its lifetime.
+# Runs again when the droplet or the key is replaced. Logs in as ops, so `tofu apply` needs the
+# admin key in ssh-agent and this machine's address in ssh_allowed_cidrs. Until it runs, the
+# server answers with a throwaway host key, which CI's pinned known_hosts rejects.
+resource "terraform_data" "host_key" {
+  triggers_replace = [digitalocean_droplet.app.id, tls_private_key.host.id]
+
+  connection {
+    type    = "ssh"
+    host    = digitalocean_droplet.app.ipv4_address
+    user    = "ops"
+    agent   = true
+    timeout = "10m"
+  }
+
+  # Wait for cloud-init: it creates ops, regenerates the throwaway key and restarts sshd.
+  # `|| true`: it exits non-zero on recoverable warnings, and the key goes in either way.
+  provisioner "remote-exec" {
+    inline = [
+      "cloud-init status --wait >/dev/null || true",
+      "install -d -m 700 \"$HOME/host-key\"",
+    ]
+  }
+
+  provisioner "file" {
+    content     = tls_private_key.host.private_key_openssh
+    destination = "/home/ops/host-key/ssh_host_ed25519_key"
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "sudo install -m 600 -o root -g root \"$HOME/host-key/ssh_host_ed25519_key\" /etc/ssh/ssh_host_ed25519_key",
+      "rm -rf \"$HOME/host-key\"",
+      "echo '${trimspace(tls_private_key.host.public_key_openssh)}' | sudo tee /etc/ssh/ssh_host_ed25519_key.pub >/dev/null",
+      "sudo chmod 644 /etc/ssh/ssh_host_ed25519_key.pub",
+      "sudo systemctl restart ssh",
+    ]
+  }
 }
 
 resource "digitalocean_volume_attachment" "data" {

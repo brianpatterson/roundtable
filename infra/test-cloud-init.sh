@@ -9,13 +9,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/console"
 
-ssh-keygen -q -t ed25519 -N "" -f "$work/host" >/dev/null
 cat >"$work/expr" <<EXPR
 templatefile("$PWD/cloud-init.yaml.tftpl", {
   admin_ssh_public_key  = "ssh-ed25519 AAAAtest ci",
   deploy_ssh_public_key = "ssh-ed25519 AAAAdeploy ci",
-  host_private_key      = file("$work/host"),
-  host_public_key       = trimspace(file("$work/host.pub")),
   volume_device         = "/dev/disk/by-id/scsi-0DO_Volume_interview-app-data"
 })
 EXPR
@@ -24,6 +21,13 @@ tr '\n' ' ' <"$work/expr" |
   # backend or its state (all of which need credentials).
   (cd "$work/console" && TF_INPUT=0 tofu console) |
   sed -e '1s/^<<EOT$//' -e '$s/^EOT$//' >"$work/user-data.yaml"
+
+# The droplet's user_data stays readable on the server for its lifetime, so it carries public
+# keys only. The host key's private half is installed after boot (main.tf, terraform_data.host_key).
+if grep -q "PRIVATE KEY" "$work/user-data.yaml"; then
+  echo "✗ the rendered cloud-init contains a private key" >&2
+  exit 1
+fi
 
 docker run --rm -v "$work:/seed:ro" ubuntu:24.04 bash -euc '
   export DEBIAN_FRONTEND=noninteractive
@@ -37,11 +41,14 @@ docker run --rm -v "$work:/seed:ro" ubuntu:24.04 bash -euc '
   sudo -l -U ops | grep -q "NOPASSWD: ALL"
   id deploy
   grep -q "AAAAdeploy ci" /home/deploy/.ssh/authorized_keys
-  # cloud-init must install exactly the host key OpenTofu generated.
+  # cloud-init generates a throwaway ed25519 host key (OpenTofu replaces it after boot).
   apt-get -qq install -y openssh-server >/dev/null 2>&1
+  rm -f /etc/ssh/ssh_host_*
   cloud-init single --file /seed/user-data.yaml --name ssh --frequency always >/dev/null 2>&1
-  [ "$(cut -d" " -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" = "$(cut -d" " -f1,2 /seed/host.pub)" ]
-  # The fixed host key must survive YAML rendering intact.
-  python3 -c "import yaml,sys; k=yaml.safe_load(open(\"/seed/user-data.yaml\"))[\"ssh_keys\"]; assert k[\"ed25519_private\"].startswith(\"-----BEGIN OPENSSH PRIVATE KEY-----\"), k; assert k[\"ed25519_public\"].startswith(\"ssh-ed25519 \")"
-  echo "✓ cloud-init creates ops (sudo) and deploy with their keys, and carries the host key"
+  [ "$(cut -d" " -f1 /etc/ssh/ssh_host_ed25519_key.pub)" = ssh-ed25519 ]
+  # Containers are kept off the metadata service: the unit is written, and enabled in runcmd.
+  cloud-init single --file /seed/user-data.yaml --name write_files --frequency always >/dev/null 2>&1
+  grep -q "iptables -I DOCKER-USER -d 169.254.169.254 -j DROP" /etc/systemd/system/container-metadata-block.service
+  grep -q "enable --now docker fail2ban container-metadata-block" /seed/user-data.yaml
+  echo "✓ cloud-init creates ops (sudo) and deploy with their keys, a host key, and the metadata block"
 '

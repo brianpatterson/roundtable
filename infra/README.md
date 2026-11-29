@@ -31,6 +31,8 @@ them means downtime or a new server ([ADR-0020](../docs/adr/0020-rename-to-round
    - `github_factory_clock_token`: a GitHub token that starts the factory's sweeps (see
      [Factory clock](#factory-clock)).
 4. Credentials for the state bucket, in `~/.aws/credentials` (see below).
+5. That SSH key loaded in your agent (`ssh-add`) whenever you run `tofu apply`: after creating
+   a droplet, OpenTofu logs in as `ops` to install the server's fixed SSH host key.
 
 ## State
 
@@ -99,7 +101,9 @@ tofu apply tfplan        # applies exactly what you reviewed, nothing else
 ```
 
 The outputs show the IPs and the SSH command. cloud-init takes 2–4 minutes after the droplet is
-created. To check:
+created; `tofu apply` waits for it, then installs the fixed host key (`terraform_data.host_key`).
+Until then the server shows a throwaway host key, so `ssh` warns that the host key doesn't match
+your `known_hosts`. To check:
 
 ```bash
 ssh ops@<ipv4> 'cloud-init status --long && findmnt /srv/data && free -h && docker version --format {{.Server.Version}} && id'
