@@ -53,6 +53,29 @@ const box = (name: string) => within(skillsGroup()).getByRole('checkbox', { name
 /** The polite snackbar's text: a confirmation, not an error. */
 const confirmation = async () => (await screen.findByRole('dialog', { hidden: true })).textContent;
 
+/**
+ * An override that holds a request until `release` is called, then answers with `answer`, or
+ * from memory without one.
+ */
+const hold = (answer?: () => Response) => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  const override = async () => {
+    await held;
+
+    return answer?.();
+  };
+
+  return { override, release };
+};
+
+const nameTaken = () =>
+  Response.json({ _tag: 'PersonaNameTaken', archived: false }, { status: 409 });
+
 describe('PersonaPage: not found', () => {
   it.each([
     ['one that doesn’t exist', MISSING_ID],
@@ -66,6 +89,19 @@ describe('PersonaPage: not found', () => {
       '/personas',
     );
     expect(screen.queryByText('Backend engineer')).toBeNull();
+  });
+
+  it('shows why the Personas couldn’t load, with a link back', async () => {
+    fake.seedPersona({ name: 'Backend engineer' });
+    fake.on('personas.list', serverError);
+    renderPage(MISSING_ID);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(screen.getByRole('link', { name: 'Back to my personas' })).toBeDefined();
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Persona not found' })).toBeNull();
   });
 });
 
@@ -126,6 +162,54 @@ describe('PersonaPage: the Persona', () => {
       'Something went wrong. Please try again.',
     );
     expect(screen.getByRole('button', { name: 'Archive' })).toBeDefined();
+  });
+
+  it('leaves focus where it is when the page opens', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    renderPage(persona.id);
+
+    expect(await screen.findByRole('heading', { name: 'Backend engineer' })).toBeDefined();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('moves focus to Restore once archived, even if it left Archive while waiting', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+    const { override, release } = hold();
+
+    fake.on('personas.update', override);
+    renderPage(persona.id);
+
+    const archive = await screen.findByRole('button', { name: 'Archive' });
+
+    await userEvent.click(archive);
+    await waitFor(() => expect(fake.received('personas.update')).toHaveLength(1));
+    archive.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    release();
+
+    const restore = await screen.findByRole('button', { name: 'Restore' });
+
+    await waitFor(() => expect(document.activeElement).toBe(restore));
+  });
+
+  it('sends one archive however often Archive is pressed while it waits', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+    const { override, release } = hold();
+
+    fake.on('personas.update', override);
+    renderPage(persona.id);
+
+    const archive = await screen.findByRole('button', { name: 'Archive' });
+
+    await userEvent.click(archive);
+    await waitFor(() => expect(fake.received('personas.update')).toHaveLength(1));
+    await userEvent.click(archive);
+    release();
+
+    expect(await screen.findByRole('button', { name: 'Restore' })).toBeDefined();
+    expect(fake.received('personas.update')).toEqual([{ archived: true }]);
   });
 });
 
@@ -215,6 +299,123 @@ describe('PersonaPage: renaming', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(fake.received('personas.update')).toEqual([]);
     await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it('closes on Escape without saving, and returns focus to Rename', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    renderPage(persona.id);
+
+    const { button, field } = await openRename();
+
+    await userEvent.type(field, ' and more');
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('personas.update')).toEqual([]);
+    expect(screen.getByRole('heading', { name: 'Backend engineer' })).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it('stays open on Escape while the new name is being saved, then closes', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+    const { override, release } = hold();
+
+    fake.on('personas.update', override);
+    renderPage(persona.id);
+
+    const { dialog, field } = await openRename();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Platform engineer');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fake.received('personas.update')).toHaveLength(1));
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.getByRole('alertdialog', { name: /^Rename / })).toBeDefined();
+
+    release();
+
+    expect(await screen.findByRole('heading', { name: 'Platform engineer' })).toBeDefined();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('clears a blank name’s message once the name is edited', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    renderPage(persona.id);
+
+    const { dialog, field } = await openRename();
+
+    await userEvent.clear(field);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('Enter a persona name.')).toBeDefined();
+
+    await userEvent.type(field, 'P');
+
+    expect(within(dialog).queryByText('Enter a persona name.')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('clears a taken name’s message once the name is edited', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.on('personas.update', nameTaken);
+    renderPage(persona.id);
+
+    const { dialog, field } = await openRename();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Manager');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText(/You already have a persona/)).toBeDefined();
+
+    await userEvent.type(field, 's');
+
+    expect(within(dialog).queryByText(/You already have a persona/)).toBeNull();
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('opens again without the last blank name’s message', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    renderPage(persona.id);
+
+    const first = await openRename();
+
+    await userEvent.clear(first.field);
+    await userEvent.click(within(first.dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(first.dialog).findByText('Enter a persona name.')).toBeDefined();
+    await userEvent.click(within(first.dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    const { dialog, field } = await openRename();
+
+    expect(field).toHaveProperty('value', 'Backend engineer');
+    expect(within(dialog).queryByText('Enter a persona name.')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('opens again without the last taken name’s message', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.on('personas.update', nameTaken);
+    renderPage(persona.id);
+
+    const first = await openRename();
+
+    await userEvent.clear(first.field);
+    await userEvent.type(first.field, 'Manager');
+    await userEvent.click(within(first.dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(first.dialog).findByText(/You already have a persona/)).toBeDefined();
+    await userEvent.click(within(first.dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    const { dialog, field } = await openRename();
+
+    expect(field).toHaveProperty('value', 'Backend engineer');
+    expect(within(dialog).queryByText(/You already have a persona/)).toBeNull();
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
   });
 });
 
