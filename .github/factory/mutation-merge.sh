@@ -29,9 +29,9 @@
 #   - the head's combined commit status is success (the `factory` status says it's the Owner's turn);
 #   - the reviewer's latest comment (github-actions[bot]'s `factory-review`) opens with the ✅ Ready
 #     heading post-review.sh writes, and names the head commit;
-#   - if it adds disable comments, the head has the `stryker-disables` status, set by the Review
-#     workflow's disable check when every disabled mutant survived the verifier's tests (ADR-0084).
-#     Without it, it's the Owner's;
+#   - if it adds disable comments, the head's latest `stryker-disables` status, set by the Review
+#     workflow's disable check, is success: every disabled mutant survived the verifier's tests
+#     (ADR-0084). A failure is the Owner's; none yet waits;
 #   - GitHub says it's mergeable.
 #
 # It merges and updates branches with a Claude App token (claude-app-token.sh): a merge made with
@@ -213,6 +213,20 @@ decide() {
     to_owner "$number" "$sha" "a removed line held a test or an assertion, in $removes, and CI's killed-set check didn't show that the remaining tests still detect every mutant they detected"
     return 0
   fi
+  # The disable check's verdict (review.yml): before the combined status, which its failure would
+  # hold at `failure` for good. None yet means the check hasn't finished on this commit.
+  if [ "$disables" -gt 0 ]; then
+    verified=$("$GH" api "repos/$repo/commits/$sha/statuses?per_page=100" \
+      --jq '[.[] | select(.context == "stryker-disables" and .creator.login == "github-actions[bot]")][0].state // ""')
+    if [ -z "$verified" ]; then
+      say "$number" "wait (the disable check hasn't finished on $sha)"
+      return 0
+    fi
+    if [ "$verified" != success ]; then
+      to_owner "$number" "$sha" "it adds Stryker disable comments to \`$source\`, and the disable check didn't show every mutant they hide surviving the verifier's tests (ADR-0084)"
+      return 0
+    fi
+  fi
   status=$("$GH" api "repos/$repo/commits/$sha/status" --jq .state)
   if [ "$status" != success ]; then
     say "$number" "wait (the head's commit status is $status)"
@@ -226,15 +240,6 @@ decide() {
     <<<"$review" >/dev/null; then
     say "$number" "wait (the reviewer hasn't said ✅ Ready for $sha)"
     return 0
-  fi
-  # Review sets this before its comment (review.yml), so a ✅ above means the check has finished.
-  if [ "$disables" -gt 0 ]; then
-    verified=$("$GH" api "repos/$repo/commits/$sha/statuses?per_page=100" \
-      --jq '[.[] | select(.context == "stryker-disables" and .creator.login == "github-actions[bot]")][0].state // ""')
-    if [ "$verified" != success ]; then
-      to_owner "$number" "$sha" "it adds Stryker disable comments to \`$source\`, and the disable check didn't show every mutant they hide surviving the verifier's tests (ADR-0084)"
-      return 0
-    fi
   fi
   mergeable=$(jq -r .mergeable <<<"$pr")
   if [ "$mergeable" != true ]; then

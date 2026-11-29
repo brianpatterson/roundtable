@@ -281,6 +281,10 @@ jobs:
           ref: ${{ env.SHA }}
           fetch-depth: 0 # the base, to tell the comments the pull request adds
           persist-credentials: false
+      # Before any of the pull request's code runs: the copy the last step compares the tree with,
+      # outside the working tree, so nothing sandboxed can plant a hook or filter in it.
+      - name: Keep git's metadata as checked out
+        run: cp -a .git "$RUNNER_TEMP/git-pristine"
       - name: Find the disable comments
         id: find
         run: |
@@ -398,7 +402,11 @@ jobs:
           # The agent's sandbox lets what it runs, the pull request's tests included, write the working
           # tree. Nothing may differ from the commit but the ticket's file (its comments switched off),
           # the agent's test files and what Stryker and Vite write.
-          changed=$(git status --porcelain=v1 --untracked-files=all --ignored -- . \
+          # Read through the copy kept at checkout, with no config but its own and no fsmonitor: the
+          # working tree's .git may have been written too (ADR-0072's rule for git after an agent).
+          changed=$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+            git --no-optional-locks --git-dir="$RUNNER_TEMP/git-pristine" --work-tree=. -c core.fsmonitor=false \
+            -c core.hooksPath=/dev/null status --porcelain=v1 --untracked-files=all --ignored -- . \
             ':(exclude)node_modules/*' ':(exclude)*/node_modules/*' ':(exclude).stryker-tmp/*' ":(exclude)apps/$APP/reports/*" |
             cut -c4- | grep -vxF "apps/$APP/$FILE" | grep -vE "^apps/$APP/src/[A-Za-z0-9_./-]+\.verify\.test\.tsx?$" || true)
           if [ -n "$changed" ]; then
@@ -454,13 +462,16 @@ jobs:
             gh issue comment "$PR" -R "$GITHUB_REPOSITORY" --body "The factory's disable verifier tried tool calls that reach for credentials or the factory's own rules, and was refused. A human should read [the run]($RUN) (its summary lists the calls) before anything here is merged. ADR-0029."
             exit 1
           fi
+          # Every finished check posts its verdict, so the latest status is always the latest check's:
+          # a second Review of the same commit can't leave an earlier success standing.
           if [ "$VERIFIED" = true ]; then
-            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=stryker-disables \
-              -f description="Every disabled mutant survived the verifier's tests (ADR-0084)" -f target_url="$RUN" >/dev/null
-            echo "Set stryker-disables on $SHA."
+            state=success description="Every disabled mutant survived the verifier's tests (ADR-0084)"
           else
-            echo "Not every disable comment held, or the check didn't finish: no status, so the pull request stays the Owner's. See the verify job's summary."
+            state=failure description="Not every disabled mutant survived, or the check didn't finish (ADR-0084)"
           fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context=stryker-disables \
+            -f description="$description" -f target_url="$RUN" >/dev/null
+          echo "Set stryker-disables to $state on $SHA."
 
   # After the disable check's status, when there is one, so a review ✅ that mutation-merge.sh reads
   # always comes after it.

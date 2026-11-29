@@ -151,15 +151,16 @@ disabled() { # disabled <n> <patch of A.tsx>
 }
 ok_patch=$'@@ -3,0 +4 @@\n+  // Stryker disable next-line StringLiteral: the title is set before it shows\n@@ -9,0 +11 @@\n+    // Stryker disable next-line ArrayDeclaration,ConditionalExpression: no entry lacks an id'
 disabled 22 "$ok_patch"
-output=$(run 22)
-expect_in "disables without the check's status are the Owner's" "$output" \
+expect_in "disables before the check has finished: wait" "$(run 22)" "#22: wait (the disable check hasn't finished on s22)"
+echo '[{"context":"stryker-disables","state":"failure","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
+expect_in "a failed check is the Owner's" "$(run 22)" \
   "#22: the Owner's (it adds Stryker disable comments to \`apps/web/src/modules/a/A.tsx\`, and the disable check didn't show"
 echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
-expect_in "with it they merge" "$(run 22)" "#22: merge (s22: tests and checked disable comments"
+expect_in "a passed check merges" "$(run 22)" "#22: merge (s22: tests and checked disable comments"
 echo '[{"context":"stryker-disables","state":"success","creator":{"login":"someone"}}]' >"$work/statuses-s22.json"
-expect_in "a status someone else set doesn't count" "$(run 22)" "#22: the Owner's (it adds Stryker disable"
+expect_in "a status someone else set doesn't count" "$(run 22)" "#22: wait (the disable check hasn't finished"
 echo '[{"context":"stryker-disables","state":"failure","creator":{"login":"github-actions[bot]"}},{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
-expect_in "only the latest counts" "$(run 22)" "#22: the Owner's (it adds Stryker disable"
+expect_in "only the latest counts: a second check's failure beats the first's success" "$(run 22)" "#22: the Owner's (it adds Stryker disable"
 for patch in \
   $'@@ -4 +4 @@\n-  return a;\n+  return b;' \
   $'@@ -3,0 +4 @@\n+  // Stryker disable next-line StringLiteral: why\n+  const extra = 1;' \

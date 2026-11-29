@@ -62,13 +62,11 @@ Option 4.
   - Then, only if the agent finished and returned its report, again with its tests in place. An
     agent that failed, ran out of turns or never started tested nothing, so it passes nothing.
 - **The verdict.** A separate `disables-status` job, which runs no agent and no pull request code,
-  sets the `stryker-disables` commit status to success only when both runs passed. It labels the
+  sets the `stryker-disables` commit status: success when both runs passed, failure otherwise. It labels the
   pull request `needs-human` if the verifier's run was suspicious (ADR-0029). The review waits for
-  it, so a ✅ comment always comes after the status. There's no concurrency group: a second Review
-  of the same commit runs the check again rather than cancelling it.
+  it, so a ✅ comment always comes after the status. Every finished check posts `success` or `failure`, so the latest status is always the latest check's.
 - **The gate.** `mutation-merge.sh` now lets the ticket's file through its scope gate when all its
-  diff adds is such comments, and then requires `stryker-disables` = success on the head, set by
-  `github-actions[bot]`. Without it, it's the Owner's, with a comment saying why. Stryker comments in
+  diff adds is such comments, and then requires the head's latest `stryker-disables`, set by `github-actions[bot]`, to be success. A failure is the Owner's, with a comment saying why; none yet means the check hasn't finished, and the merge waits. Stryker comments in
   test files, and every other gate, are unchanged.
 - **Trust.** The job holds the Claude token, and the pull request's code never runs unsandboxed in
   it:
