@@ -1,6 +1,6 @@
 # 0084. Merge a Mutation pull request's disable comments when an adversary can't kill their mutants
 
-- **Status:** Accepted
+- **Status:** Accepted; the `verify` job's limit is 45 minutes, by [ADR-0085](0085-disable-check-fits-the-review-wait.md)
 - **Date:** 2026-11-29
 - **Amends:** [ADR-0080](0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md) (the
   merge's scope gate), [ADR-0026](0026-software-factory-reviewer.md) (Review only reads a pull

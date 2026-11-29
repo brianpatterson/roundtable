@@ -235,11 +235,12 @@ jobs:
     needs: select
     if: needs.select.outputs.verify_file != ''
     runs-on: ubuntu-latest
-    # The steps' own limits add up to 39 minutes, which leaves room for setup (apt, two checkouts,
-    # Postgres, the install), and 55 plus the review's 30 stays under the Conductor's and the
-    # sweeper's 90-minute wait for a review (policy.ts, stale.review). A job that times out sets no
-    # status and gets no review, so the slack matters.
-    timeout-minutes: 55
+    # The steps' own limits add up to 39 minutes, which leaves 6 for setup (apt, two checkouts,
+    # Postgres, the install). Every job between CI passing and the review, at its limit, comes to
+    # 85: select 5, this 45, disables-status 5 and the review 30. That leaves the Conductor's and the
+    # sweeper's 90-minute wait for a review (policy.ts, stale.review) room for queueing (ADR-0085).
+    # A job that times out sets no status and gets no review.
+    timeout-minutes: 45
     environment: factory
     # A newer commit's check replaces one still running for an older commit, as the review does.
     concurrency:
@@ -474,14 +475,26 @@ jobs:
       current: ${{ steps.current.outputs.current }}
     steps:
       # The check can take most of an hour; a review of a commit that's no longer the head would
-      # start late and cancel the newer commit's (they share a concurrency group).
+      # start late and cancel the newer commit's (they share a concurrency group). A read that keeps
+      # failing counts as current: failing here would skip this job's status and the review, and
+      # leave the factory status pending until the hand-over. A stale commit's status names that
+      # commit only, and a newer run's review cancels this one's.
       - id: current
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.select.outputs.pr }}
           SHA: ${{ needs.select.outputs.sha }}
         run: |
-          head=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          head=
+          for attempt in 1 2 3; do
+            head=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid) && break
+            head=
+            sleep $((attempt * 5))
+          done
+          if [ -z "$head" ]; then
+            echo "::warning::Couldn't read #$PR's head; going on as if $SHA were still it."
+            head=$SHA
+          fi
           if [ "$head" = "$SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"; else echo "#$PR has moved past $SHA."; fi
       - env:
           GH_TOKEN: ${{ github.token }}
