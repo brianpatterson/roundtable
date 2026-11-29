@@ -55,7 +55,10 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/factory
-      - env:
+      # The Conductor decides instead while it's on (ADR-0075, ADR-0077); the heartbeat below still
+      # shows the clock is alive.
+      - if: vars.FACTORY_CONDUCTOR != 'on'
+        env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: .github/factory/dispatch.sh

@@ -16,7 +16,16 @@
 # from `main`, never from a branch; a dispatch can name a branch, but the `factory` environment,
 # which holds the Claude token, only admits `main`. A branch can't change what the agent is told or
 # reach the token.
+#
+# With the `FACTORY_CONDUCTOR` repository variable `on` (ADR-0075, ADR-0077), none of that decides:
+# the Conductor (conductor.yml) starts a build, a CI fix or an answer to `@claude` here by
+# `workflow_dispatch` with its inputs, `guard` checks the Executor's own rules
+# (executor-guard.sh), and `wake` starts the Conductor again when the run ends. The paths above
+# skip themselves while it's on.
 name: Factory
+# A Conductor's dispatch names its run `<kind> #<item> <sha7>` (tools/conductor/run-name.ts), which
+# is how the Conductor sees it queued or running. Empty otherwise, which keeps GitHub's own name.
+run-name: ${{ inputs.name }}
 
 on:
   issues:
@@ -31,7 +40,28 @@ on:
       issue:
         description: The ready ticket to build (the dispatcher starts these; ADR-0047)
         type: number
-        required: true
+        required: false
+      # The Conductor's (tools/conductor/act.ts): its Executors take these five, all strings.
+      item:
+        description: The Work item (the Ticket's number, or the pull request's with no Ticket)
+        type: string
+        required: false
+      kind:
+        description: build, ci-fix or mention
+        type: string
+        required: false
+      sha:
+        description: The head commit it was started for (empty for a build)
+        type: string
+        required: false
+      attempt:
+        description: Which Attempt of its kind (empty for a mention)
+        type: string
+        required: false
+      name:
+        description: The run's name, `<kind> #<item> <sha7>`
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -44,7 +74,7 @@ concurrency:
   # A dispatched build gets its own group: GitHub keeps one pending run per group, so in the
   # issue's group, anyone's comment on the ticket could replace it while it waited. Nothing else
   # builds on a ticket's issue: `@claude` only runs on pull requests (ADR-0048).
-  group: factory-${{ github.event_name == 'workflow_dispatch' && format('dispatched-{0}', inputs.issue) || github.event.issue.number || format('run-{0}', github.run_id) }}
+  group: factory-${{ github.event_name == 'workflow_dispatch' && format('dispatched-{0}', inputs.issue || inputs.item) || github.event.issue.number || format('run-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -60,7 +90,7 @@ jobs:
   # reaches the agent. The tag-mode `implement` job reads the issue itself, too late to check.
   gate:
     if: >-
-      github.actor == github.repository_owner &&
+      github.actor == github.repository_owner && vars.FACTORY_CONDUCTOR != 'on' &&
       github.event_name == 'issues' && github.event.label.name == 'ready'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -88,7 +118,7 @@ jobs:
     # public repo, so only the owner's mention counts. Not on issues: a ticket is built by labeling
     # it `ready`, through the gate and `build`, so nothing races a ticket's build (ADR-0048).
     if: >-
-      github.actor == github.repository_owner &&
+      github.actor == github.repository_owner && vars.FACTORY_CONDUCTOR != 'on' &&
       github.event_name == 'issue_comment' && github.event.issue.pull_request &&
       contains(github.event.comment.body, '@claude')
     runs-on: ubuntu-latest
@@ -242,7 +272,7 @@ jobs:
   # unedited since by anyone else, with every blocker deployed, is built. A refused ticket loses
   # `building` and gets a comment saying why.
   verify:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.kind == '' && vars.FACTORY_CONDUCTOR != 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -263,12 +293,48 @@ jobs:
           ISSUE: ${{ inputs.issue }}
         run: .github/factory/dispatch.sh --verify "$ISSUE"
 
+  # An Executor the Conductor started (ADR-0075): its own guards, before anything else runs, in a
+  # job with no secrets. executor-guard.sh checks the dispatch budget, and the Ticket's Approval
+  # (through the dispatcher's `--verify`) or the pull request's head, `needs-human` and Attempts.
+  # Refusing what they forbid hands the Work item over and fails the run, so the Owner is emailed.
+  guard:
+    if: github.event_name == 'workflow_dispatch' && inputs.kind != '' && vars.FACTORY_CONDUCTOR == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # compares commits with what's deployed
+      issues: write # hands a refused Work item over; dispatch.sh releases a refused build
+      pull-requests: write # attempt.sh hands over a pull request at its limit
+      actions: read # counts the dispatch budget, and finds the latest successful Deploy
+    outputs:
+      ok: ${{ steps.guard.outputs.ok }}
+      pr: ${{ steps.guard.outputs.pr }}
+      sha: ${{ steps.guard.outputs.sha }}
+      branch: ${{ steps.guard.outputs.branch }}
+      attempt: ${{ steps.guard.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/factory
+      - id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ inputs.kind }}
+          ITEM: ${{ inputs.item }}
+          SHA: ${{ inputs.sha }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: .github/factory/executor-guard.sh "$KIND" "$ITEM" "$SHA" "$ATTEMPT"
+
   # The implementer on a dispatched ticket. The Claude action reads an issue itself only on an issue
   # or comment event, so this runs it in agent mode, like the CI fixer: the ticket reaches the agent
   # as a file, it can't comment, and what it returns is posted by the deterministic steps after it.
   build:
-    needs: verify
-    if: needs.verify.outputs.ok == 'true'
+    needs: [verify, guard]
+    if: >-
+      !cancelled() &&
+      (needs.verify.outputs.ok == 'true' || (needs.guard.outputs.ok == 'true' && inputs.kind == 'build'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: factory
@@ -292,7 +358,7 @@ jobs:
           --health-retries 15
     env:
       TEST_DATABASE_URL: postgres://app:app@localhost:5432/app_test
-      ISSUE: ${{ inputs.issue }}
+      ISSUE: ${{ inputs.issue || inputs.item }}
     steps:
       # As in implement: no credentials kept, and the instructions copied from main first.
       - uses: actions/checkout@v7
@@ -577,7 +643,7 @@ jobs:
   # Which failing pull request to fix, if any, and which attempt this is. Holds no secrets.
   select-fix:
     if: >-
-      github.event_name == 'workflow_run' &&
+      vars.FACTORY_CONDUCTOR != 'on' && github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository
@@ -622,14 +688,16 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   fix-ci:
-    needs: select-fix
-    if: needs.select-fix.outputs.pr != ''
+    needs: [select-fix, guard]
+    if: >-
+      !cancelled() &&
+      (needs.select-fix.outputs.pr != '' || (needs.guard.outputs.ok == 'true' && inputs.kind == 'ci-fix'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: factory
     # Shared with the Rework workflow's runs on this branch, so the two never push to it at once.
     concurrency:
-      group: factory-${{ needs.select-fix.outputs.branch }}
+      group: factory-${{ needs.select-fix.outputs.branch || needs.guard.outputs.branch }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -651,10 +719,10 @@ jobs:
           --health-retries 15
     env:
       TEST_DATABASE_URL: postgres://app:app@localhost:5432/app_test
-      PR: ${{ needs.select-fix.outputs.pr }}
-      SHA: ${{ needs.select-fix.outputs.sha }}
-      BRANCH: ${{ needs.select-fix.outputs.branch }}
-      ATTEMPT: ${{ needs.select-fix.outputs.attempt }}
+      PR: ${{ needs.select-fix.outputs.pr || needs.guard.outputs.pr }}
+      SHA: ${{ needs.select-fix.outputs.sha || needs.guard.outputs.sha }}
+      BRANCH: ${{ needs.select-fix.outputs.branch || needs.guard.outputs.branch }}
+      ATTEMPT: ${{ needs.select-fix.outputs.attempt || needs.guard.outputs.attempt }}
     steps:
       # Waiting for this branch's group can take a while, and the job that held it (a fix or a
       # rework) may have pushed. Then this failure is stale: the new commit gets its own runs.
@@ -732,10 +800,11 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # CI on factory and Dependabot pull requests is started by those bots, and the action
           # checks the upstream run's actor; select-fix already decided this pull request is ours.
-          allowed_bots: claude[bot],dependabot[bot]
+          # The Conductor's dispatches are made by github-actions[bot] (ADR-0075).
+          allowed_bots: claude[bot],dependabot[bot],github-actions[bot]
           prompt: |
             CI failed on pull request #${{ env.PR }} (branch ${{ env.BRANCH }}, commit ${{ env.SHA }}).
-            The failed run: ${{ github.event.workflow_run.html_url }} (${{ github.event.workflow_run.name }}).
+            ${{ github.event.workflow_run.html_url && format('The failed run: {0} ({1}).', github.event.workflow_run.html_url, github.event.workflow_run.name) || 'Find the failed checks with `gh pr checks`.' }}
             This is fix attempt ${{ env.ATTEMPT }} of 2. The branch is checked out. Follow "Fixing CI"
             in your instructions and return the structured output.
           claude_args: >-
@@ -788,3 +857,168 @@ jobs:
           RESULT: ${{ steps.claude.outputs.structured_output || steps.failure.outputs.result }}
           REASON: ${{ steps.failure.outputs.reason }}
         run: '"$RUNNER_TEMP/attempt.sh" report ci-fix'
+
+  # The Owner's `@claude` on a pull request, answered when the Conductor starts it (ADR-0075,
+  # ADR-0077), in place of `implement` while the switch is on. A dispatch carries no comment for the
+  # action's tag mode, so this runs it in agent mode, like the CI fixer: the Owner's latest
+  # `@claude` comment reaches the agent as a file (the Owner's alone, so it's trusted), it can't
+  # comment, and its summary is posted by the step after it.
+  mention:
+    needs: guard
+    if: needs.guard.outputs.ok == 'true' && inputs.kind == 'mention'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: factory
+    # Shared with the CI fixer's and Rework's runs on this branch, so they never push to it at once.
+    concurrency:
+      group: factory-${{ needs.guard.outputs.branch }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read # lets the agent read CI results on its pull requests
+      id-token: write # exchanged for the Claude GitHub App's short-lived token
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 2s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://app:app@localhost:5432/app_test
+      PR: ${{ needs.guard.outputs.pr }}
+      SHA: ${{ needs.guard.outputs.sha }}
+      BRANCH: ${{ needs.guard.outputs.branch }}
+    steps:
+      # As in fix-ci: main first, for the instructions and guards, then the branch; neither keeps
+      # this job's token.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Load the implementer's instructions and the guards from main
+        run: |
+          cp .github/factory/implementer.md .github/factory/install-browsers.sh .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/agent-trail.sh \
+            .github/factory/explain-failure.sh .github/factory/flag-suspicious.sh \
+            .github/factory/takedown-credentials.sh "$RUNNER_TEMP/"
+      - uses: ./.github/actions/isolate-agent
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No dependency cache here (ADR-0030), as in fix-ci.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for the browser tests
+        run: '"$RUNNER_TEMP/install-browsers.sh"'
+
+      # Only the Owner's comment reaches the agent: anyone can comment on a public repository.
+      - name: Load the Owner's comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          mkdir -p .factory
+          # --jq runs once per page, so the latest is picked after all the pages are in.
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"$OWNER\" and (.body | contains(\"@claude\"))) | {created_at, body}" |
+            jq -rs 'sort_by(.created_at) | last | .body // empty' > .factory/mention.md
+          [ -s .factory/mention.md ] || { echo "::error::#$PR has no @claude comment from the Owner."; exit 1; }
+
+      - name: Answer
+        id: claude
+        uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+        env:
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' # ADR-0029, as in implement
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The Conductor's dispatches are made by github-actions[bot] (ADR-0075).
+          allowed_bots: github-actions[bot]
+          prompt: |
+            The owner mentioned @claude on pull request #${{ env.PR }} (branch ${{ env.BRANCH }},
+            commit ${{ env.SHA }}). Their comment is in .factory/mention.md. The branch is checked
+            out. Follow "Follow-ups" in your instructions. You can't comment: return your reply as
+            the summary, and the workflow posts it on the pull request.
+          claude_args: >-
+            --model claude-opus-5-5
+            --max-turns 250
+            --permission-mode acceptEdits
+            --append-system-prompt-file ${{ runner.temp }}/implementer.md
+            --allowedTools "Edit,Write,MultiEdit,Bash(cd:*),Bash(pnpm check),Bash(pnpm check:effect),Bash(pnpm check:deps),Bash(pnpm check:adrs),Bash(pnpm check:format),Bash(pnpm check:boundaries),Bash(pnpm check:migrations),Bash(shellcheck:*),Bash(scripts/test-*.sh),Bash(deploy/test-*.sh),Bash(bash scripts/test-*.sh),Bash(bash deploy/test-*.sh),Bash(infra/test-cloud-init.sh),Bash(chmod +x scripts/*),Bash(chmod +x deploy/*),Bash(git update-index --chmod=+x:*),Bash(pnpm prettier:*),Bash(pnpm audit:*),Bash(pnpm format:*),Bash(pnpm lint),Bash(pnpm lint:fix),Bash(pnpm typecheck),Bash(pnpm --filter @roundtable/api typecheck),Bash(pnpm --filter @roundtable/web typecheck),Bash(pnpm --filter @roundtable/contract typecheck),Bash(pnpm --filter @roundtable/conductor typecheck),Bash(pnpm --filter @roundtable/conductor test:*),Bash(pnpm test:*),Bash(pnpm --filter @roundtable/web test:*),Bash(pnpm --filter @roundtable/api test:*),Bash(pnpm vitest:*),Bash(pnpm db:generate:*),Bash(pnpm --filter @roundtable/web test:browser:*),Bash(pnpm --filter @roundtable/web test:mutation:*),Bash(pnpm --filter @roundtable/api test:mutation:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(git push),Bash(git push origin:*),Bash(git fetch:*),Bash(git merge:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(ls:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr checks:*)"
+            --disallowedTools "WebFetch,WebSearch,Bash(pnpm exec:*),Bash(pnpm dlx:*),Bash(pnpx:*),Bash(npx:*),Bash(git config:*),Bash(git remote:*),Bash(git -c:*),Bash(git --config-env:*),Bash(git --config-env=*),Bash(git credential:*),Read(./.git/**),Grep(./.git/**),Glob(./.git/**),Edit(./.git/**),Write(./.git/**),Edit(./.github/**),Write(./.github/**),Edit(./.claude/**),Write(./.claude/**),Edit(./CLAUDE.md),Write(./CLAUDE.md)"
+            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["done","needs-human"]},"summary":{"type":"string"}},"required":["outcome","summary"],"additionalProperties":false}'
+
+      - name: Explain a failed run
+        id: failure
+        if: always() && steps.claude.outcome == 'failure'
+        run: '"$RUNNER_TEMP/explain-failure.sh" agent'
+      - name: Report denied tool calls
+        id: denials
+        if: always()
+        run: '"$RUNNER_TEMP/report-denials.sh"'
+      - name: Keep the agent's trail
+        if: always()
+        run: '"$RUNNER_TEMP/agent-trail.sh" mention'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: agent-trail-pr-${{ env.PR }}-mention-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-trail/trail.json
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Flag a suspicious run
+        if: always() && steps.denials.outputs.suspicious == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ env.PR }}
+        run: '"$RUNNER_TEMP/flag-suspicious.sh"'
+
+      # Deterministic: the agent's reply, after the secret guard. Needing a human labels the pull
+      # request, so the Conductor hands it over rather than answering again.
+      - name: Post the reply
+        if: always() && steps.denials.outputs.suspicious != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.claude.outputs.structured_output || steps.failure.outputs.result }}
+        run: |
+          outcome=$(jq -r '.outcome // "needs-human"' <<<"${RESULT:-{\}}" 2>/dev/null || echo needs-human)
+          summary=$(jq -r '.summary // ""' <<<"${RESULT:-{\}}" 2>/dev/null || true)
+          [ -n "$summary" ] || summary="Claude didn't finish answering (see [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID))."
+          if ! "$RUNNER_TEMP/guard-secrets.sh" <<<"$summary" >/dev/null; then
+            summary="The reply was withheld because it matched a credential pattern. See [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), and rotate the credential."
+            outcome=needs-human
+          fi
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "$summary"
+          [ "$outcome" = "done" ] || gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --add-label needs-human
+
+      - name: Take down anything that looks like a credential
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRS: ${{ env.PR }}
+        run: '"$RUNNER_TEMP/takedown-credentials.sh"'
+
+  # Wakes the Conductor when an Executor it started ends, however it ended (ADR-0075), so the next
+  # step is decided now rather than at the next event or the clock.
+  wake:
+    needs: [guard, build, fix-ci, mention]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.kind != '' && vars.FACTORY_CONDUCTOR == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts conductor.yml
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run conductor.yml -R "$GITHUB_REPOSITORY" --ref main

@@ -633,6 +633,34 @@ export function readMain(raw: RawWorkItem): { readonly sha: string; readonly at:
   );
 }
 
+/** One CI run on a push to `main`. */
+export interface MainCiRun {
+  readonly sha: string;
+  readonly createdAt: number;
+  /** When it finished, or `null` while it's queued or running. */
+  readonly completedAt: number | null;
+  readonly passed: boolean;
+}
+
+/** CI's runs on pushes to `main`, oldest first, or `null` from a fixture recorded without them. */
+export function readMainCi(raw: RawWorkItem): MainCiRun[] | null {
+  if (raw.mainCi === undefined) return null;
+
+  return new Read(raw.mainCi, 'mainCi')
+    .items()
+    .map((run) => {
+      const completed = run.field('status').text() === 'completed';
+
+      return {
+        sha: run.field('head_sha').text(),
+        createdAt: run.field('created_at').time(),
+        completedAt: completed ? run.field('updated_at').time() : null,
+        passed: completed && run.field('conclusion').optionalText() === 'success',
+      };
+    })
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
 /** Whether GitHub's compare status of a deploy with a commit says the deploy includes it. */
 export const includes = (status: string): boolean => status === 'ahead' || status === 'identical';
 

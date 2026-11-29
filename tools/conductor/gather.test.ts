@@ -239,6 +239,23 @@ function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<numbe
 }
 
 function answerRest(path: string, search: URLSearchParams): Answer {
+  if (path === '/repos/o/r/actions/workflows/ci.yml/runs') {
+    return {
+      body: {
+        workflow_runs: [
+          {
+            head_sha: 'm2',
+            status: 'completed',
+            conclusion: 'success',
+            created_at: time(-30),
+            updated_at: time(-20),
+            name: 'CI',
+          },
+        ],
+      },
+    };
+  }
+
   if (path === '/repos/o/r/actions/workflows/deploy.yml/runs') {
     return {
       body: { workflow_runs: [{ head_sha: 'd1', updated_at: time(-10), name: 'Deploy', id: 1 }] },

@@ -1,6 +1,6 @@
 # 0060. Start the factory's sweeps from a Cloudflare Cron Trigger, and alert when an hour passes without one
 
-- **Status:** Accepted
+- **Status:** Accepted; while the Conductor is on, the clock wakes it through the sweeper, by [ADR-0077](0077-wire-the-conductor.md)
 - **Date:** 2026-11-23
 - **Amends:** [ADR-0040](0040-factory-sweeper.md) (the sweeper ran from GitHub's cron every 30
   minutes) and [ADR-0047](0047-factory-dispatcher.md) (the dispatcher's sweep ran from GitHub's

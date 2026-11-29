@@ -11,7 +11,15 @@
 # there on main's failure. Both run this file and the implementer's instructions from `main`, and
 # the `factory` environment, which holds the Claude token, only admits `main`. A branch can't change
 # what the agent is told or reach the token.
+#
+# With the `FACTORY_CONDUCTOR` repository variable `on` (ADR-0075, ADR-0077), the Conductor starts
+# it by `workflow_dispatch` for one Work item instead: `select` skips itself, `guard` runs the
+# Executor's guards (executor-guard.sh) and checks main is green, and `wake` starts the Conductor
+# again when the resolution ends.
 name: Resolve conflicts
+# A Conductor's dispatch names its run `<kind> #<item> <sha7>` (tools/conductor/run-name.ts), which
+# is how the Conductor sees it queued or running. Empty otherwise, which keeps GitHub's own name.
+run-name: ${{ inputs.name }}
 
 on:
   workflow_run:
@@ -24,6 +32,27 @@ on:
         description: The factory pull request to check (the sweeper starts these); empty checks them all
         type: string
         required: false
+      # The Conductor's (tools/conductor/act.ts): its Executors take these five, all strings.
+      item:
+        description: The Work item (the Ticket's number, or the pull request's with no Ticket)
+        type: string
+        required: false
+      kind:
+        description: conflict
+        type: string
+        required: false
+      sha:
+        description: The head commit it was started for
+        type: string
+        required: false
+      attempt:
+        description: Which Attempt against main's head (1 or 2)
+        type: string
+        required: false
+      name:
+        description: The run's name, `<kind> #<item> <sha7>`
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -34,11 +63,12 @@ jobs:
     # `workflows: [CI]` matches by name and `branches` by the head branch's name, so a fork's pull
     # request from a branch called main could run a workflow called CI. Only main's own push counts.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      vars.FACTORY_CONDUCTOR != 'on' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.kind == '') ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -74,16 +104,73 @@ jobs:
           echo "To resolve: $prs"
           { echo "prs=$prs"; echo "main=$main"; } >> "$GITHUB_OUTPUT"
 
+  # A resolution the Conductor started (ADR-0075): the Executor's own guards, in a job with no
+  # secrets, before anything runs (executor-guard.sh, which counts the Attempt against main's head).
+  # As select does, only a green main is merged in; a red one leaves it for the Conductor, which CI
+  # passing on main wakes. Its outputs are select's: a list of one.
+  guard:
+    if: github.event_name == 'workflow_dispatch' && inputs.kind == 'conflict' && vars.FACTORY_CONDUCTOR == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # hands a refused Work item over
+      pull-requests: write # attempt.sh hands over a pull request at its limit
+      actions: read # main's latest CI run, and the dispatch budget
+    outputs:
+      prs: ${{ steps.list.outputs.prs }}
+      main: ${{ steps.guard.outputs.main }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/factory
+      - name: Is main green?
+        id: green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          ci=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$main" --event push --limit 1 \
+            --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+          if [ "$ci" = "completed success" ]; then
+            echo "green=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "CI on main ${main:0:7} hasn't passed (${ci:-no run}); merging nothing."
+          fi
+      - id: guard
+        if: steps.green.outputs.green == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ inputs.kind }}
+          ITEM: ${{ inputs.item }}
+          SHA: ${{ inputs.sha }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: .github/factory/executor-guard.sh "$KIND" "$ITEM" "$SHA" "$ATTEMPT"
+      - id: list
+        if: steps.guard.outputs.ok == 'true'
+        env:
+          PR: ${{ steps.guard.outputs.pr }}
+          SHA: ${{ steps.guard.outputs.sha }}
+          BRANCH: ${{ steps.guard.outputs.branch }}
+          ATTEMPT: ${{ steps.guard.outputs.attempt }}
+        run: |
+          echo "prs=$(jq -nc --argjson pr "$PR" --arg sha "$SHA" --arg branch "$BRANCH" --argjson attempt "$ATTEMPT" \
+            '[{pr: $pr, sha: $sha, branch: $branch, attempt: $attempt}]')" >> "$GITHUB_OUTPUT"
+
   resolve:
-    needs: select
-    if: needs.select.outputs.prs != '[]' && needs.select.outputs.prs != ''
+    needs: [select, guard]
+    if: >-
+      !cancelled() &&
+      ((needs.select.outputs.prs != '[]' && needs.select.outputs.prs != '') || needs.guard.outputs.prs != '')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: factory
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.select.outputs.prs) }}
+        include: ${{ fromJSON(needs.guard.outputs.prs || needs.select.outputs.prs) }}
     # The same group as the CI fixer's and the rework's jobs on this branch, so they never push to
     # it at once.
     concurrency:
@@ -112,7 +199,7 @@ jobs:
       SHA: ${{ matrix.sha }}
       BRANCH: ${{ matrix.branch }}
       ATTEMPT: ${{ matrix.attempt }}
-      MAIN: ${{ needs.select.outputs.main }}
+      MAIN: ${{ needs.guard.outputs.main || needs.select.outputs.main }}
     steps:
       # Waiting for this branch's group can take a while, and the job that held it may have pushed.
       # Then the new commit gets its own CI run, and a later sweep or merge decides again.
@@ -251,3 +338,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: '"$RUNNER_TEMP/renumber-adr-refs.sh"'
+
+  # Wakes the Conductor when a resolution it started ends, however it ended (ADR-0075).
+  wake:
+    needs: [guard, resolve]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.kind != '' && vars.FACTORY_CONDUCTOR == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts conductor.yml
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run conductor.yml -R "$GITHUB_REPOSITORY" --ref main
