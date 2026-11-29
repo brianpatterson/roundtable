@@ -41,8 +41,8 @@ ADR-0062 named sharding as the next step if full runs approached the limits agai
   The web app runs in four shards, the API in five, each a matrix job with `fail-fast: false`.
 - **Results.** Each shard caches its own incremental file. It restores results for the same key
   if there are any, else the shard's latest. Sunday's full run still skips the cache.
-- **Tickets.** `file` runs whatever the shards did and files from the reports of those that
-  finished.
+- **Tickets.** `file` runs whatever the shards did, unless the run was cancelled (a newer run
+  superseded it and will file instead), and files from the reports of the shards that finished.
 
 ## Consequences
 

@@ -1,4 +1,4 @@
-// Pins how the nightly mutation run splits an app into shards (ADR-0077). Run by
+// Pins how the nightly mutation run splits an app into shards (ADR-0078). Run by
 // scripts/test-stryker-shard.sh, which CI's script tests run.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -74,6 +74,30 @@ test('a large file takes the next shard, never leaving one empty', () => {
     ['src/c.ts'],
     ['src/d.ts'],
   ]);
+});
+
+test('a large first file still leaves the first shard to itself', () => {
+  const first = mkdtempSync(join(tmpdir(), 'shard-first-'));
+
+  try {
+    mkdirSync(join(first, 'src'));
+
+    for (const [file, size] of [
+      ['a', 600],
+      ['b', 100],
+      ['c', 100],
+      ['d', 100],
+      ['e', 100],
+    ]) {
+      writeFileSync(join(first, `src/${file}.ts`), 'x'.repeat(size));
+    }
+
+    // By middle byte alone, a (at 300 of 1000) would be in the second of four shards.
+    const split = Array.from({ length: 4 }, (_, i) => shard(['src/*.ts'], first, `${i + 1}/4`));
+    assert.deepEqual(split, [['src/a.ts'], ['src/b.ts'], ['src/c.ts'], ['src/d.ts', 'src/e.ts']]);
+  } finally {
+    rmSync(first, { recursive: true, force: true });
+  }
 });
 
 test('a new file moves only the files at the edge of a shard', () => {

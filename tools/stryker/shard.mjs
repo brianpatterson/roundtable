@@ -1,4 +1,4 @@
-// Splits a Stryker `mutate` list into shards, so the nightly mutation run (ADR-0077) can mutate an
+// Splits a Stryker `mutate` list into shards, so the nightly mutation run (ADR-0078) can mutate an
 // app in several jobs at once. With MUTATION_SHARD=<i>/<n> (1-based), `shard` returns only the
 // files that fall in shard i of n; without it, the patterns unchanged, so local runs and CI's
 // one-file run (`--mutate`, ADR-0069) mutate as before.
@@ -48,7 +48,8 @@ export function shard(patterns, cwd, spec = process.env.MUTATION_SHARD) {
   const total = files.reduce((sum, { size }) => sum + size, 0);
   const mine = [];
   let before = 0;
-  let current = 0;
+  // The shard of the file before; the first file can only go to the first shard.
+  let current = -1;
 
   for (const [i, { f, size }] of files.entries()) {
     // The shard this file's middle byte falls in, moving on at most one shard per file (so a large

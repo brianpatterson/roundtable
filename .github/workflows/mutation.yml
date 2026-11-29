@@ -245,7 +245,9 @@ jobs:
   # shard's files wait for a night it finishes.
   file:
     needs: [web, api]
-    if: always() && github.event.pull_request.user.login != 'dependabot[bot]'
+    # Not after a cancelled run: one superseded by a newer run (cancel-in-progress) leaves the
+    # filing to that one.
+    if: ${{ !cancelled() && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
