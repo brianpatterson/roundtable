@@ -3,15 +3,19 @@
 # half an hour on a runner, and one that timed out left a factory pull request stuck. (CI's
 # `mutation` job runs it on a mutation ticket's one file, for the reviewer: ADR-0069.) Advisory: it
 # never fails on the score, only if Stryker itself can't run. The score and the survivors go to
-# each job's summary and its artifact (`web-mutation-report`, `api-mutation-report`). Then `file`
+# each shard's summary and its artifact (`web-mutation-report-<shard>`, `api-mutation-report-<shard>`). Then `file`
 # opens the factory's next mutation ticket from them (ADR-0051).
 #
-# Incremental (ADR-0062): each job restores the last run's Stryker results from the cache and
-# mutates only what changed since. Stryker sees changes to the files it mutates and to test files,
-# nothing else, so the cache key hashes everything else the results depend on (dependencies,
-# config, test helpers, the contract, migrations, files left out of `mutate`): change one, and
-# that run is full. Sunday's run, and a manual run with `full`, skip the cache, which also corrects
-# the results incremental mode keeps after a new test kills an old survivor.
+# Sharded (ADR-0078): each app's files are split into shards (tools/stryker/shard.mjs), one job
+# each, so even a full run of a shard fits its time limit as the code grows.
+#
+# Incremental (ADR-0062): each shard restores its last results from the cache and mutates only
+# what changed since. Stryker sees changes to the files it mutates and to test files, nothing else.
+# The cache key hashes everything else the results depend on (dependencies, config, test helpers,
+# the contract, migrations, files left out of `mutate`), and a run restores results for the same
+# hash if there are any, else the shard's latest (ADR-0078): those can be stale until Sunday. Sunday's
+# run, and a manual run with `full`, skip the cache, which corrects them, along with the results
+# incremental mode keeps after a new test kills an old survivor.
 #
 # It also runs on pull requests that change this file, so a change to it is tested before it lands,
 # except Dependabot's: a bump of an action used here gets its first run the next night (ADR-0062).
@@ -41,11 +45,18 @@ env:
   FULL: ${{ github.event.schedule == '17 3 * * 0' || inputs.full == true }}
 
 jobs:
-  # The web app. A full run had 1,118 mutants and needed about 24 minutes on a runner (2026-11-23).
+  # The web app, in four shards. A full run had 2,028 mutants on 2026-11-28 and no longer fit 45
+  # minutes in one job; a shard's full run takes a quarter of that, or a third for the largest.
   web:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      MUTATION_SHARD: ${{ matrix.shard }}/4
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,14 +75,19 @@ jobs:
             'packages/contract/src/**', 'apps/web/*', 'apps/web/src/**/*.css',
             'apps/web/src/test-setup.ts', 'apps/web/src/shared/testing/**',
             'apps/web/src/main.tsx', 'apps/web/src/**/index.ts') }}
-        run: echo "prefix=mutation-web-$UNSEEN-" >> "$GITHUB_OUTPUT"
+          SHARD: mutation-web-${{ matrix.shard }}of4-
+        run: |
+          echo "shard=$SHARD" >> "$GITHUB_OUTPUT"
+          echo "prefix=$SHARD$UNSEEN-" >> "$GITHUB_OUTPUT"
       - name: Restore the last run's results
         if: env.FULL != 'true'
         uses: actions/cache/restore@v6
         with:
           path: apps/web/reports/stryker-incremental.json
           key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ${{ steps.key.outputs.prefix }}
+          restore-keys: |
+            ${{ steps.key.outputs.prefix }}
+            ${{ steps.key.outputs.shard }}
       - name: Mutate the web app
         run: pnpm --filter @roundtable/web test:mutation
       - name: Report the score and the survivors
@@ -79,7 +95,7 @@ jobs:
           REPORT: apps/web/reports/mutation/mutation.json
         run: |
           {
-            echo '## Mutation testing (web)'
+            echo "## Mutation testing (web, shard $MUTATION_SHARD)"
             echo
             jq -r '
               [.files[].mutants[]] as $all
@@ -108,16 +124,21 @@ jobs:
           key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
         with:
-          name: web-mutation-report
+          name: web-mutation-report-${{ matrix.shard }}
           path: web-mutation-report/
           retention-days: 14
 
+  # The API, in five shards. About 7 minutes on a laptop with four workers; a full run on a runner
+  # passed 60 minutes on 2026-11-23, and 90 on 2026-11-26 with 1,381 mutants. A shard's full run
+  # takes a fifth of that, or about a third for the largest.
   api:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    # About 7 minutes on a laptop with four workers. A full run on a runner passed 60 minutes on
-    # 2026-11-23.
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     services:
       postgres:
         image: postgres:17
@@ -133,6 +154,7 @@ jobs:
     env:
       # Each Stryker worker creates and migrates its own copy, app_test_<worker>.
       TEST_DATABASE_URL: postgres://app:app@localhost:5432/app_test
+      MUTATION_SHARD: ${{ matrix.shard }}/5
     steps:
       - uses: actions/checkout@v7
         with:
@@ -151,14 +173,19 @@ jobs:
             'packages/contract/src/**', 'apps/api/*', 'apps/api/test/**', 'apps/api/drizzle/**',
             'apps/api/src/main.ts', 'apps/api/src/migrate.ts', 'apps/api/src/**/index.ts',
             'apps/api/src/**/schema.ts', 'apps/api/src/platform/database/columns.ts') }}
-        run: echo "prefix=mutation-api-$UNSEEN-" >> "$GITHUB_OUTPUT"
+          SHARD: mutation-api-${{ matrix.shard }}of5-
+        run: |
+          echo "shard=$SHARD" >> "$GITHUB_OUTPUT"
+          echo "prefix=$SHARD$UNSEEN-" >> "$GITHUB_OUTPUT"
       - name: Restore the last run's results
         if: env.FULL != 'true'
         uses: actions/cache/restore@v6
         with:
           path: apps/api/reports/stryker-incremental.json
           key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ${{ steps.key.outputs.prefix }}
+          restore-keys: |
+            ${{ steps.key.outputs.prefix }}
+            ${{ steps.key.outputs.shard }}
       - name: Mutate the API
         run: pnpm --filter @roundtable/api test:mutation
       - name: Report the score and the survivors
@@ -166,7 +193,7 @@ jobs:
           REPORT: apps/api/reports/mutation/mutation.json
         run: |
           {
-            echo '## Mutation testing (API)'
+            echo "## Mutation testing (API, shard $MUTATION_SHARD)"
             echo
             jq -r '
               [.files[].mutants[]] as $all
@@ -206,7 +233,7 @@ jobs:
           key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
         with:
-          name: api-mutation-report
+          name: api-mutation-report-${{ matrix.shard }}
           path: api-mutation-report/
           retention-days: 14
 
@@ -214,8 +241,11 @@ jobs:
   # detects, `mutation` issues this job labels `ready`, so the dispatcher builds them without waiting
   # for the owner, after the owner's own tickets. It tops up to five open, one per file. Only from main: anywhere else
   # (a pull request that changes this file, a manual run on a branch) it prints the ticket instead.
+  # It files from the shards that finished, even when another failed or timed out (ADR-0078): that
+  # shard's files wait for a night it finishes.
   file:
     needs: [web, api]
+    if: always() && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -228,13 +258,24 @@ jobs:
           sparse-checkout: .github/factory
       - uses: actions/download-artifact@v8
         with:
+          pattern: '*-mutation-report-*'
           path: reports
       - name: File the next mutation ticket
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           DRY_RUN: ${{ github.ref != 'refs/heads/main' }}
-        run: >-
-          .github/factory/file-mutation-issue.sh
-          apps/web=reports/web-mutation-report/mutation.json
-          apps/api=reports/api-mutation-report/mutation.json
+        run: |
+          # reports/<app>-mutation-report-<shard>/mutation.json, from each shard that finished.
+          reports=()
+          for report in reports/*-mutation-report-*/mutation.json; do
+            [ -e "$report" ] || continue
+            app=${report#reports/}
+            reports+=("apps/${app%%-mutation-report-*}=$report")
+          done
+          echo "Reports from ${#reports[@]} of 9 shards."
+          if [ "${#reports[@]}" -eq 0 ]; then
+            echo "::warning::No shard finished: no mutation tickets tonight."
+            exit 0
+          fi
+          .github/factory/file-mutation-issue.sh "${reports[@]}"
