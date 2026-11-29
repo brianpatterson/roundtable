@@ -100,12 +100,33 @@ good 7
 edit files-7.json '.[0].patch = null'
 expect_in "a file GitHub shows no diff for is the Owner's" "$(run 7)" "GitHub showed no diff"
 
+good 19
+edit files-19.json '.[0].patch = "@@ -1 +1,2 @@\n+  writeFileSync(\"reports/mutation/mutation.json\", \"{}\");"'
+expect_in "a test that names Stryker's reports is the Owner's" "$(run 19)" "#19: the Owner's (an added line"
+
+# A removed test or assertion merges only with CI's killed-set verdict (ADR-0083).
 good 16
 edit files-16.json '.[0].patch = "@@ -3,2 +3,2 @@\n-    expect(screen.getByRole(\"button\")).toBeVisible();\n+    screen.getByRole(\"button\");"'
-expect_in "a removed assertion is the Owner's" "$(run 16)" "#16: the Owner's (a removed line held a test or an assertion"
+output=$(run 16)
+expect_in "a removed assertion without the killed-set verdict is the Owner's" "$output" \
+  "#16: the Owner's (a removed line held a test or an assertion, in \`apps/web/src/modules/a/A.test.tsx\`, and CI's killed-set check didn't show"
+case "$output" in *"#16: merge"*) fail "it merged a removed assertion with no verdict" ;; esac
+edit artifacts-816.json '.artifacts += [{name:"killed-set-kept",expired:false}]'
+expect_in "with the verdict it merges" "$(run 16)" "#16: merge (s16"
+edit artifacts-816.json '.artifacts[1].expired = true'
+expect_in "an expired verdict doesn't count" "$(run 16)" "#16: the Owner's (a removed line"
 good 17
 edit files-17.json '.[0].patch = "@@ -3,3 +3,1 @@\n-  it(\"a\", () => {\n-  });\n+  // gone"'
-expect_in "a removed test is the Owner's" "$(run 17)" "#17: the Owner's (a removed line held a test"
+expect_in "a removed test without the verdict is the Owner's" "$(run 17)" "#17: the Owner's (a removed line held a test"
+echo '{"artifacts":[{"name":"killed-set-kept","expired":false}]}' >"$work/artifacts-917.json"
+expect_in "nor one on another workflow's run" "$(run 17)" "#17: the Owner's (a removed line held a test"
+echo '{"artifacts":[{"name":"mutation-check","expired":false},{"name":"killed-set-kept","expired":false}]}' >"$work/artifacts-817.json"
+expect_in "a removed test with the verdict merges" "$(run 17)" "#17: merge"
+good 20
+edit files-20.json '.[0].patch = "@@ -3 +3 @@\n-  expect(a).toBe(1);\n+  expect(a).toBe(2);"'
+echo '{"artifacts":[{"name":"mutation-check","expired":false}]}' >"$work/artifacts-820.json"
+echo '{"check_runs":[{"name":"check","status":"in_progress","conclusion":null},{"name":"mutation","status":"in_progress","conclusion":null}]}' >"$work/checks-s20.json"
+expect_in "while CI runs, a removed assertion waits rather than going to the Owner" "$(run 20)" "#20: wait (checks are still running"
 good 18
 edit files-18.json '.[0].patch = "@@ -3 +3 @@\n-  const name = \"a\";\n+  const name = \"b\";"'
 expect_in "a removed line that holds neither is fine" "$(run 18)" "#18: merge"
@@ -184,4 +205,4 @@ expect_in "and reports the one it couldn't read" "$output" "Couldn't decide #404
 expect_in "and still decides the rest" "$output" "#13: skip"
 [ "$status" -ne 0 ] || fail "a sweep with an unreadable pull request exits 0"
 
-finish "mutation-merge.sh merges only tests-only Mutation pull requests that are up to date, green and reviewed"
+finish "mutation-merge.sh merges only tests-only Mutation pull requests that are up to date, green, reviewed and, if they remove a test, keep the killed set"

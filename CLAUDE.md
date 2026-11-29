@@ -96,6 +96,8 @@ each module is what a future service or microfrontend would become.
   They build in their own lane, beside the owner's tickets, and `.github/workflows/mutation-merge.yml` (no agent,
   `.github/factory/mutation-merge.sh`) merges a pull request for one that changes only a module's test files, once it's
   up to date, green and reviewed ✅; anything else stays the owner's ([ADR-0080](docs/adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
+  One that removes a test or an assertion merges only when CI's killed-set check (`tools/stryker/killed-set.mjs`)
+  shows its tests still detect every mutant the base's did ([ADR-0083](docs/adr/0083-mutation-merge-checks-the-killed-set.md)).
   `.github/workflows/security-audit.yml` and `.github/factory/auditor.md`: the nightly security
   auditor (skipped when main hasn't changed), which runs throwaway tests and files private draft advisories ([ADR-0036](docs/adr/0036-weekly-security-audit.md), [ADR-0039](docs/adr/0039-nightly-mutation-and-security-audit.md)).
 - `compose.prod.yml`, `apps/*/Dockerfile`, `apps/web/Caddyfile`: the production runtime.
