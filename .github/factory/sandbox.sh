@@ -6,12 +6,16 @@
 #
 # - Its own PID namespace (bubblewrap), so nothing it starts outlives it or can read another
 #   process's memory or environment, such as the runner's or the Claude action's.
-# - A clean environment: only PATH, HOME, CI and the variables named in $SANDBOX_KEEP (space
+# - A clean environment: only PATH, CI, HOME (the sandbox's own /tmp, so tools that keep files
+#   there, like Vitest's API token, work) and the variables named in $SANDBOX_KEEP (space
 #   separated). No runner, cache, OIDC or GitHub token, so it can't write the Actions cache or set
 #   a step's outputs.
-# - Everything read-only but the working directory and a fresh /tmp, and inside the working
-#   directory, `.git`, `.github`, `.claude` and `CLAUDE.md` stay read-only: what later steps and the
-#   agent read can't be changed.
+# - Everything read-only but a fresh /tmp and the paths in $SANDBOX_WRITE (space separated,
+#   relative to the working directory, created if missing). The rest of the working tree,
+#   node_modules and configs included, can't be changed, so what the agent and later steps read or
+#   run stays as it was.
+# - No /run or /var/run: the Docker socket (the runner's user is in the docker group, and a
+#   container would escape the sandbox) and every other daemon's socket are out of reach.
 #
 # Needs bubblewrap and unprivileged user namespaces (the isolate-agent action sets both up).
 set -euo pipefail
@@ -26,15 +30,31 @@ command -v bwrap >/dev/null || {
 }
 
 work=$(pwd -P)
+# The sandbox has its own empty /tmp, so a working directory there would vanish.
+[[ $work != /tmp && $work != /tmp/* ]] || {
+  echo "sandbox.sh: can't run from under /tmp ($work)" >&2
+  exit 2
+}
 args=(
   --ro-bind / /
   --dev /dev
   --proc /proc
   --tmpfs /tmp
-  --bind "$work" "$work"
+  --tmpfs /run
 )
-for keep in .git .github .claude CLAUDE.md; do
-  [ ! -e "$work/$keep" ] || args+=(--ro-bind "$work/$keep" "$work/$keep")
+# Usually a link to /run; where it's a directory of its own, it gets emptied too.
+[ -L /var/run ] || [ ! -d /var/run ] || args+=(--tmpfs /var/run)
+for path in ${SANDBOX_WRITE:-}; do
+  [[ $path =~ ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$ ]] && [[ $path != *..* ]] || {
+    echo "sandbox.sh: not a plain relative path: $path" >&2
+    exit 2
+  }
+  mkdir -p "$work/$path"
+  [ ! -L "$work/$path" ] || {
+    echo "sandbox.sh: $path is a symlink" >&2
+    exit 2
+  }
+  args+=(--bind "$work/$path" "$work/$path")
 done
 args+=(
   --unshare-pid
@@ -42,7 +62,7 @@ args+=(
   --new-session
   --clearenv
   --setenv PATH "$PATH"
-  --setenv HOME "${HOME:-/tmp}"
+  --setenv HOME /tmp
   --setenv CI true
 )
 for name in ${SANDBOX_KEEP:-}; do

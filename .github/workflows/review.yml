@@ -221,17 +221,24 @@ jobs:
   # The pull request's code never runs unsandboxed here: what's installed is main's (`select` starts
   # the check only for a pull request that changes nothing but test files and the ticket's file),
   # the agent's commands run in Claude Code's sandbox, and both Stryker runs go through
-  # sandbox.sh: their own PID namespace, no runner or GitHub token in their environment, and
-  # nothing writable but the working tree (not .git, .github, .claude or CLAUDE.md). So nothing they
-  # start outlives them to read the Claude token, write the Actions cache or set an output.
+  # sandbox.sh: their own PID namespace, no runner or GitHub token in their environment, no daemon
+  # socket (Docker's included), and nothing writable but Stryker's own folders. So nothing they
+  # start outlives them to read the Claude token, write the Actions cache or set an output. Before
+  # the last run, the working tree must hold nothing but what the check and the agent write, and
+  # node_modules is installed again, so nothing the agent's sandbox let a test change carries over.
   # A failure anywhere means no status, never a red Review; only a suspicious agent run fails it,
   # as the reviewer's own does.
   verify:
     needs: select
     if: needs.select.outputs.verify_file != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # Well under the Conductor's wait for a review (policy.ts, stale.review), with the review after it.
+    timeout-minutes: 45
     environment: factory
+    # A newer commit's check replaces one still running for an older commit, as the review does.
+    concurrency:
+      group: verify-${{ needs.select.outputs.pr }}
+      cancel-in-progress: true
     permissions:
       contents: read
     outputs:
@@ -255,6 +262,11 @@ jobs:
       FILE: ${{ needs.select.outputs.verify_file }}
       TEST_DATABASE_URL: postgres://app:app@localhost:5432/app_test
       SANDBOX_KEEP: TEST_DATABASE_URL
+      # What Stryker and Vite write: its sandbox, its reports, Vite's config and dependency caches.
+      SANDBOX_WRITE: >-
+        .stryker-tmp apps/${{ needs.select.outputs.verify_app }}/reports
+        apps/${{ needs.select.outputs.verify_app }}/node_modules/.vite-temp
+        apps/${{ needs.select.outputs.verify_app }}/node_modules/.vite
     steps:
       - uses: actions/checkout@v7
         with:
@@ -278,6 +290,14 @@ jobs:
           # Anything but `next-line` comments in the file stays the Owner's (mutation-merge.sh).
           jq -e '(.disables | length) > 0 and (.other | length) == 0' <<<"$found" >/dev/null ||
             { echo "The file changes beyond next-line disable comments: nothing to check here."; exit 0; }
+          # The commit checked out, not only what GitHub listed when `select` ran: it's installed
+          # next, outside any sandbox, so it may change nothing but test files and the ticket's file.
+          while IFS= read -r path; do
+            [ "$path" = "apps/$APP/$FILE" ] && continue
+            [[ "$path" =~ ^apps/(web|api)/src/[A-Za-z0-9_./-]+\.test\.tsx?$ ]] && [[ "$path" != *.verify.test.* ]] && continue
+            echo "The commit changes $path, beyond test files and the ticket's file: no check."
+            exit 0
+          done < <(git diff --name-only --no-renames "$base" HEAD)
           {
             echo "disables=$(jq -c .disables <<<"$found")"
             echo "lines=$(jq -r '[.disables[].line] | join(" ")' <<<"$found")"
@@ -302,18 +322,20 @@ jobs:
       - name: Mutate with the pull request's tests
         id: before
         if: steps.find.outputs.disables != ''
-        timeout-minutes: 25
         continue-on-error: true
         env:
           DISABLES: ${{ steps.find.outputs.disables }}
+        timeout-minutes: 12
         run: |
           set -o pipefail
+          rm -rf .stryker-tmp "apps/$APP/reports" "apps/$APP/node_modules/.vite-temp" "apps/$APP/node_modules/.vite"
           "$RUNNER_TEMP/sandbox.sh" pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
             tee -a "$GITHUB_STEP_SUMMARY"
       - name: Try to kill them
         id: claude
         if: steps.before.outcome == 'success'
+        timeout-minutes: 20
         continue-on-error: true
         uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
         env:
@@ -367,13 +389,26 @@ jobs:
         if: >-
           always() && steps.claude.outcome == 'success' && steps.claude.outputs.structured_output != '' &&
           steps.denials.outputs.suspicious != 'true'
-        timeout-minutes: 25
+        timeout-minutes: 12
         continue-on-error: true
         env:
           DISABLES: ${{ steps.find.outputs.disables }}
         run: |
           set -o pipefail
-          rm -f "apps/$APP/reports/mutation/mutation.json"
+          # The agent's sandbox lets what it runs, the pull request's tests included, write the working
+          # tree. Nothing may differ from the commit but the ticket's file (its comments switched off),
+          # the agent's test files and what Stryker and Vite write.
+          changed=$(git status --porcelain=v1 --untracked-files=all --ignored -- . \
+            ':(exclude)node_modules/*' ':(exclude)*/node_modules/*' ':(exclude).stryker-tmp/*' ":(exclude)apps/$APP/reports/*" |
+            cut -c4- | grep -vxF "apps/$APP/$FILE" | grep -vE "^apps/$APP/src/[A-Za-z0-9_./-]+\.verify\.test\.tsx?$" || true)
+          if [ -n "$changed" ]; then
+            echo "::error::The working tree changed beyond the check's and the agent's files: $(head -c 500 <<<"$changed")"
+            exit 1
+          fi
+          # And node_modules, which git doesn't track, from the store again.
+          find . -name node_modules -type d -prune -exec rm -rf {} +
+          pnpm install --frozen-lockfile --offline
+          rm -rf .stryker-tmp "apps/$APP/reports"
           "$RUNNER_TEMP/sandbox.sh" pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
           echo "### With the verifier's tests" >> "$GITHUB_STEP_SUMMARY"
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
@@ -393,7 +428,19 @@ jobs:
       statuses: write
       issues: write # the needs-human label
       pull-requests: write # the comment on the pull request
+    outputs:
+      current: ${{ steps.current.outputs.current }}
     steps:
+      # The check can take most of an hour; a review of a commit that's no longer the head would
+      # start late and cancel the newer commit's (they share a concurrency group).
+      - id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.select.outputs.pr }}
+          SHA: ${{ needs.select.outputs.sha }}
+        run: |
+          head=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          if [ "$head" = "$SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"; else echo "#$PR has moved past $SHA."; fi
       - env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.select.outputs.pr }}
@@ -418,10 +465,11 @@ jobs:
   # After the disable check's status, when there is one, so a review ✅ that mutation-merge.sh reads
   # always comes after it.
   review:
-    needs: [select, disables-status]
+    needs: [select, verify, disables-status]
     if: >-
       always() && needs.select.result == 'success' && needs.select.outputs.pr != '' &&
-      needs.disables-status.result != 'cancelled'
+      (needs.select.outputs.verify_file == '' ||
+        (needs.verify.result != 'cancelled' && needs.disables-status.outputs.current == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: factory

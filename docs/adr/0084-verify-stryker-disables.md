@@ -3,8 +3,9 @@
 - **Status:** Accepted
 - **Date:** 2026-11-29
 - **Amends:** [ADR-0080](0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md) (the
-  merge's scope gate) and [ADR-0026](0026-software-factory-reviewer.md) (Review only reads a pull
-  request's code)
+  merge's scope gate), [ADR-0026](0026-software-factory-reviewer.md) (Review only reads a pull
+  request's code), and the review wait of [ADR-0040](0040-factory-sweeper.md) and
+  [ADR-0075](0075-factory-conductor.md) (60 minutes, now 90)
 
 ## Context
 
@@ -70,20 +71,32 @@ Option 4.
   `github-actions[bot]`. Without it, it's the Owner's, with a comment saying why. Stryker comments in
   test files, and every other gate, are unchanged.
 - **Trust.** The job holds the Claude token, and the pull request's code never runs unsandboxed in
-  it. What it installs is main's (the scope above). The agent's commands run in Claude Code's
-  sandbox (ADR-0029). Both Stryker runs go through `.github/factory/sandbox.sh`, the same kind of
-  bubblewrap sandbox:
-  - its own PID namespace, so nothing they start outlives them to read the token or another
-    process's memory;
-  - an environment with no runner, cache, OIDC or GitHub token, so they can't write the Actions
-    cache, which main's CI restores (ADR-0030), or set a step's output;
-  - nothing writable but the working tree, and in it not `.git`, `.github`, `.claude` or
-    `CLAUDE.md`, so the agent's settings and what later steps run stay main's.
+  it:
+  - What it installs is main's. `select` checks the scope from GitHub's file list, and the job
+    checks it again against the commit it checked out, before installing.
+  - The agent's commands run in Claude Code's sandbox (ADR-0029).
+  - Both Stryker runs go through `.github/factory/sandbox.sh`, a bubblewrap sandbox with its own
+    PID namespace, so nothing they start outlives them to read the token or another process's
+    memory. It has no runner, cache, OIDC or GitHub token in its environment, so they can't write
+    the Actions cache that main's CI restores (ADR-0030) or set a step's output. It has no `/run`,
+    so no Docker socket: the runner's user is in the `docker` group, and a container would escape
+    the sandbox. Nothing is writable but Stryker's folder, the app's reports and Vite's two caches,
+    which the job empties before each run; the rest of the working tree, `node_modules` and the
+    configs included, is read-only.
+  - Claude Code's sandbox does let what the agent runs, the pull request's tests included, write
+    the working tree. So before the last run the tree must differ from the commit only by the
+    ticket's file (comments off), the agent's `*.verify.test.*` files and what Stryker and Vite
+    write. `node_modules`, which git doesn't track, is installed again from the store.
 
   The check's script, the sandbox, the agent's instructions, the denial report and the secret guard
-  are copied from main to outside the working tree, where the sandboxed runs can't change them.
-  The check's failures never turn Review red; a suspicious verifier run does, like the reviewer's
-  own.
+  are copied from main to outside the working tree, where nothing sandboxed can change them. The
+  check's failures never turn Review red; a suspicious verifier run does, like the reviewer's own.
+
+- **Timing.** The job is capped at 45 minutes: 12 for each Stryker run, 20 for the agent. A newer
+  commit's check cancels an older one's, and a review whose commit is no longer the head when the
+  check ends doesn't run (it would cancel the newer commit's). The Conductor (`policy.ts`,
+  `stale.review`) and the sweeper (`sweep-prs.sh`) now wait 90 minutes, not 60, for a review after
+  CI passes before handing a pull request over.
 
 ## Consequences
 
@@ -91,7 +104,7 @@ Option 4.
   sees the ones where a test kills a "equivalent" mutant, where the agent's test does, and every
   disable the check doesn't cover (block disables, `restore` spans, comments after code).
 - Each such pull request's review costs one more Opus run and two Stryker runs: seconds for a web
-  file, minutes for an API one. The job's limit is 75 minutes; the review waits for it.
+  file, minutes for an API one. The job's limit is 45 minutes; the review waits for it.
 - **What's left to trust:**
   - **A lazy or weak adversary.** One that writes nothing, or nothing good, passes the claim. Its
     notes in the summary show how hard it tried. A stronger model or prompt would make this check

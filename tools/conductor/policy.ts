@@ -53,7 +53,8 @@ export const policy: Policy = {
   builds: 2,
   staleBuildMinutes: 90,
   undeployedMinutes: 3 * 60,
-  stale: { ciStart: 30, ciRun: 90, ciFix: 120, review: 60, rework: 120 },
+  // review: Review's disable check (up to 45 minutes) runs before the reviewer (ADR-0084).
+  stale: { ciStart: 30, ciRun: 90, ciFix: 120, review: 90, rework: 120 },
   reruns: 1,
   budget: { item: 20, all: 60 },
   nightlyBudget: 40,
