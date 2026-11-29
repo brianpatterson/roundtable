@@ -11,8 +11,9 @@ issue whose tickets the factory builds once the owner labels them `ready`. From 
 runs on its own: dispatcher, build, review, deploy, and, when the last ticket closes, the batch
 retrospective and architecture review.
 
-The owner gates three moments: the design (step 2), the docs PR's merge (step 3), and the drafts
-(step 4). At each, stop and wait for their word. Labeling `ready` (step 6) is theirs too.
+The owner gates four moments: the size (step 1a), the design (step 2), the docs PR's merge
+(step 3), and the drafts (step 4). At each, stop and wait for their word. Labeling `ready`
+(step 6) is theirs too.
 
 The retrospective opens a `retro` issue when a batch's last ticket closes, usually long after this
 session. Given a retro issue (`/plan-step 265`), go straight to step 7.
@@ -31,6 +32,26 @@ the code it will touch. Facts are
 your job: look them up (a subagent for a wide search), never ask the owner for one. Done when you
 can name every module, endpoint, table and route the step touches, and every glossary term it
 uses or adds.
+
+## 1a. Size it
+
+A spec earns its cost when the factory can build most of the batch on its own. From what Ground
+found, recommend **building by hand** when any of these hold:
+
+- Most of the change is in `.github/`, `.claude/` or `CLAUDE.md`, which the factory can't write.
+- A test that ties two sides together (`test-conductor-wiring.sh`, `markers.test.ts`) would make
+  the factory's tickets and the owner's hand-built pieces alternate within one batch.
+- It changes the factory's own build or merge path.
+- Every ticket would touch an owner path (ADR-0074, `.github/factory/owner-paths`), so the owner
+  reviews each pull request line by line anyway.
+- It's small: about two tickets at most, or under a day's work.
+
+Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips
+steps 4–6. It still grills (step 2) and lands every decision in the docs (step 3), but in the
+hand-built pull requests rather than a docs PR of their own, and its roadmap entry says "Built by
+hand rather than as a factory Spec (<date>): <reason>".
+
+Done when the owner has chosen a spec or a hand build.
 
 ## 2. Grill
 
