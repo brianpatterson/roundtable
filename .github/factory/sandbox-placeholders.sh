@@ -6,11 +6,12 @@
 #   sandbox-placeholders.sh clear   the same, and removes each one that is an empty regular file
 #
 # Run from the working tree's root. Both runs of the check on #331 failed its tree check on exactly
-# these names, none of which this repository tracks or writes. The agent's commands run in
+# these names, none of which this repository tracks or writes. A logged run (46314273666) showed
+# where they come from: none before the agent, all 15 empty after it. The agent's commands run in
 # bubblewrap (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, ADR-0029), which can only mount /dev/null over a
-# path that exists: to protect one that doesn't, it creates an empty file there first, and that
-# file stays after the sandbox exits. `list` before the agent and `clear` after it show in the run's
-# log whether that's where they come from.
+# path that exists: most likely, to protect one that doesn't, it creates an empty file there
+# first, and that file stays after the sandbox exits (ADR-0086). `list` before the agent stays, so a later run's
+# log shows where any such file came from.
 #
 # Only an empty regular file is removed: it holds no setting or code, so removing it hides nothing.
 # Anything else by these names (content, a symlink, a directory) is kept, and the tree check after
