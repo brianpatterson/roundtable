@@ -12,15 +12,15 @@
 #
 # Leaves the branch alone, exiting 0, when it already has main, when main also changed files the
 # agent could have merged itself, or when the merge conflicts (the conflict resolver takes that,
-# ADR-0058). Otherwise it commits the merge and pushes it with a fresh Claude App token, exchanged
-# for this job's OIDC token the way the Claude action does it and revoked after the push: a push
-# made with the job's own token starts no CI. Exits 1 only when it merged but couldn't push.
-# CURL overrides the curl binary and EXCHANGE_URL the exchange endpoint (tests).
+# ADR-0058). Otherwise it commits the merge and pushes it with a fresh Claude App token
+# (claude-app-token.sh, beside this script), revoked after the push: a push made with the job's own
+# token starts no CI. Exits 1 only when it merged but couldn't push. CURL and EXCHANGE_URL: see
+# claude-app-token.sh (tests).
 set -euo pipefail
 
 branch=${1:?branch}
-CURL=${CURL:-curl}
-EXCHANGE_URL=${EXCHANGE_URL:-https://api.anthropic.com/api/github/github-app-token-exchange}
+# shellcheck source=.github/factory/claude-app-token.sh
+. "$(dirname "$0")/claude-app-token.sh"
 protected='^(\.github/|\.claude/|CLAUDE\.md$)'
 REPO_URL=${REPO_URL:-https://github.com/${GITHUB_REPOSITORY:?}.git}
 
@@ -57,22 +57,12 @@ if ! git -c user.name=factory -c user.email=factory@invalid -c core.hooksPath=/d
   exit 0
 fi
 
-# -q comes first in every curl call, so no ~/.curlrc takes part.
-oidc=$("$CURL" -q -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?}" \
-  "${ACTIONS_ID_TOKEN_REQUEST_URL:?}&audience=claude-code-github-action" | jq -r '.value // empty')
-echo "::add-mask::$oidc"
-token=$("$CURL" -q -fsS -X POST -H "Authorization: Bearer $oidc" "$EXCHANGE_URL" |
-  jq -r '.token // .app_token // empty')
-[ -n "$token" ] || {
+trap revoke_claude_app_token EXIT
+claude_app_token || {
   echo "::error::Couldn't get a Claude App token to push the merge of main into $branch."
   exit 1
 }
-echo "::add-mask::$token"
-revoke() {
-  "$CURL" -q -fsS -o /dev/null -X DELETE -H "Accept: application/vnd.github+json" \
-    -H "Authorization: Bearer $token" https://api.github.com/installation/token || true
-}
-trap revoke EXIT
+token=$CLAUDE_APP_TOKEN
 
 # Not --force: if the branch moved while this ran, the push fails and the branch keeps the new commit.
 auth=$(printf 'x-access-token:%s' "$token" | base64 | tr -d '\n')
