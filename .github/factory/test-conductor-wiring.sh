@@ -54,7 +54,6 @@ off factory.yml '^  gate:'
 off factory.yml '^  implement:'
 off factory.yml '^  verify:'
 off factory.yml '^  select-fix:'
-off review.yml '^  select:'
 off rework.yml '^  select:'
 off resolve-conflicts.yml '^  select:'
 step=$(grep -B4 'run: .github/factory/dispatch.sh$' "$workflows/dispatcher.yml")
@@ -64,14 +63,29 @@ grep -q "vars.FACTORY_CONDUCTOR != 'on'" <<<"$step" || fail "sweeper.yml still s
 step=$(grep -A3 'name: Wake the Conductor' "$workflows/sweeper.yml")
 grep -q "vars.FACTORY_CONDUCTOR == 'on'" <<<"$step" || fail "the clock doesn't wake the Conductor through the sweeper"
 
-# The Conductor sets the `factory` status while it's on (ADR-0077): each place an Executor sets it
-# checks the switch itself, not only that its selector ran.
-for file in review.yml rework.yml; do
-  job=$(sed -n '/^  status:/,/^    runs-on:/p' "$workflows/$file")
-  grep -q "vars.FACTORY_CONDUCTOR != 'on'" <<<"$job" || fail "$file's status job sets the factory status while the Conductor does"
+# Review and `@claude` still run from their own events on the pull requests that aren't the
+# Conductor's Work items (the Owner's own), which it never sees: only its own are left to it, by
+# gather's rule (PULL_REQUEST_LABELS, or Dependabot's).
+labels=$(grep -oE "PULL_REQUEST_LABELS = \[[^]]*\]" "$conductor/gather.ts")
+expect "gather's Work items are the pull requests labeled factory or autofix" "PULL_REQUEST_LABELS = ['factory', 'autofix']" "$labels"
+grep -q "!author.startsWith('dependabot')" "$conductor/gather.ts" || fail "gather no longer takes Dependabot's pull requests as Work items: update review.yml and factory.yml's rule"
+pick=$(sed -n '/^      - id: pick/,/^      - uses:/p' "$workflows/review.yml")
+grep -q '\[ "$CONDUCTOR" = on \]' <<<"$pick" || fail "review.yml reviews the Conductor's Work items from its own triggers while it's on"
+grep -q 'any(. == "factory" or . == "autofix"))' <<<"$pick" || fail "review.yml's rule for the Conductor's Work items lacks gather's labels"
+grep -q 'test("dependabot")' <<<"$pick" || fail "review.yml's rule for the Conductor's Work items lacks Dependabot's"
+implement=$(sed -n '/^  implement:/,/^    runs-on:/p' "$workflows/factory.yml")
+for part in "contains(github.event.issue.labels.*.name, 'factory')" "contains(github.event.issue.labels.*.name, 'autofix')" "contains(github.event.issue.user.login, 'dependabot')"; do
+  grep -qF "$part" <<<"$implement" || fail "factory.yml's implement doesn't leave the Conductor's Work items to it: no $part"
 done
+
+# The Conductor sets the `factory` status on its Work items while it's on (ADR-0077): Rework's
+# status job checks the switch itself; Review's places check that the review isn't the Conductor's.
+job=$(sed -n '/^  status:/,/^    runs-on:/p' "$workflows/rework.yml")
+grep -q "vars.FACTORY_CONDUCTOR != 'on'" <<<"$job" || fail "rework.yml's status job sets the factory status while the Conductor does"
+job=$(sed -n '/^  status:/,/^    runs-on:/p' "$workflows/review.yml")
+grep -q "needs.select.outputs.conductor != 'true'" <<<"$job" || fail "review.yml's status job sets the factory status on the Conductor's Work items"
 step=$(grep -A1 'name: Mark the commit as under review' "$workflows/review.yml")
-grep -q "vars.FACTORY_CONDUCTOR != 'on'" <<<"$step" || fail "review.yml marks the commit as under review while the Conductor sets the status"
+grep -q "steps.pick.outputs.conductor != 'true'" <<<"$step" || fail "review.yml marks the Conductor's Work items as under review"
 
 # The Conductor's dispatches come from github-actions[bot], which the Claude action must admit.
 for file in factory.yml review.yml rework.yml resolve-conflicts.yml; do

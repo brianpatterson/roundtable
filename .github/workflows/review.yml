@@ -10,9 +10,10 @@
 # When it asks for changes on a factory pull request, the Rework workflow takes over (ADR-0037).
 #
 # With the `FACTORY_CONDUCTOR` repository variable `on` (ADR-0075, ADR-0077), the Conductor starts
-# it by `workflow_dispatch` instead: the two triggers above skip themselves, `select` runs the
-# Executor's guards (executor-guard.sh), the Conductor sets the `factory` status, and `wake`
-# starts the Conductor again when the review ends.
+# it by `workflow_dispatch` for its Work items' pull requests (labeled `factory` or `autofix`, or
+# Dependabot's): `select` runs the Executor's guards (executor-guard.sh), the Conductor sets the
+# `factory` status, and `wake` starts the Conductor again when the review ends. The two triggers
+# above still review every other pull request, the Owner's own among them, as before.
 name: Review
 # A Conductor's dispatch names its run `<kind> #<item> <sha7>` (tools/conductor/run-name.ts), which
 # is how the Conductor sees it queued or running. Empty otherwise, which keeps GitHub's own name.
@@ -55,11 +56,11 @@ jobs:
   # Which pull request and commit, if any. Cheap, and holds no secrets.
   select:
     if: >-
-      (vars.FACTORY_CONDUCTOR != 'on' && github.event_name == 'workflow_run' &&
+      (github.event_name == 'workflow_run' &&
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'pull_request' &&
         github.event.workflow_run.head_repository.full_name == github.repository) ||
-      (vars.FACTORY_CONDUCTOR != 'on' && github.event_name == 'pull_request_target' &&
+      (github.event_name == 'pull_request_target' &&
         github.event.label.name == 'review' &&
         github.actor == github.repository_owner &&
         github.event.pull_request.head.repo.full_name == github.repository) ||
@@ -75,6 +76,7 @@ jobs:
       pr: ${{ steps.pick.outputs.pr }}
       sha: ${{ steps.pick.outputs.sha }}
       ci_run: ${{ steps.pick.outputs.ci_run }}
+      conductor: ${{ steps.pick.outputs.conductor }}
     steps:
       # The Conductor's dispatch: the Executor's own guards first (ADR-0075, ADR-0076), from main.
       - uses: actions/checkout@v7
@@ -103,6 +105,7 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
           LABELED_PR: ${{ github.event.pull_request.number }}
+          CONDUCTOR: ${{ vars.FACTORY_CONDUCTOR }}
         run: |
           if [ "$EVENT" = workflow_dispatch ]; then
             [ "$GUARDED" = true ] || exit 0
@@ -114,11 +117,23 @@ jobs:
             [ -n "$pr" ] || { echo "No open pull request for $RUN_BRANCH."; exit 0; }
           fi
 
-          info=$(gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json headRefOid,author,commits)
+          info=$(gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json headRefOid,author,commits,labels)
           sha=$(echo "$info" | jq -r .headRefOid)
           # The commit the guard checked, under the run named for it: a push since gets its own.
           if [ "$EVENT" = workflow_dispatch ] && [ "$sha" != "$GUARDED_SHA" ]; then
             echo "#$pr has moved past $GUARDED_SHA."
+            exit 0
+          fi
+
+          # While the Conductor is on, it starts the reviews of its Work items' pull requests, as
+          # gather lists them: labeled `factory` or `autofix`, or Dependabot's (ADR-0077). Every
+          # other pull request is reviewed here, from its own triggers, and its status set here.
+          conductor=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            conductor=true
+          elif [ "$CONDUCTOR" = on ] && jq -e '([.labels[].name] | any(. == "factory" or . == "autofix"))
+              or (.author.login | test("dependabot"))' <<<"$info" >/dev/null; then
+            echo "#$pr is the Conductor's Work item: it starts its review."
             exit 0
           fi
 
@@ -144,20 +159,21 @@ jobs:
             echo "pr=$pr"
             echo "sha=$sha"
             echo "ci_run=$ci_run"
+            echo "conductor=$conductor"
           } >> "$GITHUB_OUTPUT"
 
       # The factory status (ADR-0063): the pull request page shows the factory working on this
-      # commit until the status job below, or Rework after it, says it's done. The Conductor's
-      # own, while it's on (ADR-0077).
+      # commit until the status job below, or Rework after it, says it's done. On the Conductor's
+      # Work items it's the Conductor's own (ADR-0077).
       - uses: actions/checkout@v7
-        if: steps.pick.outputs.pr != '' && vars.FACTORY_CONDUCTOR != 'on'
+        if: steps.pick.outputs.pr != '' && steps.pick.outputs.conductor != 'true'
         with:
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/factory/factory-status.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Mark the commit as under review
-        if: steps.pick.outputs.pr != '' && vars.FACTORY_CONDUCTOR != 'on'
+        if: steps.pick.outputs.pr != '' && steps.pick.outputs.conductor != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.pick.outputs.sha }}
@@ -339,7 +355,7 @@ jobs:
   # for a newer commit leaves its commit alone: the pull request page shows only the newest.
   status:
     needs: [select, review]
-    if: always() && needs.select.outputs.pr != '' && needs.review.result != 'cancelled' && vars.FACTORY_CONDUCTOR != 'on'
+    if: always() && needs.select.outputs.pr != '' && needs.review.result != 'cancelled' && needs.select.outputs.conductor != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

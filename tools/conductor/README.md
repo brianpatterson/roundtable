@@ -377,9 +377,12 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   Then it runs the agent job today's selector feeds, and ends by dispatching `conductor.yml`.
 
 - **The `FACTORY_CONDUCTOR` repository variable:** `on` runs the Conductor and the dispatch paths,
-  and turns today's deciding paths off (the gate, `implement`, `verify`, `select-fix`, Review's
-  triggers, Rework's and the resolver's `select`, `dispatch.sh` and `sweep-prs.sh`). While it's on,
-  the Conductor alone sets the `factory` status. Unset or `off` is today's factory.
+  and turns today's deciding paths off (the gate, `verify`, `select-fix`, Rework's and the
+  resolver's `select`, `dispatch.sh` and `sweep-prs.sh`). Review's triggers and `implement` still
+  run on the pull requests that aren't Work items, the Owner's own among them, which the Conductor
+  doesn't see ([ADR-0078](../../docs/adr/0078-owner-pull-requests-outside-the-conductor.md)). While
+  it's on, the Conductor alone sets the `factory` status on its Work items. Unset or `off` is
+  today's factory.
 - **`test-conductor-wiring.sh`** fails if `WORKFLOWS`, `act`'s inputs or the budget drift from the
   workflows.
 
