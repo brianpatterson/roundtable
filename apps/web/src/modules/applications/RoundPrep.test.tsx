@@ -91,6 +91,9 @@ const checkbox = (title: string) => within(prep()).getByRole('checkbox', { name:
 /** Whether the task's Checkbox is ticked, as a screen reader hears it. */
 const ticked = (title: string) => checkbox(title).getAttribute('aria-checked') === 'true';
 
+/** Whether the task's Checkbox can't be ticked, as a screen reader hears it. */
+const disabled = (title: string) => checkbox(title).getAttribute('aria-disabled') === 'true';
+
 /** What a text field holds. */
 const valueOf = (field: HTMLElement) =>
   field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
@@ -119,6 +122,15 @@ const skillOptionsShown = async (scope: HTMLElement) => {
   await userEvent.keyboard('{Escape}');
 
   return options;
+};
+
+/** Opens the dialog that edits the task titled `title`. */
+const openEdit = async (title: string) => {
+  await userEvent.click(
+    within(taskItem(title)).getByRole('button', { name: `Edit task ${title}` }),
+  );
+
+  return screen.findByRole('alertdialog', { name: 'Edit prep task' });
 };
 
 const addForm = () => screen.getByRole('form', { name: 'Add a prep task to Coding 1' });
@@ -749,6 +761,175 @@ describe('a prep task', () => {
       within(dialog).getByText(`A task can be at most ${MAX_PREP_TASK_TITLE} characters.`),
     ).toBeDefined();
     expect(fake.received('applications.updatePrepTask')).toEqual([]);
+  });
+
+  it('clears why a title was refused in the dialog once the user types again', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    const dialog = await openEdit('Task 1');
+    const title = within(dialog).getByRole('textbox', { name: 'Title' });
+
+    await userEvent.clear(title);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Enter a task.')).toBeDefined();
+
+    await userEvent.type(title, 'R');
+
+    expect(within(dialog).queryByText('Enter a task.')).toBeNull();
+    // The refused title was never tried, so nothing failed.
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('closes the dialog on Cancel, sending nothing and keeping the task', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    const dialog = await openEdit('Task 1');
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('applications.updatePrepTask')).toEqual([]);
+    expect(tasksShown()).toEqual(['Task 1']);
+  });
+
+  it('closes the dialog with Escape, sending nothing', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    const dialog = await openEdit('Task 1');
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('applications.updatePrepTask')).toEqual([]);
+    expect(tasksShown()).toEqual(['Task 1']);
+  });
+
+  it('keeps the dialog open on Escape while saving, so a failure still shows', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    const dialog = await openEdit('Task 1');
+    const { override, release } = hold(serverError);
+
+    fake.on('applications.updatePrepTask', override);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await userEvent.keyboard('{Escape}');
+    release();
+
+    expect(
+      await within(dialog).findByText('Something went wrong. Please try again.'),
+    ).toBeDefined();
+    expect(screen.getByRole('alertdialog')).toBe(dialog);
+  });
+
+  it('opens the dialog again without the last failure', async () => {
+    seedRound([task(1)]);
+    fake.on('applications.updatePrepTask', serverError);
+    await renderPage();
+
+    let dialog = await openEdit('Task 1');
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await within(dialog).findByText('Something went wrong. Please try again.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    dialog = await openEdit('Task 1');
+
+    expect(within(dialog).queryByText('Something went wrong. Please try again.')).toBeNull();
+    expect(valueOf(within(dialog).getByRole('textbox', { name: 'Title' }))).toBe('Task 1');
+  });
+
+  it('opens the dialog again without why a title was refused', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    let dialog = await openEdit('Task 1');
+
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Title' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Enter a task.')).toBeDefined();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    dialog = await openEdit('Task 1');
+
+    expect(within(dialog).queryByText('Enter a task.')).toBeNull();
+  });
+
+  it('can’t be ticked again while a tick is being saved', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    const { override, release } = hold();
+
+    fake.on('applications.updatePrepTask', override);
+    await userEvent.click(checkbox('Task 1'));
+
+    expect(disabled('Task 1')).toBe(true);
+    release();
+    await waitFor(() => expect(disabled('Task 1')).toBe(false));
+  });
+
+  it('can’t be ticked while it’s being deleted', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    const { override, release } = hold(serverError);
+
+    fake.on('applications.deletePrepTask', override);
+    await userEvent.click(
+      within(taskItem('Task 1')).getByRole('button', { name: 'Delete task Task 1' }),
+    );
+
+    expect(disabled('Task 1')).toBe(true);
+    release();
+    await waitFor(() => expect(disabled('Task 1')).toBe(false));
+  });
+
+  it('stops showing why it couldn’t be deleted once it’s ticked', async () => {
+    seedRound([task(1)]);
+    fake.on('applications.deletePrepTask', serverError);
+    await renderPage();
+
+    await userEvent.click(
+      within(taskItem('Task 1')).getByRole('button', { name: 'Delete task Task 1' }),
+    );
+    await within(taskItem('Task 1')).findByText('Something went wrong. Please try again.');
+
+    await userEvent.click(checkbox('Task 1'));
+
+    await waitFor(() => expect(ticked('Task 1')).toBe(true));
+    expect(within(taskItem('Task 1')).queryByRole('alert')).toBeNull();
+  });
+
+  it('stops showing why a tick couldn’t be saved once it’s being deleted', async () => {
+    seedRound([task(1)]);
+    fake.on('applications.updatePrepTask', serverError);
+    await renderPage();
+
+    await userEvent.click(checkbox('Task 1'));
+    await within(taskItem('Task 1')).findByText('Something went wrong. Please try again.');
+
+    const { override, release } = hold(serverError);
+
+    fake.on('applications.deletePrepTask', override);
+    await userEvent.click(
+      within(taskItem('Task 1')).getByRole('button', { name: 'Delete task Task 1' }),
+    );
+
+    expect(within(taskItem('Task 1')).queryByRole('alert')).toBeNull();
+    release();
+    expect(
+      await within(taskItem('Task 1')).findByText('Something went wrong. Please try again.'),
+    ).toBeDefined();
   });
 
   it('is removed when deleted', async () => {
