@@ -45,7 +45,8 @@ resource "cloudflare_workers_script" "factory_clock" {
       head_sampling_rate = 1
     }
     traces = {
-      enabled = false
+      enabled            = false
+      head_sampling_rate = 1
     }
   }
 }
