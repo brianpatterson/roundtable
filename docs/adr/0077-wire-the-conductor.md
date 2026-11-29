@@ -1,6 +1,6 @@
 # 0077. Wire the Conductor into today's workflows behind one switch
 
-- **Status:** Accepted
+- **Status:** Accepted; the Owner's own pull requests stay with Review and `implement`, by [ADR-0079](0079-owner-pull-requests-outside-the-conductor.md)
 - **Date:** 2026-11-28
 
 ## Context

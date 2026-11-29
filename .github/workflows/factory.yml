@@ -117,10 +117,18 @@ jobs:
     # conflict", "address the review"), outside the dispatcher's queue. Strangers can comment on a
     # public repo, so only the owner's mention counts. Not on issues: a ticket is built by labeling
     # it `ready`, through the gate and `build`, so nothing races a ticket's build (ADR-0048).
+    #
+    # While the Conductor is on, it answers on its Work items' pull requests (labeled `factory` or
+    # `autofix`, or Dependabot's) through the `mention` job; this still answers on every other, the
+    # Owner's own among them, which the Conductor doesn't see (ADR-0077).
     if: >-
-      github.actor == github.repository_owner && vars.FACTORY_CONDUCTOR != 'on' &&
+      github.actor == github.repository_owner &&
       github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-      contains(github.event.comment.body, '@claude')
+      contains(github.event.comment.body, '@claude') &&
+      (vars.FACTORY_CONDUCTOR != 'on' ||
+        !(contains(github.event.issue.labels.*.name, 'factory') ||
+          contains(github.event.issue.labels.*.name, 'autofix') ||
+          contains(github.event.issue.user.login, 'dependabot')))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: factory
