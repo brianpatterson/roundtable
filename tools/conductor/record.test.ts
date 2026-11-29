@@ -301,6 +301,7 @@ function answerGraphql(query: string, number: number): Answer {
         number,
         createdAt: time(pr.createdAt),
         author: { login: pr.author },
+        baseRefName: 'main',
         headRefOid: pr.head,
         mergeable: 'MERGEABLE',
         mergeCommit: pr.mergeCommit === null ? null : { oid: pr.mergeCommit },

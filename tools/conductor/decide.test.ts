@@ -7,6 +7,7 @@ import { type Policy, policy } from './policy.ts';
 import { type RunKind, makeRunName } from './run-name.ts';
 import type {
   ActiveRun,
+  BatchState,
   BlockerState,
   CheckState,
   Fact,
@@ -51,6 +52,7 @@ const ticket = (patch: Partial<TicketState> = {}): TicketState => ({
   answered: false,
   building: null,
   blockers: known([]),
+  batch: null,
   ...patch,
 });
 
@@ -106,6 +108,7 @@ const pullRequest = (patch: Partial<PullRequestState> = {}): PullRequestState =>
   number: 11,
   author: 'claude',
   status: 'open',
+  base: 'main',
   merged: null,
   labels: ['factory'],
   head: known(HEAD),
@@ -128,6 +131,7 @@ const item = (patch: Partial<WorkItemState> = {}): WorkItemState => ({
   runs: known(runs()),
   main: known(MAIN),
   mainCi: known('passed'),
+  batch: known(null),
   ...patch,
 });
 
@@ -139,6 +143,31 @@ const onPr = (patch: Partial<PullRequestState> = {}, rest: Partial<WorkItemState
 const alone = (patch: Partial<PullRequestState> = {}, rest: Partial<WorkItemState> = {}) =>
   item({ number: 11, ticket: known(null), pullRequest: known(pullRequest(patch)), ...rest });
 
+/** Spec #50's Batch (ADR-0082): its branch at HEAD contains main, and its Ticket #10 is open. */
+const batch = (patch: Partial<BatchState> = {}): BatchState => ({
+  spec: 50,
+  specOpen: true,
+  held: false,
+  tickets: [{ number: 10, open: true, labels: ['ready'] }],
+  branch: { head: HEAD, containsMain: known(true) },
+  ...patch,
+});
+
+/** The Batch's own Work item, with its pull request in `rest`. */
+const inBatch = (patch: Partial<BatchState> = {}, rest: Partial<WorkItemState> = {}) =>
+  item({ number: 50, ticket: known(null), batch: known(batch(patch)), ...rest });
+
+/** A run of the Batch's that finished, asked for `minutes` ago, for its branch's head. */
+const batchRun = (kind: RunKind, minutes: number): FinishedRun => ({
+  name: makeRunName({ kind, item: 50, sha: SHA7 }),
+  kind,
+  sha: SHA7,
+  createdAt: ago(minutes),
+});
+
+/** Batches on (`FACTORY_BATCHES`). */
+const batches: Policy = { ...policy, batches: true };
+
 const OWNERS_TURN = ['needs-human', 'needs-info', 'reviewed'];
 
 /** Every decision's reason is one plain sentence, and says what the Owner can do on their turn. */
@@ -148,8 +177,11 @@ function checked(decisions: readonly Decision[]): Decision[] {
     assert.match(decision.reason, /^[A-Z#`].*\.$/s, `one sentence: ${decision.reason}`);
     assert.doesNotMatch(decision.reason, /[.!?]\s/, `one sentence: ${decision.reason}`);
 
+    // A reviewed pull request into a Batch branch is the batch merger's turn (ADR-0082).
+    const batchMerger = decision.state === 'reviewed' && /batch merger/.test(decision.reason);
+
     if (
-      OWNERS_TURN.includes(decision.state) ||
+      (OWNERS_TURN.includes(decision.state) && !batchMerger) ||
       decision.ownersTurn === true ||
       decision.action.type === 'hand-over' ||
       decision.action.type === 'withdraw'
@@ -1023,7 +1055,7 @@ describe('every state has a sentence', () => {
     }
   });
 
-  test('every state named by these cases is one of the twelve', () => {
+  test('every state named by these cases is one of the fourteen', () => {
     const named = new Set(
       all([
         // In flight beside the pull requests below, so it waits for the slot.
@@ -1039,9 +1071,290 @@ describe('every state has a sentence', () => {
         onPr({ status: 'merged', merged: { at: ago(10), commit: 'm1', deployed: known(false) } }),
         onPr({ status: 'merged', merged: { at: ago(10), commit: 'm1', deployed: known(true) } }),
         withTicket({ held: 'needs-human' }),
+        inBatch(),
+        inBatch({ tickets: [{ number: 10, open: false, labels: [] }] }),
       ]).map((decision) => decision.state),
     );
 
     assert.deepEqual([...named].sort(), [...STATES].sort());
+  });
+});
+
+describe('a Batch (ADR-0082)', () => {
+  const member = (number: number, branch: string | null, patch: Partial<TicketState> = {}) =>
+    item({
+      number,
+      ticket: known(ticket({ number, batch: { spec: 50, branch }, ...patch })),
+    });
+
+  test('its branch opens before its first build: the Ticket next to build waits while the batch merger opens it', () => {
+    const [ticketDecision, batchDecision] = all(
+      [member(10, null), inBatch({ branch: null })],
+      batches,
+    );
+
+    assert.ok(ticketDecision !== undefined && batchDecision !== undefined);
+    assert.equal(outcome(ticketDecision), 'waiting: nothing');
+    assert.match(ticketDecision.reason, /batch\/50 isn't open yet/);
+    assert.equal(outcome(batchDecision), 'collecting: start batch-open');
+    assert.deepEqual(batchDecision.action, {
+      type: 'start',
+      executor: 'batch-open',
+      item: 50,
+      head: null,
+      attempt: null,
+      minor: false,
+    });
+  });
+
+  test('the batch merger opens it once, and when no branch appears the Batch is handed over, its Tickets still waiting', () => {
+    const tried = (minutes: number) =>
+      inBatch(
+        { branch: null },
+        {
+          runs: known(
+            runs({
+              finished: [
+                {
+                  name: 'batch-open #50 -',
+                  kind: 'batch-open',
+                  sha: null,
+                  createdAt: ago(minutes),
+                },
+              ],
+            }),
+          ),
+        },
+      );
+
+    const [waiting, again] = all([member(10, null), tried(10)], batches);
+
+    assert.equal(waiting && outcome(waiting), 'waiting: nothing');
+    assert.equal(again && outcome(again), 'collecting: nothing');
+
+    const [held, stuck] = all([member(10, null), tried(40)], batches);
+
+    assert.equal(held && outcome(held), 'waiting: nothing');
+    assert.equal(stuck && outcome(stuck), 'needs-human: hand-over');
+
+    const [still] = all([member(10, null), inBatch({ branch: null, held: true })], batches);
+
+    assert.equal(still && outcome(still), 'waiting: nothing');
+  });
+
+  test('while the batch merger opens it, nothing more starts and the Ticket still waits', () => {
+    const opening = runs({
+      active: [{ name: 'batch-open #50 -', kind: 'batch-open', sha: null, status: 'queued' }],
+    });
+
+    const [ticketDecision, batchDecision] = all(
+      [member(10, null), inBatch({ branch: null }, { runs: known(opening) })],
+      batches,
+    );
+
+    assert.equal(ticketDecision && outcome(ticketDecision), 'waiting: nothing');
+    assert.equal(batchDecision && outcome(batchDecision), 'collecting: nothing');
+  });
+
+  test('off, or once one of its Tickets was built before batches were on, it opens nothing and its Tickets build into main', () => {
+    expect(inBatch({ branch: null }), 'collecting: nothing');
+    assert.match(one(inBatch({ branch: null })).reason, /batches are off/);
+
+    const started = inBatch({
+      branch: null,
+      tickets: [
+        { number: 10, open: true, labels: ['ready'] },
+        { number: 11, open: false, labels: [] },
+      ],
+    });
+
+    const [ticketDecision, batchDecision] = all([member(10, null), started], batches);
+
+    assert.equal(ticketDecision && outcome(ticketDecision), 'building: start build');
+    assert.equal(batchDecision && outcome(batchDecision), 'collecting: nothing');
+
+    for (const changed of [
+      { specOpen: false },
+      { tickets: [{ number: 10, open: true, labels: ['ready', 'building'] }] },
+      { tickets: [] },
+    ]) {
+      expect(inBatch({ branch: null, ...changed }), 'collecting: nothing', batches);
+    }
+  });
+
+  test('once its branch is open, its Tickets build into it, and it collects them, holding no build slot', () => {
+    const [ticketDecision, batchDecision] = all([member(10, HEAD), inBatch()], batches);
+
+    assert.equal(ticketDecision && outcome(ticketDecision), 'building: start build');
+    assert.equal(batchDecision && outcome(batchDecision), 'collecting: nothing');
+    assert.match(batchDecision?.reason ?? '', /#10 is still open/);
+  });
+
+  test('main moving on is merged into its branch, once CI has passed on main, and once', () => {
+    const behind = { branch: { head: HEAD, containsMain: known(false) } };
+
+    expect(inBatch(behind), 'collecting: start batch-update');
+    expect(inBatch(behind, { mainCi: known('running') }), 'collecting: nothing');
+    expect(inBatch(behind, { mainCi: known('failed') }), 'collecting: nothing');
+    expect(
+      inBatch(behind, { runs: known(runs({ finished: [batchRun('batch-update', 10)] })) }),
+      'collecting: nothing',
+    );
+
+    const stuck = one(
+      inBatch(behind, { runs: known(runs({ finished: [batchRun('batch-update', 40)] })) }),
+    );
+
+    assert.equal(outcome(stuck), 'needs-human: hand-over');
+    assert.match(stuck.reason, /still doesn't contain main/);
+
+    expect(
+      inBatch({ ...behind, tickets: [{ number: 10, open: false, labels: [] }] }),
+      'gating: start batch-update',
+    );
+    expect(inBatch({ branch: { head: HEAD, containsMain: unknown } }), 'collecting: nothing');
+  });
+
+  test('once every Ticket is closed, its Batch pull request is opened, once', () => {
+    const closed = { tickets: [{ number: 10, open: false, labels: [] }] };
+
+    expect(inBatch(closed), 'gating: start batch-pr');
+    expect(
+      inBatch(closed, { runs: known(runs({ finished: [batchRun('batch-pr', 10)] })) }),
+      'gating: nothing',
+    );
+    expect(
+      inBatch(closed, { runs: known(runs({ finished: [batchRun('batch-pr', 40)] })) }),
+      'needs-human: hand-over',
+    );
+  });
+
+  test("its pull request is checked and reviewed as one the factory doesn't look after, and a ready Review is the Owner's turn", () => {
+    const closed = { tickets: [{ number: 10, open: false, labels: [] }] };
+
+    const pr = (patch: Partial<PullRequestState> = {}) =>
+      known(pullRequest({ number: 60, labels: ['batch'], ...patch }));
+
+    expect(inBatch(closed, { pullRequest: pr({ review: known(null) }) }), 'gating: start review');
+
+    const reviewed = one(inBatch(closed, { pullRequest: pr() }));
+
+    assert.equal(outcome(reviewed), 'gating: nothing');
+    assert.equal(reviewed.ownersTurn, true);
+    assert.match(reviewed.reason, /your turn to merge it/);
+
+    const failed = one(
+      inBatch(closed, { pullRequest: pr({ checks: known([passed({ conclusion: 'failure' })]) }) }),
+    );
+
+    assert.equal(outcome(failed), 'gating: nothing');
+    assert.equal(failed.ownersTurn, true);
+  });
+
+  test('merged, it waits for a deploy and is handed over when none comes; closed without merging, the factory leaves it', () => {
+    const merged = (minutes: number, deployed: boolean) =>
+      inBatch(
+        { specOpen: false, tickets: [], branch: null },
+        {
+          pullRequest: known(
+            pullRequest({
+              number: 60,
+              status: 'merged',
+              merged: { at: ago(minutes), commit: 'c0ffee1', deployed: known(deployed) },
+            }),
+          ),
+        },
+      );
+
+    expect(merged(10, false), 'merged: nothing');
+    expect(merged(10, true), 'deployed: nothing');
+    expect(merged(200, false), 'needs-human: hand-over');
+    expect(
+      inBatch({}, { pullRequest: known(pullRequest({ number: 60, status: 'closed' })) }),
+      'deployed: nothing',
+    );
+  });
+
+  test('handed over on its Spec or its pull request, it waits for the Owner', () => {
+    expect(inBatch({ held: true }), 'needs-human: nothing');
+    expect(
+      inBatch(
+        { tickets: [] },
+        { pullRequest: known(pullRequest({ number: 60, labels: ['batch', 'needs-human'] })) },
+      ),
+      'needs-human: nothing',
+    );
+    expect(inBatch({}, { batch: unknown }), 'collecting: nothing');
+  });
+
+  test("the Owner's `@claude` on its pull request isn't answered: it isn't the factory's own", () => {
+    const asked = inBatch(
+      { tickets: [] },
+      {
+        pullRequest: known(pullRequest({ number: 60, labels: ['batch'], mention: known(ago(5)) })),
+      },
+    );
+
+    assert.notEqual(one(asked).action.type, 'start');
+  });
+});
+
+describe('a Ticket in a Batch (ADR-0082)', () => {
+  const intoBatch = (patch: Partial<PullRequestState> = {}, rest: Partial<WorkItemState> = {}) =>
+    onPr({ base: 'batch/50', ...patch }, rest);
+
+  test('a ready Review starts the batch merger on its head, after any Minor pass', () => {
+    const decision = one(intoBatch());
+
+    assert.equal(outcome(decision), 'reviewed: start batch-merge');
+    assert.deepEqual(decision.action, {
+      type: 'start',
+      executor: 'batch-merge',
+      item: 10,
+      head: HEAD,
+      attempt: null,
+      minor: false,
+    });
+
+    expect(intoBatch({ review: known({ ...ready, minor: 2 }) }), 'reworking: start rework');
+  });
+
+  test('the batch merger runs once on a head, and the Ticket is handed over when its pull request stays open', () => {
+    expect(
+      intoBatch({}, { runs: known(runs({ finished: [finished('batch-merge', 3)] })) }),
+      'reviewed: nothing',
+    );
+
+    const stuck = one(
+      intoBatch(
+        { review: known({ ...ready, at: ago(60) }) },
+        { runs: known(runs({ finished: [finished('batch-merge', 40)] })) },
+      ),
+    );
+
+    assert.equal(outcome(stuck), 'needs-human: hand-over');
+    assert.match(stuck.reason, /batch merger ran/);
+  });
+
+  test("a conflict with its Batch branch is the Owner's: the resolver merges only main", () => {
+    const decision = one(intoBatch({ mergeable: known('CONFLICTING') }));
+
+    assert.equal(outcome(decision), 'needs-human: hand-over');
+    assert.match(decision.reason, /conflicts with batch\/50/);
+  });
+
+  test("merged into its Batch branch, it frees the build slot and isn't handed over waiting for a deploy", () => {
+    const merged = intoBatch({
+      status: 'merged',
+      merged: { at: ago(500), commit: 'c0ffee1234567', deployed: known(false) },
+    });
+
+    const next = item({ number: 12, ticket: known(ticket({ number: 12 })) });
+    const [mergedDecision, nextDecision] = all([merged, next]);
+
+    assert.equal(mergedDecision && outcome(mergedDecision), 'merged: nothing');
+    assert.equal(mergedDecision?.batched, true);
+    assert.match(mergedDecision?.reason ?? '', /Deployed when its Batch is/);
+    assert.equal(nextDecision && outcome(nextDecision), 'building: start build');
   });
 });

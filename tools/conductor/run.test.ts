@@ -142,6 +142,10 @@ function answerGraphql(w: World, query: string, variables: Read): Json {
     return repository({ issues: page(listed.map((candidate) => ({ number: candidate.number }))) });
   }
 
+  // No Batch here (ADR-0082).
+  if (query.includes('states: [MERGED, CLOSED]'))
+    return repository({ pullRequests: { nodes: [] } });
+
   if (query.includes('pullRequests(states')) {
     return repository({
       pullRequests: page(
@@ -198,6 +202,7 @@ function answerGraphql(w: World, query: string, variables: Read): Json {
         number,
         createdAt: pull?.createdAt ?? ago(60),
         author: { login: pull?.author ?? '' },
+        baseRefName: 'main',
         headRefOid: pull?.head ?? '',
         mergeable: 'MERGEABLE',
         mergeCommit: null,
@@ -209,6 +214,8 @@ function answerGraphql(w: World, query: string, variables: Read): Json {
 }
 
 function answerRead(w: World, path: string): Json | undefined {
+  if (path === '/repos/o/r/git/matching-refs/heads/batch/') return [];
+
   if (path === '/repos/o/r/actions/workflows/deploy.yml/runs') return { workflow_runs: [] };
 
   if (path === '/repos/o/r/actions/workflows/ci.yml/runs') return { workflow_runs: [] };

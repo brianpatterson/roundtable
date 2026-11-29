@@ -15,8 +15,18 @@ workflows are what's true.
   (for a conflict, per commit of `main`); after the second comes a Hand-over. A Minor pass isn't
   one. Builds get two as well _(planned, ADR-0075)_.
 - **Batch**: the Tickets of one Spec, built one at a time in Blocker order. It closes when its
-  last Ticket does, which starts its Retro and the architecture review. _(planned, ADR-0074)_:
-  its Tickets merge into a batch branch, and the Batch merges into `main` once, by the Owner.
+  last Ticket does, which starts its Retro and the architecture review. _(planned, ADR-0074,
+  ADR-0082)_: its Tickets merge into its Batch branch, and its Batch pull request merges into
+  `main` once, by the Owner. A Work item numbered as its Spec: **collecting** while a Ticket of it
+  is open, **gating** while its Batch pull request is checked and reviewed (the Owner's turn once
+  it's reviewed), then **merged** and **Deployed**.
+- **Batch branch** _(planned, ADR-0082)_: `batch/<spec>`, opened from `main` before the Spec's
+  first build. Only the batch merger and the Owner write it. A Ticket of the Batch is **merged**
+  once the batch merger has squash-merged its pull request there and closed it: that frees the
+  build slot and counts as done for a Blocker in the same Batch, and the Ticket is Deployed when
+  its Batch is.
+- **Batch pull request** _(planned, ADR-0082)_: the Batch branch into `main`, labeled `batch`,
+  opened once every Ticket of the Batch is closed.
 - **Blocker**: an issue a Ticket waits on. The Ticket starts only once every Blocker's change is
   merged and Deployed.
 - **Conductor** _(planned, ADR-0075)_: the one place that decides each Work item's next step,

@@ -180,11 +180,13 @@ function inFlight(number: number, at: string, nightly: boolean): WorkItemState {
       answered: false,
       building: { since: at },
       blockers: known([]),
+      batch: null,
     }),
     pullRequest: known(null),
     runs: known({ active: [], finished: [], startedLastDay: { item: 0, all: 0 } }),
     main: { known: false, missing: 'it is another Work item' },
     mainCi: { known: false, missing: 'it is another Work item' },
+    batch: known(null),
   };
 }
 

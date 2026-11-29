@@ -581,6 +581,10 @@ const NAMES: Readonly<Record<RunKind, string>> = {
   rework: 'Rework',
   conflict: 'conflict resolver',
   mention: 'mention',
+  'batch-open': 'batch merger',
+  'batch-merge': 'batch merger',
+  'batch-update': 'batch merger',
+  'batch-pr': 'batch merger',
 };
 
 /** The Tickets the dispatcher last said were in flight, by `when`. */
