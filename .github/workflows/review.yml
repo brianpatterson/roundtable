@@ -6,8 +6,8 @@
 # such as the CI fixer, pushes to one), once CI passes on each new commit (ADR-0033), and any pull
 # request the owner labels `review` at once. Both triggers run
 # this file from `main`, never from a branch, and the review only reads the pull request's code. The
-# one exception is `verify`, on a Mutation pull request that adds Stryker disable comments: it runs
-# the code, isolated like the implementer, to test those comments (ADR-0084).
+# exception is the disable check, on a Mutation pull request that adds Stryker disable comments: it
+# runs the code, in jobs that hold no secret or inside the verifier agent's sandbox (ADR-0084).
 #
 # When it asks for changes on a factory pull request, the Rework workflow takes over (ADR-0037).
 #
@@ -167,7 +167,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # A Mutation ticket's pull request that adds a Stryker disable comment to the ticket's file
-      # gets the `verify` job (ADR-0084). Read from GitHub's diff, before any runner is spent on it.
+      # gets the disable check's jobs (ADR-0084). Read from GitHub's diff, before any runner is spent on it.
       - id: disables
         if: steps.pick.outputs.pr != ''
         env:
@@ -181,8 +181,13 @@ jobs:
           title=$(jq -r .title <<<"$ticket")
           [[ "$title" =~ ^Mutation:\ test\ \`apps/(web|api)/(src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ "$title" != *..* ]] || exit 0
           app=${BASH_REMATCH[1]} file=${BASH_REMATCH[2]}
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
-            --jq ".[] | select(.filename == \"apps/$app/$file\") | .patch // \"\"" | grep -q '^+.*Stryker disable' || exit 0
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | {filename, status, patch}' | jq -sc .)
+          jq -r --arg f "apps/$app/$file" '.[] | select(.filename == $f) | .patch // ""' <<<"$files" | grep -q '^+.*Stryker disable' || exit 0
+          # The check installs and runs the pull request's code, so only one that changes nothing but
+          # module test files and the ticket's file gets it: the scope mutation-merge.sh can merge.
+          jq -e --arg f "apps/$app/$file" 'all(.[]; (.status == "added" or .status == "modified")
+              and (.filename == $f or (.filename | test("^apps/(web|api)/src/.+\\.test\\.tsx?$"))))' <<<"$files" >/dev/null ||
+            { echo "#$PR changes more than test files and apps/$app/$file: no disable check."; exit 0; }
           echo "#$PR adds a Stryker disable comment to apps/$app/$file: the verify job checks it."
           {
             echo "app=$app"
@@ -207,28 +212,119 @@ jobs:
         run: '.github/factory/factory-status.sh pending "Working: reviewing"'
 
   # The disable check (ADR-0084): with the pull request's disable comments switched off, do the
-  # mutants they hide survive? Once with the pull request's tests, and once more after the verifier
-  # agent (.github/factory/verifier.md), which has no stake in the change, has written tests to kill
-  # them. Stryker decides; the agent only tries. The check's script and the agent's instructions
-  # come from main. This job runs the pull request's code and the agent's tests, so, like the
-  # implementer's, it's isolated and holds no token beyond what every agent job has: its verdict
-  # leaves only as a job output, which `disables-status` turns into a commit status.
-  verify:
+  # mutants they hide survive? Three jobs, so the pull request's code never runs outside a sandbox
+  # in a job that holds a secret:
+  # - `verify-tests` (no secrets): Stryker with the pull request's tests;
+  # - `verify` (the verifier agent, .github/factory/verifier.md, with no stake in the change): it
+  #   writes tests to kill the mutants and runs them only inside its sandbox, and its test files
+  #   leave as an artifact;
+  # - `verify-again` (no secrets): Stryker with those tests in place.
+  # Stryker decides; the agent only tries. Every script that judges comes from main. The two
+  # Stryker jobs run the pull request's tests, which could rewrite the copied check, so its SHA-256
+  # goes into a step output first and each use checks it; and Stryker runs without the runner's
+  # file-command variables, so the tests can't simply set an output. A failure anywhere means no
+  # status, never a red Review; only a suspicious agent run fails it, as the reviewer's own does.
+  verify-tests:
     needs: select
     if: needs.select.outputs.verify_file != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    environment: factory
-    # Per commit, and never cancelled: a second Review of the same commit (the owner's `review`
-    # label during the CI-triggered one) waits for this one rather than cutting it short.
-    concurrency:
-      group: verify-${{ needs.select.outputs.pr }}-${{ needs.select.outputs.sha }}
-      cancel-in-progress: false
+    timeout-minutes: 35
     permissions:
       contents: read
     outputs:
-      verified: ${{ steps.after.outputs.passed }}
+      disables: ${{ steps.find.outputs.disables }}
+      lines: ${{ steps.find.outputs.lines }}
+      survived: ${{ steps.mutate.outputs.passed }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 2s
+          --health-retries 15
+    env:
+      SHA: ${{ needs.select.outputs.sha }}
+      APP: ${{ needs.select.outputs.verify_app }}
+      FILE: ${{ needs.select.outputs.verify_file }}
+      TEST_DATABASE_URL: postgres://app:app@localhost:5432/app_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: tools/stryker/disables.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Load the check from main
+        id: load
+        run: |
+          cp tools/stryker/disables.mjs "$RUNNER_TEMP/"
+          echo "sum=$(sha256sum "$RUNNER_TEMP/disables.mjs" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0 # the base, to tell the comments the pull request adds
+          persist-credentials: false
+      - name: Find the disable comments
+        id: find
+        run: |
+          base=$(git merge-base origin/main HEAD)
+          found=$(node "$RUNNER_TEMP/disables.mjs" find "apps/$APP" "$FILE" "$base")
+          echo "$found" | jq .
+          # Anything but `next-line` comments in the file stays the Owner's (mutation-merge.sh).
+          jq -e '(.disables | length) > 0 and (.other | length) == 0' <<<"$found" >/dev/null ||
+            { echo "The file changes beyond next-line disable comments: nothing to check here."; exit 0; }
+          {
+            echo "disables=$(jq -c .disables <<<"$found")"
+            echo "lines=$(jq -r '[.disables[].line] | join(" ")' <<<"$found")"
+          } >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.find.outputs.disables != ''
+      - uses: actions/setup-node@v7
+        if: steps.find.outputs.disables != ''
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - if: steps.find.outputs.disables != ''
+        run: pnpm install --frozen-lockfile
+      - name: Mutate with the comments off
+        id: mutate
+        if: steps.find.outputs.disables != ''
+        timeout-minutes: 25
+        continue-on-error: true
+        env:
+          DISABLES: ${{ steps.find.outputs.disables }}
+          LINES: ${{ steps.find.outputs.lines }}
+          SUM: ${{ steps.load.outputs.sum }}
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086 # line numbers
+          node "$RUNNER_TEMP/disables.mjs" neutralize "apps/$APP" "$FILE" $LINES
+          env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STEP_SUMMARY \
+            pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
+          echo "$SUM  $RUNNER_TEMP/disables.mjs" | sha256sum --check --strict
+          node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+
+  # The agent's job runs no pull request code outside its sandbox: what it installs is main's (the
+  # pull request may change only test files and the ticket's file, or `select` starts no check),
+  # and its tests run through its Bash tool, inside bubblewrap.
+  verify:
+    needs: [select, verify-tests]
+    if: needs.verify-tests.outputs.survived == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: factory
+    permissions:
+      contents: read
+    outputs:
       suspicious: ${{ steps.denials.outputs.suspicious }}
+      wrote: ${{ steps.collect.outputs.wrote }}
     services:
       postgres:
         image: postgres:17
@@ -252,73 +348,27 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Load the check, the instructions and the guards from main
-        id: load
-        run: |
-          cp tools/stryker/disables.mjs .github/factory/verifier.md .github/factory/report-denials.sh .github/factory/guard-secrets.sh "$RUNNER_TEMP/"
-          # The pull request's tests run later in this job and could rewrite the check; a step's
-          # output they can't, so each use checks the copy against this.
-          echo "sum=$(sha256sum "$RUNNER_TEMP/disables.mjs" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: cp tools/stryker/disables.mjs .github/factory/verifier.md .github/factory/report-denials.sh .github/factory/guard-secrets.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
-      # The pull request's code, which this job runs. Everything that judges it was copied above.
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.SHA }}
-          fetch-depth: 0 # the base, to tell the comments the pull request adds
           persist-credentials: false
-      - name: Find the disable comments
-        id: find
-        run: |
-          base=$(git merge-base origin/main HEAD)
-          found=$(node "$RUNNER_TEMP/disables.mjs" find "apps/$APP" "$FILE" "$base")
-          echo "$found" | jq .
-          # Anything but `next-line` comments in the file stays the Owner's (mutation-merge.sh).
-          jq -e '(.disables | length) > 0 and (.other | length) == 0' <<<"$found" >/dev/null ||
-            { echo "The file changes beyond next-line disable comments: nothing to check here."; exit 0; }
-          {
-            echo "disables=$(jq -c .disables <<<"$found")"
-            echo "lines=$(jq -r '[.disables[].line] | join(" ")' <<<"$found")"
-          } >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.find.outputs.disables != ''
       # No dependency cache (ADR-0030), like the other agent jobs.
       - uses: actions/setup-node@v7
-        if: steps.find.outputs.disables != ''
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - if: steps.find.outputs.disables != ''
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - name: Switch the comments off
-        if: steps.find.outputs.disables != ''
         env:
-          LINES: ${{ steps.find.outputs.lines }}
+          LINES: ${{ needs.verify-tests.outputs.lines }}
         run: |
           # shellcheck disable=SC2086 # line numbers
           node "$RUNNER_TEMP/disables.mjs" neutralize "apps/$APP" "$FILE" $LINES
-      - name: Mutate with the pull request's tests
-        id: before
-        if: steps.find.outputs.disables != ''
-        timeout-minutes: 25
-        continue-on-error: true
-        env:
-          DISABLES: ${{ steps.find.outputs.disables }}
-          SUM: ${{ steps.load.outputs.sum }}
-        run: |
-          set -o pipefail
-          # The pull request's tests run here. Without the runner's file commands in their
-          # environment, they can't easily set this step's outputs or a later step's environment
-          # (the agent's holds a token).
-          env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STEP_SUMMARY \
-            pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
-          echo "$SUM  $RUNNER_TEMP/disables.mjs" | sha256sum --check --strict
-          node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
-            tee -a "$GITHUB_STEP_SUMMARY"
-      # The check is advisory to the review: an agent out of turns or a failed run means no status,
-      # never a red Review that holds the factory up. Only a suspicious run fails it, below, as the
-      # reviewer's own does (ADR-0029).
       - name: Try to kill them
         id: claude
-        if: steps.before.outcome == 'success'
         continue-on-error: true
         uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
         env:
@@ -330,14 +380,15 @@ jobs:
           prompt: |
             Try to prove these Stryker disable comments in apps/${{ env.APP }}/${{ env.FILE }} wrong,
             following your instructions. Each is `{line, mutators, reason}`; its mutants are on the line after it:
-            ${{ steps.find.outputs.disables }}
+            ${{ needs.verify-tests.outputs.disables }}
             Return the structured output.
+          # Its own tests and Stryker only: not the browser tests, which would need Chromium installed.
+          # (A comment inside the folded value below would become part of the arguments.)
           claude_args: >-
             --model claude-opus-5-5
             --max-turns 80
             --permission-mode default
             --append-system-prompt-file ${{ runner.temp }}/verifier.md
-            # Its tests and Stryker only: not the browser tests, which would need Chromium installed.
             --allowedTools "Read,Glob,Grep,Write(./apps/*/src/**/*.verify.test.ts),Write(./apps/*/src/**/*.verify.test.tsx),Edit(./apps/*/src/**/*.verify.test.ts),Edit(./apps/*/src/**/*.verify.test.tsx),MultiEdit(./apps/*/src/**/*.verify.test.ts),MultiEdit(./apps/*/src/**/*.verify.test.tsx),Bash(cd:*),Bash(ls:*),Bash(pnpm --filter @roundtable/api test src/:*),Bash(pnpm --filter @roundtable/api test:mutation:*),Bash(pnpm --filter @roundtable/web test src/:*),Bash(pnpm --filter @roundtable/web test:mutation:*)"
             --disallowedTools "WebFetch,WebSearch,NotebookEdit,Bash(pnpm exec:*),Bash(pnpm dlx:*),Bash(pnpx:*),Bash(npx:*),Bash(git config:*),Bash(git remote:*),Bash(git -c:*),Bash(git --config-env:*),Bash(git --config-env=*),Bash(git credential:*),Read(./.git/**),Grep(./.git/**),Glob(./.git/**)"
             --json-schema '{"type":"object","properties":{"lines":{"type":"array","items":{"type":"object","properties":{"line":{"type":"integer"},"killed":{"type":"boolean"},"note":{"type":"string","maxLength":400}},"required":["line","killed","note"],"additionalProperties":false}}},"required":["lines"],"additionalProperties":false}'
@@ -352,7 +403,7 @@ jobs:
         id: denials
         if: always() && steps.claude.outcome != 'skipped'
         run: '"$RUNNER_TEMP/report-denials.sh"'
-      # Its notes, for the summary only: the verdict is the run below.
+      # Its notes, for the summary only: the verdict is verify-again's.
       - name: Record what the verifier says
         if: always() && steps.claude.outputs.structured_output != ''
         env:
@@ -363,35 +414,131 @@ jobs:
             echo "### The verifier's notes"
             jq -r '.lines[] | "- line \(.line): \(if .killed then "killed" else "not killed" end). \(.note | gsub("[\\r\\n]+"; " "))"' <<<"$RESULT"
           } >> "$GITHUB_STEP_SUMMARY"
-      # Whatever the agent said or however it stopped, with its tests in place: do the mutants still
-      # survive? A suspicious run decides nothing (ADR-0029).
-      - name: Mutate with the verifier's tests
-        id: after
+      # Only its test files, by name, small, and nothing that looks like a credential: an artifact
+      # of a public repository is public.
+      - name: Collect the verifier's tests
+        id: collect
         if: >-
           always() && steps.denials.outputs.suspicious != 'true' &&
           (steps.claude.outcome == 'success' || steps.claude.outcome == 'failure')
+        run: |
+          out="$RUNNER_TEMP/verify-tests"
+          mkdir -p "$out"
+          count=0
+          while IFS= read -r -d '' path; do
+            path=${path#./}
+            [[ "$path" =~ ^apps/$APP/src/[A-Za-z0-9_./-]+\.verify\.test\.tsx?$ ]] && [[ "$path" != *..* ]] || continue
+            [ -f "$path" ] && [ ! -L "$path" ] && [ "$(wc -c <"$path")" -le 200000 ] || continue
+            "$RUNNER_TEMP/guard-secrets.sh" <"$path" || { echo "::warning::$path was withheld."; continue; }
+            mkdir -p "$out/$(dirname "$path")"
+            cp "$path" "$out/$path"
+            count=$((count + 1))
+          done < <(find "apps/$APP/src" -name '*.verify.test.ts*' -print0)
+          echo "The verifier wrote $count test file(s)."
+          echo "wrote=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.collect.outputs.wrote == 'true'
+        with:
+          name: verify-tests
+          path: ${{ runner.temp }}/verify-tests/
+          include-hidden-files: false
+          if-no-files-found: ignore
+          retention-days: 7
+
+  verify-again:
+    needs: [select, verify-tests, verify]
+    if: always() && needs.verify.result == 'success' && needs.verify.outputs.wrote == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      survived: ${{ steps.mutate.outputs.passed }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 2s
+          --health-retries 15
+    env:
+      SHA: ${{ needs.select.outputs.sha }}
+      APP: ${{ needs.select.outputs.verify_app }}
+      FILE: ${{ needs.select.outputs.verify_file }}
+      TEST_DATABASE_URL: postgres://app:app@localhost:5432/app_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: tools/stryker/disables.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Load the check from main
+        id: load
+        run: |
+          cp tools/stryker/disables.mjs "$RUNNER_TEMP/"
+          echo "sum=$(sha256sum "$RUNNER_TEMP/disables.mjs" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: verify-tests
+          path: ${{ runner.temp }}/verify-tests
+        continue-on-error: true # none when the verifier wrote nothing
+      # Only plainly named test files beside the app's code, never over a file the pull request has.
+      - name: Put the verifier's tests in place
+        run: |
+          src="$RUNNER_TEMP/verify-tests"
+          [ -d "$src" ] || { echo "The verifier wrote no tests."; exit 0; }
+          cd "$src"
+          while IFS= read -r -d '' path; do
+            path=${path#./}
+            [[ "$path" =~ ^apps/$APP/src/[A-Za-z0-9_./-]+\.verify\.test\.tsx?$ ]] && [[ "$path" != *..* ]] && [ ! -L "$path" ] ||
+              { echo "::warning::Skipped $path."; continue; }
+            [ ! -e "$GITHUB_WORKSPACE/$path" ] || { echo "::warning::$path already exists; skipped."; continue; }
+            mkdir -p "$GITHUB_WORKSPACE/$(dirname "$path")"
+            cp "$path" "$GITHUB_WORKSPACE/$path"
+            echo "Added $path."
+          done < <(find . -type f -print0)
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Mutate with the verifier's tests
+        id: mutate
         timeout-minutes: 25
         continue-on-error: true
         env:
-          DISABLES: ${{ steps.find.outputs.disables }}
+          DISABLES: ${{ needs.verify-tests.outputs.disables }}
+          LINES: ${{ needs.verify-tests.outputs.lines }}
           SUM: ${{ steps.load.outputs.sum }}
         run: |
           set -o pipefail
-          rm -f "apps/$APP/reports/mutation/mutation.json"
+          # shellcheck disable=SC2086 # line numbers
+          node "$RUNNER_TEMP/disables.mjs" neutralize "apps/$APP" "$FILE" $LINES
           env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STEP_SUMMARY \
             pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
-          echo "### With the verifier's tests" >> "$GITHUB_STEP_SUMMARY"
           echo "$SUM  $RUNNER_TEMP/disables.mjs" | sha256sum --check --strict
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
             tee -a "$GITHUB_STEP_SUMMARY"
           echo "passed=true" >> "$GITHUB_OUTPUT"
 
-  # What `verify` found, as GitHub sees it, from a job that runs no agent and no pull request code:
-  # the `stryker-disables` commit status when every comment held, which mutation-merge.sh requires
-  # before it merges a pull request with disables; a hand-over when the verifier's run was suspicious.
+  # What the check found, as GitHub sees it, from a job that runs no agent and no pull request code:
+  # the `stryker-disables` commit status when every comment held both times, which mutation-merge.sh
+  # requires before it merges a pull request with disables; a hand-over when the verifier's run was
+  # suspicious.
   disables-status:
-    needs: [select, verify]
-    if: always() && needs.verify.result != 'skipped' && needs.verify.result != 'cancelled'
+    needs: [select, verify-tests, verify, verify-again]
+    if: always() && needs.select.outputs.verify_file != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -403,7 +550,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.select.outputs.pr }}
           SHA: ${{ needs.select.outputs.sha }}
-          VERIFIED: ${{ needs.verify.outputs.verified }}
+          BEFORE: ${{ needs.verify-tests.outputs.survived }}
+          AFTER: ${{ needs.verify-again.outputs.survived }}
           SUSPICIOUS: ${{ needs.verify.outputs.suspicious }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -412,21 +560,21 @@ jobs:
             gh issue comment "$PR" -R "$GITHUB_REPOSITORY" --body "The factory's disable verifier tried tool calls that reach for credentials or the factory's own rules, and was refused. A human should read [the run]($RUN) (its summary lists the calls) before anything here is merged. ADR-0029."
             exit 1
           fi
-          if [ "$VERIFIED" = true ]; then
+          if [ "$BEFORE" = true ] && [ "$AFTER" = true ]; then
             gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=stryker-disables \
               -f description="Every disabled mutant survived the verifier's tests (ADR-0084)" -f target_url="$RUN" >/dev/null
             echo "Set stryker-disables on $SHA."
           else
-            echo "Not every disable comment held, or the check didn't finish: no status, so the pull request stays the Owner's. See the verify job's summary."
+            echo "Not every disable comment held, or the check didn't finish: no status, so the pull request stays the Owner's. See the verify jobs' summaries."
           fi
 
-  # After `verify` and its status, when they run, so a review ✅ that mutation-merge.sh reads always
-  # comes after the disable check's status.
+  # After the disable check's status, when there is one, so a review ✅ that mutation-merge.sh reads
+  # always comes after it.
   review:
-    needs: [select, verify, disables-status]
+    needs: [select, disables-status]
     if: >-
       always() && needs.select.result == 'success' && needs.select.outputs.pr != '' &&
-      needs.verify.result != 'cancelled' && needs.disables-status.result != 'cancelled'
+      needs.disables-status.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: factory

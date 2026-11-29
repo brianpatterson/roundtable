@@ -99,7 +99,7 @@ each module is what a future service or microfrontend would become.
   One that removes a test or an assertion merges only when CI's killed-set check (`tools/stryker/killed-set.mjs`)
   shows its tests still detect every mutant the base's did ([ADR-0083](docs/adr/0083-mutation-merge-checks-the-killed-set.md)).
   One that adds `next-line` Stryker disable comments to the ticket's file merges only with the `stryker-disables`
-  status: Review's `verify` job switches them off, and every mutant they hide survives the PR's tests and those the
+  status: Review's disable check (`verify-tests`, `verify`, `verify-again`) switches them off, and every mutant they hide survives the PR's tests and those the
   verifier agent (`.github/factory/verifier.md`) writes to kill them (`tools/stryker/disables.mjs`, [ADR-0084](docs/adr/0084-verify-stryker-disables.md)).
   `.github/workflows/security-audit.yml` and `.github/factory/auditor.md`: the nightly security
   auditor (skipped when main hasn't changed), which runs throwaway tests and files private draft advisories ([ADR-0036](docs/adr/0036-weekly-security-audit.md), [ADR-0039](docs/adr/0039-nightly-mutation-and-security-audit.md)).
