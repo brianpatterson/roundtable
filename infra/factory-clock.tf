@@ -13,6 +13,10 @@ resource "cloudflare_workers_script" "factory_clock" {
   content            = file("${path.module}/factory-clock/worker.js")
   main_module        = "worker.js"
   compatibility_date = "2026-11-01"
+  # Optional and computed, with nothing to keep the old value: left out, every change to the
+  # Worker shows them as "known after apply". The Worker uses neither.
+  compatibility_flags = []
+  tail_consumers      = []
 
   bindings = [
     {
@@ -29,8 +33,20 @@ resource "cloudflare_workers_script" "factory_clock" {
   ]
 
   # Keeps each tick's result (and the error naming a refused workflow) in the Worker's logs.
+  # Written out in full, as Cloudflare reports them: a setting left out here (turned on in the
+  # dashboard, say) is one every apply switches back off.
   observability = {
-    enabled = true
+    enabled            = true
+    head_sampling_rate = 1
+    logs = {
+      enabled            = true
+      invocation_logs    = true
+      persist            = true
+      head_sampling_rate = 1
+    }
+    traces = {
+      enabled = false
+    }
   }
 }
 
