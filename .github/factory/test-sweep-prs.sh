@@ -32,7 +32,9 @@ check "failed recently: the CI fixer's turn" "$(state MERGEABLE 40 "$(ci complet
 check "failed two hours ago with no fix pushed: human" "$(state MERGEABLE 200 "$(ci completed failure 1 121)")" human
 
 check "green, no review yet: wait" "$(state MERGEABLE 40 "$(ci completed success 1 20)")" wait
-check "green an hour ago, never reviewed: human" "$(state MERGEABLE 90 "$(ci completed success 1 61)")" human
+# 90 minutes: a disable check (ADR-0084) can take 45 before the review starts.
+check "green an hour ago, no review yet: still wait" "$(state MERGEABLE 90 "$(ci completed success 1 61)")" wait
+check "green an hour and a half ago, never reviewed: human" "$(state MERGEABLE 120 "$(ci completed success 1 91)")" human
 check "Dependabot's own bump, green and unreviewed by design: the owner's turn" "$(state MERGEABLE 90 "$(ci completed success 1 61)" null false | jq -c '.reviewed = false')" ok
 check "Dependabot's bump that failed still waits for the CI fixer" "$(state MERGEABLE 40 "$(ci completed failure 1 30)" null false | jq -c '.reviewed = false')" wait
 check "reviewed and ready: the owner's turn" "$(state MERGEABLE 900 "$(ci completed success 1 800)" '{"verdict":"ready","age":700}')" ok

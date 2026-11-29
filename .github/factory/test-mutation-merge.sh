@@ -26,6 +26,8 @@ fake_gh <<'ROUTES'
   "issue comment"*) record ;;
   "pr list"*) answer list.json ;;
   "pr view "*) answer "closing-$3.json" ;;
+  "issue view "*) answer "ticket-$3.json" ;;
+  "api repos/o/r/commits/"*"/statuses"*) s=${2#repos/o/r/commits/}; answer "statuses-${s%%/*}.json" ;;
   "api repos/o/r/pulls/"*) answer "pr-${2##*/}.json" ;;
   "api --paginate repos/o/r/pulls/"*"/files"*) n=${3#repos/o/r/pulls/}; answer "files-${n%%/*}.json" ;;
   "api repos/o/r/compare/main..."*) answer "compare-${2##*...}.json" ;;
@@ -43,6 +45,8 @@ good() {
   jq -n --argjson n "$n" '{state:"open",draft:false,mergeable:true,user:{login:"claude[bot]"},
     base:{ref:"main"},head:{ref:"claude/issue-\($n)-mutation-a",sha:"s\($n)",repo:{full_name:"o/r"}},labels:[]}' >"$work/pr-$n.json"
   jq -n --argjson n "$n" '{closingIssuesReferences:[{number:$n}]}' >"$work/closing-$n.json"
+  echo '{"title":"Mutation: test `apps/web/src/modules/a/A.tsx`"}' >"$work/ticket-$n.json"
+  echo '[]' >"$work/statuses-s$n.json"
   jq -n '{open:true,ready:{approved:true,nightly:true},edited_after_ready:false,held:null}' >"$work/state-$n.json"
   jq -n '[{filename:"apps/web/src/modules/a/A.test.tsx",status:"modified",patch:"@@ -1 +1,2 @@\n+  it(\"shows it\", () => {});"}]' >"$work/files-$n.json"
   echo '{"behind_by":0}' >"$work/compare-s$n.json"
@@ -139,6 +143,66 @@ good 18
 edit files-18.json '.[0].patch = "@@ -3 +3 @@\n-  const name = \"a\";\n+  const name = \"b\";"'
 expect_in "a removed line that holds neither is fine" "$(run 18)" "#18: merge"
 
+# Disable comments on the ticket's file merge only with the disable check's status (ADR-0084).
+disabled() { # disabled <n> <patch of A.tsx>
+  good "$1"
+  jq --arg p "$2" '. + [{filename:"apps/web/src/modules/a/A.tsx",status:"modified",patch:$p}]' "$work/files-$1.json" >"$work/f.json"
+  mv "$work/f.json" "$work/files-$1.json"
+}
+ok_patch=$'@@ -3,0 +4 @@\n+  // Stryker disable next-line StringLiteral: the title is set before it shows\n@@ -9,0 +11 @@\n+    // Stryker disable next-line ArrayDeclaration,ConditionalExpression: no entry lacks an id'
+disabled 22 "$ok_patch"
+# Review sets the status before it reviews: with no review of the head yet, the check is still running.
+mv "$work/comments-22.json" "$work/reviewed-22.json"
+echo '[]' >"$work/comments-22.json"
+expect_in "disables before the check has finished: wait" "$(run 22)" "#22: wait (the disable check hasn't finished on s22)"
+echo '[{"context":"stryker-disables","state":"success","creator":{"login":"someone"}}]' >"$work/statuses-s22.json"
+expect_in "a status someone else set doesn't count" "$(run 22)" "#22: wait (the disable check hasn't finished"
+# A ✅ review of the head with no status: the check never ran, and none will come.
+mv "$work/reviewed-22.json" "$work/comments-22.json"
+echo '[]' >"$work/statuses-s22.json"
+expect_in "a review with no disable check is the Owner's" "$(run 22)" \
+  "#22: the Owner's (it adds Stryker disable comments to \`apps/web/src/modules/a/A.tsx\`, and the disable check didn't run on this commit"
+echo '[{"context":"stryker-disables","state":"failure","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
+expect_in "a failed check is the Owner's" "$(run 22)" \
+  "#22: the Owner's (it adds Stryker disable comments to \`apps/web/src/modules/a/A.tsx\`, and the disable check didn't show"
+echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
+expect_in "a passed check merges" "$(run 22)" "#22: merge (s22: tests and checked disable comments"
+echo '[{"context":"stryker-disables","state":"failure","creator":{"login":"github-actions[bot]"}},{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
+expect_in "only the latest counts: a second check's failure beats the first's success" "$(run 22)" "#22: the Owner's (it adds Stryker disable"
+for patch in \
+  $'@@ -4 +4 @@\n-  return a;\n+  return b;' \
+  $'@@ -3,0 +4 @@\n+  // Stryker disable next-line StringLiteral: why\n+  const extra = 1;' \
+  $'@@ -3,0 +4 @@\n+  // Stryker disable all: everything' \
+  $'@@ -3,0 +4 @@\n+  // Stryker disable StringLiteral: a block' \
+  $'@@ -3,0 +4 @@\n+  // Stryker disable next-line StringLiteral:'; do
+  disabled 23 "$patch"
+  echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s23.json"
+  expect_in "any other change to the ticket's file is the Owner's: ${patch##*$'\n'}" "$(run 23)" \
+    '#23: the Owner'"'"'s (it changes more than a module'"'"'s test files: `apps/web/src/modules/a/A.tsx` (modified))'
+done
+good 24
+jq '. + [{filename:"apps/web/src/modules/b/B.tsx",status:"modified",patch:"@@ -1,0 +2 @@\n+// Stryker disable next-line StringLiteral: why"}]' "$work/files-24.json" >"$work/f.json" && mv "$work/f.json" "$work/files-24.json"
+echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s24.json"
+expect_in "disables in a file other than the ticket's are the Owner's" "$(run 24)" '`apps/web/src/modules/b/B.tsx` (modified)'
+disabled 25 "$ok_patch"
+echo '{"title":"Mutation: test `apps/web/src/../x/A.tsx`"}' >"$work/ticket-25.json"
+expect_in "a ticket title naming no plain file allows no source change" "$(run 25)" "#25: the Owner's (it changes more than"
+good 27
+edit files-27.json '. + [{filename:"apps/web/src/modules/a/A.verify.test.tsx",status:"added",patch:"@@ -0,0 +1 @@\n+export {};"}]'
+expect_in "a file with the verifier's name is the Owner's" "$(run 27)" '`apps/web/src/modules/a/A.verify.test.tsx` (added)'
+disabled 26 "$ok_patch"
+edit files-26.json '.[0].patch = "@@ -1 +1,2 @@\n+  // Stryker disable next-line StringLiteral: in a test file"'
+echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s26.json"
+expect_in "a Stryker comment in a test file is still the Owner's" "$(run 26)" "#26: the Owner's (an added line"
+
+# Which file is the ticket's: CI's mutation job, Review's select (which starts the disable check)
+# and this gate must read it from the Ticket's title with one pattern, or the check could test one
+# file while the gate admits another.
+pattern='[[ "$title" =~ ^Mutation:\ test\ \`apps/(web|api)/(src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ "$title" != *..* ]]'
+for file in "$here/../workflows/ci.yml" "$here/../workflows/review.yml" "$here/mutation-merge.sh"; do
+  grep -qF -- "$pattern" "$file" || fail "$(basename "$file") doesn't read the ticket's file with the shared pattern"
+done
+
 # Up to date: one behind main gets main merged in, with the App token, and nothing else.
 good 8
 echo '{"behind_by":2}' >"$work/compare-s8.json"
@@ -213,4 +277,4 @@ expect_in "and reports the one it couldn't read" "$output" "Couldn't decide #404
 expect_in "and still decides the rest" "$output" "#13: skip"
 [ "$status" -ne 0 ] || fail "a sweep with an unreadable pull request exits 0"
 
-finish "mutation-merge.sh merges only tests-only Mutation pull requests that are up to date, green, reviewed and, if they remove a test, keep the killed set"
+finish "mutation-merge.sh merges only Mutation pull requests of tests (and checked disable comments) that are up to date, green, reviewed and keep the killed set"
