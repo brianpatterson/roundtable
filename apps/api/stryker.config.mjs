@@ -2,24 +2,30 @@
 // Vitest suite; a change no test notices is a "surviving mutant", a test that proves less than it
 // looks. Run with `pnpm --filter @roundtable/api test:mutation`. The setup and its TypeScript 7
 // workarounds are the web app's (apps/web/stryker.config.mjs); what differs is commented here.
+import { shard } from '../../tools/stryker/shard.mjs';
+
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
   testRunner: 'vitest',
   // Named, because pnpm's strict node_modules hides the runner from Stryker's plugin discovery.
   plugins: ['@stryker-mutator/vitest-runner', './stryker-effect-ignorer.mjs'],
-  mutate: [
-    'src/**/*.ts',
-    '!src/**/*.test.ts',
-    // Entry points and re-exports: wiring with nothing to assert.
-    '!src/main.ts',
-    '!src/migrate.ts',
-    '!src/platform/database/check-migrations.ts',
-    '!src/**/index.ts',
-    // Drizzle table definitions. The test database is built from the SQL migrations, not from
-    // these, so a mutant here changes nothing at run time; CI's schema drift check is their test.
-    '!src/**/schema.ts',
-    '!src/platform/database/columns.ts',
-  ],
+  // The nightly run mutates one shard of these per job (MUTATION_SHARD, ADR-0078).
+  mutate: shard(
+    [
+      'src/**/*.ts',
+      '!src/**/*.test.ts',
+      // Entry points and re-exports: wiring with nothing to assert.
+      '!src/main.ts',
+      '!src/migrate.ts',
+      '!src/platform/database/check-migrations.ts',
+      '!src/**/index.ts',
+      // Drizzle table definitions. The test database is built from the SQL migrations, not from
+      // these, so a mutant here changes nothing at run time; CI's schema drift check is their test.
+      '!src/**/schema.ts',
+      '!src/platform/database/columns.ts',
+    ],
+    import.meta.dirname,
+  ),
   // Effect service keys and span names, which nothing observes (see the file).
   ignorers: ['effect-names'],
   coverageAnalysis: 'perTest',
