@@ -280,21 +280,27 @@ Building blocks, in order:
     once, after the architecture review and retro have run on it ([ADR-0074](adr/0074-batch-merges.md)).
     Fewer, larger deploys, made safe by running destructive migrations only after the health
     check ([ADR-0073](adr/0073-post-deploy-migrations.md)). In order:
-    - **Post-deploy migrations**: `migrate.ts` phases, the deploy's last step, the CI check on
+    - ✅ **Post-deploy migrations**: `migrate.ts` phases, the deploy's last step, the CI check on
       new migrations, a test of both phases against `app_test`, the lock and statement timeouts,
       the snapshot before `post`, and the schema rule in CLAUDE.md and the implementer prompt.
     - **Migration rehearsal**: each pull request's migrations on the latest backup, contained and
-      timed, setting the `migration-rehearsal` status.
-    - **The `review` status**: Review's status job sets it from the verdict.
+      timed. Deferred by [ADR-0082](adr/0082-batch-branches-through-the-conductor.md) until the
+      data is large enough for a correct migration to be slow; CI's replay covers the rest.
+    - ~~**The `review` status**~~: not needed; the batch merger reads the reviewer's comment
+      itself (ADR-0082).
     - ✅ **The conductor** (on since 2026-11-28, [ADR-0077](adr/0077-wire-the-conductor.md)): one workflow that decides every factory step from state derived from
       GitHub, starting executors that only act and keep their own guards; tested on recorded
       history of the factory's past tickets, bounded by a dispatch budget, and turned on with
       one repository variable that also turns it off ([ADR-0075](adr/0075-factory-conductor.md)).
       Batch branches come after, as one more executor.
-    - **Batch branches**: the dispatcher creates them and the build targets them;
-      `batch-merge.yml` merges, closes tickets, keeps batches up to date with `main` and opens the
-      batch pull request; the `batch/**` ruleset; retro and the architecture review move onto the
-      batch branch.
+    - **Batch branches** (designed 2026-11-28, [ADR-0082](adr/0082-batch-branches-through-the-conductor.md)):
+      Batches become Conductor Work items, and `batch-merge.yml` is their Executor: it opens the
+      batch branch, merges each `reviewed` Ticket through its own gates, merges `main` in (a
+      conflict goes to the Owner), and opens the batch pull request. A `batch/**` ruleset only
+      the batch merger App and the Owner can write; Owner paths in `.github/factory/owner-paths`;
+      the switch `FACTORY_BATCHES`. In order: the Conductor's batch states (a factory Spec, built
+      to `main` before batches exist), the `.github/` side (the Owner's paths), the Owner's
+      setup (the App, its environment, the ruleset), then Phase 4 step 5b as the first Batch.
 
 ## Phase 4: The job-search workflow
 
