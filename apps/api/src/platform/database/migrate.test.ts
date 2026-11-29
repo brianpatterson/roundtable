@@ -363,7 +363,8 @@ describe('readMigrations', () => {
   it('reads only the folders that hold a migration.sql, by name', async () => {
     const migrations = migrationsFolder('read');
 
-    // Neither the order they're written in nor its reverse is the order of their names.
+    // This can't show that readMigrations sorts. readdir lists in the filesystem's order, and
+    // CI's lists by name already, so the result would be the same without the sort.
     migrations.add('20260102000000_add_tags', 'alter table rounds add column tags text[];');
     migrations.add('20260104000000_add_notes', 'alter table rounds add column notes text;');
     migrations.add('20260101000000_create_rounds', 'create table rounds (id serial primary key);');
@@ -389,6 +390,12 @@ describe('safeReason', () => {
     const error = new Error('outer', { cause: new Error('middle', { cause: inner }) });
 
     expect(safeReason(error)).toEqual({ reason: 'read ECONNRESET', code: 'ECONNRESET' });
+  });
+
+  it('gives no code when the failure carries one that is not text', () => {
+    const error = Object.assign(new Error('socket hang up'), { code: 104 });
+
+    expect(safeReason(error)).toStrictEqual({ reason: 'socket hang up' });
   });
 
   it('gives no code to a failure that has none', () => {
