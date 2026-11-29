@@ -219,9 +219,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     environment: factory
+    # Per commit, and never cancelled: a second Review of the same commit (the owner's `review`
+    # label during the CI-triggered one) waits for this one rather than cutting it short.
     concurrency:
-      group: verify-${{ needs.select.outputs.pr }}
-      cancel-in-progress: true
+      group: verify-${{ needs.select.outputs.pr }}-${{ needs.select.outputs.sha }}
+      cancel-in-progress: false
     permissions:
       contents: read
     outputs:
@@ -303,12 +305,17 @@ jobs:
           SUM: ${{ steps.load.outputs.sum }}
         run: |
           set -o pipefail
-          pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
+          # The pull request's tests run here. Without the runner's file commands in their
+          # environment, they can't easily set this step's outputs or a later step's environment
+          # (the agent's holds a token).
+          env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STEP_SUMMARY \
+            pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
           echo "$SUM  $RUNNER_TEMP/disables.mjs" | sha256sum --check --strict
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
             tee -a "$GITHUB_STEP_SUMMARY"
       # The check is advisory to the review: an agent out of turns or a failed run means no status,
-      # never a red Review that holds the factory up.
+      # never a red Review that holds the factory up. Only a suspicious run fails it, below, as the
+      # reviewer's own does (ADR-0029).
       - name: Try to kill them
         id: claude
         if: steps.before.outcome == 'success'
@@ -371,7 +378,8 @@ jobs:
         run: |
           set -o pipefail
           rm -f "apps/$APP/reports/mutation/mutation.json"
-          pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
+          env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STEP_SUMMARY \
+            pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
           echo "### With the verifier's tests" >> "$GITHUB_STEP_SUMMARY"
           echo "$SUM  $RUNNER_TEMP/disables.mjs" | sha256sum --check --strict
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
@@ -416,7 +424,9 @@ jobs:
   # comes after the disable check's status.
   review:
     needs: [select, verify, disables-status]
-    if: always() && needs.select.result == 'success' && needs.select.outputs.pr != ''
+    if: >-
+      always() && needs.select.result == 'success' && needs.select.outputs.pr != '' &&
+      needs.verify.result != 'cancelled' && needs.disables-status.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: factory

@@ -183,6 +183,14 @@ edit files-26.json '.[0].patch = "@@ -1 +1,2 @@\n+  // Stryker disable next-line
 echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s26.json"
 expect_in "a Stryker comment in a test file is still the Owner's" "$(run 26)" "#26: the Owner's (an added line"
 
+# Which file is the ticket's: CI's mutation job, Review's select (which starts the disable check)
+# and this gate must read it from the Ticket's title with one pattern, or the check could test one
+# file while the gate admits another.
+pattern='[[ "$title" =~ ^Mutation:\ test\ \`apps/(web|api)/(src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ "$title" != *..* ]]'
+for file in "$here/../workflows/ci.yml" "$here/../workflows/review.yml" "$here/mutation-merge.sh"; do
+  grep -qF -- "$pattern" "$file" || fail "$(basename "$file") doesn't read the ticket's file with the shared pattern"
+done
+
 # Up to date: one behind main gets main merged in, with the App token, and nothing else.
 good 8
 echo '{"behind_by":2}' >"$work/compare-s8.json"

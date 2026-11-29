@@ -144,8 +144,9 @@ decide() {
   # check, once Review has run. Which file comes from the Ticket's title, as CI and Review read it.
   title=$("$GH" issue view "$ticket" -R "$repo" --json title --jq .title)
   source=
-  if [[ $title =~ ^Mutation:\ test\ \`(apps/(web|api)/src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ $title != *..* ]]; then
-    source=${BASH_REMATCH[1]}
+  # The same pattern as CI's `mutation` job and Review's `select` (test-mutation-merge.sh checks).
+  if [[ "$title" =~ ^Mutation:\ test\ \`apps/(web|api)/(src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ "$title" != *..* ]]; then
+    source=apps/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}
   fi
   disables=$(jq -r --arg src "$source" --arg ok "$disable" '[.[] | select(.filename == $src and .status == "modified"
       and .patch != null and ([.patch | split("\n")[] | select(startswith("+"))] | length > 0)

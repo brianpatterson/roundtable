@@ -66,7 +66,11 @@ Option 4.
   test files, and every other gate, are unchanged.
 - **Trust.** The check's script and the agent's instructions come from main. The pull request's
   tests run in the same job and could rewrite the copied script, so its SHA-256 goes into a step
-  output first and each use checks it, as ADR-0083 does with its comparator.
+  output first and each use checks it, as ADR-0083 does with its comparator. Stryker runs without
+  the runner's file-command variables (`GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH`,
+  `GITHUB_STEP_SUMMARY`), so the tests can't simply set the verdict or the agent step's
+  environment; the step's own shell writes `passed=true`. The check's failures never turn Review
+  red; a suspicious verifier run does, like the reviewer's own (ADR-0029).
 
 ## Consequences
 
@@ -79,7 +83,9 @@ Option 4.
   - **A lazy or weak adversary.** One that writes nothing, or nothing good, passes the claim. Its
     notes in the summary show how hard it tried. A stronger model or prompt would make this check
     stronger.
-  - **Forged reports.** The pull request's tests could fake Stryker's report, as ADR-0083 accepts.
+  - **Forged reports and outputs.** The pull request's tests could fake Stryker's report, as
+    ADR-0083 accepts. A test that hunts down the runner's file-command files on disk could still
+    write a step output; that takes code written to attack the factory, which the reviewer reads.
   - **`NoCoverage`.** It counts as surviving. A mutant no test reaches proves little either way,
     and the agent is asked to reach it first.
 - This makes the Review workflow run a pull request's code for the first time, in one job, isolated

@@ -46,9 +46,16 @@ test('parse: any other change, or another form of disable, is listed as other', 
     '+  // Stryker disable StringLiteral: a block',
     '+  // Stryker disable next-line StringLiteral:',
     '+  x(); // Stryker disable next-line StringLiteral: after code',
+    '@@ -20,2 +21,1 @@',
+    '---i;',
+    '+++count;',
+    '+  // Stryker disable next-line UpdateOperator: count is never read',
   ].join('\n');
 
-  assert.deepEqual(parse(diff), { disables: [], other: [5, 5, 9, 10, 11, 12] });
+  assert.deepEqual(parse(diff), {
+    disables: [{ line: 22, mutators: ['UpdateOperator'], reason: 'count is never read' }],
+    other: [5, 5, 9, 10, 11, 12, 21, 21],
+  });
 });
 
 test('neutralize: switches the comments off, keeping every line in place', () => {

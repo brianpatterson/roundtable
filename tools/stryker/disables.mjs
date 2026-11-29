@@ -40,16 +40,19 @@ export function parse(diff) {
   const disables = [];
   const other = [];
   let line = 0;
+  let inHunk = false;
 
   for (const text of diff.split('\n')) {
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
 
     if (hunk) {
       line = Number(hunk[1]);
+      inHunk = true;
       continue;
     }
 
-    if (text.startsWith('+++') || text.startsWith('---')) continue;
+    // The file's headers come before its first hunk; after it, `+++x` is an added `++x`.
+    if (!inHunk) continue;
 
     if (text.startsWith('+')) {
       const match = comment.exec(text.slice(1));
