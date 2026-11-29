@@ -131,7 +131,7 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
 
 - **`policy.ts`** holds every number: two Attempts per kind, one Minor pass, two builds, a build
   stale after 90 minutes, a merge not Deployed after 3 hours, the sweeper's thresholds (30 minutes
-  for CI to start, 90 to run, 60 for a Review after CI passes, 120 for a fix or a rework to land,
+  for CI to start, 90 to run, 90 for a Review after CI passes, 120 for a fix or a rework to land,
   30 for the batch merger to land its step), one rerun, and the budget's limits. It also holds the
   one switch, `batches` (off), which `main.ts` sets from the `FACTORY_BATCHES` environment variable. `decide` has no number of its own. It starts nothing for a
   Work item past the dispatch budget (below), and says so, but it isn't what enforces it.
