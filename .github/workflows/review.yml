@@ -286,7 +286,7 @@ jobs:
           persist-credentials: false
       # Outside the working tree, so read-only inside the sandbox.
       - name: Load the check, the sandbox, the instructions and the guards from main
-        run: cp tools/stryker/disables.mjs .github/factory/sandbox.sh .github/factory/verifier.md .github/factory/report-denials.sh .github/factory/guard-secrets.sh "$RUNNER_TEMP/"
+        run: cp tools/stryker/disables.mjs .github/factory/sandbox.sh .github/factory/sandbox-placeholders.sh .github/factory/verifier.md .github/factory/report-denials.sh .github/factory/guard-secrets.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
       - uses: actions/checkout@v7
         with:
@@ -358,6 +358,11 @@ jobs:
             "$RUNNER_TEMP/sandbox.sh" pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
             tee -a "$GITHUB_STEP_SUMMARY"
+      # Which of the names Claude Code's sandbox leaves behind are here before it runs: none, unless
+      # the commit has them. With the list after it, the log shows where they come from.
+      - name: Note the sandbox's placeholder names
+        if: steps.before.outcome == 'success'
+        run: '"$RUNNER_TEMP/sandbox-placeholders.sh" list'
       - name: Try to kill them
         id: claude
         if: steps.before.outcome == 'success'
@@ -429,6 +434,9 @@ jobs:
           # tree. Nothing may differ from the commit but the ticket's file (its comments switched off,
           # checked below against the copy made then), the agent's test files and what Stryker and
           # Vite write.
+          # Except the empty files the agent's sandbox leaves at the root to protect names like .env
+          # and .npmrc; anything else by those names stays, and fails below.
+          "$RUNNER_TEMP/sandbox-placeholders.sh" clear
           # Read through the copy kept at checkout, with no config but its own and no fsmonitor: the
           # working tree's .git may have been written too (ADR-0072's rule for git after an agent).
           changed=$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
