@@ -359,7 +359,7 @@ jobs:
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" |
             tee -a "$GITHUB_STEP_SUMMARY"
       # Which of the names Claude Code's sandbox leaves behind are here before it runs: none, unless
-      # the commit has them. With the list after it, the log shows where they come from.
+      # the commit has them. With the list after it, the log shows where they come from (ADR-0086).
       - name: Note the sandbox's placeholder names
         if: steps.before.outcome == 'success'
         run: '"$RUNNER_TEMP/sandbox-placeholders.sh" list'
@@ -435,7 +435,7 @@ jobs:
           # checked below against the copy made then), the agent's test files and what Stryker and
           # Vite write.
           # Except the empty files the agent's sandbox leaves at the root to protect names like .env
-          # and .npmrc; anything else by those names stays, and fails below.
+          # and .npmrc; anything else by those names stays, and fails below (ADR-0086).
           "$RUNNER_TEMP/sandbox-placeholders.sh" clear
           # Read through the copy kept at checkout, with no config but its own and no fsmonitor: the
           # working tree's .git may have been written too (ADR-0072's rule for git after an agent).
