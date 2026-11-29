@@ -27,6 +27,7 @@ const ticket = (patch: Partial<TicketState> = {}): TicketState => ({
   answered: false,
   building: null,
   blockers: known([]),
+  batch: null,
   ...patch,
 });
 
@@ -34,6 +35,7 @@ const pullRequest = (patch: Partial<PullRequestState> = {}): PullRequestState =>
   number: 11,
   author: 'claude',
   status: 'open',
+  base: 'main',
   merged: null,
   labels: ['factory'],
   head: known(HEAD),
@@ -64,6 +66,7 @@ const state = (
   runs: active,
   main: known('main'),
   mainCi: known('passed'),
+  batch: known(null),
 });
 
 const surface = (patch: Partial<Surface> = {}): Surface => ({
@@ -165,12 +168,18 @@ describe('starting an Executor', () => {
     const readme = readFileSync(new URL('README.md', import.meta.url), 'utf8');
 
     for (const kind of RUN_KINDS) {
-      assert.match(WORKFLOWS[kind], /^[a-z-]+\.yml$/);
+      const workflow = WORKFLOWS[kind];
+
+      // The batch merger's kinds wait for `batch-merge.yml` (ADR-0082).
+      if (workflow === null) {
+        assert.match(kind, /^batch-/);
+        continue;
+      }
+
+      assert.match(workflow, /^[a-z-]+\.yml$/);
 
       // A table row, however Prettier pads it: | `build`    | `factory.yml`   |
-      const row = new RegExp(
-        `\\| \`${kind}\` +\\| \`${WORKFLOWS[kind].replace('.', '\\.')}\` +\\|`,
-      );
+      const row = new RegExp(`\\| \`${kind}\` +\\| \`${workflow.replace('.', '\\.')}\` +\\|`);
 
       assert.match(readme, row, `README.md doesn't list ${kind}`);
     }
@@ -542,6 +551,92 @@ describe('the factory status', () => {
       ),
       [],
     );
+  });
+});
+
+describe('a Batch (ADR-0082)', () => {
+  const batchState = (t: TicketState | null, pr: PullRequestState | null): WorkItemState => ({
+    ...state(t, pr),
+    number: 50,
+    batch: known({
+      spec: 50,
+      specOpen: true,
+      held: false,
+      tickets: [],
+      branch: { head: HEAD, containsMain: known(true) },
+    }),
+  });
+
+  test("the batch merger's kinds are refused until batch-merge.yml is wired, and the rest still written", () => {
+    for (const executor of ['batch-open', 'batch-merge', 'batch-update', 'batch-pr'] as const) {
+      const writes = planned(
+        decision(50, 'collecting', {
+          type: 'start',
+          executor,
+          item: 50,
+          head: null,
+          attempt: null,
+          minor: false,
+        }),
+        batchState(null, null),
+        surface({ target: 50 }),
+      );
+
+      assert.deepEqual(requests(writes), [
+        `refused: no workflow is wired for the ${executor} Executor yet`,
+        'POST /repos/o/r/issues/50/comments',
+      ]);
+    }
+  });
+
+  test('a Batch is handed over on its Spec, with the reason there', () => {
+    const writes = planned(
+      decision(50, 'needs-human', { type: 'hand-over', reason: 'Yours.' }, 'Yours.'),
+      batchState(null, pullRequest({ number: 60, labels: ['batch'] })),
+      surface({ target: 50 }),
+    );
+
+    assert.deepEqual(requests(writes).slice(0, 2), [
+      'POST /repos/o/r/issues/50/labels',
+      'POST /repos/o/r/issues/50/comments',
+    ]);
+    assert.deepEqual(bodyOf(writes[0]), { labels: ['needs-human'] });
+  });
+
+  test("a Ticket's pull request reviewed into its Batch branch is the batch merger's turn: the factory status stays pending", () => {
+    const pr = pullRequest({ base: 'batch/50' });
+
+    const writes = planned(
+      decision(10, 'reviewed', {
+        type: 'start',
+        executor: 'batch-merge',
+        item: 10,
+        head: HEAD,
+        attempt: null,
+        minor: false,
+      }),
+      state(ticket({ labels: ['ready', 'building'] }), pr),
+    );
+
+    const status = writes.find((write) => write.what.startsWith('set the factory status'));
+
+    assert.equal(bodyOf(status)?.state, 'pending');
+  });
+
+  test('a Ticket merged into its Batch branch has `building` taken off', () => {
+    const writes = planned(
+      { ...decision(10, 'merged', NOTHING), batched: true },
+      state(
+        ticket({ labels: ['ready', 'building'] }),
+        pullRequest({
+          base: 'batch/50',
+          status: 'merged',
+          merged: { at: AT, commit: 'c0ffee1', deployed: known(false) },
+        }),
+      ),
+    );
+
+    assert.ok(requests(writes).includes('DELETE /repos/o/r/issues/10/labels/building'));
   });
 });
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeRunName, parseRunName } from './run-name.ts';
+import { RUN_KINDS, makeRunName, parseRunName } from './run-name.ts';
 
 test('a run is named <kind> #<item> <sha7>', () => {
   assert.equal(
@@ -14,7 +14,7 @@ test('a name parses back to the run it names', () => {
   assert.deepEqual(parseRunName('rework #7 abcdef0'), { kind: 'rework', item: 7, sha: 'abcdef0' });
   assert.deepEqual(parseRunName('build #12 -'), { kind: 'build', item: 12, sha: null });
 
-  for (const kind of ['build', 'ci-fix', 'review', 'rework', 'conflict', 'mention'] as const) {
+  for (const kind of RUN_KINDS) {
     const run = { kind, item: 3, sha: '1234567' };
 
     assert.deepEqual(parseRunName(makeRunName(run)), run);
@@ -26,6 +26,7 @@ test("any other run's name isn't an Executor run", () => {
     'CI',
     'Deploy',
     'deploy #12 abcdef0',
+    'batch #12 abcdef0',
     'build #12',
     'build 12 abcdef0',
     'build #0 abcdef0',

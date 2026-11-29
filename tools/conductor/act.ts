@@ -25,14 +25,20 @@ import type { PullRequestState, TicketState, WorkItemState } from './state.ts';
 /**
  * The workflow each kind of Executor is started through, by `workflow_dispatch` on `main`, with the
  * inputs `item`, `kind`, `sha`, `attempt` and `name` (README.md). The Owner's wiring must match it.
+ * `null` for a kind whose workflow isn't wired yet: the batch merger's, until `batch-merge.yml`
+ * exists (ADR-0082), so `act` refuses to start one.
  */
-export const WORKFLOWS: Readonly<Record<RunKind, string>> = {
+export const WORKFLOWS: Readonly<Record<RunKind, string | null>> = {
   build: 'factory.yml',
   'ci-fix': 'factory.yml',
   review: 'review.yml',
   rework: 'rework.yml',
   conflict: 'resolve-conflicts.yml',
   mention: 'factory.yml',
+  'batch-open': null,
+  'batch-merge': null,
+  'batch-update': null,
+  'batch-pr': null,
 };
 
 /** The states in which a Ticket is labeled `building`: from its build until it's Deployed. */
@@ -202,7 +208,8 @@ export function factoryStatus(
   if (decision.state === 'needs-human')
     return { state: 'success', description: yourTurn('needs-human'), url: null };
 
-  if (decision.state === 'reviewed')
+  // Reviewed into a Batch branch is the batch merger's turn, not the Owner's (ADR-0082).
+  if (decision.state === 'reviewed' && !pr.base.startsWith('batch/'))
     return { state: 'success', description: reviewedDescription(pr, head), url: null };
 
   // A pull request the factory doesn't look after, waiting on the Owner (Dependabot's, CI failed).
@@ -304,6 +311,7 @@ function labelChanges(
   decision: Decision,
   ticket: TicketState | null,
   pr: PullRequestState | null,
+  spec: number | null,
 ): LabelChanges {
   const ticketAdd = new Set<string>();
   const ticketRemove = new Set<string>();
@@ -311,7 +319,7 @@ function labelChanges(
   const action = decision.action;
 
   if (action.type === 'hand-over') {
-    if (ticket !== null) ticketAdd.add('needs-human');
+    if (ticket !== null || spec !== null) ticketAdd.add('needs-human');
     else if (pr !== null) prAdd.add('needs-human');
 
     ticketRemove.add('building');
@@ -323,11 +331,23 @@ function labelChanges(
   if (action.type === 'start' && action.executor === 'build') ticketRemove.add('needs-info');
 
   // Only an open Ticket starts `building`: a closed one keeps the label it had, until it's Deployed.
-  if (BUILDING.includes(decision.state) && ticket?.open === true) ticketAdd.add('building');
+  // Merged into its Batch branch, it isn't in flight any more (ADR-0082).
+  if (BUILDING.includes(decision.state) && ticket?.open === true && decision.batched !== true)
+    ticketAdd.add('building');
 
-  if (NOT_BUILDING.includes(decision.state)) ticketRemove.add('building');
+  if (NOT_BUILDING.includes(decision.state) || decision.batched === true)
+    ticketRemove.add('building');
 
   const ticketLabels = ticket?.labels ?? [];
+
+  // A Batch is handed over on its Spec, whose labels aren't in its state: `needs-human` isn't on it.
+  if (spec !== null) {
+    return {
+      ticketAdd: [...ticketAdd].filter((label) => label === 'needs-human'),
+      ticketRemove: [],
+      prAdd: [],
+    };
+  }
 
   return {
     ticketAdd:
@@ -349,6 +369,17 @@ function actionWrites(plan: Plan, undo: Write | null): Write[] {
 
   if (action.type === 'start') {
     const workflow = WORKFLOWS[action.executor];
+
+    if (workflow === null) {
+      return [
+        {
+          item,
+          what: `start the ${action.executor} Executor for #${action.item}`,
+          request: { refused: `no workflow is wired for the ${action.executor} Executor yet` },
+          undo,
+        },
+      ];
+    }
 
     const inputs = {
       item: String(action.item),
@@ -432,8 +463,14 @@ export function plan(input: Plan): Write[] {
       ? state.pullRequest.value
       : null;
 
-  const labels = labelChanges(decision, ticket, pr);
+  // A Batch's Spec, numbered as its Work item, is labeled as a Ticket is (ADR-0082).
+  const spec = state.batch.known && state.batch.value !== null ? state.batch.value.spec : null;
+  const labels = labelChanges(decision, ticket, pr, spec);
   const writes: Write[] = [];
+
+  if (spec !== null) {
+    writes.push(...labelWrite(item, repository, spec, 'add', labels.ticketAdd));
+  }
 
   if (ticket !== null) {
     writes.push(...labelWrite(item, repository, ticket.number, 'add', labels.ticketAdd));

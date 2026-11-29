@@ -4,7 +4,7 @@
 
 import type { Action, Decision } from './decide.ts';
 import type { Policy } from './policy.ts';
-import type { Fact, PullRequestState, TicketState, WorkItemState } from './state.ts';
+import type { BatchState, Fact, PullRequestState, TicketState, WorkItemState } from './state.ts';
 
 const short = (sha: string): string => sha.slice(0, 7);
 
@@ -66,10 +66,33 @@ function ticketLines(ticket: TicketState | null): string[] {
     ),
   );
 
+  const batch =
+    ticket.batch === null
+      ? 'none'
+      : `#${ticket.batch.spec}, batch/${ticket.batch.spec} ${ticket.batch.branch === null ? 'not open' : `at ${short(ticket.batch.branch)}`}`;
+
   return [
     `Ticket: #${ticket.number} ${ticket.open ? 'open' : 'closed'}, labels ${list(ticket.labels.map((label) => `\`${label}\``))}`,
     `Approval: ${approval}`,
     `Blockers: ${blockers}`,
+    `Batch: ${batch}`,
+  ];
+}
+
+function batchLines(batch: BatchState): string[] {
+  const branch =
+    batch.branch === null
+      ? 'not open'
+      : `at ${short(batch.branch.head)}, ${told(batch.branch.containsMain, (contains) => (contains ? 'contains main' : "doesn't contain main"))}`;
+
+  const tickets = list(
+    batch.tickets.map((ticket) => `#${ticket.number} ${ticket.open ? 'open' : 'closed'}`),
+  );
+
+  return [
+    `Batch: Spec #${batch.spec} ${batch.specOpen ? 'open' : 'closed'}${batch.held ? ' (`needs-human`)' : ''}`,
+    `Batch branch: batch/${batch.spec} ${branch}`,
+    `Tickets: ${tickets}`,
   ];
 }
 
@@ -111,7 +134,7 @@ function pullRequestLines(pr: PullRequestState | null): string[] {
   });
 
   return [
-    `Pull request: #${pr.number} ${pr.status}, by ${pr.author}, labels ${list(pr.labels.map((label) => `\`${label}\``))}`,
+    `Pull request: #${pr.number} ${pr.status} into ${pr.base}, by ${pr.author}, labels ${list(pr.labels.map((label) => `\`${label}\``))}`,
     `Head: ${head}`,
     `Mergeable: ${told(pr.mergeable, (value) => value)}`,
     `Checks: ${checks}`,
@@ -142,9 +165,11 @@ export function why(decision: Decision, state: WorkItemState, policy: Policy): s
     `Action: ${describeAction(decision.action)}`,
     `Reason: ${decision.reason}`,
     `At: ${state.at}`,
-    ...(state.ticket.known
-      ? ticketLines(state.ticket.value)
-      : [`Ticket: unknown (${state.ticket.missing})`]),
+    ...(state.batch.known && state.batch.value !== null
+      ? batchLines(state.batch.value)
+      : state.ticket.known
+        ? ticketLines(state.ticket.value)
+        : [`Ticket: unknown (${state.ticket.missing})`]),
     ...(state.pullRequest.known
       ? pullRequestLines(state.pullRequest.value)
       : [`Pull request: unknown (${state.pullRequest.missing})`]),

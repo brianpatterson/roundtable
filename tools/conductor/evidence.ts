@@ -233,6 +233,11 @@ export function readPullRequest(raw: RawWorkItem): PullRequest | null {
   };
 }
 
+/** The branch the pull request merges into; `main` in a fixture recorded before it was read. */
+export function readBase(raw: RawWorkItem): string {
+  return new Read(raw.pullRequest, 'pullRequest').field('baseRefName').optionalText() ?? 'main';
+}
+
 const MERGEABLE = ['MERGEABLE', 'CONFLICTING', 'UNKNOWN'] as const;
 
 /** Whether the pull request merges cleanly, as GitHub shows it now. */

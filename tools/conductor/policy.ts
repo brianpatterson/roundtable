@@ -28,6 +28,8 @@ export interface Policy {
     readonly review: number;
     /** From a `changes` Review Rework has answered, when nothing changed. */
     readonly rework: number;
+    /** From a batch merger's run on a reviewed head, when the Ticket's pull request is still open (ADR-0082). */
+    readonly batchMerge: number;
   };
   /** Reruns of a check that ended neither passing nor failing (cancelled, timed out) before a Hand-over. */
   readonly reruns: number;
@@ -45,6 +47,12 @@ export interface Policy {
    * so the rest are the Owner's. The Executors' guards don't read it: their cap stays `budget.all`.
    */
   readonly nightlyBudget: number;
+  /**
+   * The `FACTORY_BATCHES` switch (ADR-0082), the one setting that isn't a number: on, a Spec's first
+   * build opens its Batch branch. `main.ts` reads it from the environment; off, a Batch branch that
+   * already exists still collects its Spec's Tickets.
+   */
+  readonly batches: boolean;
 }
 
 export const policy: Policy = {
@@ -54,8 +62,9 @@ export const policy: Policy = {
   staleBuildMinutes: 90,
   undeployedMinutes: 3 * 60,
   // review: Review's disable check (up to 45 minutes) runs before the reviewer (ADR-0084, ADR-0085).
-  stale: { ciStart: 30, ciRun: 90, ciFix: 120, review: 90, rework: 120 },
+  stale: { ciStart: 30, ciRun: 90, ciFix: 120, review: 90, rework: 120, batchMerge: 30 },
   reruns: 1,
   budget: { item: 20, all: 60 },
   nightlyBudget: 40,
+  batches: false,
 };

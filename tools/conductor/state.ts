@@ -30,6 +30,47 @@ export interface WorkItemState {
    * no run of CI on it was read: a fixture recorded without them, or one too old to be listed.
    */
   readonly mainCi: Fact<MainCi>;
+  /**
+   * Set when the Work item is a Batch (ADR-0082), numbered as its Spec: what its Spec, Tickets and
+   * Batch branch show now. `null` for a Ticket or a pull request.
+   */
+  readonly batch: Fact<BatchState | null>;
+}
+
+/**
+ * A Batch as GitHub shows it now (ADR-0082): `gather` reads it only for now, so a past `at` sees
+ * today's. Its pull request is the Work item's `pullRequest`.
+ */
+export interface BatchState {
+  /** The Spec's number, which is the Batch's. */
+  readonly spec: number;
+  readonly specOpen: boolean;
+  /** `needs-human` on the Spec: the Batch is handed over. */
+  readonly held: boolean;
+  /** Its Tickets, the Spec's sub-issues. */
+  readonly tickets: readonly BatchTicket[];
+  /** `batch/<spec>`, or `null` while it doesn't exist. */
+  readonly branch: BatchBranch | null;
+}
+
+export interface BatchTicket {
+  readonly number: number;
+  readonly open: boolean;
+  readonly labels: readonly string[];
+}
+
+export interface BatchBranch {
+  /** The branch's head commit. */
+  readonly head: string;
+  /** Whether it contains the head of `main` (the Work item's `main`). */
+  readonly containsMain: Fact<boolean>;
+}
+
+/** The Batch a Ticket is in (ADR-0082): its Spec, and its Batch branch's head while it exists. */
+export interface TicketBatch {
+  readonly spec: number;
+  /** The head of `batch/<spec>`, as GitHub shows it now; `null` while it doesn't exist. */
+  readonly branch: string | null;
 }
 
 /** CI on the head of `main`: the conflict resolver merges only a main it passed on (ADR-0058). */
@@ -62,6 +103,8 @@ export interface TicketState {
   /** Labeled `building`, and when that label was last added. */
   readonly building: { readonly since: string } | null;
   readonly blockers: Fact<readonly BlockerState[]>;
+  /** The Batch it's in: its parent issue is a Spec (not a Retro). `null` outside one. */
+  readonly batch: TicketBatch | null;
 }
 
 /** The latest `ready` label on a Ticket, read by `dispatch.sh`'s rules (ADR-0047, ADR-0051). */
@@ -95,6 +138,8 @@ export interface PullRequestState {
   readonly number: number;
   readonly author: string;
   readonly status: 'open' | 'merged' | 'closed';
+  /** The branch it merges into: `main`, or a Batch branch (`batch/<spec>`, ADR-0082). */
+  readonly base: string;
   /** Its merge, once it's merged. */
   readonly merged: {
     readonly at: string;

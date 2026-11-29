@@ -2,7 +2,20 @@
 // queued or running for each Work item and to count the dispatch budget, and each Executor names
 // its run the same way, so both sides use these two functions.
 
-export const RUN_KINDS = ['build', 'ci-fix', 'review', 'rework', 'conflict', 'mention'] as const;
+export const RUN_KINDS = [
+  'build',
+  'ci-fix',
+  'review',
+  'rework',
+  'conflict',
+  'mention',
+  // The batch merger's (ADR-0082): open a Batch branch, merge a Ticket into it, merge `main` into
+  // it, open its Batch pull request.
+  'batch-open',
+  'batch-merge',
+  'batch-update',
+  'batch-pr',
+] as const;
 
 export type RunKind = (typeof RUN_KINDS)[number];
 
@@ -14,7 +27,8 @@ export interface RunName {
   readonly sha: string | null;
 }
 
-const pattern = /^(build|ci-fix|review|rework|conflict|mention) #([1-9][0-9]*) ([0-9a-f]{7}|-)$/;
+const pattern =
+  /^(build|ci-fix|review|rework|conflict|mention|batch-open|batch-merge|batch-update|batch-pr) #([1-9][0-9]*) ([0-9a-f]{7}|-)$/;
 
 const isKind = (text: string): text is RunKind => RUN_KINDS.some((kind) => kind === text);
 
