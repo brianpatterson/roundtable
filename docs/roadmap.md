@@ -286,7 +286,7 @@ Building blocks, in order:
     - **Migration rehearsal**: each pull request's migrations on the latest backup, contained and
       timed, setting the `migration-rehearsal` status.
     - **The `review` status**: Review's status job sets it from the verdict.
-    - **The conductor**: one workflow that decides every factory step from state derived from
+    - ✅ **The conductor** (on since 2026-11-28, [ADR-0077](adr/0077-wire-the-conductor.md)): one workflow that decides every factory step from state derived from
       GitHub, starting executors that only act and keep their own guards; tested on recorded
       history of the factory's past tickets, bounded by a dispatch budget, and turned on with
       one repository variable that also turns it off ([ADR-0075](adr/0075-factory-conductor.md)).
