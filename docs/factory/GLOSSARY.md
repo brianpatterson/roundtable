@@ -37,7 +37,8 @@ workflows are what's true.
 - **Minor pass**: Rework's one try at a Review whose findings are all minor. It isn't an
   Attempt, and pushing nothing just leaves the findings to the Owner.
 - **Mutation ticket**: a tests-only Ticket the nightly mutation run files and approves itself,
-  for one file whose mutants no test kills. Built after the Owner's Tickets.
+  for one file whose mutants no test kills. Built in its own lane, beside the Owner's Tickets; its
+  pull request merges itself when it changes only test files (ADR-0080).
 - **Needs info**: a Ticket the implementer can't build as written, with its questions to the
   Owner. The Owner answers by editing the Ticket and giving Approval again.
 - **Owner**: the repository's one human. Approves, answers, merges, and takes Hand-overs.

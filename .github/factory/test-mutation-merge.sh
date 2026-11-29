@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Checks which Mutation pull requests mutation-merge.sh merges, updates, waits on or leaves to the
+# Owner (ADR-0080), against a stand-in gh, dispatcher and token exchange.
+# Run from anywhere: .github/factory/test-mutation-merge.sh
+# shellcheck source=.github/factory/testlib.sh
+. "$(dirname "$0")/testlib.sh"
+
+# The stand-in dispatcher: `--state <n>` prints state-<n>.json.
+cat >"$work/dispatch.sh" <<'SH'
+#!/usr/bin/env bash
+cat "$FIXTURES/state-$2.json"
+SH
+# The stand-in curl: an OIDC token, an App token, and the revoke, each recorded.
+cat >"$work/curl" <<'SH'
+#!/usr/bin/env bash
+printf 'curl %s\n' "$*" >>"$FIXTURES/calls"
+case "$*" in
+  *audience=*) echo '{"value":"oidc-1"}' ;;
+  *exchange*) echo '{"token":"app-1"}' ;;
+esac
+SH
+chmod +x "$work/dispatch.sh" "$work/curl"
+
+fake_gh <<'ROUTES'
+  "pr merge"* | "api -X PUT"*) printf '%s %s\n' "${GH_TOKEN:-job}" "$CALL" >>"$GH_FIXTURES/calls" ;;
+  "issue comment"*) record ;;
+  "pr list"*) answer list.json ;;
+  "pr view "*) answer "closing-$3.json" ;;
+  "api repos/o/r/pulls/"*) answer "pr-${2##*/}.json" ;;
+  "api --paginate repos/o/r/pulls/"*"/files"*) n=${3#repos/o/r/pulls/}; answer "files-${n%%/*}.json" ;;
+  "api repos/o/r/compare/main..."*) answer "compare-${2##*...}.json" ;;
+  "api --paginate repos/o/r/commits/"*"/check-runs"*) s=${3#repos/o/r/commits/}; answer "checks-${s%%/*}.json" ;;
+  "api repos/o/r/commits/"*"/status"*) s=${2#repos/o/r/commits/}; answer "status-${s%%/*}.json" ;;
+  "api --paginate repos/o/r/issues/"*"/comments"*) n=${3#repos/o/r/issues/}; answer "comments-${n%%/*}.json" ;;
+ROUTES
+
+
+# A pull request #<n> for Ticket <n>, head s<n>, that passes every gate; each case then breaks one.
+good() {
+  local n=$1
+  jq -n --argjson n "$n" '{state:"open",draft:false,mergeable:true,user:{login:"claude[bot]"},
+    base:{ref:"main"},head:{ref:"claude/issue-\($n)-mutation-a",sha:"s\($n)",repo:{full_name:"o/r"}},labels:[]}' >"$work/pr-$n.json"
+  jq -n --argjson n "$n" '{closingIssuesReferences:[{number:$n}]}' >"$work/closing-$n.json"
+  jq -n '{open:true,ready:{approved:true,nightly:true},edited_after_ready:false,held:null}' >"$work/state-$n.json"
+  jq -n '[{filename:"apps/web/src/modules/a/A.test.tsx",status:"modified",patch:"@@ -1 +1,2 @@\n+  it(\"shows it\", () => {});"}]' >"$work/files-$n.json"
+  echo '{"behind_by":0}' >"$work/compare-s$n.json"
+  echo '{"check_runs":[{"name":"check","status":"completed","conclusion":"success"},{"name":"mutation","status":"completed","conclusion":"success"},{"name":"browser (desktop)","status":"completed","conclusion":"skipped"}]}' >"$work/checks-s$n.json"
+  echo '{"state":"success"}' >"$work/status-s$n.json"
+  jq -n --arg b "$(printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n<sub>Commit s%s, reviewed by the factory.</sub>' "$n")" \
+    '[{user:{login:"github-actions[bot]"},body:"<!-- factory-review -->\n### Factory review: ✋ Changes needed\n\n<sub>Commit old.</sub>"},
+      {user:{login:"claude[bot]"},body:"<!-- factory-review -->\n### Factory review: ✅ Ready for you <sub>Commit s0</sub>"},
+      {user:{login:"github-actions[bot]"},body:$b}]' >"$work/comments-$n.json"
+}
+edit() { jq "$2" "$work/$1" >"$work/edit.json" && mv "$work/edit.json" "$work/$1"; }
+
+run() {
+  : >"$work/calls"
+  FIXTURES=$work GITHUB_REPOSITORY=o/r GH=$work/gh DISPATCH_SH=$work/dispatch.sh CURL=$work/curl \
+    EXCHANGE_URL=https://x/exchange ACTIONS_ID_TOKEN_REQUEST_TOKEN=t ACTIONS_ID_TOKEN_REQUEST_URL='https://x/oidc?a=1' \
+    "$here/mutation-merge.sh" "$@" 2>&1
+}
+calls() { cat "$work/calls"; }
+
+good 1
+output=$(run 1)
+expect_in "every gate holds: merge" "$output" "#1: merge (s1"
+expect_in "with the App token, at the head it decided on" "$(calls)" "app-1 pr merge 1 -R o/r --squash --match-head-commit s1"
+expect_in "and revokes the token" "$(calls)" "curl -q -fsS -o /dev/null -X DELETE"
+output=$(DRY_RUN=true run 1)
+expect_in "a dry run says it would merge" "$output" "#1: merge"
+expect "and writes nothing, nor fetches a token" "" "$(calls)"
+
+# Scope: anything but a module's test files, added or modified, is the Owner's.
+good 2
+edit files-2.json '. + [{filename:"apps/api/test/helpers.ts",status:"modified",patch:"@@\n+x"}]'
+output=$(run 2)
+expect_in "a test helper is the Owner's" "$output" '#2: the Owner'"'"'s (it changes more than a module'"'"'s test files: `apps/api/test/helpers.ts` (modified))'
+expect_in "and they're told once" "$(calls)" "issue comment 2 -R o/r --body <!-- mutation-merge -->"
+edit comments-2.json '. + [{user:{login:"github-actions[bot]"},body:"<!-- mutation-merge -->\nThe factory won'"'"'t merge this.\n<sub>Head s2.</sub>"}]'
+run 2 >/dev/null
+expect "not twice for the same head" "" "$(calls)"
+good 3
+edit files-3.json '.[0].patch = "@@ -1 +1,2 @@\n+    // Stryker disable next-line StringLiteral: never shown"'
+expect_in "a Stryker comment is the Owner's" "$(run 3)" "#3: the Owner's (an added line"
+good 4
+edit files-4.json '.[0].patch = "@@ -1 +1 @@\n-  it(\"a\", () => {});\n+  it.skip(\"a\", () => {});"'
+expect_in "a skipped test is the Owner's" "$(run 4)" "#4: the Owner's (an added line"
+good 5
+edit files-5.json '.[0].status = "removed"'
+expect_in "a deleted test file is the Owner's" "$(run 5)" '`apps/web/src/modules/a/A.test.tsx` (removed)'
+good 6
+edit files-6.json '.[0].filename = "apps/web/src/modules/a/A.tsx"'
+expect_in "a source file is the Owner's" "$(run 6)" "#6: the Owner's"
+good 7
+edit files-7.json '.[0].patch = null'
+expect_in "a file GitHub shows no diff for is the Owner's" "$(run 7)" "GitHub showed no diff"
+
+# Up to date: one behind main gets main merged in, with the App token, and nothing else.
+good 8
+echo '{"behind_by":2}' >"$work/compare-s8.json"
+output=$(run 8)
+expect_in "behind main: update" "$output" "#8: update (it's 2 commit(s) behind main"
+expect_in "with the App token, at the head it decided on" "$(calls)" "app-1 api -X PUT repos/o/r/pulls/8/update-branch -f expected_head_sha=s8"
+case "$(calls)" in *"pr merge"*) fail "it merged a pull request behind main" ;; esac
+
+# Waits: checks, status, Review, mergeability.
+good 9
+edit checks-s9.json '.check_runs[1].status = "in_progress" | .check_runs[1].conclusion = null'
+expect_in "a check still running: wait" "$(run 9)" "#9: wait (checks are still running"
+edit checks-s9.json '.check_runs |= map(select(.name != "mutation"))'
+expect_in "no mutation check: wait" "$(run 9)" "#9: wait (checks are still running, or CI's check and mutation haven't run)"
+good 9
+edit checks-s9.json '.check_runs[0].conclusion = "failure"'
+expect_in "a failed check: wait" "$(run 9)" "#9: wait (a check failed: check)"
+good 9
+echo '{"state":"pending"}' >"$work/status-s9.json"
+expect_in "the factory status pending: wait" "$(run 9)" "#9: wait (the head's commit status is pending)"
+good 9
+edit comments-9.json '.[2].body |= sub("Commit s9"; "Commit s8")'
+expect_in "a Review of another commit: wait" "$(run 9)" "#9: wait (the reviewer hasn't said ✅ Ready for s9)"
+good 9
+edit comments-9.json '.[2].body |= sub("✅ Ready for you"; "✋ Changes needed")'
+expect_in "changes asked: wait" "$(run 9)" "#9: wait (the reviewer"
+good 9
+edit pr-9.json '.mergeable = null'
+expect_in "mergeability not known yet: wait" "$(run 9)" "#9: wait (GitHub says mergeable: null)"
+case "$(calls)" in *"pr merge"*) fail "it merged a pull request that was waiting" ;; esac
+
+# Not the factory's Mutation pull request: left alone, quietly.
+good 10
+jq '.ready.nightly = false' "$work/state-10.json" >"$work/s.json" && mv "$work/s.json" "$work/state-10.json"
+expect_in "a Mutation ticket the Owner labeled ready is theirs" "$(run 10)" "#10: skip (#10 isn't an open Mutation ticket in the nightly lane)"
+good 11
+edit state-11.json '.edited_after_ready = true'
+expect_in "an Approval voided by an edit" "$(run 11)" "#11: skip"
+good 12
+edit pr-12.json '.labels = [{name:"needs-human"}]'
+expect_in "handed over" "$(run 12)" "#12: skip (it's labeled needs-human)"
+good 13
+edit pr-13.json '.user.login = "someone"'
+expect_in "someone else's pull request" "$(run 13)" "#13: skip (not an open factory pull request"
+good 14
+edit pr-14.json '.head.repo.full_name = "fork/r"'
+expect_in "a fork's" "$(run 14)" "#14: skip (not an open factory pull request"
+good 15
+edit closing-15.json '.closingIssuesReferences = [{number:99}]'
+expect_in "one that doesn't close its branch's Ticket" "$(run 15)" "#15: skip (it doesn't close #15)"
+expect "none of those writes anything" "" "$(calls | grep -v '^curl' || true)"
+
+# The sweep decides every open pull request claude[bot] opened, and goes on past one it can't read.
+echo '[{"number":1},{"number":404},{"number":13}]' >"$work/list.json"
+status=0
+output=$(run) || status=$?
+expect_in "the sweep merges #1" "$output" "#1: merge"
+expect_in "and reports the one it couldn't read" "$output" "Couldn't decide #404"
+expect_in "and still decides the rest" "$output" "#13: skip"
+[ "$status" -ne 0 ] || fail "a sweep with an unreadable pull request exits 0"
+
+finish "mutation-merge.sh merges only tests-only Mutation pull requests that are up to date, green and reviewed"

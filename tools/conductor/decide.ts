@@ -77,7 +77,10 @@ const RUNNING: Readonly<Record<Exclude<RunKind, 'mention'>, StateName>> = {
   conflict: 'resolving',
 };
 
-/** The states in which a Ticket holds the one build slot (ADR-0047): from its build until it's Deployed. */
+/**
+ * The states in which a Ticket holds its lane's build slot (ADR-0047, ADR-0080): from its build until
+ * it's Deployed. A Mutation ticket's holds it only until it's merged (`IN_FLIGHT_NIGHTLY`).
+ */
 const IN_FLIGHT: readonly StateName[] = [
   'building',
   'checking',
@@ -88,6 +91,8 @@ const IN_FLIGHT: readonly StateName[] = [
   'reviewed',
   'merged',
 ];
+
+const IN_FLIGHT_NIGHTLY = IN_FLIGHT.filter((state) => state !== 'merged');
 
 const NOTHING: Action = { type: 'nothing' };
 
@@ -915,8 +920,19 @@ function refusal(state: WorkItemState, policy: Policy, executor: RunKind): strin
     return `It would start the ${executor} Executor, but the factory has made ${all} Executor starts in 24 hours, the dispatch budget's limit for all Work items, so it starts nothing more.`;
   }
 
+  if (nightly(state) && all >= policy.nightlyBudget) {
+    return `It would start the ${executor} Executor, but the factory has made ${all} Executor starts in 24 hours, and Mutation tickets get only the first ${policy.nightlyBudget}, so the rest are left for the Owner's (ADR-0080).`;
+  }
+
   return null;
 }
+
+/**
+ * Whether a Work item is in the nightly lane: its Ticket's Approval is the nightly mutation run's
+ * (ADR-0080). A Work item without a readable Ticket is in the Owner's.
+ */
+const nightly = (state: WorkItemState): boolean =>
+  state.ticket.known && state.ticket.value?.ready?.nightly === true;
 
 /** The decision, with a start the budget or unreadable runs refuse turned into a wait. */
 function guarded(state: WorkItemState, policy: Policy, decided: Decision): Decision {
@@ -928,40 +944,53 @@ function guarded(state: WorkItemState, policy: Policy, decided: Decision): Decis
 }
 
 /**
- * Every open Work item's state, next step and reason. Tickets are built one at a time (ADR-0047):
- * a Ticket in flight (from its build until it's Deployed) holds the slot, and a free slot goes to
- * the Owner's Tickets before the nightly run's, each oldest Approval first (ADR-0052). A Work item
- * handed over or waiting for answers holds nothing (ADR-0075).
+ * Every open Work item's state, next step and reason. Tickets are built one at a time in each of two
+ * lanes (ADR-0047, ADR-0080): the Owner's, and the nightly mutation run's. A Ticket in flight holds
+ * its lane's slot (the Owner's until it's Deployed, a Mutation ticket's until it's merged), and a
+ * free slot goes to that lane's oldest Approval. A Work item handed over or waiting for answers
+ * holds nothing (ADR-0075).
  */
 export function decide(states: readonly WorkItemState[], policy: Policy): Decision[] {
   const pending = states.map((state) => ({ state, ...decideItem(state, policy) }));
 
-  const inFlight = pending.flatMap((item) =>
-    item.wantsSlot === null &&
-    item.state.ticket.known &&
-    item.state.ticket.value !== null &&
-    IN_FLIGHT.includes(item.decision.state)
-      ? [item.state.number]
-      : [],
-  );
-
-  const queue = pending
-    .filter((item) => item.wantsSlot !== null && refusal(item.state, policy, 'build') === null)
-    .sort(
-      (a, b) =>
-        Number(a.wantsSlot?.nightly) - Number(b.wantsSlot?.nightly) ||
-        Date.parse(a.wantsSlot?.at ?? '') - Date.parse(b.wantsSlot?.at ?? '') ||
-        a.state.number - b.state.number,
-    );
-
-  // A Work item whose Ticket or pull request couldn't be read may be the one in flight, so it
-  // holds the slot until it can be read: nothing fails open (ADR-0047's one at a time).
+  // A Work item whose Ticket or pull request couldn't be read may be the one in flight, in either
+  // lane, so it holds both slots until it can be read: nothing fails open.
   const unreadable = pending.flatMap((item) =>
     !item.state.ticket.known || !item.state.pullRequest.known ? [item.state.number] : [],
   );
 
-  const started =
-    inFlight.length === 0 && unreadable.length === 0 ? queue[0]?.state.number : undefined;
+  const lane = (isNightly: boolean) => {
+    const inFlight = pending.flatMap((item) =>
+      item.wantsSlot === null &&
+      nightly(item.state) === isNightly &&
+      item.state.ticket.known &&
+      item.state.ticket.value !== null &&
+      (isNightly ? IN_FLIGHT_NIGHTLY : IN_FLIGHT).includes(item.decision.state)
+        ? [item.state.number]
+        : [],
+    );
+
+    const queue = pending
+      .filter(
+        (item) =>
+          item.wantsSlot !== null &&
+          item.wantsSlot.nightly === isNightly &&
+          refusal(item.state, policy, 'build') === null,
+      )
+      .sort(
+        (a, b) =>
+          Date.parse(a.wantsSlot?.at ?? '') - Date.parse(b.wantsSlot?.at ?? '') ||
+          a.state.number - b.state.number,
+      );
+
+    const started =
+      inFlight.length === 0 && unreadable.length === 0 ? queue[0]?.state.number : undefined;
+
+    return { inFlight, started };
+  };
+
+  const owners = lane(false);
+  const mutations = lane(true);
 
   return pending.map((item) => {
     if (item.wantsSlot === null) return guarded(item.state, policy, item.decision);
@@ -971,24 +1000,28 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
 
     if (refused !== null) return wait(item.state.number, 'waiting', refused);
 
+    const { inFlight, started } = item.wantsSlot.nightly ? mutations : owners;
+    const one = item.wantsSlot.nightly ? 'one Mutation ticket' : "one of the Owner's Tickets";
+
     if (item.state.number === started) return item.decision;
 
     if (started === undefined && inFlight.length === 0) {
       return wait(
         item.state.number,
         'waiting',
-        `The factory builds one Ticket at a time, and ${refs(unreadable)} couldn't be read, so it may be in flight: the factory starts no build until it can read it again.`,
+        `The factory builds ${one} at a time, and ${refs(unreadable)} couldn't be read, so it may be in flight: the factory starts no build until it can read it again.`,
       );
     }
 
     const ahead = started === undefined ? inFlight : [started];
+    const until = item.wantsSlot.nightly ? 'merged' : 'Deployed';
 
     return wait(
       item.state.number,
       'waiting',
       started === undefined
-        ? `The factory builds one Ticket at a time, and ${refs(ahead)} is in flight until it is Deployed.`
-        : `The factory builds one Ticket at a time and starts ${refs(ahead)} first, so this one waits behind it.`,
+        ? `The factory builds ${one} at a time, and ${refs(ahead)} is in flight until it is ${until}.`
+        : `The factory builds ${one} at a time and starts ${refs(ahead)} first, so this one waits behind it.`,
     );
   });
 }

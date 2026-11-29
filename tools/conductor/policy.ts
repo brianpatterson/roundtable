@@ -39,6 +39,12 @@ export interface Policy {
     readonly item: number;
     readonly all: number;
   };
+  /**
+   * The nightly lane's share of `budget.all` (ADR-0080): the Conductor starts nothing for a
+   * Mutation ticket's Work item once the factory has made this many Executor starts in 24 hours,
+   * so the rest are the Owner's. The Executors' guards don't read it: their cap stays `budget.all`.
+   */
+  readonly nightlyBudget: number;
 }
 
 export const policy: Policy = {
@@ -50,4 +56,5 @@ export const policy: Policy = {
   stale: { ciStart: 30, ciRun: 90, ciFix: 120, review: 60, rework: 120 },
   reruns: 1,
   budget: { item: 20, all: 60 },
+  nightlyBudget: 40,
 };

@@ -343,28 +343,26 @@ describe("a Ticket before its pull request: dispatch.sh's cases", () => {
     );
   });
 
-  test("one at a time: the Owner's Tickets before Mutation tickets, each oldest Approval first", () => {
-    const nightly = item({
-      number: 47,
-      ticket: known(
-        ticket({
-          number: 47,
-          ready: { ...approval, by: 'github-actions', nightly: true, at: ago(300) },
-        }),
-      ),
-    });
+  test('one at a time in each lane, oldest Approval first, and the lanes start together (ADR-0080)', () => {
+    const nightly = (number: number, minutes: number) =>
+      item({
+        number,
+        ticket: known(
+          ticket({
+            number,
+            labels: ['ready', 'mutation'],
+            ready: { ...approval, by: 'github-actions', nightly: true, at: ago(minutes) },
+          }),
+        ),
+      });
 
-    const older = item({
-      number: 20,
-      ticket: known(ticket({ number: 20, ready: { ...approval, at: ago(120) } })),
-    });
+    const owners = (number: number, minutes: number) =>
+      item({
+        number,
+        ticket: known(ticket({ number, ready: { ...approval, at: ago(minutes) } })),
+      });
 
-    const newer = item({
-      number: 21,
-      ticket: known(ticket({ number: 21, ready: { ...approval, at: ago(30) } })),
-    });
-
-    const decisions = all([nightly, newer, older]);
+    const decisions = all([nightly(47, 300), owners(21, 30), owners(20, 120), nightly(48, 400)]);
 
     assert.deepEqual(
       decisions.map((decision) => [decision.number, outcome(decision)]),
@@ -372,9 +370,124 @@ describe("a Ticket before its pull request: dispatch.sh's cases", () => {
         [47, 'waiting: nothing'],
         [21, 'waiting: nothing'],
         [20, 'building: start build'],
+        [48, 'building: start build'],
       ],
     );
-    assert.match(decisions[0]?.reason ?? '', /starts #20 first/);
+    assert.match(decisions[0]?.reason ?? '', /one Mutation ticket at a time and starts #48 first/);
+    assert.match(
+      decisions[1]?.reason ?? '',
+      /one of the Owner's Tickets at a time and starts #20 first/,
+    );
+  });
+});
+
+describe('two lanes (ADR-0080)', () => {
+  const mutationApproval: Ready = { ...approval, by: 'github-actions', nightly: true };
+
+  const mutation = (patch: Partial<TicketState> = {}) =>
+    ticket({ number: 40, labels: ['ready', 'mutation'], ready: mutationApproval, ...patch });
+
+  const queuedMutation = item({ number: 40, ticket: known(mutation()) });
+  const queuedOwners = item({ number: 12, ticket: known(ticket({ number: 12 })) });
+
+  const merged = (patch: Partial<TicketState>) => {
+    const merge = { at: ago(30), commit: 'c0ffee1234567', deployed: known(false) };
+
+    return item({
+      ticket: known(building({ open: false, closed: { merged: true, ...merge }, ...patch })),
+      pullRequest: known(pullRequest({ status: 'merged', merged: merge })),
+    });
+  };
+
+  test("a Ticket in flight in one lane doesn't hold the other's slot", () => {
+    const ownersBuilding = item({
+      ticket: known(building()),
+      runs: known(runs({ active: [active('build')] })),
+    });
+
+    assert.deepEqual(all([ownersBuilding, queuedMutation]).map(outcome), [
+      'building: nothing',
+      'building: start build',
+    ]);
+
+    const mutationBuilding = item({
+      number: 41,
+      ticket: known(
+        building({
+          number: 41,
+          labels: ['ready', 'mutation', 'building'],
+          ready: mutationApproval,
+        }),
+      ),
+      runs: known(runs({ active: [active('build')] })),
+    });
+
+    const [, mutationWaits, ownersStarts] = all([mutationBuilding, queuedMutation, queuedOwners]);
+
+    assert.equal(mutationWaits && outcome(mutationWaits), 'waiting: nothing');
+    assert.match(mutationWaits?.reason ?? '', /#41 is in flight until it is merged/);
+    assert.equal(ownersStarts && outcome(ownersStarts), 'building: start build');
+  });
+
+  test("a Mutation ticket's merge frees its slot before it's Deployed; the Owner's still holds theirs", () => {
+    const [mutationMerged, next] = all([
+      merged({ labels: ['ready', 'mutation', 'building'], ready: mutationApproval }),
+      queuedMutation,
+    ]);
+
+    assert.equal(mutationMerged && outcome(mutationMerged), 'merged: nothing');
+    assert.equal(next && outcome(next), 'building: start build');
+
+    const [, ownersWaits] = all([merged({}), queuedOwners]);
+
+    assert.equal(ownersWaits && outcome(ownersWaits), 'waiting: nothing');
+    assert.match(ownersWaits?.reason ?? '', /#10 is in flight until it is Deployed/);
+  });
+
+  test("past the nightly share of the budget, Mutation tickets start nothing and the Owner's still do", () => {
+    const spent = known(runs({ startedLastDay: { item: 0, all: policy.nightlyBudget } }));
+
+    const [mutationWaits, ownersStarts] = all([
+      item({ number: 40, ticket: known(mutation()), runs: spent }),
+      item({ number: 12, ticket: known(ticket({ number: 12 })), runs: spent }),
+    ]);
+
+    assert.equal(mutationWaits && outcome(mutationWaits), 'waiting: nothing');
+    assert.match(mutationWaits?.reason ?? '', /Mutation tickets get only the first 40/);
+    assert.equal(ownersStarts && outcome(ownersStarts), 'building: start build');
+
+    const reviewing = onPr(
+      { review: known(null) },
+      { ticket: known(mutation({ labels: ['ready', 'mutation', 'building'] })), runs: spent },
+    );
+
+    assert.equal(outcome(one(reviewing)), 'reviewing: nothing');
+  });
+
+  test("a Mutation ticket the Owner labeled `ready` is in the Owner's lane", () => {
+    const ownersMutation = item({
+      number: 40,
+      ticket: known(mutation({ ready: approval })),
+    });
+
+    const ownersBuilding = item({
+      ticket: known(building()),
+      runs: known(runs({ active: [active('build')] })),
+    });
+
+    const [, waits] = all([ownersBuilding, ownersMutation]);
+
+    assert.equal(waits && outcome(waits), 'waiting: nothing');
+    assert.match(waits?.reason ?? '', /#10 is in flight until it is Deployed/);
+  });
+
+  test('a Work item that could not be read holds both slots', () => {
+    const unreadable = item({ number: 9, ticket: unknown });
+
+    assert.deepEqual(all([unreadable, queuedMutation, queuedOwners]).slice(1).map(outcome), [
+      'waiting: nothing',
+      'waiting: nothing',
+    ]);
   });
 });
 

@@ -155,9 +155,11 @@ const known = <T>(value: T): Fact<T> => ({ known: true, value });
 
 /**
  * Another Ticket the dispatcher said was in flight at `at`: as `decide` would see it, a Ticket
- * `building` with its build run under way, so it holds the one build slot (ADR-0047).
+ * `building` with its build run under way, so it holds a build slot (ADR-0047). Every recording
+ * predates the two lanes (ADR-0080), when one slot served both, so it stands in the replayed
+ * Ticket's own lane, `nightly` or not: the fixture doesn't hold the other Ticket's lane.
  */
-function inFlight(number: number, at: string): WorkItemState {
+function inFlight(number: number, at: string, nightly: boolean): WorkItemState {
   return {
     number,
     at,
@@ -166,7 +168,14 @@ function inFlight(number: number, at: string): WorkItemState {
       open: true,
       closed: null,
       labels: ['ready', 'building'],
-      ready: { by: 'owner', at, approved: true, nightly: false, since: at, voided: false },
+      ready: {
+        by: nightly ? 'github-actions' : 'owner',
+        at,
+        approved: true,
+        nightly,
+        since: at,
+        voided: false,
+      },
       held: null,
       answered: false,
       building: { since: at },
@@ -182,7 +191,8 @@ function inFlight(number: number, at: string): WorkItemState {
 /** `decide`'s decision for the fixture's Work item at a checkpoint, with the queue the dispatcher saw. */
 function decideAt(fixture: Fixture, checkpoint: Checkpoint): Decision {
   const state = observe(fixture.raw, new Date(checkpoint.at));
-  const others = checkpoint.building.map((number) => inFlight(number, state.at));
+  const nightly = state.ticket.known && state.ticket.value?.ready?.nightly === true;
+  const others = checkpoint.building.map((number) => inFlight(number, state.at, nightly));
   const decision = decide([state, ...others], policy).find((d) => d.number === fixture.number);
 
   assert.ok(decision !== undefined, `decide returns a decision for #${fixture.number}`);

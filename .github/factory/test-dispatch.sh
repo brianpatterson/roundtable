@@ -130,6 +130,15 @@ issue 47 OPEN '["mutation","ready"]' "[$(labeled $t mutation github-actions),$(l
 issue 48 OPEN '["mutation","ready"]' "[$(labeled $t ready github-actions)]" '[]' "$(jq -c '.[0].editedAt = "2026-11-20T11:00:00Z"' <<<"$stranger_edit")" github-actions
 issue 49 OPEN '["architecture","ready"]' "[$(labeled $t ready github-actions)]" '[]' '[]' github-actions
 issue 50 OPEN '["mutation","ready"]' "[$(labeled $t ready github-actions)]" '[]' '[]' stranger
+# #51: a mutation ticket the nightly run opened, being built. #52: one whose pull request merged as
+# "new", which "dep" doesn't include yet (ADR-0080: no longer in flight).
+issue 51 OPEN '["mutation","ready","building"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions),$(labeled 2026-11-20T12:00:00Z building github-actions)]" '[]' '[]' github-actions
+# #53 is an owner's ticket being built, with its pull request open (#21's, with one).
+jq '.data.repository.issue.closedByPullRequestsReferences.nodes = [{number: 98}]' "$work/issue-51.json" >"$work/pr.json" &&
+  mv "$work/pr.json" "$work/issue-51.json"
+jq '.data.repository.issue.number = 53 | .data.repository.issue.closedByPullRequestsReferences.nodes = [{number: 97}]' \
+  "$work/issue-21.json" >"$work/issue-53.json"
+issue 52 CLOSED '["mutation","ready","building"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions),$(labeled $t building github-actions),$(jq -c '.nodes[0]' <<<"$(closed_by new)")]" '[]' '[]' github-actions
 issue 14 CLOSED '["building"]' "[$(labeled $t building github-actions),$(jq -c '.nodes[0]' <<<"$(closed_by new)")]" '[]'
 echo '[{"headSha":"dep"}]' >"$work/deploy.json"
 echo '[{"number":10},{"number":11},{"number":12},{"number":13},{"number":17}]' >"$work/ready.json"
@@ -309,9 +318,34 @@ expect_in "and ignores the other workflow-labeled issue" "$(DRY_RUN=true run)" "
 # label is from 10:00, #20's from 12:00.
 expect_in "a mutation ticket is marked nightly" "$(run --state 47 | jq -c .ready.nightly)" true
 expect_in "an owner's ticket isn't" "$(run --state 20 | jq -c .ready.nightly)" false
+# Two lanes (ADR-0080): the owner's and the nightly run's each build one ticket at a time, and
+# neither waits for the other.
 echo '[{"number":47},{"number":20}]' >"$work/ready.json"
 output=$(DRY_RUN=true run)
-expect_in "the owner's ticket starts first" "$output" "#20: start"
-expect_in "and the mutation ticket queues behind it" "$output" "#47: queue"
+expect_in "the owner's ticket starts" "$output" "#20: start"
+expect_in "and so does the mutation ticket, in its own lane" "$output" "#47: start"
+echo '[{"number":53}]' >"$work/building.json"
+echo '[{"number":47},{"number":20}]' >"$work/ready.json"
+output=$(DRY_RUN=true run)
+expect_in "an owner's ticket in flight holds the owner's lane" "$output" "#20: queue"
+expect_in "and not the nightly lane" "$output" "#47: start"
+echo '[{"number":51}]' >"$work/building.json"
+echo '[{"number":47},{"number":20}]' >"$work/ready.json"
+output=$(DRY_RUN=true run)
+expect_in "a mutation ticket in flight holds the nightly lane" "$output" "#47: queue"
+expect_in "and not the owner's" "$output" "#20: start"
+echo '[{"number":52}]' >"$work/building.json"
+echo '[{"number":47}]' >"$work/ready.json"
+output=$(DRY_RUN=true run)
+expect_in "a merged mutation ticket isn't in flight, deployed or not" "$output" "#52: merged; a Mutation ticket is in flight only until it's merged"
+expect_in "so the next one starts" "$output" "#47: start"
+echo '[{"number":21}]' >"$work/building.json"
+output=$(FAIL_READ=21 DRY_RUN=true run) || true
+expect_in "an unreadable building ticket holds the nightly lane too" "$output" "#47: queue"
+echo '[{"number":53},{"number":51}]' >"$work/building.json"
+: >"$work/out"
+output=$(GITHUB_OUTPUT=$work/out DRY_RUN=true run --verify 51)
+expect_in "verify passes a mutation ticket built beside an owner's" "$output" "#51: verified"
+grep -q ok=true "$work/out" || fail "verify didn't write ok=true for #51"
 
 finish "All dispatcher decisions pass."

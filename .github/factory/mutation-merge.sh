@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Merges the factory's pull requests for nightly Mutation tickets that change only a module's test
+# files (ADR-0080), so the Owner doesn't have to. No agent, and it never checks out a pull request:
+# every gate is read from GitHub. One that changes anything else gets one comment saying why, and
+# stays the Owner's to merge, as before.
+#
+#   mutation-merge.sh        decide every open pull request claude[bot] opened against main
+#   mutation-merge.sh <pr>   decide that one
+#
+# A pull request merges when all of these hold, else the first that doesn't is the reason:
+#   - it's the factory's: claude[bot]'s, from claude/issue-<n>-… in this repository, against main,
+#     not a draft, closing Ticket <n>; and Ticket <n> is open, in the nightly lane (the workflow's
+#     own `ready` on a `mutation` ticket it opened), with nothing voiding that Approval
+#     (`dispatch.sh --state`), and neither is labeled `needs-human`;
+#   - scope: every file is added or modified, and is a module's test file (`$scope`), and no added
+#     line skips a test or touches a Stryker comment (`$forbidden`); otherwise it's the Owner's;
+#   - it contains main's head; if not, main is merged in (update-branch) and the pull request waits
+#     for CI and Review on the new head;
+#   - every check run on the head completed and passed, CI's `check` and `mutation` among them;
+#   - the head's combined commit status is success (the `factory` status says it's the Owner's turn);
+#   - the reviewer's latest comment (github-actions[bot]'s `factory-review`) is ✅ Ready for the head;
+#   - GitHub says it's mergeable.
+#
+# It merges and updates branches with a Claude App token (claude-app-token.sh): a merge made with
+# the job's own token would start neither CI nor Deploy on main. Everything else uses GH_TOKEN.
+# Env: GITHUB_REPOSITORY; DRY_RUN=true prints what it would do and writes nothing; GH, DISPATCH_SH,
+# CURL and EXCHANGE_URL override the tools (tests).
+set -euo pipefail
+
+GH=${GH:-gh}
+here=$(cd "$(dirname "$0")" && pwd)
+DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
+# shellcheck source=.github/factory/claude-app-token.sh
+. "$here/claude-app-token.sh"
+repo=${GITHUB_REPOSITORY:?}
+marker='<!-- mutation-merge -->'
+# The files a Mutation pull request may change without the Owner: a module's own test files. Not
+# helpers, setup, configs, apps/api/test/ or e2e/, which every test (or CI) runs.
+scope='^apps/(web|api)/src/.+\.test\.tsx?$'
+# Added lines that skip or focus a test, or touch a Stryker comment (a disable is the Owner's).
+forbidden='\.(skip|todo|only)\b|\b(skipIf|runIf)\b|Stryker'
+passing='["success","skipped","neutral"]'
+
+trap revoke_claude_app_token EXIT
+
+# gh with the Claude App token, fetched once.
+as_app() {
+  if [ -z "${CLAUDE_APP_TOKEN:-}" ]; then
+    claude_app_token || {
+      echo "::error::Couldn't get a Claude App token."
+      return 1
+    }
+  fi
+  GH_TOKEN=$CLAUDE_APP_TOKEN "$GH" "$@"
+}
+
+say() { echo "#$1: $2"; }
+
+# Tells the Owner, once per head commit, why the factory leaves this one to them.
+to_owner() {
+  local number=$1 sha=$2 reason=$3 seen
+  say "$number" "the Owner's ($reason)"
+  seen=$("$GH" api --paginate "repos/$repo/issues/$number/comments?per_page=100" \
+    --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")) and (.body | contains(\"$sha\"))) | .id")
+  [ -z "$seen" ] || return 0
+  [ "${DRY_RUN:-}" != true ] || return 0
+  "$GH" issue comment "$number" -R "$repo" --body "$marker
+The factory won't merge this Mutation pull request itself: $reason. It's yours to merge, as before ([ADR-0080](../blob/main/docs/adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
+
+<sub>Head $sha.</sub>" >/dev/null
+}
+
+decide() {
+  local number=$1 pr sha branch ticket state labels files outside flagged behind checks status review mergeable
+
+  pr=$("$GH" api "repos/$repo/pulls/$number")
+  sha=$(jq -r .head.sha <<<"$pr")
+  branch=$(jq -r .head.ref <<<"$pr")
+
+  # Not the factory's Mutation pull request: say so and leave it.
+  if ! jq -e --arg repo "$repo" '.state == "open" and .draft == false and .base.ref == "main"
+      and .user.login == "claude[bot]" and .head.repo.full_name == $repo' <<<"$pr" >/dev/null ||
+    ! [[ $branch =~ ^claude/issue-([0-9]+)- ]]; then
+    say "$number" "skip (not an open factory pull request against main)"
+    return 0
+  fi
+  ticket=${BASH_REMATCH[1]}
+  if ! "$GH" pr view "$number" -R "$repo" --json closingIssuesReferences \
+    --jq '[.closingIssuesReferences[].number]' | jq -e --argjson t "$ticket" 'index($t) != null' >/dev/null; then
+    say "$number" "skip (it doesn't close #$ticket)"
+    return 0
+  fi
+  state=$("$DISPATCH_SH" --state "$ticket")
+  if ! jq -e '.open and .ready.approved == true and .ready.nightly == true
+      and (.edited_after_ready | not) and .held == null' <<<"$state" >/dev/null; then
+    say "$number" "skip (#$ticket isn't an open Mutation ticket in the nightly lane)"
+    return 0
+  fi
+  labels=$(jq -c '[.labels[].name]' <<<"$pr")
+  if jq -e 'index("needs-human") != null' <<<"$labels" >/dev/null; then
+    say "$number" "skip (it's labeled needs-human)"
+    return 0
+  fi
+
+  # Scope: a module's test files only, added or modified, nothing skipped, no Stryker comment.
+  files=$("$GH" api --paginate "repos/$repo/pulls/$number/files?per_page=100" \
+    --jq '.[] | {filename, status, patch}' | jq -sc .)
+  outside=$(jq -r --arg scope "$scope" '[.[] | select((.status == "added" or .status == "modified")
+      and (.filename | test($scope)) | not) | "`\(.filename)` (\(.status))"] | join(", ")' <<<"$files")
+  if [ -n "$outside" ]; then
+    to_owner "$number" "$sha" "it changes more than a module's test files: $outside"
+    return 0
+  fi
+  flagged=$(jq -r --arg bad "$forbidden" '[.[] | select(.patch == null or
+      ([.patch | split("\n")[] | select(startswith("+") and test($bad))] | length > 0)) | "`\(.filename)`"]
+      | join(", ")' <<<"$files")
+  if [ -n "$flagged" ]; then
+    to_owner "$number" "$sha" "an added line skips or focuses a test or touches a Stryker comment, or GitHub showed no diff, in $flagged"
+    return 0
+  fi
+
+  # Tested against what it merges into: a pull request behind main gets main merged in first.
+  behind=$("$GH" api "repos/$repo/compare/main...$sha" --jq .behind_by)
+  if [ "$behind" -gt 0 ]; then
+    say "$number" "update (it's $behind commit(s) behind main: merging main in, then CI and Review run again)"
+    [ "${DRY_RUN:-}" = true ] ||
+      as_app api -X PUT "repos/$repo/pulls/$number/update-branch" -f expected_head_sha="$sha" >/dev/null
+    return 0
+  fi
+
+  checks=$("$GH" api --paginate "repos/$repo/commits/$sha/check-runs?per_page=100" \
+    --jq '.check_runs[] | {name, status, conclusion}' | jq -sc .)
+  if ! jq -e 'any(.name == "check") and any(.name == "mutation") and all(.status == "completed")' \
+    <<<"$checks" >/dev/null; then
+    say "$number" "wait (checks are still running, or CI's check and mutation haven't run)"
+    return 0
+  fi
+  if ! jq -e --argjson ok "$passing" 'all(.conclusion as $c | $ok | index($c) != null)' <<<"$checks" >/dev/null; then
+    say "$number" "wait (a check failed: $(jq -r --argjson ok "$passing" '[.[] | select(.conclusion as $c | $ok | index($c) == null) | .name] | join(", ")' <<<"$checks"))"
+    return 0
+  fi
+  status=$("$GH" api "repos/$repo/commits/$sha/status" --jq .state)
+  if [ "$status" != success ]; then
+    say "$number" "wait (the head's commit status is $status)"
+    return 0
+  fi
+  # The reviewer edits one comment in place (ADR-0046); the latest is the one that counts.
+  review=$("$GH" api --paginate "repos/$repo/issues/$number/comments?per_page=100" \
+    --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- factory-review -->"))) | .body]' |
+    jq -sc 'add // [] | last // ""')
+  if ! jq -e --arg sha "$sha" 'contains("✅ Ready for you") and contains("Commit " + $sha)' <<<"$review" >/dev/null; then
+    say "$number" "wait (the reviewer hasn't said ✅ Ready for $sha)"
+    return 0
+  fi
+  mergeable=$(jq -r .mergeable <<<"$pr")
+  if [ "$mergeable" != true ]; then
+    say "$number" "wait (GitHub says mergeable: $mergeable)"
+    return 0
+  fi
+
+  say "$number" "merge ($sha: tests only, CI and Review passed, up to date with main)"
+  [ "${DRY_RUN:-}" = true ] ||
+    as_app pr merge "$number" -R "$repo" --squash --match-head-commit "$sha" >/dev/null
+}
+
+# One pull request: any read that fails stops its decision (set -e), and writes nothing more.
+if [ -n "${1:-}" ]; then
+  decide "$1"
+  exit 0
+fi
+
+# Every one, each in its own process: inside `decide … ||`, bash would ignore set -e, and a failed
+# read would pass for an empty answer.
+failed=0
+for number in $("$GH" pr list -R "$repo" --state open --base main --author app/claude --limit 100 \
+  --json number --jq '.[].number'); do
+  "$0" "$number" || {
+    echo "::error::Couldn't decide #$number."
+    failed=1
+  }
+done
+exit "$failed"
