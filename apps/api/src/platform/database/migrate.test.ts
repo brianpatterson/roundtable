@@ -12,7 +12,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { isPostDeploy, MigrationFailed, runMigrations, splitStatements } from './migrate.js';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
+import {
+  isPostDeploy,
+  MigrationFailed,
+  readMigrations,
+  runMigrations,
+  safeReason,
+  splitStatements,
+} from './migrate.js';
+import type { Migration } from './migrate.js';
 import { runMigrateCommand, usage } from './migrate-command.js';
 import { createDb } from './promise.js';
 import { env } from '#test/helpers';
@@ -213,6 +222,20 @@ describe('runMigrations', () => {
     },
   );
 
+  it("doesn't hand the connection that ran with timeouts back to the pool", async () => {
+    const migrations = migrationsFolder('discard');
+
+    migrations.add('20260101000000_create_rounds', 'create table rounds (id serial primary key);');
+
+    await withDb(await emptyDatabase('discard'), async ({ db, pool }) => {
+      await runMigrations(db, 'pre', migrations.folder);
+
+      const { rows } = await pool.query('show lock_timeout');
+
+      expect(rows).toEqual([{ lock_timeout: '0' }]);
+    });
+  });
+
   it('sets no timeouts without a phase', async () => {
     expect(await settingsUnder(undefined)).toEqual([{ lock_timeout: '0', statement_timeout: '0' }]);
   });
@@ -322,6 +345,98 @@ describe('splitStatements', () => {
       'ALTER TABLE "rounds" DROP COLUMN "legacy"',
       'UPDATE "rounds"\n  SET "status" = \'done\'',
     ]);
+  });
+
+  it.each([
+    [
+      'a semicolon inside a statement',
+      "insert into notes (body) values ('a;b');",
+      "insert into notes (body) values ('a;b')",
+    ],
+    ['space before the trailing semicolon', 'drop table notes  ;', 'drop table notes'],
+  ])('keeps %s out of what it removes', (_case, sql, statement) => {
+    expect(splitStatements(sql)).toEqual([statement]);
+  });
+});
+
+describe('readMigrations', () => {
+  it('reads only the folders that hold a migration.sql, by name', async () => {
+    const migrations = migrationsFolder('read');
+
+    // This can't show that readMigrations sorts. readdir lists in the filesystem's order, and
+    // CI's lists by name already, so the result would be the same without the sort.
+    migrations.add('20260102000000_add_tags', 'alter table rounds add column tags text[];');
+    migrations.add('20260104000000_add_notes', 'alter table rounds add column notes text;');
+    migrations.add('20260101000000_create_rounds', 'create table rounds (id serial primary key);');
+    migrations.add('20260103000000_drop_tags', 'alter table rounds drop column tags;');
+    mkdirSync(join(migrations.folder, 'meta'));
+    writeFileSync(join(migrations.folder, 'README.md'), 'Not a migration.');
+
+    expect(await readMigrations(migrations.folder)).toEqual([
+      {
+        name: '20260101000000_create_rounds',
+        sql: 'create table rounds (id serial primary key);',
+      },
+      { name: '20260102000000_add_tags', sql: 'alter table rounds add column tags text[];' },
+      { name: '20260103000000_drop_tags', sql: 'alter table rounds drop column tags;' },
+      { name: '20260104000000_add_notes', sql: 'alter table rounds add column notes text;' },
+    ]);
+  });
+});
+
+describe('safeReason', () => {
+  it('reads the innermost error of a longer cause chain', () => {
+    const inner = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+    const error = new Error('outer', { cause: new Error('middle', { cause: inner }) });
+
+    expect(safeReason(error)).toEqual({ reason: 'read ECONNRESET', code: 'ECONNRESET' });
+  });
+
+  it('gives no code when the failure carries one that is not text', () => {
+    const error = Object.assign(new Error('socket hang up'), { code: 104 });
+
+    expect(safeReason(error)).toStrictEqual({ reason: 'socket hang up' });
+  });
+
+  it('gives no code to a failure that has none', () => {
+    expect(safeReason(new Error('Connection terminated unexpectedly'))).toStrictEqual({
+      reason: 'Connection terminated unexpectedly',
+    });
+  });
+});
+
+describe('MigrationFailed', () => {
+  const addTags: Migration = {
+    name: '20260102000000_add_tags',
+    sql: 'alter table rounds add column tags text[];',
+  };
+
+  it('says nothing of a code when the failure has none, as when the connection drops', () => {
+    const failed = new MigrationFailed(
+      new DrizzleQueryError(
+        'alter table rounds add column tags text[];',
+        [],
+        new Error('Connection terminated unexpectedly'),
+      ),
+      [addTags],
+      'pre',
+    );
+
+    expect(failed.code).toBeUndefined();
+    expect(failed.message).toBe(
+      'Migration 20260102000000_add_tags failed: Connection terminated unexpectedly',
+    );
+  });
+
+  it('keeps a failed query with no statement in it, trimmed', () => {
+    const failed = new MigrationFailed(
+      new DrizzleQueryError('\n  -- only a comment\n', [], new Error('boom')),
+      [addTags],
+      undefined,
+    );
+
+    expect(failed.statement).toBe('-- only a comment');
+    expect(failed.migrations).toEqual([]);
   });
 });
 
