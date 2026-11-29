@@ -5,6 +5,7 @@
 import type { Policy } from './policy.ts';
 import type { RunKind } from './run-name.ts';
 import type {
+  BatchState,
   CheckState,
   Fact,
   FinishedRun,
@@ -29,6 +30,10 @@ export const STATES = [
   'merged',
   'deployed',
   'needs-human',
+  // A Batch's (ADR-0082): its Tickets building into its Batch branch, then its Batch pull request
+  // checked and reviewed; then `merged` and `deployed`, as a Ticket.
+  'collecting',
+  'gating',
 ] as const;
 
 export type StateName = (typeof STATES)[number];
@@ -66,16 +71,30 @@ export interface Decision {
    * look after (`UNSWEPT`), so its `factory` status says it's their turn (ADR-0063).
    */
   readonly ownersTurn?: true;
+  /**
+   * Set on a Ticket whose pull request merged into its Batch branch (ADR-0082): it no longer holds
+   * the build slot or `building`, and is Deployed when its Batch is.
+   */
+  readonly batched?: true;
 }
 
-/** The state an Executor's run puts its Work item in while it's queued or running. */
-const RUNNING: Readonly<Record<Exclude<RunKind, 'mention'>, StateName>> = {
+/**
+ * The state an Executor's run puts its Work item in while it's queued or running. The batch
+ * merger's keep the state it was started in.
+ */
+const RUNNING: Readonly<Partial<Record<RunKind, StateName>>> = {
   build: 'building',
   'ci-fix': 'fixing',
   review: 'reviewing',
   rework: 'reworking',
   conflict: 'resolving',
 };
+
+/** Whether a pull request merges into a Batch branch rather than `main` (ADR-0082). */
+const intoBatch = (pr: PullRequestState): boolean => pr.base.startsWith('batch/');
+
+/** Any finished run of the last 24 hours: the only ones the state holds. */
+const EVER = new Date(0).toISOString();
 
 /**
  * The states in which a Ticket holds its lane's build slot (ADR-0047, ADR-0080): from its build until
@@ -162,6 +181,11 @@ interface Pending {
   readonly decision: Decision;
   /** Set when it would start its first build if no other Ticket held the slot. */
   readonly wantsSlot: Ready | null;
+  /**
+   * Set on a Batch whose branch is to open before its first build (ADR-0082): its Spec, and its
+   * decision once one of its Tickets is next to build, which then waits for the branch.
+   */
+  readonly opens?: { readonly spec: number; readonly decision: Decision };
 }
 
 const settled = (decision: Decision): Pending => ({ decision, wantsSlot: null });
@@ -414,6 +438,14 @@ function onPullRequest(
   const attempts = pr.attempts;
 
   if (pr.mergeable.known && pr.mergeable.value === 'CONFLICTING') {
+    // The resolver merges only main (ADR-0058); teaching it Batch branches waits (ADR-0082).
+    if (fixable && intoBatch(pr)) {
+      return handOver(
+        number,
+        `It conflicts with ${pr.base}, and the factory resolves conflicts only with main, so it is yours: merge ${pr.base} into the branch and resolve it, then remove \`needs-human\`.`,
+      );
+    }
+
     if (!fixable) {
       return yours(
         number,
@@ -726,6 +758,8 @@ function review(
       );
     }
 
+    if (factory && intoBatch(pr)) return mergeIntoBatch(context, pr, head, current.at);
+
     return wait(
       number,
       'reviewed',
@@ -785,11 +819,272 @@ function review(
   );
 }
 
+/**
+ * A reviewed Ticket's pull request into its Batch branch: the batch merger merges it there once its
+ * gates pass on this head (ADR-0082), and hands it over itself when one doesn't.
+ */
+function mergeIntoBatch(
+  context: Context,
+  pr: PullRequestState,
+  head: string,
+  reviewedAt: string,
+): Decision {
+  const { number, at } = context.state;
+  const sha = short(head);
+  const ran = taken(context, 'batch-merge', head, reviewedAt).at(-1);
+
+  if (ran === undefined) {
+    return start(
+      number,
+      'reviewed',
+      { executor: 'batch-merge', head, attempt: null },
+      `The Review of ${sha} is ready, so the factory starts the batch merger to merge it into ${pr.base}.`,
+    );
+  }
+
+  const minutes = minutesBetween(ran.createdAt, at);
+
+  if (minutes > context.policy.stale.batchMerge) {
+    return handOver(
+      number,
+      `The batch merger ran on ${sha} and the pull request is still open ${minutes} minutes later, so it is yours: read its run, merge it into ${pr.base} or fix what stopped it, then remove \`needs-human\`.`,
+    );
+  }
+
+  return wait(
+    number,
+    'reviewed',
+    `The batch merger has run on ${sha}, and the factory waits for it to merge into ${pr.base}.`,
+  );
+}
+
+/**
+ * A Batch (ADR-0082): its branch opened before its first build, `main` merged into it as `main`
+ * moves, its Batch pull request opened once every Ticket is closed, then checked and reviewed as a
+ * pull request the factory doesn't look after, since only the Owner merges it.
+ */
+function onBatch(context: Context, batch: BatchState, pr: PullRequestState | null): Pending {
+  const { number, at } = context.state;
+  const { policy } = context;
+  const branch = `batch/${batch.spec}`;
+  const held = batch.held || (pr?.labels.includes('needs-human') ?? false);
+
+  // Its branch is to open before its first build: with batches on, an open Spec whose every Ticket
+  // is still open and none building. Its Tickets wait for it, even while it's handed over.
+  const opens =
+    batch.branch === null &&
+    pr === null &&
+    policy.batches &&
+    batch.specOpen &&
+    batch.tickets.length > 0 &&
+    batch.tickets.every((ticket) => ticket.open && !ticket.labels.includes('building'));
+
+  const opening = (decision: Decision, next: Decision = decision): Pending => ({
+    decision,
+    wantsSlot: null,
+    opens: { spec: batch.spec, decision: next },
+  });
+
+  if (pr !== null && pr.status === 'merged' && pr.merged !== null)
+    return settled(merged(context, held, pr.merged));
+
+  if (held) {
+    const waiting = wait(number, 'needs-human', HELD);
+
+    return opens ? opening(waiting) : settled(waiting);
+  }
+
+  if (pr !== null && pr.status === 'closed') {
+    return settled(
+      wait(
+        number,
+        'deployed',
+        `Its Batch pull request #${pr.number} was closed without merging, so the factory leaves the Batch as it is.`,
+      ),
+    );
+  }
+
+  if (batch.branch === null) {
+    if (!opens) {
+      return settled(
+        wait(
+          number,
+          'collecting',
+          policy.batches
+            ? `Its branch ${branch} doesn't exist and some of its Tickets were built before batches were on, so they build into main.`
+            : `Its branch ${branch} doesn't exist and batches are off (\`FACTORY_BATCHES\`), so its Tickets build into main.`,
+        ),
+      );
+    }
+
+    const tried = taken(context, 'batch-open', null, EVER).at(-1);
+
+    if (tried === undefined) {
+      return opening(
+        wait(
+          number,
+          'collecting',
+          `Its branch ${branch} is opened from main once one of its Tickets is next to build.`,
+        ),
+        start(
+          number,
+          'collecting',
+          { executor: 'batch-open', head: null, attempt: null },
+          `One of its Tickets is next to build, so the factory starts the batch merger to open ${branch} from main.`,
+        ),
+      );
+    }
+
+    const minutes = minutesBetween(tried.createdAt, at);
+
+    if (minutes > policy.stale.batchMerge) {
+      return opening(
+        handOver(
+          number,
+          `The batch merger ran to open ${branch} and it doesn't exist ${minutes} minutes later, so it is yours: read its run or create it from main yourself, then remove \`needs-human\` from #${batch.spec}.`,
+        ),
+      );
+    }
+
+    return opening(
+      wait(
+        number,
+        'collecting',
+        `The batch merger has run to open ${branch}, and the factory waits for it.`,
+      ),
+    );
+  }
+
+  const head = batch.branch.head;
+  const open = batch.tickets.filter((ticket) => ticket.open).map((ticket) => ticket.number);
+  const name: StateName = open.length > 0 ? 'collecting' : 'gating';
+  const contains = batch.branch.containsMain;
+
+  if (!contains.known) {
+    return settled(
+      wait(
+        number,
+        name,
+        `Whether ${branch} contains main couldn't be read (${contains.missing}), so the factory waits to read it again.`,
+      ),
+    );
+  }
+
+  if (!contains.value) {
+    const tried = taken(context, 'batch-update', head, EVER).at(-1);
+
+    if (tried !== undefined) {
+      const minutes = minutesBetween(tried.createdAt, at);
+
+      if (minutes > policy.stale.batchMerge) {
+        return settled(
+          handOver(
+            number,
+            `The batch merger ran to merge main into ${branch} at ${short(head)} and it still doesn't contain main ${minutes} minutes later, so it is yours: merge main into it, then remove \`needs-human\` from #${batch.spec}.`,
+          ),
+        );
+      }
+
+      return settled(
+        wait(
+          number,
+          name,
+          `The batch merger has run to merge main into ${branch}, and the factory waits for what it pushed.`,
+        ),
+      );
+    }
+
+    // As the conflict resolver, it merges only a main CI passed on (ADR-0058).
+    const ci = context.state.mainCi;
+
+    if (ci.known && ci.value !== 'passed') {
+      return settled(
+        wait(
+          number,
+          name,
+          `Its branch ${branch} doesn't contain main, whose CI ${ci.value === 'running' ? "hasn't finished" : 'failed'}, so the factory waits for CI to pass on main before merging it in.`,
+        ),
+      );
+    }
+
+    return settled(
+      start(
+        number,
+        name,
+        { executor: 'batch-update', head, attempt: null },
+        `Its branch ${branch} doesn't contain main's head, so the factory starts the batch merger to merge main into it.`,
+      ),
+    );
+  }
+
+  if (open.length > 0) {
+    return settled(
+      wait(
+        number,
+        'collecting',
+        `${refs(open)} ${open.length === 1 ? 'is' : 'are'} still open, so ${branch} collects its Tickets until every one is closed.`,
+      ),
+    );
+  }
+
+  if (pr === null) {
+    const tried = taken(context, 'batch-pr', head, EVER).at(-1);
+
+    if (tried === undefined) {
+      return settled(
+        start(
+          number,
+          'gating',
+          { executor: 'batch-pr', head, attempt: null },
+          `Every Ticket of it is closed, so the factory starts the batch merger to open its Batch pull request from ${branch}.`,
+        ),
+      );
+    }
+
+    const minutes = minutesBetween(tried.createdAt, at);
+
+    if (minutes > policy.stale.batchMerge) {
+      return settled(
+        handOver(
+          number,
+          `The batch merger ran to open the Batch pull request from ${branch} and none is open ${minutes} minutes later, so it is yours: read its run or open it yourself, labeled \`batch\`, then remove \`needs-human\` from #${batch.spec}.`,
+        ),
+      );
+    }
+
+    return settled(
+      wait(
+        number,
+        'gating',
+        'The batch merger has run to open its Batch pull request, and the factory waits for it.',
+      ),
+    );
+  }
+
+  // Its pull request is checked and reviewed like any other the factory doesn't look after: the
+  // Owner merges it, so a ready Review is their turn.
+  const decided = onPullRequest(context, null, pr);
+  const ownersTurn = decided.state === 'reviewed' || decided.ownersTurn === true;
+
+  const gating: Decision = {
+    ...decided,
+    state: decided.state === 'needs-human' ? 'needs-human' : 'gating',
+  };
+
+  return settled(ownersTurn ? { ...gating, ownersTurn: true } : gating);
+}
+
 /** One Work item on its own: everything but the build slot. */
 function decideItem(state: WorkItemState, policy: Policy): Pending {
   const { number } = state;
   const runs = state.runs.known ? state.runs.value : null;
   const context: Context = { state, policy, runs };
+
+  // While an Executor runs, nothing starts, but a Batch still says it opens (`decide`).
+  const whileRunning = (decision: Decision): Pending => ({
+    ...settled(decision),
+    opens: pending.opens === undefined ? undefined : { ...pending.opens, decision },
+  });
 
   if (!state.ticket.known) {
     return settled(
@@ -811,9 +1106,20 @@ function decideItem(state: WorkItemState, policy: Policy): Pending {
     );
   }
 
+  if (!state.batch.known) {
+    return settled(
+      wait(
+        number,
+        'collecting',
+        `Its Batch couldn't be read (${state.batch.missing}), so the factory waits to read it again.`,
+      ),
+    );
+  }
+
   const ticket = state.ticket.value;
   const pr = state.pullRequest.value;
-  const pending = core(context, ticket, pr);
+  const batch = state.batch.value;
+  const pending = batch === null ? core(context, ticket, pr) : onBatch(context, batch, pr);
 
   // Nothing more starts while an Executor is queued or running for it, and the state names it.
   const active = runs?.active ?? [];
@@ -823,7 +1129,7 @@ function decideItem(state: WorkItemState, policy: Policy): Pending {
     const doing = running.status === 'queued' ? 'queued' : 'running';
 
     if (running.kind === 'mention') {
-      return settled(
+      return whileRunning(
         wait(
           number,
           pending.decision.state,
@@ -832,18 +1138,20 @@ function decideItem(state: WorkItemState, policy: Policy): Pending {
       );
     }
 
-    return settled(
+    return whileRunning(
       wait(
         number,
-        RUNNING[running.kind],
+        RUNNING[running.kind] ?? pending.decision.state,
         `Its ${running.kind} Executor (${running.name}) is ${doing}, so the factory waits for it to finish.`,
       ),
     );
   }
 
   // The Owner's `@claude` on the pull request after the last answer: their ask comes first, unless
-  // it's handed over, which every Executor's guard refuses (ADR-0075).
+  // it's handed over, which every Executor's guard refuses (ADR-0075). Not on a Batch's pull request,
+  // which isn't the factory's own (ADR-0034).
   if (
+    batch === null &&
     !handedOver(ticket, pr) &&
     pr !== null &&
     pr.status === 'open' &&
@@ -872,8 +1180,21 @@ function core(context: Context, ticket: TicketState | null, pr: PullRequestState
   const { number } = context.state;
   const held = handedOver(ticket, pr);
 
-  if (pr !== null && pr.status === 'merged' && pr.merged !== null)
-    return settled(merged(context, held, pr.merged));
+  if (pr !== null && pr.status === 'merged' && pr.merged !== null) {
+    if (!intoBatch(pr)) return settled(merged(context, held, pr.merged));
+
+    if (held) return settled(wait(number, 'needs-human', HELD));
+
+    // Its Batch carries it from here: no deploy to wait for, and no slot to hold (ADR-0082).
+    return settled({
+      ...wait(
+        number,
+        'merged',
+        `It merged into ${pr.base} as ${short(pr.merged.commit)}, so it is Deployed when its Batch is.`,
+      ),
+      batched: true,
+    });
+  }
 
   if (ticket !== null && !ticket.open) {
     if (ticket.closed !== null && ticket.closed.merged && ticket.closed.commit !== null) {
@@ -962,6 +1283,7 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
   const lane = (isNightly: boolean) => {
     const inFlight = pending.flatMap((item) =>
       item.wantsSlot === null &&
+      item.decision.batched !== true &&
       nightly(item.state) === isNightly &&
       item.state.ticket.known &&
       item.state.ticket.value !== null &&
@@ -992,7 +1314,27 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
   const owners = lane(false);
   const mutations = lane(true);
 
+  // A Ticket next to build whose Batch branch isn't open yet waits for its Batch to open it
+  // (ADR-0082), and the Batch takes its decision for that.
+  const opening = new Set<number>();
+
+  for (const started of [owners.started, mutations.started]) {
+    const item = pending.find((candidate) => candidate.state.number === started);
+    const batch = item?.state.ticket.known ? item.state.ticket.value?.batch : null;
+
+    if (
+      batch !== null &&
+      batch !== undefined &&
+      batch.branch === null &&
+      pending.some((candidate) => candidate.opens?.spec === batch.spec)
+    )
+      opening.add(batch.spec);
+  }
+
   return pending.map((item) => {
+    if (item.opens !== undefined && opening.has(item.opens.spec))
+      return guarded(item.state, policy, item.opens.decision);
+
     if (item.wantsSlot === null) return guarded(item.state, policy, item.decision);
 
     // Not built yet, so it waits, whether for the budget or for the slot.
@@ -1003,7 +1345,19 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
     const { inFlight, started } = item.wantsSlot.nightly ? mutations : owners;
     const one = item.wantsSlot.nightly ? 'one Mutation ticket' : "one of the Owner's Tickets";
 
-    if (item.state.number === started) return item.decision;
+    if (item.state.number === started) {
+      const batch = item.state.ticket.known ? item.state.ticket.value?.batch : null;
+
+      if (batch !== null && batch !== undefined && opening.has(batch.spec)) {
+        return wait(
+          item.state.number,
+          'waiting',
+          `It is next to build, and its Batch branch batch/${batch.spec} isn't open yet, so it waits for the batch merger to open it.`,
+        );
+      }
+
+      return item.decision;
+    }
 
     if (started === undefined && inFlight.length === 0) {
       return wait(

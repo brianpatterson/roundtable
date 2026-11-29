@@ -35,6 +35,12 @@ export interface WorkItemRef {
    * `null` for an open Work item, and for one recorded as a history fixture.
    */
   readonly merged: { readonly building: boolean } | null;
+  /**
+   * The Batch (ADR-0082): on a Ticket whose parent issue is a Spec, its Spec and the head of
+   * `batch/<spec>` (`null` while that doesn't exist); on a Batch's own Work item, which has no
+   * Ticket and is numbered as its Spec, the same. Absent otherwise.
+   */
+  readonly batch?: { readonly spec: number; readonly branch: string | null };
 }
 
 export interface RawWorkItem {
@@ -83,6 +89,15 @@ export interface RawWorkItem {
    * `[{display_title, event, status, created_at, run_started_at, updated_at}]`.
    */
   readonly runs: Json;
+  /**
+   * The Batch, as GitHub shows it now (ADR-0082), or absent outside one (and in every history
+   * fixture so far): `{kind, spec, branch}`, where `kind` is `ticket` for a Ticket in the Batch and
+   * `batch` for the Batch's own Work item, and `branch` is `{sha, compare}` (GitHub's compare status
+   * of `main`'s head with the branch's) or `null`. A Batch's adds `issue`, its Spec as the Ticket
+   * is read (number, createdAt, author, timeline), and `subIssues`, its Tickets as
+   * `[{number, state, labels: [name]}]`.
+   */
+  readonly batch?: Json;
 }
 
 /**

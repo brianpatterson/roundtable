@@ -2,8 +2,9 @@
 
 The factory's Conductor ([ADR-0075](../../docs/adr/0075-factory-conductor.md), amended by
 [ADR-0076](../../docs/adr/0076-conductor-budget-in-executors-and-its-parts.md)): it reads what
-GitHub shows about every open Work item (and each merged Ticket until it's Deployed), decides each one's next step, and starts an Executor to
-take it. The words are the factory's ([`docs/factory/GLOSSARY.md`](../../docs/factory/GLOSSARY.md)).
+GitHub shows about every open Work item (and each merged Ticket until it's Deployed, and each Batch,
+[ADR-0082](../../docs/adr/0082-batch-branches-through-the-conductor.md)), decides each one's next
+step, and starts an Executor to take it. The words are the factory's ([`docs/factory/GLOSSARY.md`](../../docs/factory/GLOSSARY.md)).
 
 **Status:** wired, and off until the Owner sets the `FACTORY_CONDUCTOR` repository variable to
 `on` (below, [ADR-0077](../../docs/adr/0077-wire-the-conductor.md)). Once it's on, a change here
@@ -61,6 +62,10 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     (a ready Review on the head: the Owner's turn. ADR-0075 called it `approved`; ADR-0076 renamed it, since Approval
     is the Owner's `ready`; see the glossary);
   - after: `merged`, then `deployed`;
+  - a Batch's (ADR-0082): `collecting` while any of its Tickets is open, `gating` while its Batch
+    pull request is opened, checked and reviewed, then `merged` and `deployed` as a Ticket's.
+    ADR-0075 named a `merging` state; a Batch merged into `main` is `merged`, the word a Ticket
+    uses, and the batch merger's run is the Executor's step, not a state;
   - anywhere: `needs-human`, a Hand-over, with the reason.
 
   It returns the action to take from that state, one of: nothing; **start** an Executor (its
@@ -100,13 +105,35 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     handed over or rerun: its reason says what the Owner can do. Where an
     Executor has already answered the evidence (its run was asked for after it) and nothing
     changed, `decide` waits, then hands over after the sweeper's threshold for it.
+  - **A Ticket in a Batch** (its parent issue a Spec, not a Retro, while `batch/<spec>` exists or
+    batches are on): its pull request into the Batch branch is found by its branch's name
+    (`claude/issue-<n>-…`), since GitHub links one to the issue it closes only on `main`. A ready
+    Review starts the batch merger (`batch-merge`) on the head, after any Minor pass, once per
+    head; still open `stale.batchMerge` minutes later, it's handed over. A conflict with the Batch
+    branch is handed over: the resolver merges only `main`. Merged into the branch, it's `merged`,
+    frees the build slot at once and has `building` taken off, and is never handed over waiting
+    for a deploy: its Batch carries that. The next to build in a Spec whose branch isn't open
+    waits while its Batch opens it.
+  - **A Batch** (the Spec's number, ADR-0082), in order: handed over on its Spec or its pull
+    request waits for the Owner; its pull request merged into `main` is `merged` until Deployed,
+    as a Ticket's; closed without merging, the factory leaves it. Without a branch, with batches
+    on, every Ticket of an open Spec still open and none `building`, it opens the branch
+    (`batch-open`) once one of its Tickets is next to build, once, handed over when no branch
+    appears `stale.batchMerge` minutes later; that Ticket waits for the branch meanwhile, even
+    while the Batch is handed over. Otherwise its Tickets build into `main`. A branch that doesn't contain `main`'s head gets `main` merged in (`batch-update`),
+    once CI passed on it, once per branch head, handed over when it still doesn't
+    `stale.batchMerge` minutes later. Once every Ticket is closed, the batch merger opens its Batch
+    pull request (`batch-pr`), once. That pull request is then checked and reviewed as one the
+    factory doesn't look after (`gating`): never fixed, reworked or answered, and its ready Review
+    is the Owner's turn. A Batch holds no build slot.
   - **The dispatch budget** (below): where a start would pass it, `decide` starts nothing and says
     so, without handing over.
 
 - **`policy.ts`** holds every number: two Attempts per kind, one Minor pass, two builds, a build
   stale after 90 minutes, a merge not Deployed after 3 hours, the sweeper's thresholds (30 minutes
-  for CI to start, 90 to run, 60 for a Review after CI passes, 120 for a fix or a rework to land),
-  one rerun, and the budget's limits. `decide` has no number of its own. It starts nothing for a
+  for CI to start, 90 to run, 60 for a Review after CI passes, 120 for a fix or a rework to land,
+  30 for the batch merger to land its step), one rerun, and the budget's limits. It also holds the
+  one switch, `batches` (off), which `main.ts` sets from the `FACTORY_BATCHES` environment variable. `decide` has no number of its own. It starts nothing for a
   Work item past the dispatch budget (below), and says so, but it isn't what enforces it.
 - **`act`** (`act.ts`) carries the decisions out (below). With `--dry-run` it prints each write
   instead.
@@ -127,8 +154,12 @@ runs ended. A history fixture never holds it.
 | **withdraw**                                                 | take `ready` off the Ticket, and comment the reason                                                                                                                                                                                                                                                                                                       |
 | **rerun**                                                    | rerun the failed jobs of each Actions run that made one of the checks, once per run                                                                                                                                                                                                                                                                       |
 | a Ticket from its build until it's Deployed (or handed over) | the `building` label, for people to see: `decide` never reads it to decide whether a Ticket builds. `deployed` and `needs-human` take it off, from a closed Ticket too, which never has it added                                                                                                                                                          |
-| every Work item                                              | one `<!-- factory-state -->` comment on the Ticket (or the pull request without one): the state, the reason and the time. Posted the first time, edited only when the state or the reason changes (a minute count moving on isn't a change). Once handed over it keeps the hand-over's reason                                                             |
+| every Work item                                              | one `<!-- factory-state -->` comment on the Ticket (the Spec for a Batch, or the pull request without one): the state, the reason and the time. Posted the first time, edited only when the state or the reason changes (a minute count moving on isn't a change). Once handed over it keeps the hand-over's reason                                       |
 | a Work item with an open pull request                        | the `factory` status on its head ([ADR-0063](../../docs/adr/0063-factory-status-check.md)), only when it changes: success when it's the Owner's turn (`reviewed`, `needs-human`, or a wait on them for a pull request the factory doesn't look after), error when the Executor run of the head that finished last stopped (linking it), pending otherwise |
+
+A Batch is handed over on its Spec, labeled `needs-human` there. A Ticket's pull request reviewed
+into its Batch branch keeps a pending `factory` status: it's the batch merger's turn, not the
+Owner's.
 
 The reasons for a hand-over or a withdrawal go in a `<!-- factory-conductor -->` comment, and like
 `dispatch.sh`, `act` doesn't post the same one twice in a row. Both markers are in `markers.ts`;
@@ -152,6 +183,10 @@ write.
 | `conflict` | `resolve-conflicts.yml` |
 | `mention`  | `factory.yml`           |
 
+The batch merger's kinds, `batch-open`, `batch-merge`, `batch-update` and `batch-pr`, map to no
+workflow until `batch-merge.yml` exists (ADR-0082): `act` refuses to start one, saying so, and
+`run` exits 1. None is decided while batches are off and no `batch/*` branch exists.
+
 Every start sends five string inputs:
 
 - `item`: the Work item's number (the Ticket's, or the pull request's when there's no Ticket);
@@ -170,6 +205,14 @@ Every start sends five string inputs:
 A pull request that closes a listed issue belongs to that issue's Work item (the latest, if more
 than one does); any other is a Work item of its own.
 
+**The Batches** (ADR-0082): every `batch/<spec>` branch, every open pull request labeled `batch`
+from one, each merged in the same window as the merged Tickets below, each closed without merging
+while its branch is left, and, with batches on, the Spec (the parent issue, unless it's labeled
+`retro`) of every listed Ticket. A Batch is a Work item numbered as its Spec, over the Spec if it's
+listed as an issue itself. A listed Ticket of a Spec with a branch (or any, with batches on) is in
+that Batch; its pull request is the open one, or else the latest merged one, into the branch from
+`claude/issue-<n>-…`.
+
 **The merged Tickets, until Deployed:** every issue with one of those labels that a merged pull
 request closed in the window, `policy.undeployedMinutes` plus a day before `at`, is a Work item
 too, with that pull request. It holds the build slot as `dispatch.sh` does, is handed over when its
@@ -181,20 +224,21 @@ each, so it still can't show another Ticket's deploy freeing the slot (`known-fa
 
 **For each Work item**, every connection and list followed through all its pages:
 
-| Part          | From GitHub                                                                                                                                                                                                               | `observe` reads it for                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `ticket`      | the issue's `number`, `createdAt`, author; its timeline's labeled, unlabeled, renamed, closed (and what closed it) and reopened events; its `userContentEdits`; the dispatcher's comments, cut to the marker and one line | labels, Approval, held, `building`, open or closed at `at` (the recorder reads the dispatcher's queue) |
-| `blockers`    | each issue in `blockedBy`, with the same timeline                                                                                                                                                                         | each Blocker open, merged or closed unmerged, Deployed and held at `at`                                |
-| `pullRequest` | `number`, `createdAt`, author, `mergeable`, merge commit; each commit's `oid`, `committedDate` and authors' logins; its labeled, unlabeled, closed, reopened and merged events                                            | head, labels, merged, Attempts' human commits, mergeability                                            |
-| `checks`      | each check run's `name`, `status`, `conclusion`, `started_at`, `completed_at`, on the head (or, for a history fixture, every commit)                                                                                      | each check's status at `at`                                                                            |
-| `statuses`    | each commit status's `context`, `state`, `description`, `created_at`, on the same commits                                                                                                                                 | statuses at `at`, and a past Review from the `factory` status                                          |
-| `comments`    | the workflow's (`github-actions[bot]`) comments that start with a marker (`markers.ts`), cut to their marker, heading and footer lines, and each minor finding's mark without its text                                    | Attempts, and the Review with its minor findings                                                       |
-| `mentions`    | when the Owner commented `@claude` on the pull request, without the text                                                                                                                                                  | a mention to answer                                                                                    |
-| `main`        | the latest 100 commits of `main`: `sha` and committer date                                                                                                                                                                | the head of `main`, which conflicts count against                                                      |
-| `mainCi`      | CI's latest 20 runs on pushes to `main`: `head_sha`, `status`, `conclusion`, `created_at`, `updated_at` (absent from fixtures recorded before it was read, which read as unknown)                                         | whether CI passed on `main`'s head at `at`, which a conflict waits for                                 |
-| `deploys`     | the latest 100 successful Deploy runs' `head_sha` and `updated_at`                                                                                                                                                        | when a deploy completed                                                                                |
-| `inclusions`  | GitHub's compare of each merge commit with the deploys after it, oldest first, until one includes it                                                                                                                      | Deployed                                                                                               |
-| `runs`        | every Executor run (named as below, started by `workflow_dispatch`) created in the 24 hours before `at`: `display_title`, `event`, `status`, `created_at`, `run_started_at`, `updated_at`                                 | runs queued, running and finished, and the budget's counts                                             |
+| Part          | From GitHub                                                                                                                                                                                                                                                       | `observe` reads it for                                                                                 |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `ticket`      | the issue's `number`, `createdAt`, author; its timeline's labeled, unlabeled, renamed, closed (and what closed it) and reopened events; its `userContentEdits`; the dispatcher's comments, cut to the marker and one line                                         | labels, Approval, held, `building`, open or closed at `at` (the recorder reads the dispatcher's queue) |
+| `blockers`    | each issue in `blockedBy`, with the same timeline                                                                                                                                                                                                                 | each Blocker open, merged or closed unmerged, Deployed and held at `at`                                |
+| `pullRequest` | `number`, `createdAt`, author, the branch it merges into (`main` in a fixture without it), `mergeable`, merge commit; each commit's `oid`, `committedDate` and authors' logins; its labeled, unlabeled, closed, reopened and merged events                        | head, labels, merged, Attempts' human commits, mergeability                                            |
+| `checks`      | each check run's `name`, `status`, `conclusion`, `started_at`, `completed_at`, on the head (or, for a history fixture, every commit)                                                                                                                              | each check's status at `at`                                                                            |
+| `statuses`    | each commit status's `context`, `state`, `description`, `created_at`, on the same commits                                                                                                                                                                         | statuses at `at`, and a past Review from the `factory` status                                          |
+| `comments`    | the workflow's (`github-actions[bot]`) comments that start with a marker (`markers.ts`), cut to their marker, heading and footer lines, and each minor finding's mark without its text                                                                            | Attempts, and the Review with its minor findings                                                       |
+| `mentions`    | when the Owner commented `@claude` on the pull request, without the text                                                                                                                                                                                          | a mention to answer                                                                                    |
+| `main`        | the latest 100 commits of `main`: `sha` and committer date                                                                                                                                                                                                        | the head of `main`, which conflicts count against                                                      |
+| `mainCi`      | CI's latest 20 runs on pushes to `main`: `head_sha`, `status`, `conclusion`, `created_at`, `updated_at` (absent from fixtures recorded before it was read, which read as unknown)                                                                                 | whether CI passed on `main`'s head at `at`, which a conflict waits for                                 |
+| `deploys`     | the latest 100 successful Deploy runs' `head_sha` and `updated_at`                                                                                                                                                                                                | when a deploy completed                                                                                |
+| `inclusions`  | GitHub's compare of each merge commit with the deploys after it, oldest first, until one includes it                                                                                                                                                              | Deployed                                                                                               |
+| `batch`       | for a Batch: its Spec with its timeline, its sub-issues' numbers, states and labels, its branch's head, and GitHub's compare of `main`'s head with it; for a Ticket in one, its Spec and the branch's head. Absent outside a Batch, and from every fixture so far | the Batch's state, and a Ticket's Batch, both as they are now                                          |
+| `runs`        | every Executor run (named as below, started by `workflow_dispatch`) created in the 24 hours before `at`: `display_title`, `event`, `status`, `created_at`, `run_started_at`, `updated_at`                                                                         | runs queued, running and finished, and the budget's counts                                             |
 
 **What a past `at` can't know exactly**, because GitHub doesn't keep it:
 
@@ -209,11 +253,15 @@ each, so it still can't show another Ticket's deploy freeing the slot (`known-fa
   commit it starts on, ADR-0063); otherwise it is `unknown`.
 - A change merged before the oldest of the 100 deploys read counts as Deployed only from that
   deploy on.
+- A Batch, and a Ticket's Batch, are only as they are now. The recorder finds a Ticket's pull
+  request by the issue it closes, so it records a Ticket built into a Batch without its pull
+  request: record one only once that's fixed.
 
 ## Executor run names
 
 Every Executor run is named `<kind> #<item> <sha7>`: the kind (`build`, `ci-fix`, `review`,
-`rework`, `conflict`, `mention`), the Work item's number (the Ticket's, or the pull request's when
+`rework`, `conflict`, `mention`, and the batch merger's `batch-open`, `batch-merge`,
+`batch-update`, `batch-pr`), the Work item's number (the Ticket's, or the pull request's when
 there's no Ticket), and the first 7 characters of the head commit it was started for (`-` before
 there's a pull request). `gather` lists recent runs and reads these names to see what is queued or
 running for each Work item. Only runs started by `workflow_dispatch` count, which only a

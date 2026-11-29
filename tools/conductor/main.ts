@@ -13,7 +13,7 @@ import { type Decision, decide } from './decide.ts';
 import { fixtureOf, serialize } from './fixture.ts';
 import { type GitHub, gather, gatherWorkItem } from './gather.ts';
 import { observe } from './observe.ts';
-import { policy } from './policy.ts';
+import { type Policy, policy } from './policy.ts';
 import type { GatheredOpenWorkItem } from './raw.ts';
 import type { Fact, WorkItemState } from './state.ts';
 import { why } from './why.ts';
@@ -98,8 +98,12 @@ interface Decided {
 }
 
 /** Gathers every open Work item, observes each at `at`, decides, and plans each one's writes. */
-async function conduct(gh: GitHub, at: Date): Promise<Decided[]> {
+/** The policy, with the `FACTORY_BATCHES` switch from the environment (ADR-0082). */
+const rulesOf = (io: Io): Policy => ({ ...policy, batches: io.env.FACTORY_BATCHES === 'on' });
+
+async function conduct(gh: GitHub, at: Date, rules: Policy): Promise<Decided[]> {
   const gathered = await gather(gh, {
+    batches: rules.batches,
     since: new Date(at.getTime() - DAY),
     until: null,
     commits: 'head',
@@ -122,10 +126,11 @@ async function conduct(gh: GitHub, at: Date): Promise<Decided[]> {
       runs: missing,
       main: missing,
       mainCi: missing,
+      batch: missing,
     };
   });
 
-  const decisions = decide(states, policy);
+  const decisions = decide(states, rules);
 
   return gathered.map((item, index) => {
     const state = states[index];
@@ -181,7 +186,7 @@ async function run(args: readonly string[], io: Io): Promise<number> {
   let decided: Decided[];
 
   try {
-    decided = await conduct(gh, at);
+    decided = await conduct(gh, at, rulesOf(io));
   } catch (error) {
     io.err(
       `Nothing was read in full, so nothing was written: ${error instanceof Error ? error.message : String(error)}`,
@@ -224,7 +229,7 @@ async function explain(args: readonly string[], io: Io): Promise<number> {
   let decided: Decided[];
 
   try {
-    decided = await conduct(gh, at);
+    decided = await conduct(gh, at, rulesOf(io));
   } catch (error) {
     io.err(
       `The open Work items couldn't be read: ${error instanceof Error ? error.message : String(error)}`,
@@ -250,7 +255,7 @@ async function explain(args: readonly string[], io: Io): Promise<number> {
 
   if ('unreadable' in found.item) io.out(`Couldn't be read: ${found.item.unreadable}`);
 
-  for (const line of why(found.decision, found.state, policy)) io.out(line);
+  for (const line of why(found.decision, found.state, rulesOf(io))) io.out(line);
 
   io.out(found.writes.length === 0 ? 'Writes `run` would make: none' : 'Writes `run` would make:');
 

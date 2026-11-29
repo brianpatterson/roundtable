@@ -42,6 +42,8 @@ export interface OpenGatherOptions extends GatherOptions {
    * Deployed: long enough before `at` for `decide` to hand over a merge that never deploys.
    */
   readonly mergedSince: Date;
+  /** The `FACTORY_BATCHES` switch (ADR-0082): on, a Spec of a listed Ticket is a Batch's Work item. */
+  readonly batches: boolean;
 }
 
 /**
@@ -56,6 +58,26 @@ export const TICKET_LABELS = ['ready', 'building', 'needs-info', 'needs-human'];
 
 /** Labels that make an open pull request a Work item, besides Dependabot's own. */
 export const PULL_REQUEST_LABELS = ['factory', 'autofix'];
+
+/** The label of a Batch pull request (ADR-0082). */
+export const BATCH_LABEL = 'batch';
+
+/** A parent issue labeled this is a Retro, whose findings are no Batch. */
+const RETRO = 'retro';
+
+/** The Spec a Batch branch (`batch/<spec>`) is for, or `null` for any other branch. */
+export function specOf(branch: string): number | null {
+  const spec = /^batch\/([1-9][0-9]*)$/.exec(branch)?.[1];
+
+  return spec === undefined ? null : Number(spec);
+}
+
+/** The Ticket a factory branch (`claude/issue-<n>-…`, `factory.yml`) is built for, or `null`. */
+export function ticketOf(branch: string): number | null {
+  const ticket = /^claude\/issue-([1-9][0-9]*)-/.exec(branch)?.[1];
+
+  return ticket === undefined ? null : Number(ticket);
+}
 
 const API = 'https://api.github.com';
 
@@ -225,7 +247,10 @@ const PAGE = 'pageInfo { hasNextPage endCursor }';
 
 const LIST_ISSUES = `query($owner: String!, $name: String!, $cursor: String) {
   repository(owner: $owner, name: $name) {
-    issues(states: OPEN, labels: ${JSON.stringify(TICKET_LABELS)}, first: 100, after: $cursor) { ${PAGE} nodes { number } }
+    issues(states: OPEN, labels: ${JSON.stringify(TICKET_LABELS)}, first: 100, after: $cursor) {
+      ${PAGE}
+      nodes { number parent { number labels(first: 100) { nodes { name } } } }
+    }
   }
 }`;
 
@@ -254,9 +279,40 @@ const LIST_PULL_REQUESTS = `query($owner: String!, $name: String!, $cursor: Stri
       nodes {
         number
         author { login }
+        headRefName
+        baseRefName
         labels(first: 100) { nodes { name } }
         closingIssuesReferences(first: 10) { nodes { number } }
       }
+    }
+  }
+}`;
+
+// The pull requests merged into one Batch branch: a Ticket's stays its Work item's until the batch
+// merger closes the Ticket (ADR-0082).
+const MERGED_INTO = `query($owner: String!, $name: String!, $cursor: String, $base: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: MERGED, baseRefName: $base, first: 100, after: $cursor) {
+      ${PAGE}
+      nodes { number headRefName }
+    }
+  }
+}`;
+
+// The latest Batch pull requests closed: a merged one stays its Batch's until it's Deployed, and one
+// closed without merging drops its Batch while the branch is left (ADR-0074).
+const CLOSED_BATCHES = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: [MERGED, CLOSED], labels: ["${BATCH_LABEL}"], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes { number headRefName merged mergedAt }
+    }
+  }
+}`;
+
+const SUB_ISSUES = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      subIssues(first: 100, after: $cursor) { ${PAGE} nodes { number state labels(first: 100) { nodes { name } } } }
     }
   }
 }`;
@@ -297,7 +353,7 @@ const ISSUE_BLOCKERS = `query($owner: String!, $name: String!, $number: Int!, $c
 
 const PULL_REQUEST = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) { number createdAt author { login } headRefOid mergeable mergeCommit { oid } }
+    pullRequest(number: $number) { number createdAt author { login } baseRefName headRefOid mergeable mergeCommit { oid } }
   }
 }`;
 
@@ -371,30 +427,77 @@ async function listMergedTickets(github: GitHub, mergedSince: Date): Promise<Wor
   });
 }
 
+const labelsOf = (node: Read): string[] =>
+  node
+    .field('labels')
+    .field('nodes')
+    .items()
+    .map((label) => label.field('name').text());
+
+/** The head of each Batch branch, by its Spec. */
+async function batchBranches(github: GitHub): Promise<Map<number, string>> {
+  const branches = new Map<number, string>();
+
+  for (const ref of await rest(
+    github,
+    `/repos/${github.repository}/git/matching-refs/heads/batch/`,
+    null,
+  )) {
+    const spec = specOf(
+      ref
+        .field('ref')
+        .text()
+        .replace(/^refs\/heads\//, ''),
+    );
+
+    if (spec !== null) branches.set(spec, ref.field('object').field('sha').text());
+  }
+
+  return branches;
+}
+
 /**
- * Every open Work item, its Ticket, its pull request, or both; and, with `mergedSince`, every Ticket
- * a merged pull request closed since then, with that pull request.
+ * Every open Work item, its Ticket, its pull request, or both; with `mergedSince`, every Ticket a
+ * merged pull request closed since then, with that pull request; and every Batch (ADR-0082): each
+ * Batch branch's, each open Batch pull request's and each merged since `mergedSince`, and, with
+ * `batches` on, each listed Ticket's Spec. A Batch's Work item is numbered as its Spec.
  */
 export async function listWorkItems(
   github: GitHub,
   mergedSince: Date | null,
+  batches = false,
 ): Promise<WorkItemRef[]> {
-  const tickets = (await connection(github, LIST_ISSUES, {}, ['issues'])).map((node) =>
-    new Read(node, 'issue').field('number').number(),
-  );
+  const issues = (await connection(github, LIST_ISSUES, {}, ['issues'])).map((node) => {
+    const issue = new Read(node, 'issue');
+    const parent = issue.field('parent');
+
+    return {
+      number: issue.field('number').number(),
+      // A Retro's findings are its sub-issues, but no Batch.
+      spec:
+        parent.absent() || labelsOf(parent).includes(RETRO)
+          ? null
+          : parent.field('number').number(),
+    };
+  });
+
+  const tickets = issues.map((issue) => issue.number);
+  const branches = await batchBranches(github);
 
   const pullRequests: { number: number; closes: number[] }[] = [];
+  const batchPullRequests = new Map<number, number>();
 
   for (const node of await connection(github, LIST_PULL_REQUESTS, {}, ['pullRequests'])) {
     const pr = new Read(node, 'pull request');
-
-    const labels = pr
-      .field('labels')
-      .field('nodes')
-      .items()
-      .map((label) => label.field('name').text());
-
+    const labels = labelsOf(pr);
+    const number = pr.field('number').number();
     const author = pr.field('author').field('login').optionalText() ?? '';
+    const spec = specOf(pr.field('headRefName').optionalText() ?? '');
+
+    if (labels.includes(BATCH_LABEL) && spec !== null) {
+      batchPullRequests.set(spec, Math.max(number, batchPullRequests.get(spec) ?? 0));
+      continue;
+    }
 
     if (
       !labels.some((label) => PULL_REQUEST_LABELS.includes(label)) &&
@@ -403,14 +506,20 @@ export async function listWorkItems(
       continue;
     }
 
-    pullRequests.push({
-      number: pr.field('number').number(),
-      closes: pr
-        .field('closingIssuesReferences')
-        .field('nodes')
-        .items()
-        .map((issue) => issue.field('number').number()),
-    });
+    // GitHub links a pull request to the issue it closes only on the default branch: one into a
+    // Batch branch belongs to the Ticket its branch is named for (ADR-0082).
+    const closes = pr
+      .field('closingIssuesReferences')
+      .field('nodes')
+      .items()
+      .map((issue) => issue.field('number').number());
+
+    const named =
+      specOf(pr.field('baseRefName').optionalText() ?? '') === null
+        ? null
+        : ticketOf(pr.field('headRefName').optionalText() ?? '');
+
+    pullRequests.push({ number, closes: named === null ? closes : [...closes, named] });
   }
 
   // A pull request that closes a listed issue belongs to that issue's Work item: the latest one,
@@ -434,9 +543,79 @@ export async function listWorkItems(
     }
   }
 
+  // A Ticket's pull request merged into its Batch branch stays its own until the batch merger closes
+  // the Ticket, so the Ticket is never built again in between.
+  for (const spec of branches.keys()) {
+    const merged = await connection(github, MERGED_INTO, { base: `batch/${spec}` }, [
+      'pullRequests',
+    ]);
+
+    for (const node of merged.map((pr) => new Read(pr, 'pull request'))) {
+      const ticket = ticketOf(node.field('headRefName').text());
+      const listed = ticket === null ? undefined : items.get(ticket);
+
+      if (listed?.ticket === undefined || listed.ticket === null) continue;
+
+      if (listed.pullRequest === null || listed.pullRequest < node.field('number').number())
+        items.set(listed.number, { ...listed, pullRequest: node.field('number').number() });
+    }
+  }
+
   const merged = mergedSince === null ? [] : await listMergedTickets(github, mergedSince);
 
   for (const ref of merged) if (!items.has(ref.number)) items.set(ref.number, ref);
+
+  const closedBatches = (
+    await graphql(github, CLOSED_BATCHES, {}, 'the closed Batch pull requests')
+  )
+    .field('pullRequests')
+    .field('nodes')
+    .items()
+    .sort((a, b) => b.field('number').number() - a.field('number').number());
+
+  for (const node of closedBatches) {
+    const spec = specOf(node.field('headRefName').text());
+
+    if (spec === null || batchPullRequests.has(spec)) continue;
+
+    const mergedAt = node.field('mergedAt').optionalTime();
+
+    // Merged, until it's Deployed; closed without merging, while the branch it left is there.
+    const listed = node.field('merged').boolean()
+      ? mergedAt !== null && mergedSince !== null && mergedAt >= mergedSince.getTime()
+      : branches.has(spec);
+
+    if (listed) batchPullRequests.set(spec, node.field('number').number());
+  }
+
+  // Each listed Ticket in a Spec is in its Batch while the Batch branch exists, or once batches are
+  // on and its first build would open one.
+  const specs = new Set([...branches.keys(), ...batchPullRequests.keys()]);
+
+  for (const issue of issues) {
+    const listed = items.get(issue.number);
+
+    if (issue.spec === null || listed === undefined) continue;
+
+    if (!batches && !branches.has(issue.spec)) continue;
+
+    specs.add(issue.spec);
+    items.set(issue.number, {
+      ...listed,
+      batch: { spec: issue.spec, branch: branches.get(issue.spec) ?? null },
+    });
+  }
+
+  // A Batch's Work item takes its Spec's number, over the Spec listed as an issue (handed over).
+  for (const spec of specs) {
+    items.set(spec, {
+      number: spec,
+      ticket: null,
+      pullRequest: batchPullRequests.get(spec) ?? null,
+      merged: null,
+      batch: { spec, branch: branches.get(spec) ?? null },
+    });
+  }
 
   return [...items.values()].sort((a, b) => a.number - b.number);
 }
@@ -618,6 +797,7 @@ async function readWorkItem(
       number: pr.field('number').number(),
       createdAt: pr.field('createdAt').text(),
       author: { login: pr.field('author').field('login').optionalText() },
+      baseRefName: pr.field('baseRefName').text(),
       mergeable: pr.field('mergeable').optionalText(),
       mergeCommit: pr.field('mergeCommit').absent()
         ? null
@@ -707,7 +887,18 @@ async function readWorkItem(
       }));
   }
 
-  return {
+  const batch = ref.batch === undefined ? undefined : await readBatch(github, ref, shared);
+
+  // A Batch's own comments go on its Spec, whose number is its Work item's.
+  if (batch !== undefined && ref.ticket === null) {
+    targetComments = await rest(
+      github,
+      `/repos/${repo}/issues/${ref.number}/comments?per_page=100`,
+      null,
+    );
+  }
+
+  const item: OpenWorkItem = {
     number: ref.number,
     owner: repo.split('/')[0] ?? '',
     ticket,
@@ -723,6 +914,65 @@ async function readWorkItem(
     inclusions: await readInclusions(github, shared, merges),
     runs: shared.runs,
     surface: surfaceOf(ref, targetComments, headChecks, shared),
+  };
+
+  // Outside a Batch the raw answers stay as they were, so a fixture recorded again is the same.
+  return batch === undefined ? item : { ...item, batch };
+}
+
+/**
+ * The Batch as GitHub shows it now (`RawWorkItem.batch`): for a Ticket in it, its Spec and the
+ * branch's head; for the Batch's own Work item, also the Spec, its Tickets, and whether the branch
+ * contains `main`'s head, by GitHub's compare.
+ */
+async function readBatch(github: GitHub, ref: WorkItemRef, shared: Shared): Promise<JsonObject> {
+  const { spec, branch } = ref.batch ?? { spec: ref.number, branch: null };
+
+  if (ref.ticket !== null) {
+    return {
+      kind: 'ticket',
+      spec,
+      branch: branch === null ? null : { sha: branch, compare: null },
+    };
+  }
+
+  // The latest commit of main, as GitHub lists them: newest first.
+  const main = shared.main[0] === undefined ? null : new Read(shared.main[0], 'main').field('sha');
+  let compare: string | null = null;
+
+  if (branch !== null && main !== null) {
+    const key = `${main.text()}...${branch}`;
+
+    compare = shared.compared.get(key) ?? null;
+
+    if (compare === null) {
+      compare = (await restOne(github, `/repos/${github.repository}/compare/${key}`))
+        .field('status')
+        .text();
+      shared.compared.set(key, compare);
+    }
+  }
+
+  const issue = await readIssue(github, spec);
+
+  const subIssues = (
+    await connection(github, SUB_ISSUES, { number: spec }, ['issue', 'subIssues'])
+  ).map((node) => {
+    const sub = new Read(node, 'sub-issue');
+
+    return {
+      number: sub.field('number').number(),
+      state: sub.field('state').text(),
+      labels: labelsOf(sub),
+    };
+  });
+
+  return {
+    kind: 'batch',
+    spec,
+    branch: branch === null ? null : { sha: branch, compare },
+    issue,
+    subIssues,
   };
 }
 
@@ -759,7 +1009,8 @@ function surfaceOf(
     .at(-1);
 
   return {
-    target: ref.ticket ?? ref.pullRequest ?? ref.number,
+    // A Batch's is its Spec, numbered as its Work item.
+    target: ref.ticket ?? (ref.batch === undefined ? ref.pullRequest : null) ?? ref.number,
     stateComment:
       stateComment === undefined
         ? null
@@ -972,7 +1223,7 @@ export async function gather(
   github: GitHub,
   options: OpenGatherOptions,
 ): Promise<GatheredOpenWorkItem[]> {
-  const refs = await listWorkItems(github, options.mergedSince);
+  const refs = await listWorkItems(github, options.mergedSince, options.batches);
   const shared = await readShared(github, options);
   const gathered: GatheredOpenWorkItem[] = [];
 

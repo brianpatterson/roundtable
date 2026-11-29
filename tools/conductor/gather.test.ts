@@ -1,8 +1,9 @@
 // gather against a stand-in fetch that answers like GitHub. The repository is o/r.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
+import { readSurface } from './act.ts';
 import { type GitHub, gather, listWorkItems } from './gather.ts';
-import { type Json, Read, parseJson } from './json.ts';
+import { type Json, type JsonObject, Read, parseJson } from './json.ts';
 import { observe } from './observe.ts';
 import type { GatheredOpenWorkItem, OpenWorkItem } from './raw.ts';
 
@@ -32,7 +33,7 @@ const pullRequestOpen = (
   labels: string[],
   author: string,
   closes: number[] = [],
-): Json => ({
+): JsonObject => ({
   number,
   author: { login: author },
   labels: { nodes: labels.map((name) => ({ name })) },
@@ -74,6 +75,31 @@ const CLOSERS: ReadonlyMap<number, number> = new Map([
   [39, 38],
 ]);
 
+/**
+ * A Batch (ADR-0082) the stand-in GitHub shows besides the rest, or none: its Spec, the open
+ * Tickets that are its sub-issues among the listed ones, its other Tickets (closed), its branch's
+ * head, whether that contains main's head, its open pull requests and those merged into it.
+ */
+interface BatchWorld {
+  readonly spec: number;
+  /** A parent labeled `retro` is no Batch. */
+  readonly retro?: boolean;
+  readonly tickets: readonly number[];
+  readonly closed: readonly number[];
+  readonly branch: string | null;
+  readonly compare?: string;
+  /** Open pull requests into the branch, by number, with the Ticket each is built for. */
+  readonly open?: ReadonlyMap<number, number>;
+  /** Pull requests merged into the branch, by number, with the Ticket each was built for. */
+  readonly merged?: ReadonlyMap<number, number>;
+  /** Its Batch pull request, open, or closed and how. */
+  readonly batchPullRequest?: {
+    readonly number: number;
+    readonly state: 'OPEN' | 'MERGED' | 'CLOSED';
+    readonly mergedAt?: number;
+  };
+}
+
 interface Answer {
   readonly status?: number;
   readonly body: Json;
@@ -81,7 +107,12 @@ interface Answer {
 }
 
 /** What the stand-in GitHub answers to each GraphQL query, by what it asks for and the variables. */
-function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<number>): Answer {
+function answerGraphql(
+  query: string,
+  variables: Read,
+  refuse: ReadonlySet<number>,
+  world: BatchWorld | null,
+): Answer {
   const number = variables.field('number').absent() ? 0 : variables.field('number').number();
   const cursor = variables.field('cursor').optionalText();
   const repository = (data: Json): Answer => ({ body: { data: { repository: data } } });
@@ -103,10 +134,91 @@ function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<numbe
     });
   }
 
-  if (query.includes('issues(states'))
-    return repository({ issues: page([{ number: 10 }, { number: 20 }]) });
+  if (query.includes('issues(states')) {
+    const parent = (ticket: number): Json =>
+      world !== null && world.tickets.includes(ticket)
+        ? {
+            number: world.spec,
+            labels: { nodes: world.retro === true ? [{ name: 'retro' }] : [] },
+          }
+        : null;
+
+    return repository({
+      issues: page([
+        { number: 10, parent: parent(10) },
+        { number: 20, parent: parent(20) },
+      ]),
+    });
+  }
+
+  if (query.includes('baseRefName: $base')) {
+    return repository({
+      pullRequests: page(
+        [...(world?.merged ?? [])].map(([pr, ticket]) => ({
+          number: pr,
+          headRefName: `claude/issue-${ticket}-x`,
+        })),
+      ),
+    });
+  }
+
+  if (query.includes('states: [MERGED, CLOSED]')) {
+    const batch = world?.batchPullRequest;
+
+    return repository({
+      pullRequests: {
+        nodes:
+          batch === undefined || batch.state === 'OPEN'
+            ? []
+            : [
+                {
+                  number: batch.number,
+                  headRefName: `batch/${world?.spec ?? 0}`,
+                  merged: batch.state === 'MERGED',
+                  mergedAt: batch.mergedAt === undefined ? null : time(batch.mergedAt),
+                },
+              ],
+      },
+    });
+  }
+
+  if (query.includes('subIssues(')) {
+    return repository({
+      issue: {
+        subIssues: page([
+          ...(world?.tickets ?? []).map((ticket) => ({
+            number: ticket,
+            state: 'OPEN',
+            labels: { nodes: [{ name: 'ready' }] },
+          })),
+          ...(world?.closed ?? []).map((ticket) => ({
+            number: ticket,
+            state: 'CLOSED',
+            labels: { nodes: [] },
+          })),
+        ]),
+      },
+    });
+  }
 
   if (query.includes('pullRequests(states')) {
+    const batchOpen =
+      world?.batchPullRequest?.state === 'OPEN'
+        ? [
+            {
+              ...pullRequestOpen(world.batchPullRequest.number, ['batch'], 'o'),
+              headRefName: `batch/${world.spec}`,
+              baseRefName: 'main',
+            },
+          ]
+        : [];
+
+    const intoBatch = [...(world?.open ?? [])].map(([pr, ticket]) => ({
+      ...pullRequestOpen(pr, ['factory'], 'claude'),
+      headRefName: `claude/issue-${ticket}-x`,
+      baseRefName: `batch/${world?.spec ?? 0}`,
+    }));
+
     return repository({
       pullRequests:
         cursor === null
@@ -121,6 +233,8 @@ function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<numbe
               pullRequestOpen(13, ['autofix'], 'o'),
               pullRequestOpen(14, ['enhancement'], 'someone'),
               pullRequestOpen(15, ['factory'], 'claude', [99]),
+              ...batchOpen,
+              ...intoBatch,
             ]),
     });
   }
@@ -228,6 +342,11 @@ function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<numbe
         number,
         createdAt: time(closes === undefined ? 4 : -200),
         author: { login: 'claude' },
+        baseRefName: [...(world?.open ?? []), ...(world?.merged ?? [])].some(
+          ([pr]) => pr === number,
+        )
+          ? `batch/${world?.spec ?? 0}`
+          : 'main',
         headRefOid: `h${number}`,
         mergeable: merge === null ? 'MERGEABLE' : 'UNKNOWN',
         mergeCommit: merge === null ? null : { oid: merge.oid },
@@ -238,7 +357,19 @@ function answerGraphql(query: string, variables: Read, refuse: ReadonlySet<numbe
   return { status: 404, body: { message: 'Not Found' } };
 }
 
-function answerRest(path: string, search: URLSearchParams): Answer {
+function answerRest(path: string, search: URLSearchParams, world: BatchWorld | null): Answer {
+  if (path === '/repos/o/r/git/matching-refs/heads/batch/') {
+    return {
+      body:
+        world === null || world.branch === null
+          ? []
+          : [{ ref: `refs/heads/batch/${world.spec}`, object: { sha: world.branch } }],
+    };
+  }
+
+  if (world?.branch !== null && path === `/repos/o/r/compare/main2...${world?.branch ?? ''}`)
+    return { body: { status: world?.compare ?? 'ahead' } };
+
   if (path === '/repos/o/r/actions/workflows/ci.yml/runs') {
     return {
       body: {
@@ -449,7 +580,10 @@ interface FakeGitHub {
 }
 
 /** A stand-in fetch for GitHub, refusing every read about the numbers in `refuse`. */
-function fakeGitHub(refuse: ReadonlySet<number> = new Set()): FakeGitHub {
+function fakeGitHub(
+  refuse: ReadonlySet<number> = new Set(),
+  world: BatchWorld | null = null,
+): FakeGitHub {
   const requests: string[] = [];
 
   const fakeFetch = async (
@@ -467,14 +601,19 @@ function fakeGitHub(refuse: ReadonlySet<number> = new Set()): FakeGitHub {
     if (url.pathname === '/graphql') {
       const request = new Read(parseJson(String(init?.body), 'request'), 'request');
 
-      answer = answerGraphql(request.field('query').text(), request.field('variables'), refuse);
+      answer = answerGraphql(
+        request.field('query').text(),
+        request.field('variables'),
+        refuse,
+        world,
+      );
     } else {
       const number = /\/issues\/(\d+)\//.exec(url.pathname)?.[1];
 
       answer =
         number !== undefined && refuse.has(Number(number))
           ? { status: 403, body: { message: 'Forbidden' } }
-          : answerRest(url.pathname, url.searchParams);
+          : answerRest(url.pathname, url.searchParams, world);
     }
 
     return new Response(JSON.stringify(answer.body), {
@@ -492,6 +631,7 @@ const options = {
   until: null,
   commits: 'head',
   mergedSince: new Date(time(0)),
+  batches: false,
 } as const;
 
 // Every closed Ticket here closed since `mergedSince` but #38.
@@ -571,9 +711,131 @@ test("the listing follows the pull requests' pages", async () => {
 
   assert.equal(
     requests.filter((request) => request.startsWith('POST /graphql')).length,
-    3,
-    'one issue page, two pull request pages',
+    4,
+    'one issue page, two pull request pages, and the closed Batch pull requests',
   );
+});
+
+describe('a Batch (ADR-0082)', () => {
+  // Spec #50: #10 is its Ticket being built, with its pull request #52 into batch/50; #51 merged
+  // into the branch as #53 and closed.
+  const world: BatchWorld = {
+    spec: 50,
+    tickets: [10],
+    closed: [51],
+    branch: 'b50',
+    compare: 'diverged',
+    open: new Map([[52, 10]]),
+    merged: new Map([[53, 51]]),
+  };
+
+  test("is listed by its branch as a Work item numbered as its Spec, and its Ticket's pull request by its branch's name", async () => {
+    const { github } = fakeGitHub(new Set(), world);
+    const listed = await listWorkItems(github, null);
+
+    assert.deepEqual(
+      listed.filter((ref) => ref.number === 10 || ref.number === 50),
+      [
+        {
+          number: 10,
+          ticket: 10,
+          pullRequest: 52,
+          merged: null,
+          batch: { spec: 50, branch: 'b50' },
+        },
+        {
+          number: 50,
+          ticket: null,
+          pullRequest: null,
+          merged: null,
+          batch: { spec: 50, branch: 'b50' },
+        },
+      ],
+    );
+    assert.ok(!listed.some((ref) => ref.number === 52), "the pull request is its Ticket's");
+  });
+
+  test('a Ticket whose pull request merged into the branch keeps it until the batch merger closes it', async () => {
+    const { github } = fakeGitHub(new Set(), {
+      ...world,
+      open: new Map(),
+      merged: new Map([[53, 10]]),
+    });
+
+    const ticket = (await listWorkItems(github, null)).find((ref) => ref.number === 10);
+
+    assert.equal(ticket?.pullRequest, 53);
+  });
+
+  test("without a branch it's listed only once batches are on, and a Retro's findings are in none", async () => {
+    const none = { ...world, branch: null, open: new Map(), merged: new Map() };
+
+    for (const [batches, w, expected] of [
+      [false, none, false],
+      [true, none, true],
+      [true, { ...none, retro: true }, false],
+    ] as const) {
+      const listed = await listWorkItems(fakeGitHub(new Set(), w).github, null, batches);
+
+      assert.equal(
+        listed.some((ref) => ref.number === 50),
+        expected,
+      );
+      assert.equal(listed.find((ref) => ref.number === 10)?.batch !== undefined, expected);
+    }
+  });
+
+  test("a Batch pull request closed without merging is its Batch's while the branch is left; a merged one until the window ends", async () => {
+    const closed = { ...world, batchPullRequest: { number: 60, state: 'CLOSED' } } as const;
+    const listed = await listWorkItems(fakeGitHub(new Set(), closed).github, null);
+
+    assert.equal(listed.find((ref) => ref.number === 50)?.pullRequest, 60);
+
+    const merged = {
+      ...world,
+      branch: null,
+      open: new Map(),
+      merged: new Map(),
+      batchPullRequest: { number: 60, state: 'MERGED', mergedAt: -60 },
+    } as const;
+
+    const recent = await listWorkItems(fakeGitHub(new Set(), merged).github, new Date(time(-120)));
+
+    assert.equal(recent.find((ref) => ref.number === 50)?.pullRequest, 60);
+
+    const old = await listWorkItems(fakeGitHub(new Set(), merged).github, new Date(time(0)));
+
+    assert.ok(!old.some((ref) => ref.number === 50));
+  });
+
+  test('observe reads the Batch: its Spec, Tickets and branch, and each Ticket its Batch and base', async () => {
+    const items = await gather(fakeGitHub(new Set(), world).github, options);
+    const at = new Date(time(30));
+    const batch = observe(readable(items, 50), at);
+
+    assert.deepEqual(batch.batch, {
+      known: true,
+      value: {
+        spec: 50,
+        specOpen: true,
+        held: false,
+        tickets: [
+          { number: 10, open: true, labels: ['ready'] },
+          { number: 51, open: false, labels: [] },
+        ],
+        branch: { head: 'b50', containsMain: { known: true, value: false } },
+      },
+    });
+    assert.deepEqual(batch.ticket, { known: true, value: null });
+    assert.equal(readSurface(readable(items, 50).surface).target, 50);
+
+    const ticket = observe(readable(items, 10), at);
+
+    assert.ok(ticket.ticket.known && ticket.pullRequest.known);
+    assert.deepEqual(ticket.ticket.value?.batch, { spec: 50, branch: 'b50' });
+    assert.equal(ticket.pullRequest.value?.base, 'batch/50');
+    assert.deepEqual(ticket.batch, { known: true, value: null });
+  });
 });
 
 test('one Work item is read whole, following every page, and trimmed to what observe reads', async () => {

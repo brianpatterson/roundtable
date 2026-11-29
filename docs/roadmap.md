@@ -298,9 +298,14 @@ Building blocks, in order:
       batch branch, merges each `reviewed` Ticket through its own gates, merges `main` in (a
       conflict goes to the Owner), and opens the batch pull request. A `batch/**` ruleset only
       the batch merger App and the Owner can write; Owner paths in `.github/factory/owner-paths`;
-      the switch `FACTORY_BATCHES`. In order: the Conductor's batch states (a factory Spec, built
-      to `main` before batches exist), the `.github/` side (the Owner's paths), the Owner's
-      setup (the App, its environment, the ruleset), then Phase 4 step 5b as the first Batch.
+      the switch `FACTORY_BATCHES`. Built by hand rather than as a factory Spec (2026-11-29): half
+      of it is under `.github/`, which the factory can't write, and the checks that keep the
+      Conductor and its wiring in step would have split the factory's tickets around the Owner's.
+      In order: ✅ the Conductor's batch states (behind the switch, no `batch-merge.yml` yet), the
+      Executor and its wiring (`batch-merge.yml`, the Owner's paths, the guard, `factory.yml`'s
+      base branch, `dispatch.sh --verify` and the Blockers in a Batch, `act`'s table), the
+      Owner's setup (the App, its environment, the ruleset), then Phase 4 step 5b as the first
+      Batch.
 
 ## Phase 4: The job-search workflow
 

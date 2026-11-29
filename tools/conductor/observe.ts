@@ -24,18 +24,21 @@ import {
   readMain,
   readMainCi,
   readMentions,
+  readBase,
   readMergeable,
   readPullRequest,
   readRuns,
   readStatuses,
   readTicket,
+  readTimeline,
   statusesOf,
 } from './evidence.ts';
-import { Missing } from './json.ts';
+import { Missing, Read } from './json.ts';
 import type { RawWorkItem } from './raw.ts';
 import type {
   ActiveRun,
   Attempts,
+  BatchState,
   BlockerState,
   CheckState,
   Closure,
@@ -48,6 +51,7 @@ import type {
   Ready,
   Review,
   RunsState,
+  TicketBatch,
   TicketState,
   WorkItemState,
 } from './state.ts';
@@ -248,6 +252,68 @@ function ticketAt(
         .map((blocker) => blockerAt(blocker, deployments, when))
         .filter((blocker): blocker is BlockerState => blocker !== null),
     ),
+    batch: ticketBatch(raw),
+  };
+}
+
+/**
+ * The Batch a Ticket is in, as `gather` read it now (ADR-0082). A fixture recorded without it, or a
+ * Ticket outside one, is in none. Throws `Missing` when it can't be read.
+ */
+function ticketBatch(raw: RawWorkItem): TicketBatch | null {
+  const batch = new Read(raw.batch ?? null, 'batch');
+
+  if (batch.absent() || batch.field('kind').text() !== 'ticket') return null;
+
+  const branch = batch.field('branch');
+
+  return {
+    spec: batch.field('spec').number(),
+    branch: branch.absent() ? null : branch.field('sha').text(),
+  };
+}
+
+/** GitHub's compare statuses of `main`'s head with a branch that contains it. */
+const CONTAINS = ['ahead', 'identical'];
+
+/**
+ * A Batch's own Work item's state, as `gather` read it now (ADR-0082); `null` for any other Work
+ * item. Throws `Missing` when it can't be read.
+ */
+function batchAt(raw: RawWorkItem, when: number): BatchState | null {
+  const batch = new Read(raw.batch ?? null, 'batch');
+
+  if (batch.absent() || batch.field('kind').text() !== 'batch') return null;
+
+  const spec = batch.field('issue');
+  const events = until(readTimeline(spec.field('timeline')), when);
+  const branch = batch.field('branch');
+  const compare = branch.absent() ? null : branch.field('compare').optionalText();
+
+  return {
+    spec: batch.field('spec').number(),
+    specOpen: openAfter(events),
+    held: labelsAfter(events).includes('needs-human'),
+    tickets: batch
+      .field('subIssues')
+      .items()
+      .map((ticket) => ({
+        number: ticket.field('number').number(),
+        open: ticket.field('state').text() === 'OPEN',
+        labels: ticket
+          .field('labels')
+          .items()
+          .map((label) => label.text()),
+      })),
+    branch: branch.absent()
+      ? null
+      : {
+          head: branch.field('sha').text(),
+          containsMain:
+            compare === null
+              ? { known: false, missing: "whether it contains main's head wasn't read" }
+              : { known: true, value: CONTAINS.includes(compare) },
+        },
   };
 }
 
@@ -506,6 +572,7 @@ function pullRequestAt(
     number: pr.number,
     author: pr.author ?? '',
     status: mergedEvent !== undefined ? 'merged' : openAfter(events) ? 'open' : 'closed',
+    base: readBase(raw),
     merged:
       mergedEvent === undefined || merged === null
         ? null
@@ -599,6 +666,7 @@ export function observe(raw: RawWorkItem, at: Date): WorkItemState {
       runs: missing,
       main: missing,
       mainCi: missing,
+      batch: missing,
     };
   }
 
@@ -613,5 +681,6 @@ export function observe(raw: RawWorkItem, at: Date): WorkItemState {
     runs: fact(() => runsAt(raw, when)),
     main: fact(() => mainAt(raw, when)),
     mainCi: fact(() => mainCiAt(raw, when)),
+    batch: fact(() => batchAt(raw, when)),
   };
 }
