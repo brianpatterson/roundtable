@@ -1,7 +1,7 @@
 // The migration check (ADR-0073). The rules are judged against a made-up `main` schema; the
 // scratch database, the real migrations and the whole check (on a throwaway git repository) run
 // against Postgres next to the tests' database.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { symlinkSync } from 'node:fs';
@@ -14,6 +14,7 @@ import {
   closePool,
   judgeMigrations,
   readSchema,
+  report,
   scratchDatabaseName,
   UnreadableRef,
   withScratchDatabase,
@@ -316,6 +317,44 @@ describe('withScratchDatabase', () => {
     expect(await databaseExists(name)).toBe(false);
   });
 
+  it('replaces a scratch database an earlier run left behind', async () => {
+    const admin = new pg.Client({ connectionString: sharedTestDatabase });
+
+    await admin.connect();
+
+    try {
+      await admin.query(`create database ${admin.escapeIdentifier(name)}`);
+    } finally {
+      await admin.end();
+    }
+
+    expect(await withScratchDatabase(sharedTestDatabase, async () => 'ran')).toBe('ran');
+    expect(await databaseExists(name)).toBe(false);
+  });
+
+  it('closes its own connection to the test database', async () => {
+    const applicationName = `roundtable-scratch-admin-${process.pid}`;
+    const labeled = new URL(sharedTestDatabase);
+
+    labeled.searchParams.set('application_name', applicationName);
+    await withScratchDatabase(labeled.href, async () => undefined);
+
+    const admin = new pg.Client({ connectionString: sharedTestDatabase });
+
+    await admin.connect();
+
+    try {
+      const { rowCount } = await admin.query(
+        'select 1 from pg_stat_activity where application_name = $1',
+        [applicationName],
+      );
+
+      expect(rowCount).toBe(0);
+    } finally {
+      await admin.end();
+    }
+  });
+
   it('waits for a connection still closing before it drops the database', async () => {
     const errors: Error[] = [];
     let ended: Promise<void> = Promise.resolve();
@@ -359,6 +398,53 @@ describe('closePool', () => {
     } finally {
       await admin.end();
     }
+  });
+
+  it('resolves only after the pool has let go of every connection', async () => {
+    const { pool } = createDb(Redacted.make(sharedTestDatabase), 'roundtable-close-pool-removed');
+    const held = await Promise.all([pool.connect(), pool.connect()]);
+    let removed = 0;
+
+    pool.on('remove', () => {
+      removed += 1;
+    });
+
+    for (const client of held) client.release();
+
+    await closePool(pool);
+
+    expect(removed).toBe(2);
+  });
+
+  it('resolves at once for a pool that never connected', async () => {
+    const { pool } = createDb(Redacted.make(sharedTestDatabase), 'roundtable-close-pool-unused');
+
+    await expect(closePool(pool)).resolves.toBeUndefined();
+  });
+});
+
+describe('report', () => {
+  it('prints each statement on one line, its whitespace collapsed to single spaces', () => {
+    const { output } = report(
+      [{ name: '20270101000000_drop', sql: '' }],
+      [
+        {
+          migration: '20270101000000_drop',
+          statement: 'ALTER TABLE "rounds"\n\tDROP COLUMN   "legacy"',
+          reason: 'Drops column rounds.legacy.',
+        },
+      ],
+    );
+
+    expect(output).toBe(
+      [
+        'Migration check (ADR-0073): 1 problem in 1 new migration.',
+        '',
+        '20270101000000_drop:',
+        '  ALTER TABLE "rounds" DROP COLUMN "legacy"',
+        '  Drops column rounds.legacy.',
+      ].join('\n'),
+    );
   });
 });
 
@@ -522,6 +608,55 @@ describe('checkMigrations', () => {
     expect((await check(folder)).code).toBe(1);
   });
 
+  it('reads a merged migration larger than a megabyte', async () => {
+    const padding = `-- ${'x'.repeat(2 * 1024 * 1024)}\n`;
+    const { folder } = repository({ '20270101000000_create_rounds': padding + createRounds });
+
+    expect((await check(folder)).code).toBe(0);
+  });
+
+  it('judges every migration as new when main has no migrations folder yet', async () => {
+    const { folder, add } = repository({});
+
+    add('20270101000000_create_rounds', createRounds);
+
+    expect(await check(folder)).toEqual({
+      code: 0,
+      output:
+        "Migration check: 1 new migration, nothing the previous release can't live with, " +
+        'and the deploy applies them pre then post.',
+    });
+  });
+
+  describe('its temporary folders', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('leaves none behind', async () => {
+      const { folder, add } = repository({ '20270101000000_create_rounds': createRounds });
+      const dir = mkdtempSync(join(fixtureRoot, 'tmp-'));
+
+      add('20270102000000_add_notes', 'ALTER TABLE "rounds" ADD COLUMN "notes" text;');
+      // os.tmpdir() reads TMPDIR, so the check's folders land where the test can see them.
+      vi.stubEnv('TMPDIR', dir);
+
+      expect((await check(folder)).code).toBe(0);
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  });
+
+  it('connects to the scratch database as roundtable-migration-check', async () => {
+    const { folder, add } = repository({ '20270101000000_create_rounds': createRounds });
+
+    add(
+      '20270102000000_whoami',
+      "DO $$ BEGIN RAISE EXCEPTION 'connected as %', current_setting('application_name'); END $$;",
+    );
+
+    expect((await check(folder)).output).toContain('connected as roundtable-migration-check.');
+  });
+
   describe("the deploy's replay", () => {
     const scratch = scratchDatabaseName(sharedTestDatabase);
 
@@ -678,7 +813,34 @@ describe('checkMigrations', () => {
           '  Fails in the post phase of the deploy\'s replay: column "missing" of relation "rounds" does not exist.',
         ].join('\n'),
       );
+      expect(result.output).toContain(
+        'It runs after every pre-deploy migration, as the deploy will: fix it so it applies there.',
+      );
       expect(await databaseExists(scratch)).toBe(false);
+    });
+
+    it('names the phase when the failed statement is in none of the new migrations', async () => {
+      const { folder, add } = repository({ '20270101000000_create_rounds': createRounds });
+
+      // Drizzle's own record of the migration then fails, a statement no migration holds.
+      add('20270102000000_drop_drizzle', 'DROP SCHEMA "drizzle" CASCADE;');
+
+      const result = await check(folder);
+
+      expect(result.code).toBe(1);
+      expect(result.output).toContain('\na new pre-deploy migration:\n');
+      expect(result.output).toContain("Fails in the pre phase of the deploy's replay");
+    });
+
+    it('checks only the post-deploy migrations for drops of a column still required', async () => {
+      const { folder, add } = repository({ '20270101000000_create_rounds': createRounds });
+
+      // Pre drops a new table's NOT NULL column and adds it back: nothing waits for post.
+      add('20270102000000_create_notes', 'CREATE TABLE "notes" ("body" text NOT NULL);');
+      add('20270103000000_drop_body', 'ALTER TABLE "notes" DROP COLUMN "body";');
+      add('20270104000000_body_again', 'ALTER TABLE "notes" ADD COLUMN "body" text NOT NULL;');
+
+      expect((await check(folder)).code).toBe(0);
     });
 
     it('runs post after pre, so a post-deploy migration sees what pre added', async () => {
@@ -698,6 +860,9 @@ describe('checkMigrations', () => {
     const failure = check(folder, 'origin/main');
 
     await expect(failure).rejects.toBeInstanceOf(UnreadableRef);
-    await expect(failure).rejects.toThrow('git fetch origin main');
+    await expect(failure).rejects.toThrow(
+      "The migration check can't read origin/main, so it can't tell which migrations are new. " +
+        'Fetch it first: git fetch origin main.',
+    );
   });
 });
