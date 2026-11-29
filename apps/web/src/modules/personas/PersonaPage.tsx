@@ -66,6 +66,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
   const [focusMoves, setFocusMoves] = useState(0);
 
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the button always renders, so the ref is set when the effect runs
     if (focusMoves > 0) archiveButtonRef.current?.focus();
   }, [focusMoves]);
 
@@ -80,6 +81,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
   });
 
   const [renaming, setRenaming] = useState(false);
+  // Stryker disable next-line StringLiteral: askToRename sets the name before the dialog opens, so this one never shows
   const [newName, setNewName] = useState('');
   const [renameProblem, setRenameProblem] = useState<string>();
 
@@ -109,6 +111,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
 
     setRenameProblem(why);
 
+    // Stryker disable next-line MethodExpression: the typed client trims the name as it encodes it
     if (!why) rename.mutate(newName.trim());
   };
 
