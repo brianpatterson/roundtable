@@ -10,7 +10,9 @@
 #   own check (`dispatch.sh --verify`), and at most two builds;
 # - on a pull request: it's open, not `needs-human` (nor its Ticket), still at the commit the
 #   Conductor decided on, and for a CI fix, Rework or conflict, under the two Attempts that
-#   `attempt.sh next` counts from the factory's own comments.
+#   `attempt.sh next` counts from the factory's own comments;
+# - a batch merger's step (ADR-0082): not `needs-human`. batch-merge.sh reads every gate of its
+#   step itself, on the head it was started for.
 #
 # A head that moved, or a Work item already `needs-human`, is a race, not a fault: it prints why
 # and leaves `ok` unset, and the Executor does nothing. Anything else refused is the Conductor
@@ -48,12 +50,15 @@ skip() {
   exit 0
 }
 
-case "$kind" in build | ci-fix | review | rework | conflict | mention) ;; *) refuse "\`$kind\` isn't a kind of Executor" ;; esac
+case "$kind" in
+  build | ci-fix | review | rework | conflict | mention | batch-open | batch-merge | batch-update | batch-pr) ;;
+  *) refuse "\`$kind\` isn't a kind of Executor" ;;
+esac
 [[ "$item" =~ ^[1-9][0-9]*$ ]] || refuse "\`$item\` isn't a Work item's number"
 [[ -z "$sha" || "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "\`$sha\` isn't a commit"
 [[ -z "$attempt" || "$attempt" =~ ^([1-9]|minor)$ ]] || refuse "\`$attempt\` isn't an Attempt"
-if [ "$kind" = build ]; then
-  [ -z "$sha" ] || refuse "a build is started before there's a pull request, not at a commit"
+if [ "$kind" = build ] || [ "$kind" = batch-open ]; then
+  [ -z "$sha" ] || refuse "a $kind Executor is started before there's a branch, not at a commit"
 else
   [ -n "$sha" ] || refuse "a $kind Executor needs the commit it was started for"
 fi
@@ -65,13 +70,25 @@ since=$(date -u -d "@$((${NOW:-$(date +%s)} - 86400))" +%Y-%m-%dT%H:%M:%SZ 2>/de
   date -u -r "$((${NOW:-$(date +%s)} - 86400))" +%Y-%m-%dT%H:%M:%SZ)
 names=$("$GH" api "repos/$repo/actions/runs?event=workflow_dispatch&created=%3E%3D$since&per_page=100" \
   --paginate --jq '.workflow_runs[].display_title') || refuse "GitHub couldn't list the recent runs, so the dispatch budget can't be checked"
-pattern='^(build|ci-fix|review|rework|conflict|mention) #[1-9][0-9]* ([0-9a-f]{7}|-)$'
+pattern='^(build|ci-fix|review|rework|conflict|mention|batch-open|batch-merge|batch-update|batch-pr) #[1-9][0-9]* ([0-9a-f]{7}|-)$'
 all=$(grep -cE "$pattern" <<<"$names" || true)
 mine=$(grep -E "$pattern" <<<"$names" | grep -cE "^[a-z-]+ #$item " || true)
 [ "$mine" -le "$BUDGET_ITEM" ] || refuse "it has had $mine Executor runs in 24 hours, past the dispatch budget of $BUDGET_ITEM (ADR-0076)"
 [ "$all" -le "$BUDGET_ALL" ] || refuse "the factory has started $all Executor runs in 24 hours, past the dispatch budget of $BUDGET_ALL (ADR-0076)"
 
 labels_of() { "$GH" issue view "$1" -R "$repo" --json labels --jq '[.labels[].name] | join(" ")'; }
+
+# The batch merger's steps: it reads its gates itself (batch-merge.sh).
+case "$kind" in
+  batch-*)
+    [ -z "$attempt" ] || refuse "a $kind Executor isn't an Attempt"
+    case " $(labels_of "$item") " in *" needs-human "*) skip "it's waiting for the Owner (\`needs-human\`)" ;; esac
+    output ok=true
+    output "sha=$sha"
+    echo "Verified $kind #$item${sha:+ at ${sha:0:7}}."
+    exit 0
+    ;;
+esac
 
 if [ "$kind" = build ]; then
   [ "${attempt:-1}" -le 2 ] 2>/dev/null || refuse "a Ticket gets two builds, and this would be build $attempt (ADR-0075)"

@@ -113,7 +113,9 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     branch is handed over: the resolver merges only `main`. Merged into the branch, it's `merged`,
     frees the build slot at once and has `building` taken off, and is never handed over waiting
     for a deploy: its Batch carries that. The next to build in a Spec whose branch isn't open
-    waits while its Batch opens it.
+    waits while its Batch opens it. A Blocker the batch merger closed into the Ticket's own Batch
+    counts as done; one merged into another Batch counts once its squash commit is Deployed.
+    `decide` doesn't read the Owner paths: the batch merger checks them, and hands the Ticket over.
   - **A Batch** (the Spec's number, ADR-0082), in order: handed over on its Spec or its pull
     request waits for the Owner; its pull request merged into `main` is `merged` until Deployed,
     as a Ticket's; closed without merging, the factory leaves it. Without a branch, with batches
@@ -174,18 +176,18 @@ write.
 `act` starts each kind of Executor by `workflow_dispatch` of one workflow, on `main`. The table is
 `WORKFLOWS` in `act.ts`, and the Owner's wiring must match it:
 
-| Kind       | Workflow                |
-| ---------- | ----------------------- |
-| `build`    | `factory.yml`           |
-| `ci-fix`   | `factory.yml`           |
-| `review`   | `review.yml`            |
-| `rework`   | `rework.yml`            |
-| `conflict` | `resolve-conflicts.yml` |
-| `mention`  | `factory.yml`           |
-
-The batch merger's kinds, `batch-open`, `batch-merge`, `batch-update` and `batch-pr`, map to no
-workflow until `batch-merge.yml` exists (ADR-0082): `act` refuses to start one, saying so, and
-`run` exits 1. None is decided while batches are off and no `batch/*` branch exists.
+| Kind           | Workflow                |
+| -------------- | ----------------------- |
+| `build`        | `factory.yml`           |
+| `ci-fix`       | `factory.yml`           |
+| `review`       | `review.yml`            |
+| `rework`       | `rework.yml`            |
+| `conflict`     | `resolve-conflicts.yml` |
+| `mention`      | `factory.yml`           |
+| `batch-open`   | `batch-merge.yml`       |
+| `batch-merge`  | `batch-merge.yml`       |
+| `batch-update` | `batch-merge.yml`       |
+| `batch-pr`     | `batch-merge.yml`       |
 
 Every start sends five string inputs:
 
@@ -227,7 +229,7 @@ each, so it still can't show another Ticket's deploy freeing the slot (`known-fa
 | Part          | From GitHub                                                                                                                                                                                                                                                       | `observe` reads it for                                                                                 |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `ticket`      | the issue's `number`, `createdAt`, author; its timeline's labeled, unlabeled, renamed, closed (and what closed it) and reopened events; its `userContentEdits`; the dispatcher's comments, cut to the marker and one line                                         | labels, Approval, held, `building`, open or closed at `at` (the recorder reads the dispatcher's queue) |
-| `blockers`    | each issue in `blockedBy`, with the same timeline                                                                                                                                                                                                                 | each Blocker open, merged or closed unmerged, Deployed and held at `at`                                |
+| `blockers`    | each issue in `blockedBy`, with the same timeline, and the batch merger's closing comment cut to its marker and the line after it                                                                                                                                 | each Blocker open, merged (into a Batch, too) or closed unmerged, Deployed and held at `at`            |
 | `pullRequest` | `number`, `createdAt`, author, the branch it merges into (`main` in a fixture without it), `mergeable`, merge commit; each commit's `oid`, `committedDate` and authors' logins; its labeled, unlabeled, closed, reopened and merged events                        | head, labels, merged, Attempts' human commits, mergeability                                            |
 | `checks`      | each check run's `name`, `status`, `conclusion`, `started_at`, `completed_at`, on the head (or, for a history fixture, every commit)                                                                                                                              | each check's status at `at`                                                                            |
 | `statuses`    | each commit status's `context`, `state`, `description`, `created_at`, on the same commits                                                                                                                                                                         | statuses at `at`, and a past Review from the `factory` status                                          |
@@ -423,9 +425,23 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
     deployed) and at most two builds;
   - on a pull request, open and at the head it was started for, not `needs-human`, and under the
     Attempts `attempt.sh next` counts;
-  - an answer to `@claude` only on the factory's own pull request (ADR-0034).
+  - an answer to `@claude` only on the factory's own pull request (ADR-0034);
+  - for the batch merger's steps, not `needs-human`: `batch-merge.sh` reads every gate of its
+    step itself.
 
   Then it runs the agent job today's selector feeds, and ends by dispatching `conductor.yml`.
+
+- **`batch-merge.yml`** is the batch merger (ADR-0082), the one Executor with no agent:
+  `.github/factory/batch-merge.sh` from `main` opens a Batch branch, merges a Ticket's pull
+  request into it once every gate passes on its head (its checks, `main`'s required ones and the
+  browser tests among them; a ✅ Ready Review of that head; the Owner's Approval; no `user-report`;
+  no Owner path from `.github/factory/owner-paths`; only migrations `drizzle-kit generate`
+  writes), merges `main` into it when `main` is clean to merge, and opens the Batch pull request.
+  It closes a merged Ticket with the `<!-- factory-batch-merged -->` comment Evidence reads, and
+  hands over what the Owner must settle. Its writes to a Batch branch use the batch merger App's
+  token, from the `batch-merge` environment.
+- **`factory.yml`'s build** starts a Ticket whose Spec has a Batch branch on that branch, tells
+  the agent its base, and opens the fallback pull request against it.
 
 - **The `FACTORY_CONDUCTOR` repository variable:** `on` runs the Conductor and the dispatch paths,
   and turns today's deciding paths off (the gate, `verify`, `select-fix`, Rework's and the
@@ -434,8 +450,10 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   doesn't see ([ADR-0079](../../docs/adr/0079-owner-pull-requests-outside-the-conductor.md)). While
   it's on, the Conductor alone sets the `factory` status on its Work items. Unset or `off` is
   today's factory.
-- **`test-conductor-wiring.sh`** fails if `WORKFLOWS`, `act`'s inputs or the budget drift from the
-  workflows.
+- **The `FACTORY_BATCHES` repository variable:** `conductor.yml` passes it to the Conductor; `on`
+  opens a Spec's Batch branch before its first build.
+- **`test-conductor-wiring.sh`** fails if `WORKFLOWS`, `act`'s inputs, the run names the guard
+  counts, the budget or the switches drift from the workflows.
 
 ### Switching it on
 
@@ -446,3 +464,18 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
    watch one Ticket go through.
 4. Set it to `off` to go back. Today's workflows pick up from what GitHub shows, as the Conductor
    does.
+
+### Switching batches on
+
+With the Conductor on (ADR-0082):
+
+1. Create the batch merger, a GitHub App of the Owner's with Contents and Pull requests write, and
+   install it on this repository only.
+2. Create the `batch-merge` environment, admitting only `main`, with the App's private key as the
+   secret `BATCH_MERGER_PRIVATE_KEY` and its client ID as the variable `BATCH_MERGER_CLIENT_ID`.
+3. Add a ruleset on `batch/**`: restrict creations, updates and deletions, and block force pushes,
+   with the batch merger App and the Owner as its only bypass actors.
+4. Between Specs (no Ticket of an open Spec built yet), set `FACTORY_BATCHES` to `on`. The next
+   Spec's first build opens its Batch branch.
+5. Set it to `off` to stop opening new Batches. An open one still collects its Tickets; to drop
+   it, close its Batch pull request or delete its branch, and reopen its closed Tickets.

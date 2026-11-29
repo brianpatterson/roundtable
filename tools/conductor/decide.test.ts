@@ -66,6 +66,7 @@ const blocker = (number: number, patch: Partial<BlockerState> = {}): BlockerStat
   deployed: known(false),
   held: null,
   labels: ['ready'],
+  batch: null,
   ...patch,
 });
 
@@ -1300,6 +1301,22 @@ describe('a Batch (ADR-0082)', () => {
 });
 
 describe('a Ticket in a Batch (ADR-0082)', () => {
+  test('a Blocker merged into its own Batch is done; one merged into another waits for that Batch to deploy', () => {
+    const withBlocker = (patch: Partial<BlockerState>) =>
+      withTicket({
+        batch: { spec: 50, branch: HEAD },
+        blockers: known([blocker(3, { status: 'merged', deployed: known(false), ...patch })]),
+      });
+
+    expect(withBlocker({ batch: 50 }), 'building: start build');
+
+    const other = one(withBlocker({ batch: 60 }));
+
+    assert.equal(outcome(other), 'waiting: nothing');
+    assert.match(other.reason, /blocked by #3, until each is merged and Deployed/);
+    expect(withBlocker({ batch: 60, deployed: known(true) }), 'building: start build');
+  });
+
   const intoBatch = (patch: Partial<PullRequestState> = {}, rest: Partial<WorkItemState> = {}) =>
     onPr({ base: 'batch/50', ...patch }, rest);
 

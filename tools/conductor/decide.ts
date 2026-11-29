@@ -6,6 +6,7 @@ import type { Policy } from './policy.ts';
 import type { RunKind } from './run-name.ts';
 import type {
   BatchState,
+  BlockerState,
   CheckState,
   Fact,
   FinishedRun,
@@ -370,8 +371,14 @@ function beforePullRequest(context: Context, ticket: TicketState): Pending {
     );
   }
 
+  // A Blocker merged into this Ticket's own Batch is done: they deploy together (ADR-0082).
+  const inBatch = (blocker: BlockerState): boolean =>
+    blocker.status === 'merged' && blocker.batch !== null && blocker.batch === ticket.batch?.spec;
+
   const waitingOn = blockers.filter(
-    (blocker) => blocker.status === 'open' || !blocker.deployed.known || !blocker.deployed.value,
+    (blocker) =>
+      !inBatch(blocker) &&
+      (blocker.status === 'open' || !blocker.deployed.known || !blocker.deployed.value),
   );
 
   if (waitingOn.length > 0) {

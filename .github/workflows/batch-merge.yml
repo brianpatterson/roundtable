@@ -1,0 +1,137 @@
+# The batch merger (ADR-0082): the Executor of a Batch's steps, which only the Conductor starts, by
+# `workflow_dispatch` (tools/conductor/act.ts): open a Spec's Batch branch from main (`batch-open`),
+# squash-merge a reviewed Ticket's pull request into it once every gate passes on its head
+# (`batch-merge`), merge main into it as main moves (`batch-update`), and open its Batch pull request
+# once every Ticket is closed (`batch-pr`). The steps and gates are main's batch-merge.sh.
+#
+# No agent, and no code from a branch runs: a `workflow_dispatch` runs this file from main, the
+# checkout is main's `.github/factory`, and `batch-update` merges with git alone in a repository of
+# its own. The batch merger App's key, the one credential the `batch/**` ruleset lets write a Batch
+# branch, is only in the `batch-merge` environment, which admits only main and is used by this job
+# alone (ADR-0074).
+name: Batch merge
+# The Conductor names the run `<kind> #<item> <sha7>` (tools/conductor/run-name.ts), which is how it
+# sees one queued or running.
+run-name: ${{ inputs.name }}
+
+on:
+  # The Conductor's (tools/conductor/act.ts): its Executors take these five, all strings.
+  workflow_dispatch:
+    inputs:
+      item:
+        description: The Work item (the Spec's number, or the Ticket's for batch-merge)
+        type: string
+        required: true
+      kind:
+        description: batch-open, batch-merge, batch-update or batch-pr
+        type: string
+        required: true
+      sha:
+        description: The head it was started for (the pull request's, or the Batch branch's), empty for batch-open
+        type: string
+        required: false
+      attempt:
+        description: Empty, since none of these is an Attempt
+        type: string
+        required: false
+      name:
+        description: The run's name, `<kind> #<item> <sha7>`
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# One step at a time across every Batch: two merges into one branch, or a merge and an update,
+# would race for its head. Never cancelled part-way through.
+concurrency:
+  group: batch-merge
+  cancel-in-progress: false
+
+jobs:
+  # The Executor's own guards (ADR-0075, ADR-0076): the dispatch budget, and not `needs-human`.
+  guard:
+    if: vars.FACTORY_CONDUCTOR == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # hands a refused Work item over
+      actions: read # counts the dispatch budget
+    outputs:
+      ok: ${{ steps.guard.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/factory
+      - id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ inputs.kind }}
+          ITEM: ${{ inputs.item }}
+          SHA: ${{ inputs.sha }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: .github/factory/executor-guard.sh "$KIND" "$ITEM" "$SHA" "$ATTEMPT"
+
+  merge:
+    needs: guard
+    if: needs.guard.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: batch-merge
+    permissions:
+      contents: read # the refs and compares it reads; its writes use the batch merger's token
+      issues: write # the marked comment that closes a Ticket, the close, and a hand-over
+      pull-requests: read # the Ticket's pull request, its files and the reviewer's comment
+      checks: read # the check runs on the head
+      actions: read # dispatch.sh --state reads the latest deploy
+    steps:
+      # main's copy, never a branch's.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/factory
+      # The batch merger App's token, for the writes that must start workflows (CI on a Batch
+      # branch and its pull request) and that the `batch/**` ruleset lets only it make.
+      - id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.BATCH_MERGER_CLIENT_ID }}
+          private-key: ${{ secrets.BATCH_MERGER_PRIVATE_KEY }}
+          # Only what its steps write: branches and merges, and the Batch pull request.
+          permission-contents: write
+          permission-pull-requests: write
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BATCH_MERGER_TOKEN: ${{ steps.token.outputs.token }}
+          KIND: ${{ inputs.kind }}
+          ITEM: ${{ inputs.item }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          case "$KIND" in
+            batch-open) step=open ;;
+            batch-merge) step=merge ;;
+            batch-update) step=update ;;
+            batch-pr) step=pr ;;
+            *)
+              echo "::error::$KIND isn't a step of the batch merger."
+              exit 1
+              ;;
+          esac
+          .github/factory/batch-merge.sh "$step" "$ITEM" ${SHA:+"$SHA"}
+
+  # The Conductor decides again once this ends, whatever happened.
+  wake:
+    needs: [guard, merge]
+    if: always() && vars.FACTORY_CONDUCTOR == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts conductor.yml
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run conductor.yml -R "$GITHUB_REPOSITORY" --ref main

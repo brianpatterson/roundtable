@@ -1,0 +1,45 @@
+# Owner paths (ADR-0074, ADR-0082): a Ticket whose pull request changes one of these never merges
+# into its Batch without the Owner. batch-merge.sh reads this file from main, so a pull request
+# can't loosen it in the same diff. What configures a gate, the supply chain, authentication,
+# what runs in production outside a module's own code, and the Conductor itself.
+#
+# Each line is an extended regular expression a changed file's path is matched against:
+#   + <regex>   an Owner path
+#   - <regex>   not one, where the rule below would make it one
+# A file no `+` line names is still an Owner path when it's at the repository's root, at the root
+# of an app or a package (apps/<x>/<file>, packages/<x>/<file>), or in scripts/ or tools/, unless a
+# `-` line names it: a new config file is never merged unseen.
+
+# Gates
++ ^scripts/
++ ^tools/
++ ^\.oxlintrc\.json$
++ ^apps/[^/]+/(vitest|playwright)\.config\.ts$
++ ^apps/[^/]+/stryker[^/]*$
++ ^apps/web/e2e/support\.ts$
++ ^\.github/
++ ^\.claude/
++ ^CLAUDE\.md$
+
+# The supply chain
++ (^|/)package\.json$
++ ^pnpm-lock\.yaml$
++ ^pnpm-workspace\.yaml$
++ (^|/)\.npmrc$
+
+# Authentication
++ ^apps/api/src/modules/identity/
+
+# What runs in production
++ ^apps/api/src/(server|main|migrate)\.ts$
++ ^apps/api/src/platform/
++ ^apps/api/(build|drizzle\.config)\.ts$
++ ^apps/web/(vite\.config\.ts|index\.html|Caddyfile)$
++ ^apps/[^/]+/Dockerfile$
++ ^compose\.prod\.yml$
++ ^deploy/
++ ^infra/
+
+# At the root, but no gate
+- ^GLOSSARY\.md$
+- ^README\.md$

@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+# Checks the batch merger (ADR-0082): which Ticket pull requests batch-merge.sh merges into their
+# Batch, waits on or hands to the Owner, and its other steps (open, update, pr), against a stand-in
+# gh and dispatcher and a local origin. Run from anywhere: .github/factory/test-batch-merge.sh
+# shellcheck source=.github/factory/testlib.sh
+. "$(dirname "$0")/testlib.sh"
+
+# The stand-in dispatcher: `--state <n>` prints state-<n>.json.
+cat >"$work/dispatch.sh" <<SH
+#!/usr/bin/env bash
+cat "$work/state-\$2.json"
+SH
+chmod +x "$work/dispatch.sh"
+
+# Each write is recorded with the token it was made with: `merger` is the batch merger App's.
+fake_gh <<'ROUTES'
+  "api -X PUT repos/o/r/pulls/"*"/merge"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls"; answer merge.json ;;
+  "api -X POST"* | "pr create"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls" ;;
+  "issue view 50 -R o/r --json state"*) answer spec-state.json ;;
+  "issue view "*"--json labels"*) answer "labels-$3.json" ;;
+  "api repos/o/r/git/ref/heads/batch/"*) answer "ref-${2##*/}.json" ;;
+  "api repos/o/r/commits/main"*) answer main.json ;;
+  "api graphql"*"parent"*) answer parent.json ;;
+  "api graphql"*"subIssues"*) answer sub-issues.json ;;
+  "api --paginate repos/o/r/pulls?state=open&base=batch/50"*) answer pulls.json ;;
+  "api --paginate repos/o/r/pulls/"*"/files"*) answer files.json ;;
+  "api repos/o/r/pulls/"*) answer "pr-${2##*/}.json" ;;
+  "api repos/o/r/rules/branches/main"*) answer rules.json ;;
+  "api --paginate repos/o/r/commits/"*"/check-runs"*) answer checks.json ;;
+  "api --paginate repos/o/r/issues/"*"/comments"*) n=${3#repos/o/r/issues/}; answer "comments-${n%%/*}.json" ;;
+  "pr list"*) answer pr-list.json ;;
+ROUTES
+
+SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+MERGED=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+# labeled <issue> <names as a JSON list>: its labels, as GitHub lists them.
+labeled() { jq -n --argjson names "$2" '{labels: [$names[] | {name: .}]}' >"$work/labels-$1.json"; }
+
+# Ticket #10 of Spec #50, its pull request #52 into batch/50 at SHA, passing every gate; each case
+# then breaks one.
+good() {
+  rm -f "$work"/*.json
+  jq -n '{open:true,ready:{approved:true,nightly:false},edited_after_ready:false,held:null}' >"$work/state-10.json"
+  labeled 10 '["ready","building","enhancement"]'
+  labeled 50 '[]'
+  echo '{"data":{"repository":{"issue":{"parent":{"number":50,"labels":{"nodes":[]}}}}}}' >"$work/parent.json"
+  jq -n --arg sha "$SHA" '[{number:52,head:{ref:"claude/issue-10-documents"}},{number:51,head:{ref:"claude/issue-11-other"}}]' >"$work/pulls.json"
+  jq -n --arg sha "$SHA" '{number:52,draft:false,mergeable:true,user:{login:"claude[bot]"},labels:[{name:"factory"}],
+    head:{ref:"claude/issue-10-documents",sha:$sha,repo:{full_name:"o/r"}}}' >"$work/pr-52.json"
+  jq -n '[{filename:"apps/api/src/modules/personas/documents.ts",status:"added",patch:"+export const x = 1;"},
+    {filename:"apps/api/drizzle/20261201120000_documents/migration.sql",status:"added",patch:"@@ -0,0 +1 @@\n+CREATE TABLE \"documents\" (\"id\" uuid PRIMARY KEY);"},
+    {filename:"apps/api/drizzle/20261201120000_documents/snapshot.json",status:"added",patch:"+{}"},
+    {filename:"GLOSSARY.md",status:"modified",patch:"+- **Document**"}]' >"$work/files.json"
+  echo '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"check"},{"context":"analyze (javascript-typescript)"}]}},{"type":"deletion"}]' >"$work/rules.json"
+  echo '{"check_runs":[{"name":"check","status":"completed","conclusion":"success"},{"name":"analyze (javascript-typescript)","status":"completed","conclusion":"success"},{"name":"browser (desktop)","status":"completed","conclusion":"success"},{"name":"mutation","status":"completed","conclusion":"skipped"}]}' >"$work/checks.json"
+  jq -n --arg b "$(printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n<sub>Commit %s, reviewed by the factory.</sub>' "$SHA")" \
+    '[{user:{login:"github-actions[bot]"},body:"<!-- factory-review -->\n### Factory review: ✋ Changes needed\n\n<sub>Commit old,</sub>"},
+      {user:{login:"github-actions[bot]"},body:$b}]' >"$work/comments-52.json"
+  echo '[]' >"$work/comments-10.json"
+  echo '[]' >"$work/comments-50.json"
+  jq -n --arg sha "$MERGED" '{sha:$sha}' >"$work/merge.json"
+}
+edit() { jq "$2" "$work/$1" >"$work/edit.json" && mv "$work/edit.json" "$work/$1"; }
+
+run() {
+  : >"$work/calls"
+  GITHUB_REPOSITORY=o/r GH=$work/gh GH_TOKEN=job BATCH_MERGER_TOKEN=merger DISPATCH_SH=$work/dispatch.sh \
+    "$here/batch-merge.sh" "$@" 2>&1
+}
+calls() { cat "$work/calls"; }
+
+# --- merge ---
+
+good
+output=$(run merge 10 "$SHA")
+expect_in "every gate holds: merge" "$output" "#10: merged #52 into batch/50 as bbbbbbb"
+expect_in "as the batch merger, squashed, at the head every gate was read on" "$(calls)" \
+  "merger api -X PUT repos/o/r/pulls/52/merge -f merge_method=squash -f sha=$SHA"
+expect_in "closes the Ticket with the marked comment naming the squash commit" "$(calls)" \
+  "issue comment 10 -R o/r --body <!-- factory-batch-merged -->
+Merged into batch/50 as $MERGED, from #52."
+expect_in "as completed" "$(calls)" "issue close 10 -R o/r --reason completed"
+expect_in "and takes building off" "$(calls)" "issue edit 10 -R o/r --remove-label building"
+
+# A step that may still pass is left for the Conductor to ask again, with nothing written.
+waits() { # waits <what> <expected output>
+  local output
+  output=$(run merge 10 "$SHA")
+  expect_in "$1" "$output" "$2"
+  expect "$1: nothing written" "" "$(calls)"
+}
+good
+edit checks.json '.check_runs[0].status = "in_progress" | .check_runs[0].conclusion = null'
+waits "a check still running" "#10: wait (checks on aaaaaaa are still running"
+good
+edit checks.json 'del(.check_runs[1])'
+waits "a required check missing" "a required check or the browser tests haven't run"
+good
+edit checks.json 'del(.check_runs[2])'
+waits "no browser tests" "a required check or the browser tests haven't run"
+good
+edit checks.json '.check_runs[0].conclusion = "failure"'
+waits "a check failed" "#10: wait (a check failed on aaaaaaa: check)"
+good
+edit comments-52.json 'reverse'
+waits "the latest review isn't ready" "the reviewer hasn't said ✅ Ready"
+good
+edit comments-52.json '.[1].user.login = "someone"'
+waits "a review comment that isn't the workflow's" "the reviewer hasn't said ✅ Ready"
+good
+edit pr-52.json '.head.sha = "cccccccccccccccccccccccccccccccccccccccc"'
+waits "the head moved" "#10: skip (#52 has moved past aaaaaaa)"
+good
+edit pr-52.json '.mergeable = false'
+waits "not mergeable" "mergeable is false"
+good
+echo '[]' >"$work/pulls.json"
+waits "no pull request into the Batch" "no open pull request into batch/50"
+good
+labeled 10 '["ready","needs-human"]'
+waits "already handed over" "#10: skip (it's waiting for the Owner"
+
+# A gate the Owner must settle hands the Ticket over, naming why, and merges nothing.
+hands_over() { # hands_over <what> <text in the reason>
+  local output
+  output=$(run merge 10 "$SHA")
+  expect_in "$1" "$output" "#10: handed over ("
+  expect_in "$1: labeled" "$(calls)" "issue edit 10 -R o/r --add-label needs-human"
+  expect_in "$1: says why" "$(calls)" "$2"
+  case "$(calls)" in *merge_method*) fail "$1: merged anyway" ;; esac
+}
+for path in package.json apps/web/package.json pnpm-lock.yaml .github/workflows/ci.yml .claude/settings.json CLAUDE.md \
+  scripts/check-adrs.sh tools/conductor/decide.ts tools/oxlint/x.js apps/web/vite.config.ts apps/web/index.html apps/api/src/server.ts \
+  apps/api/src/platform/config/env.ts apps/api/src/modules/identity/auth.ts apps/api/Dockerfile apps/web/stryker.config.mjs \
+  apps/web/playwright.config.ts apps/web/e2e/support.ts infra/main.tf deploy/deploy.sh compose.prod.yml .oxlintrc.json \
+  new.config.ts apps/web/new.config.ts packages/contract/tsconfig.json; do
+  good
+  edit files.json ". + [{filename:\"$path\",status:\"modified\",patch:\"+x\"}]"
+  hands_over "an Owner path: $path" "\`$path\`"
+done
+good
+edit files.json '. + [{filename:"apps/web/src/x.ts",previous_filename:"apps/api/src/server.ts",status:"renamed",patch:"+x"}]'
+hands_over "a rename from an Owner path" "\`apps/api/src/server.ts\`"
+for sql in 'INSERT INTO "skills" VALUES (1);' 'UPDATE "personas" SET "name" = 1;' 'GRANT ALL ON "documents" TO x;' \
+  'CREATE FUNCTION f() RETURNS int AS $$ SELECT 1 $$ LANGUAGE sql;' 'ALTER TABLE "users" ADD COLUMN "x" text;' 'DO $$ BEGIN END $$;'; do
+  good
+  jq --arg sql "+$sql" '.[1].patch = $sql' "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
+  hands_over "a migration that isn't only generated DDL: $sql" "drizzle-kit generate"
+done
+good
+edit files.json '.[1].status = "modified"'
+hands_over "an existing migration edited" "migration.sql"
+good
+edit files.json '. + [{filename:"apps/api/drizzle/meta/_journal.json",status:"added",patch:"+{}"}]'
+hands_over "a file in drizzle/ that isn't a migration folder's" "_journal.json"
+good
+labeled 10 '["ready","user-report"]'
+hands_over "a user report" "user report"
+good
+edit state-10.json '.edited_after_ready = true'
+hands_over "an Approval voided by an edit" "isn't yours, or it was edited"
+good
+edit state-10.json '.ready.approved = false'
+hands_over "a ready that isn't the Owner's" "isn't yours"
+good
+echo '{"data":{"repository":{"issue":{"parent":{"number":50,"labels":{"nodes":[{"name":"retro"}]}}}}}}' >"$work/parent.json"
+hands_over "a Retro's finding is in no Batch" "isn't a sub-issue of a Spec"
+good
+edit pr-52.json '.user.login = "o"'
+hands_over "a pull request that isn't the factory's" "isn't the factory's own"
+good
+edit pr-52.json '.head.repo.full_name = "fork/r"'
+hands_over "a fork's" "isn't the factory's own"
+
+good
+printf '[{"user":{"login":"github-actions[bot]"},"body":"<!-- factory-batch-merger -->\\nPull request #52 changes Owner paths (`package.json`), which never merge into a Batch without you (ADR-0082): review and merge it into batch/50 yourself, then remove `needs-human`."}]' >"$work/comments-10.json"
+edit files.json '. + [{filename:"package.json",status:"modified",patch:"+x"}]'
+run merge 10 "$SHA" >/dev/null
+case "$(calls)" in *"issue comment"*) fail "the same hand-over reason is posted again" ;; esac
+
+# --- open ---
+
+good
+echo '{"state":"OPEN"}' >"$work/spec-state.json"
+echo "{\"sha\":\"$SHA\"}" >"$work/main.json"
+output=$(run open 50)
+expect_in "opens the branch" "$output" "#50: opened batch/50 at aaaaaaa"
+expect_in "from main's head, as the batch merger" "$(calls)" "merger api -X POST repos/o/r/git/refs -f ref=refs/heads/batch/50 -f sha=$SHA"
+echo "{\"object\":{\"sha\":\"$SHA\"}}" >"$work/ref-50.json"
+expect_in "not when it exists" "$(run open 50)" "batch/50 already exists"
+expect "and writes nothing then" "" "$(calls)"
+rm "$work/ref-50.json"
+labeled 50 '["needs-human"]'
+expect_in "not while the Spec is handed over" "$(run open 50)" "waiting for the Owner"
+labeled 50 '[]'
+echo '{"state":"CLOSED"}' >"$work/spec-state.json"
+expect_in "not for a closed Spec" "$(run open 50)" "the Spec is closed"
+
+# --- pr ---
+
+good
+echo "{\"object\":{\"sha\":\"$SHA\"}}" >"$work/ref-50.json"
+echo '[]' >"$work/pr-list.json"
+echo '{"data":{"repository":{"issue":{"title":"Spec: Documents","subIssues":{"nodes":[{"number":10,"title":"A","state":"CLOSED"},{"number":11,"title":"B","state":"CLOSED"}]}}}}}' >"$work/sub-issues.json"
+printf '[{"user":{"login":"github-actions[bot]"},"body":"<!-- factory-batch-merged -->\\nMerged into batch/50 as %s, from #52.\\n\\n<sub>x</sub>"}]' "$MERGED" >"$work/comments-10.json"
+echo '[]' >"$work/comments-11.json"
+output=$(run pr 50 "$SHA")
+expect_in "opens the Batch pull request" "$output" "#50: opened its Batch pull request"
+expect_in "as the batch merger, labeled batch, into main" "$(calls)" "merger pr create -R o/r --base main --head batch/50 --title Batch: Spec: Documents"
+expect_in "closing the Spec" "$(calls)" "Closes #50"
+expect_in "listing each Ticket with what it merged as" "$(calls)" "| #10 | Merged into batch/50 as $MERGED, from #52. |"
+expect_in "and one closed by hand" "$(calls)" "| #11 | closed by hand |"
+expect_in "labeled" "$(calls)" "--label batch"
+jq '.data.repository.issue.subIssues.nodes[1].state = "OPEN"' "$work/sub-issues.json" >"$work/edit.json" && mv "$work/edit.json" "$work/sub-issues.json"
+expect_in "not while a Ticket is open" "$(run pr 50 "$SHA")" "#11 still open"
+expect "and writes nothing then" "" "$(calls)"
+echo '[{"number":60}]' >"$work/pr-list.json"
+expect_in "not when it's open already" "$(run pr 50 "$SHA")" "already open"
+echo '[]' >"$work/pr-list.json"
+expect_in "not when the branch moved" "$(run pr 50 cccccccccccccccccccccccccccccccccccccccc)" "has moved past"
+
+# --- update, against a local origin ---
+
+origin=$work/origin.git
+seed=$work/seed
+git init -q --bare -b main "$origin"
+git init -q -b main "$seed"
+commit() { # commit <file> <text> <message>
+  printf '%s\n' "$2" >"$seed/$1"
+  git -C "$seed" add "$1"
+  git -C "$seed" -c user.name=t -c user.email=t@t commit -q -m "$3"
+}
+commit a.txt one "main"
+git -C "$seed" push -q "$origin" main
+git -C "$seed" switch -q -c batch/50
+commit b.txt two "a Ticket"
+git -C "$seed" push -q "$origin" batch/50
+git -C "$seed" switch -q main
+commit c.txt three "main moves on"
+git -C "$seed" push -q "$origin" main
+head=$(git -C "$origin" rev-parse batch/50)
+good
+echo "{\"object\":{\"sha\":\"$head\"}}" >"$work/ref-50.json"
+
+update() { REPO_URL=$origin MERGE_DIR=$work/merge-$1 run update 50 "$2"; }
+output=$(update 1 "$head")
+expect_in "a clean merge of main is pushed" "$output" "#50: merged main into batch/50"
+git -C "$origin" merge-base --is-ancestor main batch/50 || fail "batch/50 doesn't contain main after the update"
+git -C "$origin" cat-file -e batch/50:b.txt || fail "the Batch lost its Ticket's change"
+
+head=$(git -C "$origin" rev-parse batch/50)
+echo "{\"object\":{\"sha\":\"$head\"}}" >"$work/ref-50.json"
+expect_in "nothing to do when it contains main" "$(update 2 "$head")" "already contains main"
+
+# The Batch as the update left it, then a change of its own that main's next commit conflicts with.
+git -C "$seed" fetch -q "$origin" batch/50
+git -C "$seed" switch -q batch/50
+git -C "$seed" reset -q --hard FETCH_HEAD
+commit a.txt batch "the Batch changes a.txt"
+git -C "$seed" push -q "$origin" batch/50
+git -C "$seed" switch -q main
+commit a.txt main "main changes a.txt too"
+git -C "$seed" push -q "$origin" main
+head=$(git -C "$origin" rev-parse batch/50)
+echo "{\"object\":{\"sha\":\"$head\"}}" >"$work/ref-50.json"
+output=$(update 3 "$head")
+expect_in "a conflict hands the Batch over" "$output" "#50: handed over ("
+expect_in "naming the files" "$(calls)" "conflicts in \`a.txt\`"
+expect_in "on the Spec" "$(calls)" "issue edit 50 -R o/r --add-label needs-human"
+expect "and pushes nothing" "$head" "$(git -C "$origin" rev-parse batch/50)"
+expect_in "not when the branch moved" "$(update 4 cccccccccccccccccccccccccccccccccccccccc)" "has moved past"
+
+finish "The batch merger merges, opens, updates and hands over as ADR-0082 says"
