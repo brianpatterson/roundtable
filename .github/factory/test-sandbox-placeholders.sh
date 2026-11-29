@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests sandbox-placeholders.sh: `clear` removes only empty regular files by the sandbox's names,
 # at the root, and `list` removes nothing.
+# Run from anywhere: .github/factory/test-sandbox-placeholders.sh
+# shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
 tree=$work/tree
