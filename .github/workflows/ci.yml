@@ -68,6 +68,10 @@ jobs:
       # Two pull requests can take the same ADR number without a git conflict (ADR-0058).
       - name: ADR numbers and index
         run: pnpm check:adrs
+      # Bubblewrap and unprivileged user namespaces, so test-sandbox.sh checks sandbox.sh, which
+      # the Review's disable check relies on, instead of skipping (ADR-0084). It fails in CI
+      # without them.
+      - uses: ./.github/actions/isolate-agent
       # Every test-*.sh in .github/factory/, scripts/ and deploy/, so a new one runs without being
       # listed here: a factory ticket can add one, and its sandbox can't edit this file (retro
       # #281). Each script's header names what it pins and the ADR behind it. All run, then the

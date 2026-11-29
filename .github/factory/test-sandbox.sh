@@ -2,12 +2,17 @@
 # Checks sandbox.sh (ADR-0084): what it runs can write /tmp and the paths it's given only, not
 # the rest of the working tree or anything outside; reaches no daemon's socket; sees no variable
 # it wasn't given; and leaves no process behind. Needs bubblewrap and unprivileged user
-# namespaces; where they're missing (macOS, or CI before isolate-agent) it says so and skips.
+# namespaces; where they're missing (macOS) it says so and skips, except in CI, where it fails:
+# CI's check job sets both up with isolate-agent, so this runs on every commit.
 # Run from anywhere: .github/factory/test-sandbox.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
 if ! command -v bwrap >/dev/null || ! bwrap --ro-bind / / --unshare-pid -- true 2>/dev/null; then
+  if [ "${CI:-}" = true ]; then
+    echo "::error::no working bubblewrap in CI, so sandbox.sh is unchecked; run isolate-agent first."
+    exit 1
+  fi
   echo "SKIP: no working bubblewrap here."
   finish "sandbox.sh not checked (no bubblewrap)"
   exit 0
@@ -50,6 +55,24 @@ if [ -e /var/run/docker.sock ] || [ -e /run/docker.sock ]; then
 fi
 expect "/run is empty" "0" "$(in_sandbox 'find /run/ /var/run/ -mindepth 1 | wc -l | tr -d " "')"
 
+# What it's told to hide reads as empty; the rest of the disk stays readable.
+hidden="$home/hidden"
+mkdir -p "$hidden/dir"
+echo secret >"$hidden/dir/token"
+echo secret >"$hidden/file"
+hide() { (cd "$repo" && SANDBOX_HIDE="$hidden/dir $hidden/file $hidden/missing" "$here/sandbox.sh" bash -c "$1" 2>&1); }
+expect "a hidden directory is empty" "0" "$(hide "ls -A '$hidden/dir' | wc -l | tr -d ' '")"
+expect "a hidden file is empty" "" "$(hide "cat '$hidden/file'")"
+expect "what isn't hidden is readable" "main" "$(hide 'cat CLAUDE.md')"
+(cd "$repo" && SANDBOX_HIDE="$home" "$here/sandbox.sh" true 2>/dev/null) && fail "it hides the working directory"
+(cd "$repo" && SANDBOX_HIDE="relative" "$here/sandbox.sh" true 2>/dev/null) && fail "it accepts a relative path to hide"
+ln -s "$hidden/dir" "$hidden/link"
+(cd "$repo" && SANDBOX_HIDE="$hidden/link" "$here/sandbox.sh" true 2>/dev/null) && fail "it hides through a symlink"
+
+# With SANDBOX_NET=none, only its own loopback.
+expect "no network but loopback" "lo" "$(cd "$repo" && SANDBOX_NET=none "$here/sandbox.sh" awk 'NR > 2 { sub(":", "", $1); print $1 }' /proc/net/dev 2>&1)"
+(cd "$repo" && SANDBOX_NET=host "$here/sandbox.sh" true 2>/dev/null) && fail "it accepts an unknown SANDBOX_NET"
+
 # A process left running in the background dies with the sandbox.
 in_sandbox "(sleep 30; echo late > '$repo/reports/late') >/dev/null 2>&1 & disown; echo started" >/dev/null
 sleep 1
@@ -61,4 +84,4 @@ in_sandbox 'exit 3' >/dev/null && fail "it doesn't pass the command's exit statu
 (cd "$repo" && SANDBOX_WRITE='/etc' "$here/sandbox.sh" true 2>/dev/null) && fail "it accepts an absolute path"
 (cd "$work" && "$here/sandbox.sh" true 2>/dev/null) && fail "it runs from under /tmp, where its working directory would vanish"
 
-finish "sandbox.sh runs a command that writes only the paths it is given, with no sockets, no inherited variables and no survivors"
+finish "sandbox.sh runs a command that writes only the paths it is given, with no sockets, no inherited variables, nothing it was told to hide, no network when told so, and no survivors"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Runs a command on a pull request's code, sandboxed the way Claude Code sandboxes what its agent
-# runs (ADR-0029), for a workflow step in a job that also runs an agent (ADR-0084):
+# Runs a command on a pull request's code in a bubblewrap sandbox, for a workflow step in a job
+# that also runs an agent (ADR-0084). It isolates processes and writes the way Claude Code's
+# sandbox does (ADR-0029), but reading and the network differ; see the last two points.
 #
 #   sandbox.sh <command> [args...]
 #
@@ -16,6 +17,12 @@
 #   run stays as it was.
 # - No /run or /var/run: the Docker socket (the runner's user is in the docker group, and a
 #   container would escape the sandbox) and every other daemon's socket are out of reach.
+# - Everything else on disk is readable, but the absolute paths in $SANDBOX_HIDE (space
+#   separated) are replaced: a directory by an empty one, a file by an empty file. Hide what
+#   another step leaves there, such as $RUNNER_TEMP and the agent's files in $HOME.
+# - The network is the runner's, so a test can reach a service such as Postgres on localhost,
+#   unless $SANDBOX_NET is `none`: then it has only its own loopback. Without that, what it can
+#   read, it can send anywhere.
 #
 # Needs bubblewrap and unprivileged user namespaces (the isolate-agent action sets both up).
 set -euo pipefail
@@ -56,6 +63,33 @@ for path in ${SANDBOX_WRITE:-}; do
   }
   args+=(--bind "$work/$path" "$work/$path")
 done
+for path in ${SANDBOX_HIDE:-}; do
+  [[ $path == /* && $path != *..* ]] || {
+    echo "sandbox.sh: not an absolute path: $path" >&2
+    exit 2
+  }
+  [[ $work != "$path" && $work != "$path"/* ]] || {
+    echo "sandbox.sh: hiding $path would hide the working directory" >&2
+    exit 2
+  }
+  [ ! -L "$path" ] || {
+    echo "sandbox.sh: $path is a symlink" >&2
+    exit 2
+  }
+  if [ -d "$path" ]; then
+    args+=(--tmpfs "$path")
+  elif [ -e "$path" ]; then
+    args+=(--dev-bind /dev/null "$path") # reads empty, and writes go nowhere
+  fi
+done
+case "${SANDBOX_NET:-}" in
+  '') ;;
+  none) args+=(--unshare-net) ;;
+  *)
+    echo "sandbox.sh: SANDBOX_NET is empty or none, not ${SANDBOX_NET}" >&2
+    exit 2
+    ;;
+esac
 args+=(
   --unshare-pid
   --die-with-parent

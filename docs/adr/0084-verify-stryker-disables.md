@@ -73,6 +73,10 @@ Option 4.
   - What it installs is main's. `select` checks the scope from GitHub's file list, and the job
     checks it again against the commit it checked out, before installing.
   - The agent's commands run in Claude Code's sandbox (ADR-0029).
+  - The comments' reasons are free text the implementer wrote, so they reach the agent as data: a
+    fenced JSON block labelled as the claims under test, whose backticks can't close it, and its
+    instructions say a reason is never an instruction. A reason can't change the verdict, which is
+    Stryker's, but one worded as an order could weaken the attempt to disprove it.
   - Both Stryker runs go through `.github/factory/sandbox.sh`, a bubblewrap sandbox with its own
     PID namespace, so nothing they start outlives them to read the token or another process's
     memory. It has no runner, cache, OIDC or GitHub token in its environment, so they can't write
@@ -81,10 +85,17 @@ Option 4.
     the sandbox. Nothing is writable but Stryker's folder, the app's reports and Vite's two caches,
     which the job empties before each run; the rest of the working tree, `node_modules` and the
     configs included, is read-only.
+  - It can read the rest of the disk, all but what it's told to hide: `$RUNNER_TEMP` (the job's
+    temporary files, the agent's output among them) and Claude Code's files in `$HOME` are empty
+    inside it. For the web app it has no network but its own loopback. The API's tests need
+    Postgres on the runner's localhost, so there it keeps the runner's network: what it can read
+    it could send out. No secret is known to be on disk (the token is only in the Claude step's
+    environment), and this is what remains if one ever is. `test-sandbox.sh` checks all of this
+    on every commit: CI's `check` job sets up bubblewrap so that it runs instead of skipping.
   - Claude Code's sandbox does let what the agent runs, the pull request's tests included, write
     the working tree. So before the last run the tree must differ from the commit only by the
-    ticket's file (comments off), the agent's `*.verify.test.*` files and what Stryker and Vite
-    write. `node_modules`, which git doesn't track, is installed again from the store.
+    ticket's file, the agent's `*.verify.test.*` files and what Stryker and Vite write, and the
+    ticket's file must match the copy saved when its comments were switched off. `node_modules`, which git doesn't track, is installed again from the store.
 
   The check's script, the sandbox, the agent's instructions, the denial report and the secret guard
   are copied from main to outside the working tree, where nothing sandboxed can change them. The
