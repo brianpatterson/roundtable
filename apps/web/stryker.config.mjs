@@ -1,20 +1,26 @@
 // Mutation testing for the web app (ADR-0027): Stryker changes the code in small ways and reruns
 // the Vitest suite; a change no test notices is a "surviving mutant", a test that proves less
 // than it looks. Run with `pnpm --filter @roundtable/web test:mutation`.
+import { shard } from '../../tools/stryker/shard.mjs';
+
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
   testRunner: 'vitest',
   // Named, because pnpm's strict node_modules hides it from Stryker's plugin discovery.
   plugins: ['@stryker-mutator/vitest-runner'],
   // Source only: not tests, not wiring with nothing to assert (entry point, re-exports).
-  mutate: [
-    'src/**/*.{ts,tsx}',
-    '!src/**/*.test.{ts,tsx}',
-    '!src/test-setup.ts',
-    '!src/shared/testing/**',
-    '!src/main.tsx',
-    '!src/**/index.ts',
-  ],
+  // The nightly run mutates one shard of these per job (MUTATION_SHARD, ADR-0078).
+  mutate: shard(
+    [
+      'src/**/*.{ts,tsx}',
+      '!src/**/*.test.{ts,tsx}',
+      '!src/test-setup.ts',
+      '!src/shared/testing/**',
+      '!src/main.tsx',
+      '!src/**/index.ts',
+    ],
+    import.meta.dirname,
+  ),
   // TypeScript 7 has no JavaScript compiler API, so Stryker's TypeScript checker can't run, and
   // mutants that wouldn't compile still run (Vitest strips types). They mostly fail tests anyway.
   coverageAnalysis: 'perTest',
