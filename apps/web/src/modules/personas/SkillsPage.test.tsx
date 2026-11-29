@@ -5,7 +5,7 @@ import { MAX_SKILL_NAME, MAX_SKILLS } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
-import { SkillsPage, useSkills } from './index';
+import { SkillsPage, usePersonas, useSkills } from './index';
 
 // The page calls the real typed client, answered by the in-memory API (ADR-0071). The fake keeps
 // Skills in name order but enforces no name rule or limit, so a 409 is an override.
@@ -21,7 +21,35 @@ function SkillNames() {
   return <output aria-label="Every skill">{skills.data?.map((s) => s.name).join(', ')}</output>;
 }
 
-const renderPage = async () => {
+/** Every Persona, by name: what a page showing both (a Persona's page) would also have loaded. */
+function PersonaNames() {
+  const personas = usePersonas();
+
+  return <output aria-label="Every persona">{personas.data?.map((p) => p.name).join(', ')}</output>;
+}
+
+/**
+ * An override that holds a request until `release` is called, then answers with `answer`, or
+ * from memory without one.
+ */
+const hold = (answer?: () => Response) => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  const override = async () => {
+    await held;
+
+    return answer?.();
+  };
+
+  return { override, release };
+};
+
+/** Renders the page without waiting for the Skills, for a test of what shows before they load. */
+const renderLoading = () => {
   const appSnackbars = createSnackbars();
 
   // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
@@ -39,10 +67,14 @@ const renderPage = async () => {
       <QueryClientProvider client={queryClient}>
         <SkillsPage />
         <SkillNames />
+        <PersonaNames />
       </QueryClientProvider>
     </SnackbarProvider>,
   );
+};
 
+const renderPage = async () => {
+  renderLoading();
   await screen.findByRole('textbox', { name: 'Skill name' });
 };
 
@@ -70,6 +102,56 @@ describe('SkillsPage: an empty library', () => {
     expect(screen.getByRole('form', { name: 'Add a skill' })).toBeDefined();
     expect(screen.queryByRole('list', { name: 'Skills' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull();
+  });
+});
+
+describe('SkillsPage: loading', () => {
+  it('shows loading, and no list or Archived section, until the Skills arrive', async () => {
+    fake.seedSkill({ name: 'Algorithms', archivedAt: new Date() });
+    fake.seedSkill({ name: 'Coding' });
+
+    const { override, release } = hold();
+
+    fake.on('skills.list', override);
+    renderLoading();
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('list', { name: 'Skills' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull();
+
+    release();
+
+    expect(await screen.findByRole('list', { name: 'Skills' })).toBeDefined();
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says why the Skills couldn’t be loaded', async () => {
+    fake.on('skills.list', serverError);
+    renderLoading();
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Add a skill' })).toBeNull();
+  });
+
+  it('leaves focus where it is when the page opens', async () => {
+    fake.seedSkill({ name: 'Algorithms', archivedAt: new Date() });
+    fake.seedSkill({ name: 'Coding' });
+    await renderPage();
+
+    expect(archivedToggle()).toBeDefined();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('keeps the heading out of the Tab order, starting at the add form', async () => {
+    await renderPage();
+
+    await userEvent.tab();
+
+    expect(document.activeElement).toBe(nameField());
   });
 });
 
@@ -232,6 +314,136 @@ describe('SkillsPage: renaming', () => {
     expect(fake.received('skills.update')).toEqual([]);
     await waitFor(() => expect(document.activeElement).toBe(button));
   });
+
+  it('closes on Escape without saving, and returns focus to the Rename button', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+    await renderPage();
+
+    const { button, dialog } = await openRename('Algorithms');
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' and more');
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('skills.update')).toEqual([]);
+    expect(activeNames()).toEqual(['Algorithms']);
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it('stays open on Escape while the new name is being saved, then closes', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+
+    const { override, release } = hold();
+
+    fake.on('skills.update', override);
+    await renderPage();
+
+    const { dialog } = await openRename('Algorithms');
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Data structures');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fake.received('skills.update')).toHaveLength(1));
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.getByRole('alertdialog', { name: 'Rename Algorithms' })).toBeDefined();
+
+    release();
+
+    await waitFor(() => expect(activeNames()).toEqual(['Data structures']));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('sends only the name saved once a blank one is corrected', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+    await renderPage();
+
+    const { dialog } = await openRename('Algorithms');
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+
+    await userEvent.clear(field);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('Enter a skill name.')).toBeDefined();
+
+    await userEvent.type(field, 'Coding');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('skills.update')).toEqual([{ name: 'Coding' }]);
+    expect(activeNames()).toEqual(['Coding']);
+  });
+
+  it('opens again without the last blank name’s message', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+    await renderPage();
+
+    const first = await openRename('Algorithms');
+
+    await userEvent.clear(within(first.dialog).getByRole('textbox', { name: 'Name' }));
+    await userEvent.click(within(first.dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(first.dialog).findByText('Enter a skill name.')).toBeDefined();
+    await userEvent.click(within(first.dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    const { dialog } = await openRename('Algorithms');
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+
+    expect(field).toHaveProperty('value', 'Algorithms');
+    expect(within(dialog).queryByText('Enter a skill name.')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('opens again without the last taken name’s message', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+    fake.on('skills.update', nameTaken(false));
+    await renderPage();
+
+    const first = await openRename('Algorithms');
+    const firstField = within(first.dialog).getByRole('textbox', { name: 'Name' });
+
+    await userEvent.clear(firstField);
+    await userEvent.type(firstField, 'Coding');
+    await userEvent.click(within(first.dialog).getByRole('button', { name: 'Save' }));
+    expect(
+      await within(first.dialog).findByText('You already have a skill with that name.'),
+    ).toBeDefined();
+    await userEvent.click(within(first.dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    const { dialog } = await openRename('Algorithms');
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+
+    expect(field).toHaveProperty('value', 'Algorithms');
+    expect(within(dialog).queryByText('You already have a skill with that name.')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('renames an archived Skill from the Archived section', async () => {
+    fake.seedSkill({ name: 'Algorithms', archivedAt: new Date() });
+    fake.seedSkill({ name: 'Coding' });
+    await renderPage();
+
+    await userEvent.click(archivedToggle());
+
+    const { dialog } = await openRename('Algorithms');
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+
+    expect(field).toHaveProperty('value', 'Algorithms');
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Data structures');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('skills.update')).toEqual([{ name: 'Data structures' }]);
+    expect(
+      within(screen.getByRole('list', { name: 'Archived' }))
+        .getAllByRole('listitem')
+        .map((item) => item.firstChild?.textContent),
+    ).toEqual(['Data structures']);
+    expect(activeNames()).toEqual(['Coding']);
+  });
 });
 
 describe('SkillsPage: archiving and restoring', () => {
@@ -283,6 +495,27 @@ describe('SkillsPage: archiving and restoring', () => {
     expect(fake.received('skills.update')).toEqual([{ archived: false }]);
     expect(archivedToggle().textContent).toBe('Archived (1)');
     await waitFor(() => expect(document.activeElement).toBe(archivedToggle()));
+
+    const snackbar = await screen.findByRole('dialog', { hidden: true });
+
+    expect(within(snackbar).getByText('Restored Algorithms.')).toBeDefined();
+  });
+
+  it('asks the server again for the Skills only, not the Personas shown beside them', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+    fake.seedPersona({ name: 'Backend engineer' });
+    await renderPage();
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'Every persona' }).textContent).toBe(
+        'Backend engineer',
+      ),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Archive Algorithms' }));
+
+    await waitFor(() => expect(archivedToggle().textContent).toBe('Archived (1)'));
+    expect(fake.received('skills.list')).toHaveLength(2);
+    expect(fake.received('personas.list')).toHaveLength(1);
   });
 
   it('hides the Archived section once nothing is archived', async () => {

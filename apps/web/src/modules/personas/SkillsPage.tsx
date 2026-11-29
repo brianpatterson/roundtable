@@ -26,6 +26,7 @@ export function SkillsPage() {
   const [focusMoves, setFocusMoves] = useState(0);
 
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the heading always renders, so one of the two refs is set
     if (focusMoves > 0) (archivedToggleRef.current ?? headingRef.current)?.focus();
   }, [focusMoves]);
 
@@ -45,6 +46,7 @@ export function SkillsPage() {
   // The Skill being renamed stays set while the dialog closes, so its name doesn't vanish mid-fade.
   const [toRename, setToRename] = useState<Skill>();
   const [renaming, setRenaming] = useState(false);
+  // Stryker disable next-line StringLiteral: the field shows only in the dialog, and opening it sets the Skill's name first
   const [newName, setNewName] = useState('');
   const [renameProblem, setRenameProblem] = useState<string>();
 
@@ -72,8 +74,10 @@ export function SkillsPage() {
 
     setRenameProblem(why);
 
+    // Stryker disable next-line LogicalOperator: Save shows only once toRename is set, and the client refuses a blank name before sending it
     if (toRename && !why) {
       rename.mutate(
+        // Stryker disable next-line MethodExpression: the client's SkillName schema trims the name as it sends it
         { skill: toRename, name: newName.trim() },
         { onSuccess: () => setRenaming(false) },
       );
