@@ -17,8 +17,11 @@ mark, the code is what's true.
   Uses at most one Persona, or none. Its **status** is a coarse stage set by the user: saved, applied,
   interviewing, offer, accepted, rejected or withdrawn; Rounds carry the detail within
   interviewing. Adding the first Round moves an applied Application to interviewing.
-- **Document** _(planned)_: a resume or a cover letter. A Persona's documents have a **draft** the user edits
-  freely and a history of Versions.
+- **Document** _(planned)_: a Persona's resume or its cover letter, written in Markdown. Each
+  Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
+  the user edits freely, saved as they type, and a history of Versions. Documents come only
+  through a Persona: an Application with no Persona is sent with none. It downloads as a PDF
+  that looks the same as its preview.
 - **Fork** _(planned)_: an Application's own copy of a Version, tailored for that company (a cover letter
   addressed to them, two reworded bullets). It remembers the Version it came from and never
   changes the Persona's draft.
@@ -79,6 +82,10 @@ mark, the code is what's true.
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.
-- **Version** _(planned)_: a frozen copy of a Document's draft. One is made automatically when an
-  Application is sent with a draft that changed since the last Version, and the user can save
-  one by hand. Every Application that was sent points at the Version (or Fork) it went out with.
+- **Version** _(planned)_: a frozen copy of a Document's draft, numbered per Document (v1, v2, …)
+  with an optional label of up to 80 characters. One is made automatically when an Application is
+  sent with a draft whose text differs from the latest Version's (an unchanged draft reuses that
+  Version, and an empty Document sends nothing), and the user can save one by hand. A Version is
+  never changed or deleted; copying one to the draft is how the user goes back to it. Every
+  Application that was sent points at the Versions (or Forks) it went out with; moving it back to
+  saved clears them, and changing its Persona later doesn't.

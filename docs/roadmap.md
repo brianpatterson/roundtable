@@ -335,8 +335,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      progress, and notes of up to 10,000 characters per Round have no reason to travel there.
    - A design-system `Checkbox` (on Base UI's) ticks prep tasks. Creating a Skill from the task
      form's picker waits for a combobox.
-5. **Personas and documents**, in two batches:
-   - **5a. Personas** (designed 2026-11-26; terms in `GLOSSARY.md`, no new ADR: it follows
+5. **Personas and documents**, in three batches:
+   - ✅ **5a. Personas** (built 2026-11-26, [#252](https://github.com/brianpatterson/roundtable/issues/252); designed 2026-11-26; terms in `GLOSSARY.md`, no new ADR: it follows
      [ADR-0044](adr/0044-links-between-modules.md)):
      - **API, in personas:** a `personas` table shaped like `skills` (name up to 80 characters,
        unique per user ignoring case through `(user_id, lower(name))`, a taken one a 409
@@ -358,9 +358,35 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        Persona row to change or clear it. A design-system `Select` gains option groups, and a
        Round's prep task picker lists the Application's Persona's Skills first, under its name.
      - **Open for 5b:** once Versions freeze what was sent, should a sent Application's Persona
-       still change freely?
-   - **5b. Documents**: a Persona's resume and cover letter, a Markdown editor, Versions, Forks,
-     and PDF export. The editor and PDF rendering each get their own design session and ADR.
+       still change freely? (Yes: 5b settled it.)
+   - **5b. Documents, Versions and PDFs** (designed 2026-11-28; terms in `GLOSSARY.md`; rendering
+     in [ADR-0081](adr/0081-render-documents-in-the-browser-and-print-to-pdf.md)). Waits for
+     batch branches (Phase 3), so it's the first batch merged into `main` once:
+     - **Documents, in personas:** exactly one resume and one cover letter per Persona, a
+       `documents` table keyed by `(persona_id, kind)` holding the Markdown draft (up to 50,000
+       characters) and a `revision`. `GET /api/personas/:id/documents/:kind` (an empty draft
+       until first written) and `PUT` with `{ text, revision }`: a stale revision is a 409
+       `DraftChanged`, so a second tab or device never overwrites silently. An archived
+       Persona's Documents stay readable and editable.
+     - **Versions:** a `document_versions` table, numbered per Document with an optional label
+       (up to 80 characters), never changed or deleted. `POST …/documents/:kind/versions`
+       (text equal to the latest Version's returns that Version), `GET …/versions` (without
+       text), and `GET /api/versions/:id` for the user's own.
+     - **Sending records the Versions:** two nullable plain ids on `applications`,
+       `sent_resume_id` and `sent_cover_letter_id` (named for what was sent, so 5c's Forks
+       fit). Leaving `saved`, on create or update, calls `Documents.freezeForSend(personaId)`
+       from `personas/index.ts` first, which freezes each non-empty Document whose draft differs
+       from its latest Version and returns the ids, then records them (ADR-0044 rule 4: a
+       failure leaves an unused Version). Back to `saved` clears them; changing the Persona
+       later doesn't. No Persona, or sent before 5b: no documents recorded.
+     - **Web:** `/personas/$id/documents/$kind`, linked from the Persona page: a `TextArea` and
+       a preview side by side (stacked on a phone), autosaved after a pause, offering a reload
+       on `DraftChanged`; Save version, the history, a read-only Version with Copy to draft
+       behind a confirm, and Download PDF (the browser's print of the one template). The
+       application page lists its sent documents, each opened read-only with its PDF.
+   - **5c. Forks and comparing Versions**: an Application's tailored copy of a Version
+     (ADR-0042), a diff between two Versions or a Fork and its Version, and what an unsent
+     Application will send.
 6. **Analytics v1**: pass rate and average self-rating per interview type, with the count of
    rounds behind each.
 7. **Calendar**: an ICS feed to subscribe to from Google or Apple Calendar (its secret URL and
