@@ -112,10 +112,10 @@ jobs:
           SHA: ${{ inputs.sha }}
         run: |
           case "$KIND" in
-            batch-open) step=open ;;
-            batch-merge) step=merge ;;
-            batch-update) step=update ;;
-            batch-pr) step=pr ;;
+            batch-open) step='open' ;;
+            batch-merge) step='merge' ;;
+            batch-update) step='update' ;;
+            batch-pr) step='pr' ;;
             *)
               echo "::error::$KIND isn't a step of the batch merger."
               exit 1
