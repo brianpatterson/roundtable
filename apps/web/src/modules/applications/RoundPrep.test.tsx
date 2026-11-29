@@ -131,6 +131,26 @@ const addTask = async (title: string, skill?: string) => {
   await userEvent.click(within(addForm()).getByRole('button', { name: 'Add task' }));
 };
 
+/**
+ * An override that holds a request until `release` is called, then answers with `answer`, or
+ * from memory without one.
+ */
+const hold = (answer?: () => Response) => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  const override = async () => {
+    await held;
+
+    return answer?.();
+  };
+
+  return { override, release };
+};
+
 const openNotes = async (action: 'Add' | 'Edit') => {
   await userEvent.click(
     within(prep()).getByRole('button', { name: `${action} notes for Coding 1` }),
@@ -163,6 +183,34 @@ describe('a Round’s Prep section', () => {
 
     expect(prep().getAttribute('aria-label')).toBe('Coding 1 prep, 2 of 5 done');
     expect(within(prep()).getByRole('heading', { name: 'Prep 2 of 5 done' })).toBeDefined();
+  });
+
+  it('says why the skill library couldn’t be loaded, and still adds a task', async () => {
+    seedRound();
+    fake.on('skills.list', serverError);
+    await renderPage();
+
+    expect((await within(prep()).findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(await skillOptionsShown(addForm())).toEqual(['No skill']);
+
+    await addTask('Rest');
+
+    await waitFor(() => expect(tasksShown()).toEqual(['Rest']));
+  });
+
+  it('still adds a task when the Personas couldn’t be loaded', async () => {
+    seedRound();
+    fake.on('personas.list', serverError);
+    await renderPage();
+
+    await addTask('Rest', 'Algorithms');
+
+    await waitFor(() => expect(tasksShown()).toEqual(['Rest']));
+    expect(fake.received('applications.addPrepTask')).toEqual([
+      { title: 'Rest', skillId: ALGORITHMS },
+    ]);
   });
 });
 
@@ -254,6 +302,113 @@ describe('Prep notes', () => {
       await within(dialog).findByText('Something went wrong. Please try again.'),
     ).toBeDefined();
     expect(valueOf(field)).toBe('Practise trees');
+  });
+
+  it('reads "Add notes" on a Round without notes, and "Edit notes" on one with them', async () => {
+    seedRound();
+    await renderPage();
+
+    expect(within(prep()).getByRole('button', { name: 'Add notes for Coding 1' }).textContent).toBe(
+      'Add notes',
+    );
+
+    const dialog = await openNotes('Add');
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      (await within(prep()).findByRole('button', { name: 'Edit notes for Coding 1' })).textContent,
+    ).toBe('Edit notes');
+  });
+
+  it('says how long the notes can be', async () => {
+    seedRound();
+    await renderPage();
+
+    const dialog = await openNotes('Add');
+
+    expect(within(dialog).getByText(`Up to ${MAX_PREP_NOTES} characters.`)).toBeDefined();
+  });
+
+  it('sends notes of only spaces as no notes', async () => {
+    seedRound([], 'Old notes');
+    await renderPage();
+
+    const dialog = await openNotes('Edit');
+    const field = within(dialog).getByRole('textbox', { name: 'Prep notes' });
+
+    await userEvent.clear(field);
+    await userEvent.type(field, '   ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(prep()).findByText('No notes yet')).toBeDefined();
+    expect(fake.received('applications.setPrepNotes')).toEqual([{ notes: null }]);
+  });
+
+  it('keeps the notes when the user cancels', async () => {
+    seedRound([], 'Old notes');
+    await renderPage();
+
+    const dialog = await openNotes('Edit');
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), ' and more');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('applications.setPrepNotes')).toEqual([]);
+    expect(within(prep()).getByText('Old notes')).toBeDefined();
+  });
+
+  it('closes with Escape, sending nothing', async () => {
+    seedRound();
+    await renderPage();
+
+    const dialog = await openNotes('Add');
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('applications.setPrepNotes')).toEqual([]);
+    expect(within(prep()).getByText('No notes yet')).toBeDefined();
+  });
+
+  it('stays open on Escape while saving, so a failure still shows', async () => {
+    seedRound();
+    await renderPage();
+
+    const dialog = await openNotes('Add');
+    const { override, release } = hold(serverError);
+
+    fake.on('applications.setPrepNotes', override);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await userEvent.keyboard('{Escape}');
+    release();
+
+    expect(
+      await within(dialog).findByText('Something went wrong. Please try again.'),
+    ).toBeDefined();
+    expect(screen.getByRole('alertdialog')).toBe(dialog);
+  });
+
+  it('opens again without the last failure', async () => {
+    seedRound();
+    fake.on('applications.setPrepNotes', serverError);
+    await renderPage();
+
+    let dialog = await openNotes('Add');
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await within(dialog).findByText('Something went wrong. Please try again.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    dialog = await openNotes('Add');
+
+    expect(within(dialog).queryByText('Something went wrong. Please try again.')).toBeNull();
   });
 });
 
@@ -372,6 +527,65 @@ describe('adding a prep task', () => {
     expect(within(addForm()).getByRole('combobox', { name: 'Skill' }).textContent).toBe(
       'Algorithms',
     );
+  });
+
+  it('adds a task without the browser submitting the form and leaving the page', async () => {
+    seedRound();
+    await renderPage();
+
+    fireEvent.change(within(addForm()).getByRole('textbox', { name: 'Task' }), {
+      target: { value: 'Rest' },
+    });
+
+    // `fireEvent` returns false when the page cancelled the browser's own handling of the event.
+    expect(fireEvent.submit(addForm())).toBe(false);
+    await waitFor(() => expect(tasksShown()).toEqual(['Rest']));
+  });
+
+  it('sends only the task entered after a refused one', async () => {
+    seedRound();
+    await renderPage();
+
+    const field = within(addForm()).getByRole('textbox', { name: 'Task' });
+
+    await userEvent.type(field, '   ');
+    await userEvent.click(within(addForm()).getByRole('button', { name: 'Add task' }));
+    expect(within(addForm()).getByText('Enter a task.')).toBeDefined();
+
+    await userEvent.clear(field);
+    await addTask('Rest');
+
+    await waitFor(() => expect(tasksShown()).toEqual(['Rest']));
+    expect(fake.received('applications.addPrepTask')).toEqual([{ title: 'Rest', skillId: null }]);
+  });
+
+  it('clears why a title was refused once the user types again', async () => {
+    seedRound();
+    await renderPage();
+
+    const field = within(addForm()).getByRole('textbox', { name: 'Task' });
+
+    await userEvent.click(within(addForm()).getByRole('button', { name: 'Add task' }));
+    expect(within(addForm()).getByText('Enter a task.')).toBeDefined();
+
+    await userEvent.type(field, 'R');
+
+    expect(within(addForm()).queryByText('Enter a task.')).toBeNull();
+  });
+
+  it('clears why a task couldn’t be added once the user types again', async () => {
+    seedRound();
+    fake.on('applications.addPrepTask', serverError);
+    await renderPage();
+
+    await addTask('Mock interview');
+    expect(
+      await within(addForm()).findByText('Something went wrong. Please try again.'),
+    ).toBeDefined();
+
+    await userEvent.type(within(addForm()).getByRole('textbox', { name: 'Task' }), 's');
+
+    expect(within(addForm()).queryByText('Something went wrong. Please try again.')).toBeNull();
   });
 });
 
@@ -699,6 +913,27 @@ describe('the Skill picker, with the application’s Persona', () => {
   it('is one flat list when the application has no Persona', async () => {
     seedRound();
     await renderPage();
+
+    const listbox = await openPicker(addForm());
+
+    expect(within(listbox).queryAllByRole('group')).toEqual([]);
+    expect(optionsIn(listbox)).toEqual([
+      'No skill',
+      'Algorithms',
+      'Behavioral',
+      'SQL',
+      'System design',
+    ]);
+  });
+
+  it('is one flat list when the user has a Persona but the application doesn’t', async () => {
+    fake.seedPersona({ name: 'Backend engineer', skillIds: [SQL], archivedAt: null });
+    seedRound();
+    await renderPage();
+    // The page offers the Persona picker once the Personas are in, which the Skill picker reads.
+    expect((await screen.findByRole('combobox', { name: 'Persona' })).textContent).toContain(
+      'None',
+    );
 
     const listbox = await openPicker(addForm());
 

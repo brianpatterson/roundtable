@@ -92,6 +92,7 @@ interface AddPrepTaskProps extends PartProps {
 /** The Round's Prep notes, with their line breaks, and a dialog to write or clear them. */
 function PrepNotes({ round, name, refresh }: PartProps) {
   const [open, setOpen] = useState(false);
+  // Stryker disable next-line StringLiteral: the field shows only in the dialog, and opening it sets the notes first
   const [notes, setNotes] = useState('');
 
   const save = useMutation({
@@ -215,6 +216,7 @@ function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps
         />
         <Select
           label="Skill"
+          // Stryker disable next-line ArrayDeclaration: skillGroups lists only Skill objects that aren't archived, so a string in the fallback is never listed
           groups={skillGroups(skills ?? [], persona)}
           value={choice}
           disabled={full}
