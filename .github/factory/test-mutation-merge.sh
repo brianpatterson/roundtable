@@ -203,6 +203,37 @@ for file in "$here/../workflows/ci.yml" "$here/../workflows/review.yml" "$here/m
   grep -qF -- "$pattern" "$file" || fail "$(basename "$file") doesn't read the ticket's file with the shared pattern"
 done
 
+# Which comments count as checkable disables: this gate's `disable` (a jq regex) and the check's
+# `comment` (tools/stryker/disables.mjs) must accept the same lines. If they drifted, the check would
+# list a comment the gate admits as `other` (a failed status), or the reverse, and every such pull
+# request would quietly go to the Owner.
+gate_disable=$(sed -n "s/^disable='\(.*\)'$/\1/p" "$here/mutation-merge.sh")
+[ -n "$gate_disable" ] || fail "mutation-merge.sh has no disable pattern"
+while IFS= read -r sample; do
+  gate=$(jq -rn --arg re "$gate_disable" --arg l "+$sample" '$l | test($re)')
+  # Both through the environment: the module reads argv[1] to tell whether it runs as the CLI.
+  check=$(DISABLES_MJS="$here/../../tools/stryker/disables.mjs" SAMPLE="$sample" node --input-type=module -e '
+    const { parse } = await import(process.env.DISABLES_MJS);
+    console.log(parse("@@ -0,0 +1 @@\n+" + process.env.SAMPLE).disables.length === 1);')
+  expect "the gate and the check agree on: $sample" "$check" "$gate"
+done <<'SAMPLES'
+// Stryker disable next-line StringLiteral: the title is set first
+    // Stryker disable next-line ArrayDeclaration,ConditionalExpression: no entry lacks an id
+	// Stryker disable next-line StringLiteral: a tab before it
+// Stryker disable next-line StringLiteral:
+// Stryker disable next-line StringLiteral:  two spaces
+// Stryker disable next-line StringLiteral no colon
+// Stryker disable next-line: no mutator
+// Stryker disable next-line String-Literal: a dash
+// Stryker disable next-line StringLiteral, ConditionalExpression: a space in the list
+// Stryker disable next-line all: everything
+// Stryker disable all: a block
+// Stryker disable StringLiteral: a block
+//Stryker disable next-line StringLiteral: no space
+const a = 1; // Stryker disable next-line StringLiteral: after code
+/* Stryker disable next-line StringLiteral: a block comment */
+SAMPLES
+
 # Up to date: one behind main gets main merged in, with the App token, and nothing else.
 good 8
 echo '{"behind_by":2}' >"$work/compare-s8.json"
