@@ -2,7 +2,15 @@
 // scripts/test-stryker-killed-set.sh, which CI's script tests run.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -83,6 +91,45 @@ test('versions: a file the base lacks has only its head, a deleted one only its 
   assert.equal(versions(app, 'src/modules/a/format.ts', 'HEAD').length, 1);
   assert.deepEqual(versions(app, 'src/modules/a/Gone.test.tsx', 'HEAD'), []);
   write('src/modules/a/format.ts');
+});
+
+// CI's base run swaps the pull request's test files for the base's with these two commands, the
+// first removing the files the pull request added (ci.yml, "Mutate with the base's tests").
+test("git restore: the base's test files, then the head's again, as CI's steps run it", () => {
+  const repo = mkdtempSync(join(tmpdir(), 'killed-set-git-'));
+
+  const run = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+
+  const read = (file) =>
+    existsSync(join(repo, file)) ? readFileSync(join(repo, file), 'utf8') : null;
+
+  try {
+    run('init', '-q');
+    writeFileSync(join(repo, 'A.test.ts'), 'base');
+    run('add', '.');
+    run('commit', '-qm', 'base');
+    const base = run('rev-parse', 'HEAD').trim();
+
+    writeFileSync(join(repo, 'A.test.ts'), 'head');
+    writeFileSync(join(repo, 'New.test.ts'), 'added');
+    run('add', '.');
+    run('commit', '-qm', 'head');
+
+    run('restore', `--source=${base}`, '--', 'A.test.ts', 'New.test.ts');
+    assert.equal(read('A.test.ts'), 'base');
+    assert.equal(read('New.test.ts'), null, 'a test file the pull request added is gone');
+
+    run('restore', '--source=HEAD', '--', 'A.test.ts', 'New.test.ts');
+    assert.equal(read('A.test.ts'), 'head');
+    assert.equal(read('New.test.ts'), 'added');
+    run('diff', '--exit-code', 'HEAD');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 /** A Stryker report: file → [line, mutator, replacement, status]. */
