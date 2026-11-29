@@ -51,10 +51,11 @@ Option 3.
   `dispatch.sh` (whose `--verify` the build Executor's guard runs) work this way.
 - **The nightly lane's share of the budget.** The Conductor starts an Executor for a nightly-lane
   Work item only while the factory has made fewer than 40 Executor starts in 24 hours
-  (`policy.budget.nightly`), so the last 20 of the 60 are the Owner's. The Executors' hard cap
+  (`policy.nightlyBudget`), so the last 20 of the 60 are the Owner's. The Executors' hard cap
   (ADR-0076) is unchanged.
 - **The merge.** `.github/workflows/mutation-merge.yml`, with no agent, runs main's
-  `.github/factory/mutation-merge.sh` whenever CI or Review finishes, and on a dispatch. It never
+  `.github/factory/mutation-merge.sh` after every Conductor pass (which follows CI, Review and the
+  rest), and on a dispatch. It never
   checks out a pull request's code; every gate is read from GitHub. It squash-merges a pull request
   only when all of these hold:
   - it's the factory's: opened by `claude[bot]` from `claude/issue-<n>-…` against `main`, and closes
@@ -65,15 +66,25 @@ Option 3.
   - every changed file is added or modified (none deleted or renamed), and every one is a test
     file in a module, `apps/{web,api}/src/**/*.test.{ts,tsx}`: no test helpers, setup, configs,
     `e2e/` or `apps/api/test/`;
-  - no added line skips a test (`.skip`, `.todo`, `skipIf`, `.only`) or holds a Stryker comment;
+  - no added line skips a test (`.skip`, `.todo`, `skipIf`, `runIf`, `.only`) or holds a Stryker
+    comment, and no removed line held a test or an assertion (`it(`, `test(`, `describe(`, their
+    `.each`, `expect(`);
   - the head contains `main`'s head: a pull request behind main gets main merged in (GitHub's
     update-branch) and is decided again once CI and Review have run on the new head, so what
     merges was tested against what it merges into;
   - every check run on the head has completed and passed (success, skipped or neutral), CI's
-    `check` and `mutation` among them;
-  - the reviewer's comment says ✅ Ready for its head commit.
+    `check` among them, and CI's `mutation` succeeded (not skipped);
+  - CI's run on the head left Stryker's report on the ticket's file (its `mutation-check`
+    artifact). The `mutation` job succeeds even when Stryker doesn't run or fails, and uploads the
+    report only when Stryker wrote one, so the report is what shows the mutants were checked;
+  - the head's combined commit status is success (the `factory` status says it's the Owner's turn,
+    ADR-0063);
+  - the reviewer's comment opens with the ✅ Ready heading `post-review.sh` writes and names the
+    head commit;
+  - GitHub says it's mergeable.
 
-  A pull request that fails any of the scope gates (files, lines) gets one comment saying which, and
+  A pull request that fails any of the scope gates (files, lines) or left no Stryker report gets
+  one comment saying which, and
   stays the Owner's to merge, as today. One that is only behind or still running is left to a
   later run. It merges and updates the branch with a Claude App token, exchanged for the job's OIDC
   token as `merge-main.sh` does (ADR-0072): a merge made with the job's own token would start

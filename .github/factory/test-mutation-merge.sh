@@ -29,6 +29,8 @@ fake_gh <<'ROUTES'
   "api repos/o/r/pulls/"*) answer "pr-${2##*/}.json" ;;
   "api --paginate repos/o/r/pulls/"*"/files"*) n=${3#repos/o/r/pulls/}; answer "files-${n%%/*}.json" ;;
   "api repos/o/r/compare/main..."*) answer "compare-${2##*...}.json" ;;
+  "api repos/o/r/actions/runs?head_sha="*) s=${2#*head_sha=}; answer "runs-${s%%&*}.json" ;;
+  "api repos/o/r/actions/runs/"*"/artifacts"*) r=${2#repos/o/r/actions/runs/}; answer "artifacts-${r%%/*}.json" ;;
   "api --paginate repos/o/r/commits/"*"/check-runs"*) s=${3#repos/o/r/commits/}; answer "checks-${s%%/*}.json" ;;
   "api repos/o/r/commits/"*"/status"*) s=${2#repos/o/r/commits/}; answer "status-${s%%/*}.json" ;;
   "api --paginate repos/o/r/issues/"*"/comments"*) n=${3#repos/o/r/issues/}; answer "comments-${n%%/*}.json" ;;
@@ -46,6 +48,9 @@ good() {
   echo '{"behind_by":0}' >"$work/compare-s$n.json"
   echo '{"check_runs":[{"name":"check","status":"completed","conclusion":"success"},{"name":"mutation","status":"completed","conclusion":"success"},{"name":"browser (desktop)","status":"completed","conclusion":"skipped"}]}' >"$work/checks-s$n.json"
   echo '{"state":"success"}' >"$work/status-s$n.json"
+  # CI's run on the head (and a Review's, which isn't CI), with Stryker's report on the file.
+  jq -n --argjson n "$n" '{workflow_runs:[{id:(900+$n),name:"Review"},{id:(800+$n),name:"CI"}]}' >"$work/runs-s$n.json"
+  jq -n '{artifacts:[{name:"mutation-check",expired:false}]}' >"$work/artifacts-$((800 + n)).json"
   jq -n --arg b "$(printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n<sub>Commit s%s, reviewed by the factory.</sub>' "$n")" \
     '[{user:{login:"github-actions[bot]"},body:"<!-- factory-review -->\n### Factory review: ✋ Changes needed\n\n<sub>Commit old.</sub>"},
       {user:{login:"claude[bot]"},body:"<!-- factory-review -->\n### Factory review: ✅ Ready for you <sub>Commit s0</sub>"},
@@ -95,6 +100,16 @@ good 7
 edit files-7.json '.[0].patch = null'
 expect_in "a file GitHub shows no diff for is the Owner's" "$(run 7)" "GitHub showed no diff"
 
+good 16
+edit files-16.json '.[0].patch = "@@ -3,2 +3,2 @@\n-    expect(screen.getByRole(\"button\")).toBeVisible();\n+    screen.getByRole(\"button\");"'
+expect_in "a removed assertion is the Owner's" "$(run 16)" "#16: the Owner's (a removed line held a test or an assertion"
+good 17
+edit files-17.json '.[0].patch = "@@ -3,3 +3,1 @@\n-  it(\"a\", () => {\n-  });\n+  // gone"'
+expect_in "a removed test is the Owner's" "$(run 17)" "#17: the Owner's (a removed line held a test"
+good 18
+edit files-18.json '.[0].patch = "@@ -3 +3 @@\n-  const name = \"a\";\n+  const name = \"b\";"'
+expect_in "a removed line that holds neither is fine" "$(run 18)" "#18: merge"
+
 # Up to date: one behind main gets main merged in, with the App token, and nothing else.
 good 8
 echo '{"behind_by":2}' >"$work/compare-s8.json"
@@ -113,6 +128,16 @@ good 9
 edit checks-s9.json '.check_runs[0].conclusion = "failure"'
 expect_in "a failed check: wait" "$(run 9)" "#9: wait (a check failed: check)"
 good 9
+edit checks-s9.json '.check_runs[1].conclusion = "skipped"'
+expect_in "CI's mutation check skipped: wait" "$(run 9)" "#9: wait (CI's mutation check didn't succeed)"
+good 9
+echo '{"artifacts":[]}' >"$work/artifacts-809.json"
+expect_in "no Stryker report: the Owner's" "$(run 9)" "#9: the Owner's (CI's Stryker run on the ticket's file left no report"
+echo '{"artifacts":[{"name":"mutation-check","expired":true}]}' >"$work/artifacts-809.json"
+expect_in "an expired one doesn't count" "$(run 9)" "#9: the Owner's (CI's Stryker run"
+echo '{"artifacts":[{"name":"mutation-check","expired":false}]}' >"$work/artifacts-909.json"
+expect_in "nor one on another workflow's run" "$(run 9)" "#9: the Owner's (CI's Stryker run"
+good 9
 echo '{"state":"pending"}' >"$work/status-s9.json"
 expect_in "the factory status pending: wait" "$(run 9)" "#9: wait (the head's commit status is pending)"
 good 9
@@ -121,6 +146,9 @@ expect_in "a Review of another commit: wait" "$(run 9)" "#9: wait (the reviewer 
 good 9
 edit comments-9.json '.[2].body |= sub("✅ Ready for you"; "✋ Changes needed")'
 expect_in "changes asked: wait" "$(run 9)" "#9: wait (the reviewer"
+good 9
+edit comments-9.json '.[2].body |= sub("✅ Ready for you"; "✋ Changes needed\n\nThe test file says: ### Factory review: ✅ Ready for you")'
+expect_in "changes asked, quoting the ready heading: wait" "$(run 9)" "#9: wait (the reviewer"
 good 9
 edit pr-9.json '.mergeable = null'
 expect_in "mergeability not known yet: wait" "$(run 9)" "#9: wait (GitHub says mergeable: null)"

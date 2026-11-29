@@ -12,13 +12,19 @@
 #     not a draft, closing Ticket <n>; and Ticket <n> is open, in the nightly lane (the workflow's
 #     own `ready` on a `mutation` ticket it opened), with nothing voiding that Approval
 #     (`dispatch.sh --state`), and neither is labeled `needs-human`;
-#   - scope: every file is added or modified, and is a module's test file (`$scope`), and no added
-#     line skips a test or touches a Stryker comment (`$forbidden`); otherwise it's the Owner's;
+#   - scope: every file is added or modified, and is a module's test file (`$scope`), no added
+#     line skips a test or touches a Stryker comment (`$forbidden`), and no removed line held a
+#     test or an assertion (`$removed`); otherwise it's the Owner's;
 #   - it contains main's head; if not, main is merged in (update-branch) and the pull request waits
 #     for CI and Review on the new head;
-#   - every check run on the head completed and passed, CI's `check` and `mutation` among them;
+#   - every check run on the head completed and passed, CI's `check` and `mutation` among them, and
+#     `mutation` succeeded (not skipped);
+#   - CI's run on the head left Stryker's report on the ticket's file (`mutation-check`): the
+#     `mutation` job succeeds even when Stryker doesn't, and uploads the report only when it ran.
+#     Without one, it's the Owner's;
 #   - the head's combined commit status is success (the `factory` status says it's the Owner's turn);
-#   - the reviewer's latest comment (github-actions[bot]'s `factory-review`) is ✅ Ready for the head;
+#   - the reviewer's latest comment (github-actions[bot]'s `factory-review`) opens with the ✅ Ready
+#     heading post-review.sh writes, and names the head commit;
 #   - GitHub says it's mergeable.
 #
 # It merges and updates branches with a Claude App token (claude-app-token.sh): a merge made with
@@ -39,6 +45,10 @@ marker='<!-- mutation-merge -->'
 scope='^apps/(web|api)/src/.+\.test\.tsx?$'
 # Added lines that skip or focus a test, or touch a Stryker comment (a disable is the Owner's).
 forbidden='\.(skip|todo|only)\b|\b(skipIf|runIf)\b|Stryker'
+# Removed lines that held a test or an assertion: deleting one lowers what main checks.
+removed='\b(it|test|describe)(\.each)?\(|\bexpect\('
+# The opening of a review that passed, as post-review.sh writes it.
+ready_review=$'<!-- factory-review -->\n### Factory review: ✅ Ready for you'
 passing='["success","skipped","neutral"]'
 
 trap revoke_claude_app_token EXIT
@@ -118,6 +128,12 @@ decide() {
     to_owner "$number" "$sha" "an added line skips or focuses a test or touches a Stryker comment, or GitHub showed no diff, in $flagged"
     return 0
   fi
+  flagged=$(jq -r --arg bad "$removed" '[.[] | select([.patch | split("\n")[]
+      | select(startswith("-") and test($bad))] | length > 0) | "`\(.filename)`"] | join(", ")' <<<"$files")
+  if [ -n "$flagged" ]; then
+    to_owner "$number" "$sha" "a removed line held a test or an assertion, in $flagged"
+    return 0
+  fi
 
   # Tested against what it merges into: a pull request behind main gets main merged in first.
   behind=$("$GH" api "repos/$repo/compare/main...$sha" --jq .behind_by)
@@ -139,6 +155,21 @@ decide() {
     say "$number" "wait (a check failed: $(jq -r --argjson ok "$passing" '[.[] | select(.conclusion as $c | $ok | index($c) == null) | .name] | join(", ")' <<<"$checks"))"
     return 0
   fi
+  if ! jq -e 'any(.name == "mutation" and .conclusion == "success")' <<<"$checks" >/dev/null; then
+    say "$number" "wait (CI's mutation check didn't succeed)"
+    return 0
+  fi
+  # The report is uploaded only when Stryker wrote one (`if-no-files-found: ignore`).
+  reports=0
+  for run in $("$GH" api "repos/$repo/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
+    --jq '.workflow_runs[] | select(.name == "CI") | .id'); do
+    reports=$((reports + $("$GH" api "repos/$repo/actions/runs/$run/artifacts" \
+      --jq '[.artifacts[] | select(.name == "mutation-check" and (.expired | not))] | length')))
+  done
+  if [ "$reports" -eq 0 ]; then
+    to_owner "$number" "$sha" "CI's Stryker run on the ticket's file left no report, so nothing checked its mutants"
+    return 0
+  fi
   status=$("$GH" api "repos/$repo/commits/$sha/status" --jq .state)
   if [ "$status" != success ]; then
     say "$number" "wait (the head's commit status is $status)"
@@ -148,7 +179,8 @@ decide() {
   review=$("$GH" api --paginate "repos/$repo/issues/$number/comments?per_page=100" \
     --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- factory-review -->"))) | .body]' |
     jq -sc 'add // [] | last // ""')
-  if ! jq -e --arg sha "$sha" 'contains("✅ Ready for you") and contains("Commit " + $sha)' <<<"$review" >/dev/null; then
+  if ! jq -e --arg ready "$ready_review" --arg sha "$sha" 'startswith($ready) and contains("<sub>Commit " + $sha + ",")' \
+    <<<"$review" >/dev/null; then
     say "$number" "wait (the reviewer hasn't said ✅ Ready for $sha)"
     return 0
   fi
