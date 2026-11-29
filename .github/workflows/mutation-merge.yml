@@ -36,8 +36,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      pull-requests: read # the pull request, its files and closing Ticket
-      issues: write # the comment that leaves one to the Owner
+      # The pull request, its files and closing Ticket, and the comment that leaves one to the Owner:
+      # a comment on a pull request needs pull-requests, not issues (addComment refused it).
+      pull-requests: write
+      issues: read # the Ticket (dispatch.sh --state)
       checks: read # the check runs on the head
       statuses: read # the head's combined status (the factory status, ADR-0063)
       actions: read # dispatch.sh --state reads the latest deploy
