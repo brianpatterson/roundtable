@@ -64,12 +64,14 @@ grep -q "vars.FACTORY_CONDUCTOR != 'on'" <<<"$step" || fail "sweeper.yml still s
 step=$(grep -A3 'name: Wake the Conductor' "$workflows/sweeper.yml")
 grep -q "vars.FACTORY_CONDUCTOR == 'on'" <<<"$step" || fail "the clock doesn't wake the Conductor through the sweeper"
 
-# The Conductor sets the `factory` status while it's on (ADR-0077): the Executors' own calls skip.
+# The Conductor sets the `factory` status while it's on (ADR-0077): each place an Executor sets it
+# checks the switch itself, not only that its selector ran.
 for file in review.yml rework.yml; do
   job=$(sed -n '/^  status:/,/^    runs-on:/p' "$workflows/$file")
-  grep -qE "vars.FACTORY_CONDUCTOR != 'on'|needs.select.outputs.pr != ''" <<<"$job" ||
-    fail "$file sets the factory status while the Conductor does"
+  grep -q "vars.FACTORY_CONDUCTOR != 'on'" <<<"$job" || fail "$file's status job sets the factory status while the Conductor does"
 done
+step=$(grep -A1 'name: Mark the commit as under review' "$workflows/review.yml")
+grep -q "vars.FACTORY_CONDUCTOR != 'on'" <<<"$step" || fail "review.yml marks the commit as under review while the Conductor sets the status"
 
 # The Conductor's dispatches come from github-actions[bot], which the Claude action must admit.
 for file in factory.yml review.yml rework.yml resolve-conflicts.yml; do

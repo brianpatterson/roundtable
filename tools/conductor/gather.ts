@@ -396,6 +396,7 @@ const closingOf = (issue: Read): { commit: string; at: number } | null =>
 /** What a run of `gather` reads once, for every Work item. */
 interface Shared {
   readonly main: Json[];
+  readonly mainCi: Json[];
   readonly deploys: Json[];
   readonly runs: Json[];
   /** The same Executor runs as `act` reads them: `{display_title, id, conclusion, created_at}`. */
@@ -633,6 +634,7 @@ async function readWorkItem(
     comments,
     mentions,
     main: shared.main,
+    mainCi: shared.mainCi,
     deploys: shared.deploys,
     inclusions: await readInclusions(github, shared, merges),
     runs: shared.runs,
@@ -753,7 +755,24 @@ async function readShared(github: GitHub, options: GatherOptions): Promise<Share
       committed_at: commit.field('commit').field('committer').field('date').text(),
     }));
 
-  return { main, deploys, runs, executorRuns, compared: new Map() };
+  // CI's latest runs on main's pushes: the conflict resolver merges only a main CI passed on.
+  const mainCi = (
+    await restOne(
+      github,
+      `/repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=20`,
+    )
+  )
+    .field('workflow_runs')
+    .items()
+    .map((run) => ({
+      head_sha: run.field('head_sha').text(),
+      status: run.field('status').text(),
+      conclusion: run.field('conclusion').optionalText(),
+      created_at: run.field('created_at').text(),
+      updated_at: run.field('updated_at').text(),
+    }));
+
+  return { main, mainCi, deploys, runs, executorRuns, compared: new Map() };
 }
 
 /** Why a Work item couldn't be read: GitHub's answer, or what it lacked. */

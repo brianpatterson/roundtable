@@ -450,6 +450,19 @@ function onPullRequest(
       );
     }
 
+    // The resolver merges only a main CI passed on (ADR-0058): a broken one would fail the branch
+    // too. CI finishing on main wakes the Conductor. Unknown (not read) doesn't hold it up: the
+    // resolver's own job checks again.
+    const ci = context.state.mainCi;
+
+    if (ci.known && ci.value !== 'passed') {
+      return wait(
+        number,
+        'resolving',
+        `It conflicts with ${against}, whose CI ${ci.value === 'running' ? "hasn't finished" : 'failed'}, so the factory waits for CI to pass on main before resolving it.`,
+      );
+    }
+
     return start(
       number,
       'resolving',

@@ -171,4 +171,25 @@ reset
 out=$(COUNTED='' guard ci-fix 5 "$head" 1)
 expect "nothing for attempt.sh to try leaves the run with nothing to do" "0 " "$(status) $out"
 
+# --- an answer to @claude ---
+
+own() { # own <author> <repo> <branch>: who opened pull request #9, and from where
+  jq -n --arg u "$1" --arg r "$2" --arg b "$3" '{number: 9, user: {login: $u}, head: {ref: $b, repo: {full_name: $r}}}' >"$work/pull.json"
+}
+reset
+own 'claude[bot]' o/r claude/issue-5-x
+out=$(guard mention 5 "$head" '')
+expect_in "an answer on the factory's own pull request goes ahead" "$out" ok=true
+expect "and counts no Attempts" "" "$(cat "$work/attempt-calls")"
+reset
+own 'dependabot[bot]' o/r dependabot/npm/x
+guard mention 5 "$head" '' >/dev/null
+expect "one on a Dependabot pull request is refused: its code isn't run with the token" 1 "$(status)"
+handed_over && pass=yes || pass=no
+expect "and handed over" yes "$pass"
+reset
+own 'claude[bot]' o/r feature/x
+guard mention 5 "$head" '' >/dev/null
+expect "so is one from a branch the factory didn't name" 1 "$(status)"
+
 finish "executor-guard.sh: all checks passed"

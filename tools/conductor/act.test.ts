@@ -63,6 +63,7 @@ const state = (
   pullRequest: known(pr),
   runs: active,
   main: known('main'),
+  mainCi: known('passed'),
 });
 
 const surface = (patch: Partial<Surface> = {}): Surface => ({

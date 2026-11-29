@@ -97,6 +97,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GUARDED: ${{ steps.guard.outputs.ok }}
           GUARDED_PR: ${{ steps.guard.outputs.pr }}
+          GUARDED_SHA: ${{ steps.guard.outputs.sha }}
           EVENT: ${{ github.event_name }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
@@ -115,6 +116,11 @@ jobs:
 
           info=$(gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json headRefOid,author,commits)
           sha=$(echo "$info" | jq -r .headRefOid)
+          # The commit the guard checked, under the run named for it: a push since gets its own.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$sha" != "$GUARDED_SHA" ]; then
+            echo "#$pr has moved past $GUARDED_SHA."
+            exit 0
+          fi
 
           if [ "$EVENT" = workflow_run ]; then
             # A newer commit gets its own CI run, and its own review.

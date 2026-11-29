@@ -85,7 +85,8 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     that ended without a pull request is started again, and handed over after two. A Ticket
     `building` with no build run and no pull request after 90 minutes is handed over.
   - **On the pull request,** as `attempt.sh next` and `sweep-prs.sh` decide: a conflict goes to
-    the resolver (the factory's own pull requests, two Attempts per commit of `main`), and
+    the resolver (the factory's own pull requests, two Attempts per commit of `main`) once CI
+    has passed on `main`'s head, as the resolver merges only a green `main` (ADR-0058), and
     mergeability `UNKNOWN` waits for GitHub; CI not started after 30 minutes or running after 90
     is handed over (only skipped checks, a label's workflow whose job didn't apply, aren't CI
     started); a failure goes to the CI fixer (labeled `factory` or `autofix`, two Attempts
@@ -178,6 +179,7 @@ than one does); any other is a Work item of its own.
 | `comments`    | the workflow's (`github-actions[bot]`) comments that start with a marker (`markers.ts`), cut to their marker, heading and footer lines, and each minor finding's mark without its text                                    | Attempts, and the Review with its minor findings                                                       |
 | `mentions`    | when the Owner commented `@claude` on the pull request, without the text                                                                                                                                                  | a mention to answer                                                                                    |
 | `main`        | the latest 100 commits of `main`: `sha` and committer date                                                                                                                                                                | the head of `main`, which conflicts count against                                                      |
+| `mainCi`      | CI's latest 20 runs on pushes to `main`: `head_sha`, `status`, `conclusion`, `created_at`, `updated_at` (absent from fixtures recorded before it was read, which read as unknown)                                         | whether CI passed on `main`'s head at `at`, which a conflict waits for                                 |
 | `deploys`     | the latest 100 successful Deploy runs' `head_sha` and `updated_at`                                                                                                                                                        | when a deploy completed                                                                                |
 | `inclusions`  | GitHub's compare of each merge commit with the deploys after it, oldest first, until one includes it                                                                                                                      | Deployed                                                                                               |
 | `runs`        | every Executor run (named as below, started by `workflow_dispatch`) created in the 24 hours before `at`: `display_title`, `event`, `status`, `created_at`, `run_started_at`, `updated_at`                                 | runs queued, running and finished, and the budget's counts                                             |
@@ -360,7 +362,8 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   - for a build, the dispatcher's `--verify` (the Owner's Approval, no edit since, Blockers
     deployed) and at most two builds;
   - on a pull request, open and at the head it was started for, not `needs-human`, and under the
-    Attempts `attempt.sh next` counts.
+    Attempts `attempt.sh next` counts;
+  - an answer to `@claude` only on the factory's own pull request (ADR-0034).
 
   Then it runs the agent job today's selector feeds, and ends by dispatching `conductor.yml`.
 

@@ -112,6 +112,16 @@ fi
 branch=$(jq -r .headRefName <<<"$info")
 
 case "$kind" in
+  # An answer runs the branch's code with the Claude token, so only on the factory's own pull
+  # request: opened by claude[bot] from a claude/ branch in this repository (ADR-0034), as
+  # `implement` lifts its restriction. Any other, a Dependabot bump included, is the Owner's.
+  mention)
+    own=$("$GH" api "repos/$repo/pulls/$pr" --jq '[.user.login, .head.repo.full_name // "", .head.ref] | @tsv') ||
+      refuse "GitHub couldn't say who opened pull request #$pr"
+    IFS=$'\t' read -r author head_repo head_ref <<<"$own"
+    [ "$author" = "claude[bot]" ] && [ "$head_repo" = "$repo" ] && [[ "$head_ref" == claude/* ]] ||
+      refuse "pull request #$pr isn't the factory's own, so Claude doesn't run its code to answer \`@claude\` there (ADR-0034)"
+    ;;
   ci-fix | rework | conflict)
     main=
     if [ "$kind" = conflict ]; then

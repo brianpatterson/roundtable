@@ -51,6 +51,7 @@ jobs:
       pull-requests: write # labels on pull requests
       statuses: write # the factory status (ADR-0063)
       actions: write # starts Executors (workflow_dispatch) and reruns checks
+      checks: read # the check runs on each pull request's head
     steps:
       # main's copy, never a branch's: no dependencies to install (ADR-0076), so Node runs it as it is.
       - uses: actions/checkout@v7

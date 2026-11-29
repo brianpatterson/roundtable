@@ -317,6 +317,8 @@ function answerRest(path: string, reverse: boolean, runsTotal: number): Answer {
   if (path === '/repos/o/r/actions/workflows/deploy.yml/runs')
     return { body: { workflow_runs: [{ head_sha: DEPLOY, updated_at: time(230) }] } };
 
+  if (path === '/repos/o/r/actions/workflows/ci.yml/runs') return { body: { workflow_runs: [] } };
+
   if (path === '/repos/o/r/actions/runs') {
     return {
       body: {

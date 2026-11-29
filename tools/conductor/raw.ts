@@ -65,6 +65,11 @@ export interface RawWorkItem {
   readonly main: Json;
   /** Successful deploys: `[{head_sha, updated_at}]`. */
   readonly deploys: Json;
+  /**
+   * CI's latest runs on pushes to `main`: `[{head_sha, status, conclusion, created_at, updated_at}]`.
+   * Absent from fixtures recorded before it was read, which `observe` reads as unknown.
+   */
+  readonly mainCi?: Json;
   /** Whether a deploy includes a commit: `[{commit, deploy, status}]`, GitHub's compare status. */
   readonly inclusions: Json;
   /**

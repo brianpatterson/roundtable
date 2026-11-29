@@ -178,24 +178,29 @@ export function parseFixture(text: string, path: string): Fixture {
   const raw = read.field('raw');
   const part = (key: string): Json => raw.field(key).value ?? null;
 
+  const common = {
+    number: raw.field('number').number(),
+    owner: raw.field('owner').text(),
+    ticket: part('ticket'),
+    blockers: part('blockers'),
+    pullRequest: part('pullRequest'),
+    checks: part('checks'),
+    statuses: part('statuses'),
+    comments: part('comments'),
+    mentions: part('mentions'),
+    main: part('main'),
+    deploys: part('deploys'),
+    inclusions: part('inclusions'),
+    runs: part('runs'),
+  };
+
+  // CI on main is only in fixtures recorded since it was read; an older one leaves it out (raw.ts).
+  const rawItem = raw.field('mainCi').absent() ? common : { ...common, mainCi: part('mainCi') };
+
   return {
     gather: version,
     number,
-    raw: {
-      number: raw.field('number').number(),
-      owner: raw.field('owner').text(),
-      ticket: part('ticket'),
-      blockers: part('blockers'),
-      pullRequest: part('pullRequest'),
-      checks: part('checks'),
-      statuses: part('statuses'),
-      comments: part('comments'),
-      mentions: part('mentions'),
-      main: part('main'),
-      deploys: part('deploys'),
-      inclusions: part('inclusions'),
-      runs: part('runs'),
-    },
+    raw: rawItem,
     checkpoints: read
       .field('checkpoints')
       .items()

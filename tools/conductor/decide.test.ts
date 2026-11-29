@@ -127,6 +127,7 @@ const item = (patch: Partial<WorkItemState> = {}): WorkItemState => ({
   pullRequest: known(null),
   runs: known(runs()),
   main: known(MAIN),
+  mainCi: known('passed'),
   ...patch,
 });
 
@@ -560,6 +561,33 @@ describe("a pull request: attempt.sh's and sweep-prs.sh's cases", () => {
     const second = one(conflicting([{ main: MAIN.slice(0, 7), count: 1 }]));
 
     assert.equal(second.action.type === 'start' && second.action.attempt, 2);
+  });
+
+  test("a conflict waits while CI on main hasn't passed, as the resolver merges only a green main", () => {
+    const conflicting = onPr({ mergeable: known('CONFLICTING'), attempts: attempts({}) });
+
+    expect({ ...conflicting, mainCi: known('running') }, 'resolving: nothing');
+    expect({ ...conflicting, mainCi: known('failed') }, 'resolving: nothing');
+    assert.match(
+      one({ ...conflicting, mainCi: known('running') }).reason,
+      /whose CI hasn't finished, so the factory waits/,
+    );
+    // Not read: the resolver's own job checks main again, so it doesn't hold the conflict up.
+    expect(
+      { ...conflicting, mainCi: { known: false, missing: 'CI on main was not read' } },
+      'resolving: start conflict',
+    );
+    // At the Attempt limit it's handed over whatever main's CI says.
+    expect(
+      {
+        ...onPr({
+          mergeable: known('CONFLICTING'),
+          attempts: attempts({ conflict: [{ main: MAIN.slice(0, 7), count: 2 }] }),
+        }),
+        mainCi: known('running'),
+      },
+      'needs-human: hand-over',
+    );
   });
 
   test("a conflict on a pull request that isn't the factory's: hand over", () => {

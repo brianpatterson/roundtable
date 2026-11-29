@@ -61,7 +61,17 @@ Building it raised four questions those ADRs didn't settle:
   steps skip, and so does the sweeper with its rules.
 - **Option 4 for `@claude`.** The `mention` job reads only the Owner's comment, posts the agent's
   summary itself, and labels `needs-human` when the agent says so. `implement` skips while the
-  switch is on.
+  switch is on. The job runs the branch's code with the Claude token, with no tag-mode
+  restriction to lean on, so the guard allows it only on the factory's own pull request (opened by
+  claude[bot] from a `claude/` branch here, as `implement` checks, ADR-0034). An `@claude` anywhere
+  else, a Dependabot bump included, is handed to the Owner.
+- **A conflict waits for CI on `main`.** The resolver merges only a `main` CI passed on
+  (ADR-0058), and its guard job still checks. But a guard that merged nothing would wake the
+  Conductor, which would start it again, once a minute, until `main`'s CI finished, spending the
+  dispatch budget. So `gather` reads CI's latest runs on `main`, and `decide` waits while CI on
+  `main`'s head hasn't passed. CI finishing on `main` wakes the Conductor. Fixtures recorded before
+  this read it as unknown, which doesn't hold a conflict up, so their results stand and
+  `GATHER_VERSION` stays 1.
 - **One switch.** `vars.FACTORY_CONDUCTOR == 'on'` runs `conductor.yml` and the dispatch paths.
   Every deciding path of today checks `!= 'on'`: the gate, `implement`, `verify`, `select-fix`,
   Review's triggers, Rework's and the resolver's `select`, `dispatch.sh` and `sweep-prs.sh`. Unset
