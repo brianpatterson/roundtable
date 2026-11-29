@@ -218,6 +218,9 @@ other file waits for the owner ([ADR-0080](../../docs/adr/0080-mutation-tickets-
 Removing or rewriting a line that holds a test or an assertion is allowed, but such a pull request
 merges only when CI's killed-set check shows the tests still detect every mutant main's do; if not,
 it waits for the owner ([ADR-0083](../../docs/adr/0083-mutation-merge-checks-the-killed-set.md)).
+A `next-line` disable comment in the file under test merges too, once Review's verifier, an agent
+with no stake in your claim, has tried and failed to write a test that kills its mutants; any other
+form of disable waits for the owner ([ADR-0084](../../docs/adr/0084-verify-stryker-disables.md)).
 That's not a reason to skip a disable an equivalent mutant needs:
 
 - **Change only tests.** In the file under test, the only change allowed is a Stryker disable comment

@@ -39,7 +39,8 @@ workflows are what's true.
 - **Mutation ticket**: a tests-only Ticket the nightly mutation run files and approves itself,
   for one file whose mutants no test kills. Built in its own lane, beside the Owner's Tickets; its
   pull request merges itself when it changes only test files (ADR-0080), and removes no test
-  whose kills the rest don't make (the killed-set check, ADR-0083).
+  whose kills the rest don't make (the killed-set check, ADR-0083). Its disable comments merge too
+  once the Verifier can't kill the mutants they hide (ADR-0084).
 - **Needs info**: a Ticket the implementer can't build as written, with its questions to the
   Owner. The Owner answers by editing the Ticket and giving Approval again.
 - **Owner**: the repository's one human. Approves, answers, merges, and takes Hand-overs.
@@ -58,6 +59,8 @@ workflows are what's true.
   headings, built into one pull request that closes it.
 - **User report**: a Ticket filed from a user's report in the app. The report itself stays
   private: the factory reads it only while building, and never quotes it.
+- **Verifier**: the agent in Review's `verify` job that tries to write tests killing the mutants a
+  Mutation pull request's disable comments hide. It decides nothing: Stryker does (ADR-0084).
 - **Work item** _(planned, ADR-0075)_: a Ticket and its pull request, followed together from
   Approval to Deployed. A pull request with no Ticket (Dependabot's, the Owner's) is a Work item
   too, and so is a Batch once ADR-0074 is built.
