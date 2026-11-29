@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Merges the factory's pull requests for nightly Mutation tickets that change only a module's test
-# files (ADR-0080), so the Owner doesn't have to. No agent, and it never checks out a pull request:
+# files (ADR-0080, ADR-0083), so the Owner doesn't have to. No agent, and it never checks out a pull request:
 # every gate is read from GitHub. One that changes anything else gets one comment saying why, and
 # stays the Owner's to merge, as before.
 #
@@ -12,9 +12,9 @@
 #     not a draft, closing Ticket <n>; and Ticket <n> is open, in the nightly lane (the workflow's
 #     own `ready` on a `mutation` ticket it opened), with nothing voiding that Approval
 #     (`dispatch.sh --state`), and neither is labeled `needs-human`;
-#   - scope: every file is added or modified, and is a module's test file (`$scope`), no added
-#     line skips a test or touches a Stryker comment (`$forbidden`), and no removed line held a
-#     test or an assertion (`$removed`); otherwise it's the Owner's;
+#   - scope: every file is added or modified, and is a module's test file (`$scope`), and no added
+#     line skips a test, touches a Stryker comment or names Stryker's reports (`$forbidden`);
+#     otherwise it's the Owner's;
 #   - it contains main's head; if not, main is merged in (update-branch) and the pull request waits
 #     for CI and Review on the new head;
 #   - every check run on the head completed and passed, CI's `check` and `mutation` among them, and
@@ -22,6 +22,9 @@
 #   - CI's run on the head left Stryker's report on the ticket's file (`mutation-check`): the
 #     `mutation` job succeeds even when Stryker doesn't, and uploads the report only when it ran.
 #     Without one, it's the Owner's;
+#   - if a removed line held a test or an assertion (`$removed`), CI's run on the head also left
+#     `killed-set-kept`: every mutant the base's tests detect, the head's still do (ADR-0083).
+#     Without it, it's the Owner's;
 #   - the head's combined commit status is success (the `factory` status says it's the Owner's turn);
 #   - the reviewer's latest comment (github-actions[bot]'s `factory-review`) opens with the ✅ Ready
 #     heading post-review.sh writes, and names the head commit;
@@ -43,9 +46,11 @@ marker='<!-- mutation-merge -->'
 # The files a Mutation pull request may change without the Owner: a module's own test files. Not
 # helpers, setup, configs, apps/api/test/ or e2e/, which every test (or CI) runs.
 scope='^apps/(web|api)/src/.+\.test\.tsx?$'
-# Added lines that skip or focus a test, or touch a Stryker comment (a disable is the Owner's).
-forbidden='\.(skip|todo|only)\b|\b(skipIf|runIf)\b|Stryker'
-# Removed lines that held a test or an assertion: deleting one lowers what main checks.
+# Added lines that skip or focus a test, or touch a Stryker comment (a disable is the Owner's) or
+# Stryker's reports, which the killed-set check reads (a test that writes one could fake it).
+forbidden='\.(skip|todo|only)\b|\b(skipIf|runIf)\b|Stryker|reports/mutation|mutation\.json|killed-set'
+# Removed lines that held a test or an assertion: fine only if the killed-set check shows they
+# detected nothing the remaining tests don't (ADR-0083).
 removed='\b(it|test|describe)(\.each)?\(|\bexpect\('
 # The opening of a review that passed, as post-review.sh writes it.
 ready_review=$'<!-- factory-review -->\n### Factory review: ✅ Ready for you'
@@ -66,6 +71,19 @@ as_app() {
 
 say() { echo "#$1: $2"; }
 
+# How many unexpired artifacts named $1 the workflow runs $2 (ids, one per line) left. Fails
+# when a read does: the caller assigns the count first, so set -e stops the decision.
+artifacts() {
+  local name=$1 run n count=0
+  for run in $2; do
+    n=$("$GH" api "repos/$repo/actions/runs/$run/artifacts" \
+      --jq "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | length") || return 1
+    [[ $n =~ ^[0-9]+$ ]] || return 1
+    count=$((count + n))
+  done
+  echo "$count"
+}
+
 # Tells the Owner, once per head commit, why the factory leaves this one to them.
 to_owner() {
   local number=$1 sha=$2 reason=$3 seen
@@ -81,7 +99,7 @@ The factory won't merge this Mutation pull request itself: $reason. It's yours t
 }
 
 decide() {
-  local number=$1 pr sha branch ticket state labels files outside flagged behind checks status review mergeable
+  local number=$1 pr sha branch ticket state labels files outside flagged removes behind checks status review mergeable runs reports kept
 
   pr=$("$GH" api "repos/$repo/pulls/$number")
   sha=$(jq -r .head.sha <<<"$pr")
@@ -125,15 +143,12 @@ decide() {
       ([.patch | split("\n")[] | select(startswith("+") and test($bad))] | length > 0)) | "`\(.filename)`"]
       | join(", ")' <<<"$files")
   if [ -n "$flagged" ]; then
-    to_owner "$number" "$sha" "an added line skips or focuses a test or touches a Stryker comment, or GitHub showed no diff, in $flagged"
+    to_owner "$number" "$sha" "an added line skips or focuses a test, touches a Stryker comment or names Stryker's reports, or GitHub showed no diff, in $flagged"
     return 0
   fi
-  flagged=$(jq -r --arg bad "$removed" '[.[] | select([.patch | split("\n")[]
+  # Removed tests or assertions: decided by the killed-set check, once CI has run.
+  removes=$(jq -r --arg bad "$removed" '[.[] | select([.patch | split("\n")[]
       | select(startswith("-") and test($bad))] | length > 0) | "`\(.filename)`"] | join(", ")' <<<"$files")
-  if [ -n "$flagged" ]; then
-    to_owner "$number" "$sha" "a removed line held a test or an assertion, in $flagged"
-    return 0
-  fi
 
   # Tested against what it merges into: a pull request behind main gets main merged in first.
   behind=$("$GH" api "repos/$repo/compare/main...$sha" --jq .behind_by)
@@ -159,15 +174,18 @@ decide() {
     say "$number" "wait (CI's mutation check didn't succeed)"
     return 0
   fi
-  # The report is uploaded only when Stryker wrote one (`if-no-files-found: ignore`).
-  reports=0
-  for run in $("$GH" api "repos/$repo/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
-    --jq '.workflow_runs[] | select(.name == "CI") | .id'); do
-    reports=$((reports + $("$GH" api "repos/$repo/actions/runs/$run/artifacts" \
-      --jq '[.artifacts[] | select(.name == "mutation-check" and (.expired | not))] | length')))
-  done
+  # The report is uploaded only when Stryker wrote one (`if-no-files-found: ignore`), and
+  # killed-set-kept only when the killed-set check passed.
+  runs=$("$GH" api "repos/$repo/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
+    --jq '.workflow_runs[] | select(.name == "CI") | .id')
+  reports=$(artifacts mutation-check "$runs")
+  kept=$(artifacts killed-set-kept "$runs")
   if [ "$reports" -eq 0 ]; then
     to_owner "$number" "$sha" "CI's Stryker run on the ticket's file left no report, so nothing checked its mutants"
+    return 0
+  fi
+  if [ -n "$removes" ] && [ "$kept" -eq 0 ]; then
+    to_owner "$number" "$sha" "a removed line held a test or an assertion, in $removes, and CI's killed-set check didn't show that the remaining tests still detect every mutant they detected"
     return 0
   fi
   status=$("$GH" api "repos/$repo/commits/$sha/status" --jq .state)

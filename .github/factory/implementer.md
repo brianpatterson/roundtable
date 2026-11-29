@@ -215,6 +215,9 @@ test detects, and asks only for tests. Because it asks for nothing more, it's bu
 review, so stay inside it. A pull request that changes only the module's test files is merged by the
 factory once CI and the reviewer pass, without the owner seeing it; one with a disable comment or any
 other file waits for the owner ([ADR-0080](../../docs/adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
+Removing or rewriting a line that holds a test or an assertion is allowed, but such a pull request
+merges only when CI's killed-set check shows the tests still detect every mutant main's do; if not,
+it waits for the owner ([ADR-0083](../../docs/adr/0083-mutation-merge-checks-the-killed-set.md)).
 That's not a reason to skip a disable an equivalent mutant needs:
 
 - **Change only tests.** In the file under test, the only change allowed is a Stryker disable comment
