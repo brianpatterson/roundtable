@@ -1,7 +1,7 @@
 name: Deploy
 
-# Every green CI run on main that changes something that ships goes to production (docs-only
-# merges are skipped; see the `changes` job). Manual runs (Actions → Deploy → Run workflow)
+# Every green CI run on main that changes something that ships goes to production (docs- and
+# tests-only merges are skipped; see the `changes` job). Manual runs (Actions → Deploy → Run workflow)
 # redeploy the current main, e.g. after replacing the droplet.
 on:
   workflow_run:
@@ -64,9 +64,12 @@ jobs:
           fi
           changed=$(git diff --name-only "$base" "$SHA")
           echo "Changed since $base:"; echo "${changed:-(nothing)}"
-          # Files that never reach the server: docs, Markdown, agent config, and OpenTofu (applied
-          # by a human, not by this workflow). Anything else, including workflows, deploys.
-          shipping=$(printf '%s\n' "$changed" | grep -vE '^(docs/|\.claude/|infra/)|\.md$' | grep -v '^$' || true)
+          # Files that never reach the server: docs, Markdown, agent config, OpenTofu (applied by a
+          # human, not by this workflow), and tests: test files, the API's test folder and the
+          # browser tests (ADR-0080). Anything else, including workflows, deploys.
+          shipping=$(printf '%s\n' "$changed" |
+            grep -vE '^(docs/|\.claude/|infra/|apps/api/test/|apps/web/e2e/)|\.md$|\.test\.tsx?$' |
+            grep -v '^$' || true)
           if [ -n "$shipping" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else

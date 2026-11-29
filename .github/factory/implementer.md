@@ -212,7 +212,10 @@ with these differences:
 A ticket labeled `mutation` was filed by the nightly mutation run, not the owner
 ([ADR-0051](../../docs/adr/0051-nightly-mutation-tickets.md)). It lists mutants in one file that no
 test detects, and asks only for tests. Because it asks for nothing more, it's built without the owner's
-review, so stay inside it:
+review, so stay inside it. A pull request that changes only the module's test files is merged by the
+factory once CI and the reviewer pass, without the owner seeing it; one with a disable comment or any
+other file waits for the owner ([ADR-0080](../../docs/adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
+That's not a reason to skip a disable an equivalent mutant needs:
 
 - **Change only tests.** In the file under test, the only change allowed is a Stryker disable comment
   (below). Don't fix, refactor or restructure the code to make a mutant easier to kill, even where

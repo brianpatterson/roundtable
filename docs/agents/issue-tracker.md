@@ -7,7 +7,7 @@ operation; it infers the repo from `git remote -v`.
 
 The software factory builds an issue the owner labels `ready`, the label this repo uses for the
 `ready-for-agent` role (`triage-labels.md`). Its dispatcher
-([ADR-0047](../adr/0047-factory-dispatcher.md)) starts one ticket at a time, and only once every
+([ADR-0047](../adr/0047-factory-dispatcher.md)) starts one ticket at a time (the nightly Mutation tickets in a lane of their own, [ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)), and only once every
 issue blocking it, through GitHub's native issue dependencies, is closed by a merged pull request
 that has been deployed. So:
 

@@ -92,7 +92,10 @@ each module is what a future service or microfrontend would become.
   not on pull requests ([ADR-0027](docs/adr/0027-mutation-testing-stryker.md), [ADR-0039](docs/adr/0039-nightly-mutation-and-security-audit.md)),
   except CI's run on a mutation ticket's one file, which the reviewer reads ([ADR-0069](docs/adr/0069-stryker-on-mutation-pull-requests.md)).
   It then tops up to five open tests-only `mutation` tickets, one per file, through `.github/factory/file-mutation-issue.sh`,
-  labeled `ready` by the workflow, which the dispatcher accepts on that kind of ticket only and builds after the owner's ([ADR-0051](docs/adr/0051-nightly-mutation-tickets.md), [ADR-0052](docs/adr/0052-more-mutation-tickets-behind-the-owners.md)).
+  labeled `ready` by the workflow, which the dispatcher accepts on that kind of ticket only ([ADR-0051](docs/adr/0051-nightly-mutation-tickets.md), [ADR-0052](docs/adr/0052-more-mutation-tickets-behind-the-owners.md)).
+  They build in their own lane, beside the owner's tickets, and `.github/workflows/mutation-merge.yml` (no agent,
+  `.github/factory/mutation-merge.sh`) merges a pull request for one that changes only a module's test files, once it's
+  up to date, green and reviewed ✅; anything else stays the owner's ([ADR-0080](docs/adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
   `.github/workflows/security-audit.yml` and `.github/factory/auditor.md`: the nightly security
   auditor (skipped when main hasn't changed), which runs throwaway tests and files private draft advisories ([ADR-0036](docs/adr/0036-weekly-security-audit.md), [ADR-0039](docs/adr/0039-nightly-mutation-and-security-audit.md)).
 - `compose.prod.yml`, `apps/*/Dockerfile`, `apps/web/Caddyfile`: the production runtime.

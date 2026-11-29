@@ -1,0 +1,61 @@
+# Merges the factory's pull requests for nightly Mutation tickets that change only a module's test
+# files, once they're up to date with main, green and reviewed ✅ (ADR-0080). No agent, and it
+# never checks out a pull request's code: main's mutation-merge.sh reads every gate from GitHub.
+# Anything else stays the Owner's to merge, with one comment saying why.
+#
+# It runs after every Conductor pass, which follows CI, Review and the rest, and by hand for one
+# pull request. Level-triggered like the Conductor: each run decides every open one again.
+#
+# Off unless the repository variable MUTATION_MERGE is `on`: until then it runs dry, printing what
+# it would do.
+name: Mutation merge
+
+on:
+  workflow_run:
+    workflows: [Conductor]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: One pull request's number (empty for every open one)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# One at a time, never cancelled part-way through a merge. GitHub keeps one waiting run and drops
+# older waiting ones, which loses nothing, since each run decides them all.
+concurrency:
+  group: mutation-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # the pull request, its files and closing Ticket
+      issues: write # the comment that leaves one to the Owner
+      checks: read # the check runs on the head
+      statuses: read # the head's combined status (the factory status, ADR-0063)
+      actions: read # dispatch.sh --state reads the latest deploy
+      id-token: write # exchanged for the Claude App token that merges (claude-app-token.sh)
+    steps:
+      # main's copy, never a branch's.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/factory
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ vars.MUTATION_MERGE != 'on' }}
+          PR: ${{ inputs.pr }}
+        run: |
+          if ! [[ $PR =~ ^[0-9]*$ ]]; then
+            echo "::error::pr must be a number."
+            exit 1
+          fi
+          .github/factory/mutation-merge.sh ${PR:+"$PR"}

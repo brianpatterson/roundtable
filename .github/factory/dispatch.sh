@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The factory's dispatcher (ADR-0047): decides which `ready` ticket the implementer builds, and
 # when. A ticket waits until every issue blocking it (GitHub's issue dependencies) is merged and
-# deployed, and the factory builds one ticket at a time: a ticket labeled `building` is in flight
-# until what closed it is deployed. Only a `ready` label the owner added counts, and a ticket whose
-# description someone else edited after that label goes back to the owner. The one exception is a
-# `mutation` ticket the nightly mutation run opened and labeled itself: it asks only for tests
-# (ADR-0051).
+# deployed, and the factory builds one ticket at a time in each of two lanes (ADR-0080): the owner's,
+# where a ticket labeled `building` is in flight until what closed it is deployed, and the nightly
+# mutation run's, where one is in flight only until it's merged. Only a `ready` label the owner
+# added counts, and a ticket whose description someone else edited after that label goes back to
+# the owner. The one exception is a `mutation` ticket the nightly mutation run opened and labeled
+# itself: it asks only for tests (ADR-0051).
 #
 #   dispatch.sh --decide        read one ticket's state as JSON on stdin, print the decision (tests)
 #   dispatch.sh --state ISSUE   print the state decide would get for ISSUE (read-only, for debugging)
@@ -267,15 +268,20 @@ fi
 # A run the dispatcher started reads the queue without changing it: the sweep owns the queue.
 [ "${1:-}" != --verify ] || DRY_RUN=true
 
-# Tickets in flight: labeled `building`, open or merged but not yet deployed. Releases the rest.
+# Tickets in flight, as [{number, nightly}]: labeled `building`, open or merged but not yet deployed
+# (a Mutation ticket: not yet merged, ADR-0080). Releases the rest. `nightly` is null for one that
+# couldn't be read, which holds both lanes.
 in_flight='[]'
+# The numbers of the tickets in flight in STATE's lane, but STATE's own.
+others='(.ready.nightly // false) as $lane
+  | [$f[] | select(.number != $n and (.nightly == null or .nightly == $lane)) | .number]'
 failed=0
 while read -r number; do
   [ -n "$number" ] || continue
   # One that can't be read stays in flight: better a stalled queue than two builds at once.
   if ! state=$(gather "$number"); then
     echo "::warning::Couldn't read #$number; it counts as in flight."
-    in_flight=$(jq -c --argjson n "$number" '. + [$n]' <<<"$in_flight")
+    in_flight=$(jq -c --argjson n "$number" '. + [{number: $n, nightly: null}]' <<<"$in_flight")
     failed=1
     continue
   fi
@@ -286,7 +292,12 @@ while read -r number; do
     # so it no longer holds the queue): either way, no longer in flight.
     release | stuck) act sweep "$number" "$decision" "$state" ;;
     *)
-      in_flight=$(jq -c --argjson n "$number" '. + [$n]' <<<"$in_flight")
+      nightly=$(jq '.ready.nightly // false' <<<"$state")
+      if [ "$nightly" = true ] && [ "$(jq -r .closed <<<"$state")" = merged ]; then
+        echo "#$number: merged; a Mutation ticket is in flight only until it's merged (ADR-0080)."
+        continue
+      fi
+      in_flight=$(jq -c --argjson n "$number" --argjson m "$nightly" '. + [{number: $n, nightly: $m}]' <<<"$in_flight")
       echo "#$number: $(jq -r '"\(.action) (\(.reason))"' <<<"$decision")"
       ;;
   esac
@@ -298,7 +309,7 @@ if [ "${1:-}" = --verify ]; then
   number=$2
   state=$(gather "$number") || { echo "::error::Couldn't read #$number."; exit 1; }
   decision=$(jq -c --argjson f "$in_flight" --argjson n "$number" \
-    '(.building != null) as $marked | (.building = null | .others_building = ($f - [$n]) | '"$decide"') + {marked: $marked}' <<<"$state")
+    '(.building != null) as $marked | (.building = null | .others_building = ('"$others"') | '"$decide"') + {marked: $marked}' <<<"$state")
   action=$(jq -r .action <<<"$decision")
   reason=$(jq -r .reason <<<"$decision")
   if [ "$(jq -r .marked <<<"$decision")" = true ] && [ "$action" = start ]; then
@@ -317,13 +328,14 @@ fi
 if [ "${1:-}" = --gate ]; then
   number=$2
   state=$(gather "$number") || { echo "::error::Couldn't read #$number."; exit 1; }
-  state=$(jq -c --argjson f "$in_flight" --argjson n "$number" '.others_building = ($f - [$n])' <<<"$state")
+  state=$(jq -c --argjson f "$in_flight" --argjson n "$number" '.others_building = ('"$others"')' <<<"$state")
   act gate "$number" "$(jq -c "$decide" <<<"$state")" "$state"
   exit 0
 fi
 
 # Every ready ticket: the owner's first, then the nightly mutation run's (ADR-0052), each oldest
-# `ready` label first. The first that may start is started, and the rest queue behind it.
+# `ready` label first. In each lane (ADR-0080), the first that may start is started, and the rest
+# queue behind it.
 states=()
 while read -r number; do
   [ -n "$number" ] || continue
@@ -338,9 +350,10 @@ done < <("$GH" issue list -R "$repo" --label ready --state open --limit 100 --js
 [ "${#states[@]}" -gt 0 ] || exit "$failed"
 while read -r state; do
   number=$(jq -r .number <<<"$state")
-  decision=$(jq -c --argjson f "$in_flight" '.others_building = ($f - [.number])' <<<"$state" | jq -c "$decide")
+  decision=$(jq -c --argjson f "$in_flight" --argjson n "$number" '.others_building = ('"$others"')' <<<"$state" | jq -c "$decide")
   if act sweep "$number" "$decision" "$state" && [ "$(jq -r .action <<<"$decision")" = start ]; then
-    in_flight=$(jq -c --argjson n "$number" '. + [$n]' <<<"$in_flight")
+    in_flight=$(jq -c --argjson n "$number" --argjson m "$(jq '.ready.nightly // false' <<<"$state")" \
+      '. + [{number: $n, nightly: $m}]' <<<"$in_flight")
   fi
 done < <(printf '%s\n' "${states[@]}" | jq -sc 'sort_by(.ready.nightly // false, .ready.at // "") | .[]')
 # A ticket that couldn't be read turns the run red, so it gets noticed.

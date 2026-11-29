@@ -80,8 +80,11 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
   - **Merged:** `deployed` once a deploy includes the merge; handed over when it isn't Deployed
     3 hours after it merged, naming the merge commit.
   - **Before the pull request,** as `dispatch.sh` decides, except that `needs-human` and
-    `needs-info` hold no slot: one Ticket builds at a time, from its build until its merge is
-    Deployed, and a Work item that couldn't be read holds the slot until it can be; the Owner's Tickets before the nightly run's, each oldest Approval first. A build
+    `needs-info` hold no slot: one Ticket builds at a time in each of two lanes (ADR-0080), the
+    Owner's (from its build until its merge is Deployed) and the nightly run's Mutation tickets
+    (from its build until it's merged, and only while the factory has made fewer than
+    `nightlyBudget` Executor starts in 24 hours), each oldest Approval first. A Work item that
+    couldn't be read holds both slots until it can be. A build
     that ended without a pull request is started again, and handed over after two. A Ticket
     `building` with no build run and no pull request after 90 minutes is handed over.
   - **On the pull request,** as `attempt.sh next` and `sweep-prs.sh` decide: a conflict goes to

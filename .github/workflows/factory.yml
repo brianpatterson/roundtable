@@ -379,7 +379,8 @@ jobs:
             .github/factory/fetch-report.sh .github/factory/guard-report-text.sh \
             .github/factory/takedown-report-quotes.sh .github/factory/explain-failure.sh \
             .github/factory/flag-suspicious.sh .github/factory/takedown-credentials.sh \
-            .github/factory/protected-changes.sh .github/factory/merge-main.sh "$RUNNER_TEMP/"
+            .github/factory/protected-changes.sh .github/factory/merge-main.sh \
+            .github/factory/claude-app-token.sh "$RUNNER_TEMP/"
           mkdir -p "$RUNNER_TEMP/user-report"
       # The ticket as the label path's agent sees it: the title, the description, and comments from
       # the owner and from github-actions[bot] (the reviewer, the dispatcher); nobody else's.
