@@ -232,8 +232,11 @@ jobs:
     needs: select
     if: needs.select.outputs.verify_file != ''
     runs-on: ubuntu-latest
-    # Well under the Conductor's wait for a review (policy.ts, stale.review), with the review after it.
-    timeout-minutes: 45
+    # The steps' own limits add up to 39 minutes, which leaves room for setup (apt, two checkouts,
+    # Postgres, the install), and 55 plus the review's 30 stays under the Conductor's and the
+    # sweeper's 90-minute wait for a review (policy.ts, stale.review). A job that times out sets no
+    # status and gets no review, so the slack matters.
+    timeout-minutes: 55
     environment: factory
     # A newer commit's check replaces one still running for an older commit, as the review does.
     concurrency:
@@ -351,7 +354,7 @@ jobs:
       - name: Try to kill them
         id: claude
         if: steps.before.outcome == 'success'
-        timeout-minutes: 20
+        timeout-minutes: 15
         continue-on-error: true
         uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
         env:

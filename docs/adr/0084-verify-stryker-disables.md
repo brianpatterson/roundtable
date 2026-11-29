@@ -66,7 +66,7 @@ Option 4.
   pull request `needs-human` if the verifier's run was suspicious (ADR-0029). The review waits for
   it, so a ✅ comment always comes after the status. Every finished check posts `success` or `failure`, so the latest status is always the latest check's.
 - **The gate.** `mutation-merge.sh` now lets the ticket's file through its scope gate when all its
-  diff adds is such comments, and then requires the head's latest `stryker-disables`, set by `github-actions[bot]`, to be success. A failure is the Owner's, with a comment saying why; none yet means the check hasn't finished, and the merge waits. Stryker comments in
+  diff adds is such comments, and then requires the head's latest `stryker-disables`, set by `github-actions[bot]`, to be success. A failure is the Owner's, with a comment saying why; none yet means the check hasn't finished, and the merge waits, unless the reviewer has already said ✅ for that commit: Review sets the status before it reviews, so then the check never ran (a failed read in `select`, a relabelled run), none will come, and it's the Owner's too. Stryker comments in
   test files, and every other gate, are unchanged.
 - **Trust.** The job holds the Claude token, and the pull request's code never runs unsandboxed in
   it:
@@ -101,7 +101,9 @@ Option 4.
   are copied from main to outside the working tree, where nothing sandboxed can change them. The
   check's failures never turn Review red; a suspicious verifier run does, like the reviewer's own.
 
-- **Timing.** The job is capped at 45 minutes: 12 for each Stryker run, 20 for the agent. A newer
+- **Timing.** The job is capped at 55 minutes: 12 for each Stryker run and 15 for the agent, which
+  leaves room for its setup, so a slow but healthy run isn't cancelled. With the review's 30 it
+  stays under the 90-minute wait below. A newer
   commit's check cancels an older one's, and a review whose commit is no longer the head when the
   check ends doesn't run (it would cancel the newer commit's). The Conductor (`policy.ts`,
   `stale.review`) and the sweeper (`sweep-prs.sh`) now wait 90 minutes, not 60, for a review after
@@ -113,7 +115,7 @@ Option 4.
   sees the ones where a test kills a "equivalent" mutant, where the agent's test does, and every
   disable the check doesn't cover (block disables, `restore` spans, comments after code).
 - Each such pull request's review costs one more Opus run and two Stryker runs: seconds for a web
-  file, minutes for an API one. The job's limit is 45 minutes; the review waits for it.
+  file, minutes for an API one. The job's limit is 55 minutes; the review waits for it.
 - **What's left to trust:**
   - **A lazy or weak adversary.** One that writes nothing, or nothing good, passes the claim. Its
     notes in the summary show how hard it tried. A stronger model or prompt would make this check

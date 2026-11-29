@@ -91,6 +91,17 @@ artifacts() {
   echo "$count"
 }
 
+# Whether the reviewer's latest comment on #$1 says ✅ Ready for commit $2. It edits one comment
+# in place (ADR-0046), so the latest is the one that counts. Fails when the read does.
+reviewed_ready() {
+  local review
+  review=$("$GH" api --paginate "repos/$repo/issues/$1/comments?per_page=100" \
+    --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- factory-review -->"))) | .body]' |
+    jq -sc 'add // [] | last // ""') || return 2
+  jq -e --arg ready "$ready_review" --arg sha "$2" 'startswith($ready) and contains("<sub>Commit " + $sha + ",")' \
+    <<<"$review" >/dev/null
+}
+
 # Tells the Owner, once per head commit, why the factory leaves this one to them.
 to_owner() {
   local number=$1 sha=$2 reason=$3 seen
@@ -214,12 +225,21 @@ decide() {
     return 0
   fi
   # The disable check's verdict (review.yml): before the combined status, which its failure would
-  # hold at `failure` for good. None yet means the check hasn't finished on this commit.
+  # hold at `failure` for good. None yet means the check hasn't finished on this commit, unless the
+  # review of it is already out: Review sets the status before it reviews, so then the check never
+  # ran (a failed read in `select`, a relabelled run) and none will come.
   if [ "$disables" -gt 0 ]; then
     verified=$("$GH" api "repos/$repo/commits/$sha/statuses?per_page=100" \
       --jq '[.[] | select(.context == "stryker-disables" and .creator.login == "github-actions[bot]")][0].state // ""')
     if [ -z "$verified" ]; then
-      say "$number" "wait (the disable check hasn't finished on $sha)"
+      ready=0
+      reviewed_ready "$number" "$sha" || ready=$?
+      [ "$ready" -le 1 ] || return 1
+      if [ "$ready" -eq 0 ]; then
+        to_owner "$number" "$sha" "it adds Stryker disable comments to \`$source\`, and the disable check didn't run on this commit, though its review did (ADR-0084)"
+      else
+        say "$number" "wait (the disable check hasn't finished on $sha)"
+      fi
       return 0
     fi
     if [ "$verified" != success ]; then
@@ -232,12 +252,10 @@ decide() {
     say "$number" "wait (the head's commit status is $status)"
     return 0
   fi
-  # The reviewer edits one comment in place (ADR-0046); the latest is the one that counts.
-  review=$("$GH" api --paginate "repos/$repo/issues/$number/comments?per_page=100" \
-    --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- factory-review -->"))) | .body]' |
-    jq -sc 'add // [] | last // ""')
-  if ! jq -e --arg ready "$ready_review" --arg sha "$sha" 'startswith($ready) and contains("<sub>Commit " + $sha + ",")' \
-    <<<"$review" >/dev/null; then
+  ready=0
+  reviewed_ready "$number" "$sha" || ready=$?
+  [ "$ready" -le 1 ] || return 1
+  if [ "$ready" -ne 0 ]; then
     say "$number" "wait (the reviewer hasn't said ✅ Ready for $sha)"
     return 0
   fi

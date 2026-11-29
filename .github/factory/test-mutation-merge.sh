@@ -151,14 +151,22 @@ disabled() { # disabled <n> <patch of A.tsx>
 }
 ok_patch=$'@@ -3,0 +4 @@\n+  // Stryker disable next-line StringLiteral: the title is set before it shows\n@@ -9,0 +11 @@\n+    // Stryker disable next-line ArrayDeclaration,ConditionalExpression: no entry lacks an id'
 disabled 22 "$ok_patch"
+# Review sets the status before it reviews: with no review of the head yet, the check is still running.
+mv "$work/comments-22.json" "$work/reviewed-22.json"
+echo '[]' >"$work/comments-22.json"
 expect_in "disables before the check has finished: wait" "$(run 22)" "#22: wait (the disable check hasn't finished on s22)"
+echo '[{"context":"stryker-disables","state":"success","creator":{"login":"someone"}}]' >"$work/statuses-s22.json"
+expect_in "a status someone else set doesn't count" "$(run 22)" "#22: wait (the disable check hasn't finished"
+# A ✅ review of the head with no status: the check never ran, and none will come.
+mv "$work/reviewed-22.json" "$work/comments-22.json"
+echo '[]' >"$work/statuses-s22.json"
+expect_in "a review with no disable check is the Owner's" "$(run 22)" \
+  "#22: the Owner's (it adds Stryker disable comments to \`apps/web/src/modules/a/A.tsx\`, and the disable check didn't run on this commit"
 echo '[{"context":"stryker-disables","state":"failure","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
 expect_in "a failed check is the Owner's" "$(run 22)" \
   "#22: the Owner's (it adds Stryker disable comments to \`apps/web/src/modules/a/A.tsx\`, and the disable check didn't show"
 echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
 expect_in "a passed check merges" "$(run 22)" "#22: merge (s22: tests and checked disable comments"
-echo '[{"context":"stryker-disables","state":"success","creator":{"login":"someone"}}]' >"$work/statuses-s22.json"
-expect_in "a status someone else set doesn't count" "$(run 22)" "#22: wait (the disable check hasn't finished"
 echo '[{"context":"stryker-disables","state":"failure","creator":{"login":"github-actions[bot]"}},{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
 expect_in "only the latest counts: a second check's failure beats the first's success" "$(run 22)" "#22: the Owner's (it adds Stryker disable"
 for patch in \
