@@ -255,7 +255,7 @@ jobs:
           fi
           # SC2086: the paths are checked above, with no spaces in them.
           # shellcheck disable=SC2086
-          mutate=$(cd "apps/$APP" && node ../../tools/stryker/killed-set.mjs targets . "$FILE" ${losing//"apps/$APP/"/})
+          mutate=$(cd "apps/$APP" && node ../../tools/stryker/killed-set.mjs targets . "$FILE" "$base" ${losing//"apps/$APP/"/})
           {
             echo "base=$base"
             echo "tests=$(tr '\n' ' ' <<<"$changed")"
@@ -278,6 +278,8 @@ jobs:
           pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force
           mkdir -p "$RUNNER_TEMP/killed-set"
           mv "apps/$APP/reports/mutation/mutation.json" "$RUNNER_TEMP/killed-set/base.json"
+          # The pull request's tests run next, and could rewrite this file. A step's output they can't.
+          echo "sha=$(sha256sum "$RUNNER_TEMP/killed-set/base.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # Always, so the runs below see the head's tests even when the base's run failed or timed out.
       - name: Put the head's tests back
         if: ${{ !cancelled() && steps.killed.outputs.mutate != '' }}
@@ -325,8 +327,12 @@ jobs:
         id: killed-compare
         if: ${{ !cancelled() && steps.killed-head.outcome == 'success' }}
         continue-on-error: true
+        env:
+          BASE_SHA: ${{ steps.killed-base.outputs.sha }}
         run: |
           set -o pipefail
+          # The base's report as its run left it, before any of the pull request's tests ran.
+          echo "$BASE_SHA  $RUNNER_TEMP/killed-set/base.json" | sha256sum --check --strict
           node tools/stryker/killed-set.mjs compare "$RUNNER_TEMP/killed-set/base.json" "$RUNNER_TEMP/killed-set/head.json" |
             tee "$RUNNER_TEMP/killed-set/verdict.txt" "$GITHUB_STEP_SUMMARY"
       # Uploaded only when nothing was lost: mutation-merge.sh reads its presence as the verdict.

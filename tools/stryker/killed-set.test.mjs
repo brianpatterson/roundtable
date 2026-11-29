@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { compare, targets } from './killed-set.mjs';
+import { compare, targets, versions } from './killed-set.mjs';
 
 const app = mkdtempSync(join(tmpdir(), 'killed-set-'));
 
@@ -29,32 +29,54 @@ write('src/shared/api.ts');
 
 write('src/shared/ui/index.ts');
 
-write(
-  'src/modules/a/A.test.tsx',
-  [
-    "import { render } from '@testing-library/react';",
-    "import { A } from './A';",
-    "import { format } from './format.js';",
-    "import { Button } from '../../shared/ui';",
-    "import { client } from '../../shared/api';",
-    "import { seed } from './helpers.test';",
-    "import { missing } from './missing';",
-    "import type { Thing } from '../../../outside';",
-  ].join('\n'),
-);
+// The base's A.test.tsx, committed: it also tests format.ts, a test (and its import) the head drops.
+const imports = [
+  "import { render } from '@testing-library/react';",
+  "import { A } from './A';",
+  "import { Button } from '../../shared/ui';",
+  "import { client } from '../../shared/api';",
+  "import { seed } from './helpers.test';",
+  "import { missing } from './missing';",
+  "import type { Thing } from '../../../outside';",
+];
+
+write('src/modules/a/A.test.tsx', [...imports, "import { format } from './format.js';"].join('\n'));
+
+const git = (...args) => execFileSync('git', args, { cwd: app, stdio: 'ignore' });
+
+git('init', '-q');
+
+git('add', '.');
+
+git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'base');
+
+write('src/modules/a/A.test.tsx', imports.join('\n'));
+
+write('src/modules/a/New.test.tsx', "import { client } from '../../shared/api';");
+
+const test_ = 'src/modules/a/A.test.tsx';
 
 test('targets: the ticket file and the source files the tests import relatively', () => {
-  assert.deepEqual(targets(app, 'src/modules/a/A.tsx', ['src/modules/a/A.test.tsx']), [
+  assert.deepEqual(targets(app, 'src/modules/a/A.tsx', { [test_]: versions(app, test_) }), [
+    'src/modules/a/A.tsx',
+    'src/shared/api.ts',
+  ]);
+});
+
+test("targets: a file only the base's version of a test imports still counts", () => {
+  assert.deepEqual(targets(app, 'src/modules/a/A.tsx', { [test_]: versions(app, test_, 'HEAD') }), [
     'src/modules/a/A.tsx',
     'src/modules/a/format.ts',
     'src/shared/api.ts',
   ]);
 });
 
-test('targets: a test file that no longer exists adds nothing', () => {
-  assert.deepEqual(targets(app, 'src/modules/a/format.ts', ['src/modules/a/Gone.test.tsx']), [
-    'src/modules/a/format.ts',
-  ]);
+test('versions: a file the base lacks has only its head, a deleted one only its base', () => {
+  assert.equal(versions(app, 'src/modules/a/New.test.tsx', 'HEAD').length, 1);
+  rmSync(join(app, 'src/modules/a/format.ts'));
+  assert.equal(versions(app, 'src/modules/a/format.ts', 'HEAD').length, 1);
+  assert.deepEqual(versions(app, 'src/modules/a/Gone.test.tsx', 'HEAD'), []);
+  write('src/modules/a/format.ts');
 });
 
 /** A Stryker report: file → [line, mutator, replacement, status]. */
@@ -159,7 +181,7 @@ test('the command line: compare exits 1 with the lost mutants, 0 without', () =>
   assert.equal(
     execFileSync(
       'node',
-      [script, 'targets', app, 'src/modules/a/A.tsx', 'src/modules/a/A.test.tsx'],
+      [script, 'targets', app, 'src/modules/a/A.tsx', 'HEAD', 'src/modules/a/A.test.tsx'],
       { encoding: 'utf8' },
     ).trim(),
     'src/modules/a/A.tsx,src/modules/a/format.ts,src/shared/api.ts',

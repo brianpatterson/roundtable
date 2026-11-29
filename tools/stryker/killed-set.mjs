@@ -4,11 +4,15 @@
 // and this compares the two reports. Removing a test or an assertion is fine when it kills
 // nothing the others don't.
 //
-//   node killed-set.mjs targets <app dir> <ticket's file> <test file>...
+//   node killed-set.mjs targets <app dir> <ticket's file> <base rev> <test file>...
 //     Prints, comma-separated for `--mutate`, the files to mutate: the ticket's file and every
-//     source file the given test files import by a relative path (paths relative to the app).
+//     source file the given test files import by a relative path, in the head's version (on disk)
+//     or the base's (`git show <base rev>:…`), so an import removed with a test still counts.
+//     Paths are relative to the app. Only direct imports: not what those files import in turn,
+//     not through a path alias or an `index.ts` re-export (ADR-0083).
 //   node killed-set.mjs compare <base mutation.json> <head mutation.json>
 //     Prints what the base kills that the head doesn't, and exits 1 if there's any.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import console from 'node:console';
@@ -40,25 +44,46 @@ function resolve(app, from, specifier) {
   return undefined;
 }
 
+/** A test file's text in the head (on disk) and, given a revision, in the base: [] where absent. */
+export function versions(app, test, baseRev) {
+  const texts = [];
+  const path = join(app, test);
+
+  if (existsSync(path)) texts.push(readFileSync(path, 'utf8'));
+
+  if (baseRev) {
+    try {
+      texts.push(
+        execFileSync('git', ['show', `${baseRev}:./${test}`], {
+          cwd: app,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }),
+      );
+    } catch {
+      // Not in the base: a file the pull request added.
+    }
+  }
+
+  return texts;
+}
+
 /**
  * @param {string} app The app's directory.
  * @param {string} ticketFile The ticket's file, relative to the app (`src/…`).
- * @param {string[]} tests Test files, relative to the app.
+ * @param {Record<string, string[]>} tests Each test file, relative to the app, with its texts.
  * @returns {string[]}
  */
 export function targets(app, ticketFile, tests) {
   const files = new Set([ticketFile]);
 
-  for (const test of tests) {
-    const path = join(app, test);
+  for (const [test, texts] of Object.entries(tests)) {
+    for (const text of texts) {
+      for (const [, specifier] of text.matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g)) {
+        const file = resolve(app, test, specifier);
 
-    if (!existsSync(path)) continue;
-    const source = readFileSync(path, 'utf8');
-
-    for (const [, specifier] of source.matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g)) {
-      const file = resolve(app, test, specifier);
-
-      if (file && mutable(file)) files.add(file);
+        if (file && mutable(file)) files.add(file);
+      }
     }
   }
 
@@ -99,10 +124,11 @@ export function compare(base, head) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [command, ...args] = process.argv.slice(2);
 
-  if (command === 'targets' && args.length >= 2) {
-    const [app, ticketFile, ...tests] = args;
+  if (command === 'targets' && args.length >= 3) {
+    const [app, ticketFile, baseRev, ...tests] = args;
+    const texts = Object.fromEntries(tests.map((test) => [test, versions(app, test, baseRev)]));
 
-    console.log(targets(app, ticketFile, tests).join(','));
+    console.log(targets(app, ticketFile, texts).join(','));
   } else if (command === 'compare' && args.length === 2) {
     const [base, head] = args.map((f) => JSON.parse(readFileSync(f, 'utf8')));
     const { killed, lost } = compare(base, head);
@@ -119,7 +145,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
   } else {
     console.error(
-      'usage: killed-set.mjs targets <app> <file> <test>... | compare <base.json> <head.json>',
+      'usage: killed-set.mjs targets <app> <file> <base rev> <test>... | compare <base.json> <head.json>',
     );
     process.exitCode = 2;
   }

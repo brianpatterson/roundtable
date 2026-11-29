@@ -41,12 +41,16 @@ Option 3.
 - **The check.** When a Mutation pull request's diff removes any line from a test file, CI's
   `mutation` job ([ADR-0069](0069-stryker-on-mutation-pull-requests.md)) runs Stryker twice more on
   the same files. The files are the ticket's file and every source file the shrinking test files
-  import by a relative path (`tools/stryker/killed-set.mjs targets`). The first run uses the base's
+  import directly by a relative path, in either the head's or the base's version of each, so an
+  import deleted with its test still counts (`tools/stryker/killed-set.mjs targets`). The first run uses the base's
   version of every test file the pull request touches (`git restore --source=<merge base>`, which
   also removes the files it added). The second uses the head's. The base's run goes first, before any
   test the pull request wrote has run. `killed-set.mjs compare` then lists every mutant (same file,
   place, mutator and replacement) that the base's run detected, Killed or Timeout, and the head's
-  didn't. Only when that list is empty does the job upload the `killed-set-kept` artifact.
+  didn't, within those files. Only when that list is empty does the job upload the
+  `killed-set-kept` artifact. The base's report is written before the pull request's tests run,
+  and its SHA-256 goes into a step output, which those tests can't change; the comparison checks
+  the file against it.
 - **The gate.** In `mutation-merge.sh`, a removed line that held a test or an assertion no longer
   sends a pull request to the Owner by itself. Once CI has finished, the pull request also needs
   `killed-set-kept` on CI's run on its head. Without it (a mutant lost, a run that failed or timed
@@ -69,17 +73,22 @@ skips; no Stryker comments; up to date with main; green; reviewed ✅.
   ticket's. The web app's take seconds; the API's minutes. The job's limit goes from 40 to 80
   minutes, and each run keeps its own 25-minute limit. Pull requests that only add lines run nothing
   more.
-- The check covers the source files the shrinking tests import directly, not what those files
-  import in turn, nor shared helpers reached through a path alias. A removed test whose only unique
-  kill was deeper in the call chain passes. That's acceptable for unit tests next to their module.
-  Widen the targets if a merged deletion is found to have lost something.
+- The check covers only the source files the shrinking tests import directly. It doesn't follow
+  what those files import in turn, imports through a path alias, or an `index.ts` re-export (a
+  component imported from `design-system/` isn't mutated). So a removed test whose only unique kill
+  was elsewhere passes: if `Rounds.test.tsx` lost the assertions that kill `Chip`'s mutants, `Chip`
+  wouldn't be mutated. Following imports transitively would catch that, but would mutate much of
+  the app on every such pull request, and the API's runs already take minutes. It's acceptable for
+  unit tests next to their module, and the next nightly run still reports what was lost, as a new
+  Mutation ticket. Widen the targets if a merged deletion is found to have lost something.
 - "Detected" is what Stryker reports. A test that turns flaky and times out counts as detecting a
   mutant, in both runs alike. The comparison is only as good as the runs, and a run that fails
   means no verdict, never a pass.
-- The verdict is computed in the same job that runs the pull request's tests. A test written to
-  fake Stryker's report could pass the gate. The added-line rule above, the reviewer's reading of
-  the diff and the next nightly run (which would show the lost mutants again as a new ticket) stand
-  against that. Moving the comparison to a job that runs no pull request code wouldn't remove it,
-  since the head's report must come from running those tests.
+- The verdict is computed in the same job that runs the pull request's tests. The base's report is
+  pinned by its hash, but the head's comes from running those tests, so a test written to fake it
+  could pass the gate. The added-line rule above (which catches only literal names), the
+  reviewer's reading of the diff and the next nightly run (which would show the lost mutants again
+  as a new ticket) stand against that. Moving the comparison to a job that runs no pull request
+  code wouldn't remove it.
 - Revisit when disables get their own check, or if the extra CI time on the API starts to hold
   the nightly lane back.
