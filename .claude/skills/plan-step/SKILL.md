@@ -1,6 +1,6 @@
 ---
 name: plan-step
-description: Take a roadmap step from design to a batch the factory can build - grill it, land the docs, draft the spec and tickets, file them - and apply the batch's retrospective when it opens.
+description: Take a roadmap step from design to a batch the factory can build - size it, grill it, land the docs, draft the spec and tickets, file them, or hand it back to build by hand - and apply the batch's retrospective when it opens.
 disable-model-invocation: true
 ---
 
@@ -9,10 +9,12 @@ disable-model-invocation: true
 Takes one step of `docs/roadmap.md` (or a feature the owner names) to a filed **batch**: a spec
 issue whose tickets the factory builds once the owner labels them `ready`. From there the factory
 runs on its own: dispatcher, build, review, deploy, and, when the last ticket closes, the batch
-retrospective and architecture review.
+retrospective and architecture review. A step the factory can't build well (step 1a) ends instead
+at a hand build: grilled, with its decisions landed in the owner's hand-built pull requests.
 
-The owner gates three moments: the design (step 2), the docs PR's merge (step 3), and the drafts
-(step 4). At each, stop and wait for their word. Labeling `ready` (step 6) is theirs too.
+The owner gates four moments: the size (step 1a), the design (step 2), the docs PR's merge
+(step 3, a spec only), and the drafts (step 4). At each, stop and wait for their word. Labeling
+`ready` (step 6) is theirs too.
 
 The retrospective opens a `retro` issue when a batch's last ticket closes, usually long after this
 session. Given a retro issue (`/plan-step 265`), go straight to step 7.
@@ -31,6 +33,26 @@ the code it will touch. Facts are
 your job: look them up (a subagent for a wide search), never ask the owner for one. Done when you
 can name every module, endpoint, table and route the step touches, and every glossary term it
 uses or adds.
+
+## 1a. Size it
+
+A spec earns its cost when the factory can build most of the batch on its own. From what Ground
+found, recommend **building by hand** when any of these hold:
+
+- Most of the change is in `.github/`, `.claude/` or `CLAUDE.md`, which the factory can't write.
+- A test that ties two sides together (`test-conductor-wiring.sh`, `markers.test.ts`) would make
+  the factory's tickets and the owner's hand-built pieces alternate within one batch.
+- It changes the factory's own build or merge path.
+- Every ticket would touch an owner path (the rule in `docs/adr/0074-batch-merges.md`), so the
+  owner reviews each pull request line by line anyway.
+- It's small: about two tickets at most, or under a day's work.
+
+Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips
+steps 4–6. It still grills (step 2) and lands every decision in the docs (step 3), but in the
+hand-built pull requests rather than a docs PR of their own, and its roadmap entry says "Built by
+hand rather than as a factory Spec (<date>): <reason>".
+
+Done when the owner has chosen a spec or a hand build.
 
 ## 2. Grill
 
@@ -60,6 +82,10 @@ the ADRs there.
    the repo's template.
 
 Done when the owner says it's merged and `gh pr view` shows `MERGED`.
+
+After a hand build, write the same docs (glossary, ADRs, roadmap) but commit them in the first hand-built pull
+request instead of opening this one, add the roadmap's "Built by hand" entry, and stop: steps 4–6
+don't apply. Done when that pull request is open with the docs in it.
 
 ## 4. Draft the batch
 
