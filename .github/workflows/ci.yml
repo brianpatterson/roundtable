@@ -68,6 +68,10 @@ jobs:
       # Two pull requests can take the same ADR number without a git conflict (ADR-0058).
       - name: ADR numbers and index
         run: pnpm check:adrs
+      # Bubblewrap and unprivileged user namespaces, so test-sandbox.sh checks sandbox.sh, which
+      # the Review's disable check relies on, instead of skipping (ADR-0084). It fails in CI
+      # without them.
+      - uses: ./.github/actions/isolate-agent
       # Every test-*.sh in .github/factory/, scripts/ and deploy/, so a new one runs without being
       # listed here: a factory ticket can add one, and its sandbox can't edit this file (retro
       # #281). Each script's header names what it pins and the ADR behind it. All run, then the
@@ -170,10 +174,13 @@ jobs:
   # reviewer a "not verified" report, never a red or cancelled CI, which would hold the review
   # back (it starts on a successful CI). So Stryker's own step has the time limit and may fail;
   # the job's limit is only a backstop. No secrets: the API's tests run on CI's Postgres.
+  # When the pull request removes lines from a test file, it also runs the killed-set check
+  # (ADR-0083), up to two more Stryker runs; mutation-merge.sh reads its verdict.
   mutation:
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/issue-')
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Three Stryker runs of up to 25 minutes, plus setup.
+    timeout-minutes: 95
     continue-on-error: true
     permissions:
       contents: read
@@ -219,6 +226,7 @@ jobs:
         if: steps.target.outputs.file != ''
         with:
           persist-credentials: false
+          fetch-depth: 0 # the killed-set check reads the base's test files
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.target.outputs.file != ''
       - uses: actions/setup-node@v7
@@ -228,6 +236,65 @@ jobs:
           cache: pnpm
       - if: steps.target.outputs.file != ''
         run: pnpm install --frozen-lockfile
+      # The killed-set check (ADR-0083): when the pull request removes lines from a test file, every
+      # mutant the base's tests detect must still be detected with the head's. Stryker mutates the
+      # ticket's file and the source files those tests import, once with the base's test files and
+      # once with the head's. The base's run goes first, before any test the pull request wrote has
+      # run. Only test files in the ticket's app are covered: any other that loses a line means no
+      # verdict, which leaves a pull request the Owner's (mutation-merge.sh).
+      - name: Find the test files that lose lines
+        id: killed
+        if: steps.target.outputs.file != ''
+        env:
+          APP: ${{ steps.target.outputs.app }}
+          FILE: ${{ steps.target.outputs.file }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          base=$(git merge-base "origin/$BASE_REF" HEAD)
+          changed=$(git diff --no-renames --name-only "$base" HEAD -- '*.test.ts' '*.test.tsx')
+          losing=$(git diff --no-renames --numstat "$base" HEAD -- '*.test.ts' '*.test.tsx' | awk '$2 > 0 { print $3 }')
+          [ -n "$losing" ] || { echo "No test file loses a line."; exit 0; }
+          if grep -vE "^apps/$APP/src/[A-Za-z0-9_./-]+\.test\.tsx?$" <<<"$changed"; then
+            echo "::warning::A test file above is outside apps/$APP/src or has an unusual name: no killed-set check."
+            exit 0
+          fi
+          # SC2086: the paths are checked above, with no spaces in them.
+          # shellcheck disable=SC2086
+          mutate=$(cd "apps/$APP" && node ../../tools/stryker/killed-set.mjs targets . "$FILE" "$base" ${losing//"apps/$APP/"/})
+          {
+            echo "base=$base"
+            echo "tests=$(tr '\n' ' ' <<<"$changed")"
+            echo "mutate=$mutate"
+          } >> "$GITHUB_OUTPUT"
+          echo "Mutating $mutate, for: $(tr '\n' ' ' <<<"$losing")"
+      - name: Mutate with the base's tests
+        id: killed-base
+        if: steps.killed.outputs.mutate != ''
+        timeout-minutes: 25
+        continue-on-error: true
+        env:
+          APP: ${{ steps.target.outputs.app }}
+          BASE: ${{ steps.killed.outputs.base }}
+          TESTS: ${{ steps.killed.outputs.tests }}
+          MUTATE: ${{ steps.killed.outputs.mutate }}
+        run: |
+          # shellcheck disable=SC2086 # a checked list of paths
+          git restore --source="$BASE" -- $TESTS
+          pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force
+          mkdir -p "$RUNNER_TEMP/killed-set"
+          mv "apps/$APP/reports/mutation/mutation.json" "$RUNNER_TEMP/killed-set/base.json"
+          cp tools/stryker/killed-set.mjs "$RUNNER_TEMP/killed-set/killed-set.mjs"
+          # The pull request's tests run next, and could rewrite these files. A step's output they can't.
+          (cd "$RUNNER_TEMP/killed-set" && echo "sums=$(sha256sum base.json killed-set.mjs | base64 -w0)") >> "$GITHUB_OUTPUT"
+      # Always, so the runs below see the head's tests even when the base's run failed or timed out.
+      - name: Put the head's tests back
+        if: ${{ !cancelled() && steps.killed.outputs.mutate != '' }}
+        env:
+          TESTS: ${{ steps.killed.outputs.tests }}
+        run: |
+          # shellcheck disable=SC2086 # a checked list of paths
+          git restore --source=HEAD -- $TESTS
+          git diff --exit-code HEAD
       # `--force`: a fresh checkout has no incremental results, but nothing here should reuse them.
       # The web app's file takes seconds; the API's a few minutes on a laptop.
       - name: Mutate the file
@@ -244,6 +311,44 @@ jobs:
           name: mutation-check
           path: apps/${{ steps.target.outputs.app }}/reports/mutation/mutation.json
           if-no-files-found: ignore
+          retention-days: 14
+      # The head's side of the killed-set check: the run above when it mutated the same files.
+      - name: Mutate with the head's tests
+        id: killed-head
+        if: ${{ !cancelled() && steps.killed-base.outcome == 'success' }}
+        timeout-minutes: 25
+        continue-on-error: true
+        env:
+          APP: ${{ steps.target.outputs.app }}
+          FILE: ${{ steps.target.outputs.file }}
+          MUTATE: ${{ steps.killed.outputs.mutate }}
+        run: |
+          report="apps/$APP/reports/mutation/mutation.json"
+          if [ "$MUTATE" != "$FILE" ] || [ ! -f "$report" ]; then
+            rm -f "$report"
+            pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force
+          fi
+          cp "$report" "$RUNNER_TEMP/killed-set/head.json"
+      - name: Compare what the two runs detect
+        id: killed-compare
+        if: ${{ !cancelled() && steps.killed-head.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          SUMS: ${{ steps.killed-base.outputs.sums }}
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/killed-set"
+          # The base's report and the comparator as they were before any of the pull request's tests ran.
+          base64 -d <<<"$SUMS" | sha256sum --check --strict
+          node killed-set.mjs compare base.json head.json | tee verdict.txt "$GITHUB_STEP_SUMMARY"
+          # A comparator that printed nothing passed nothing.
+          grep -q "still detect all" verdict.txt
+      # Uploaded only when nothing was lost: mutation-merge.sh reads its presence as the verdict.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.killed-compare.outcome == 'success' }}
+        with:
+          name: killed-set-kept
+          path: ${{ runner.temp }}/killed-set/verdict.txt
           retention-days: 14
 
   # The production images must build. They're not pushed here; the deploy pipeline does that.

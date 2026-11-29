@@ -40,7 +40,7 @@ decide='
   elif .ci.conclusion == "success" then
     if .review == null then
       if .reviewed == false then out("ok"; "Dependabot'"'"'s own bump, which the reviewer skips: the owner'"'"'s turn")
-      elif .ci.age > 60 then out("human"; "CI passed \(.ci.age) minutes ago and the reviewer hasn'"'"'t reviewed this commit")
+      elif .ci.age > 90 then out("human"; "CI passed \(.ci.age) minutes ago and the reviewer hasn'"'"'t reviewed this commit")
       else out("wait"; "waiting for the reviewer") end
     elif .review.verdict == "ready" then out("ok"; "reviewed and ready: the owner'"'"'s turn")
     elif .factory != true then out("ok"; "changes asked on a pull request the factory doesn'"'"'t rework: the owner'"'"'s turn")

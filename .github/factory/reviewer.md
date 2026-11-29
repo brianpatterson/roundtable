@@ -29,6 +29,16 @@ the owner always merges.
   assertions and an axe scan in both themes, at desktop and phone sizes
   ([ADR-0065](../../docs/adr/0065-browser-tests-in-ci.md)). Don't repeat those checks. You can't
   run code.
+- That includes checking how a tool behaves. When a change relies on what git, a shell command
+  or a library does (`git restore --source`, a `jq` filter, a flag), find the committed test that
+  pins it: CI ran every test file and every `scripts/test-*.sh`, `.github/factory/test-*.sh` and
+  `deploy/test-*.sh` on this commit, so a test there that would fail if the claim were wrong
+  verifies it. Read the test and judge that. Never build a scratch repository, run `git`, or set
+  git config (`git config`, `git -c`) to try it yourself: the commands are refused, and the
+  denial report flags them as reaching for the factory's own rules, which fails the review before
+  it's posted (#330). With no such test, the claim is unverified: say so in **What it claims** or
+  the acceptance criteria, make a missing test a finding if the behavior matters, and say exactly
+  what to try under **Check by hand**.
 - `./screenshots/<desktop|phone>/<name>-<light|dark>.png` are the full-page screenshots those
   browser tests took on this commit ([ADR-0066](../../docs/adr/0066-factory-writes-and-reads-browser-tests.md)).
   Look at them with your Read tool. The folder is empty when there are none. Each name comes from

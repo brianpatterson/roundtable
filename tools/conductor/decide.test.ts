@@ -794,7 +794,7 @@ describe("a pull request: attempt.sh's and sweep-prs.sh's cases", () => {
     expect(running(91), 'needs-human: hand-over');
   });
 
-  test('CI passed and no Review of the head: start the reviewer; it ran and left none: hand over after 60 minutes', () => {
+  test('CI passed and no Review of the head: start the reviewer; it ran and left none: hand over after 90 minutes', () => {
     const older = known({ ...ready, commit: '1234567' });
 
     expect(onPr({ review: older }), 'reviewing: start review');
@@ -807,7 +807,8 @@ describe("a pull request: attempt.sh's and sweep-prs.sh's cases", () => {
       );
 
     expect(reviewed(30), 'reviewing: nothing');
-    expect(reviewed(61), 'needs-human: hand-over');
+    expect(reviewed(61), 'reviewing: nothing');
+    expect(reviewed(91), 'needs-human: hand-over');
   });
 
   test("a pull request whose head can't be read waits", () => {
