@@ -121,6 +121,7 @@ async function conduct(gh: GitHub, at: Date): Promise<Decided[]> {
       pullRequest: missing,
       runs: missing,
       main: missing,
+      mainCi: missing,
     };
   });
 

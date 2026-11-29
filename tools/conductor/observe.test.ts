@@ -798,6 +798,65 @@ describe('main', () => {
     assert.deepEqual(observe(raw, at(25)).main, { known: true, value: 'm2' });
     assert.equal(observe(raw, at(5)).main.known, false);
   });
+
+  test('CI on its head at `at`: the latest run on that commit created by then', () => {
+    const run = (
+      sha: string,
+      created: number,
+      completed: number | null,
+      conclusion: string | null,
+    ) => ({
+      head_sha: sha,
+      status: completed === null ? 'in_progress' : 'completed',
+      conclusion,
+      created_at: time(created),
+      updated_at: time(completed ?? created),
+    });
+
+    const raw = with_({
+      main: [
+        { sha: 'm2', committed_at: time(20) },
+        { sha: 'm1', committed_at: time(10) },
+      ],
+      mainCi: [
+        run('m1', 11, 15, 'failure'),
+        run('m1', 16, 19, 'success'),
+        run('m2', 21, 30, 'success'),
+      ],
+    });
+
+    assert.deepEqual(observe(raw, at(14)).mainCi, { known: true, value: 'running' });
+    assert.deepEqual(observe(raw, at(15)).mainCi, { known: true, value: 'failed' });
+    assert.deepEqual(observe(raw, at(19)).mainCi, { known: true, value: 'passed' });
+    // m2 is the head from 20, and its run finished at 30.
+    assert.deepEqual(observe(raw, at(25)).mainCi, { known: true, value: 'running' });
+    assert.deepEqual(observe(raw, at(30)).mainCi, { known: true, value: 'passed' });
+    // A head with no run read yet, and a run still going now, carry no conclusion.
+    assert.equal(
+      observe(with_({ main: [{ sha: 'm3', committed_at: time(20) }], mainCi: [] }), at(25)).mainCi
+        .known,
+      false,
+    );
+    assert.deepEqual(
+      observe(
+        with_({
+          main: [{ sha: 'm1', committed_at: time(10) }],
+          mainCi: [run('m1', 11, null, null)],
+        }),
+        at(25),
+      ).mainCi,
+      { known: true, value: 'running' },
+    );
+  });
+
+  test("a fixture recorded before CI on main was read leaves it unknown, so decide doesn't wait on it", () => {
+    const raw = with_({ main: [{ sha: 'm1', committed_at: time(10) }] });
+
+    assert.deepEqual(observe(raw, at(15)).mainCi, {
+      known: false,
+      missing: 'CI on main was not read',
+    });
+  });
 });
 
 describe('time', () => {

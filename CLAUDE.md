@@ -59,6 +59,9 @@ each module is what a future service or microfrontend would become.
   once and labels any other stuck PR `needs-human` with the reason ([ADR-0040](docs/adr/0040-factory-sweeper.md)).
   GitHub's cron runs hours late here, so a Cloudflare Worker (`infra/factory-clock.tf`) starts both sweeps by
   `workflow_dispatch`, and each pings a Better Stack heartbeat that alerts after an hour without a sweep ([ADR-0060](docs/adr/0060-factory-clock.md)).
+  The `FACTORY_CONDUCTOR` repository variable, `on`, replaces all that deciding with the Conductor (`tools/conductor/`,
+  run by `.github/workflows/conductor.yml`): it starts each workflow above by `workflow_dispatch`, which first runs
+  `.github/factory/executor-guard.sh`; `test-conductor-wiring.sh` keeps the two in step ([ADR-0075](docs/adr/0075-factory-conductor.md), [ADR-0077](docs/adr/0077-wire-the-conductor.md)).
   `.github/workflows/resolve-conflicts.yml` merges main into a factory PR that conflicts with it, after
   every merge and when the sweeper finds one, and has the implementer resolve it; `pnpm check:adrs`
   catches two ADRs taking one number, the usual cause ([ADR-0058](docs/adr/0058-factory-resolves-conflicts.md)).

@@ -211,6 +211,8 @@ function answerGraphql(w: World, query: string, variables: Read): Json {
 function answerRead(w: World, path: string): Json | undefined {
   if (path === '/repos/o/r/actions/workflows/deploy.yml/runs') return { workflow_runs: [] };
 
+  if (path === '/repos/o/r/actions/workflows/ci.yml/runs') return { workflow_runs: [] };
+
   if (path === '/repos/o/r/actions/runs')
     return { total_count: w.runs.length, workflow_runs: w.runs };
 

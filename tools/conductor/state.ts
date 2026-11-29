@@ -25,7 +25,15 @@ export interface WorkItemState {
   readonly runs: Fact<RunsState>;
   /** The head of `main` at `at`: the latest commit of it committed by then. Conflicts count per commit of it. */
   readonly main: Fact<string>;
+  /**
+   * CI on that head at `at`: `passed`, `failed`, or `running` (queued or still going). Unknown when
+   * no run of CI on it was read: a fixture recorded without them, or one too old to be listed.
+   */
+  readonly mainCi: Fact<MainCi>;
 }
+
+/** CI on the head of `main`: the conflict resolver merges only a main it passed on (ADR-0058). */
+export type MainCi = 'passed' | 'failed' | 'running';
 
 /** How an issue was closed, the last time it was: by a merged change, or without one. */
 export interface Closure {

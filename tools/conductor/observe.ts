@@ -22,6 +22,7 @@ import {
   readCommits,
   readDeployments,
   readMain,
+  readMainCi,
   readMentions,
   readMergeable,
   readPullRequest,
@@ -42,6 +43,7 @@ import type {
   Fact,
   FinishedRun,
   Held,
+  MainCi,
   PullRequestState,
   Ready,
   Review,
@@ -441,6 +443,23 @@ function mentionAt(raw: RawWorkItem, when: number): string | null {
   return times.length === 0 ? null : iso(Math.max(...times));
 }
 
+/** CI on the head of `main` at `when`: its latest run on that commit created by then. */
+function mainCiAt(raw: RawWorkItem, when: number): MainCi {
+  const runs = readMainCi(raw);
+
+  if (runs === null) throw new Missing('CI on main was not read');
+
+  const head = mainAt(raw, when);
+  const latest = runs.filter((run) => run.sha === head && run.createdAt <= when).at(-1);
+
+  if (latest === undefined)
+    throw new Missing(`no run of CI on main at ${head.slice(0, 7)} was read`);
+
+  if (latest.completedAt === null || latest.completedAt > when) return 'running';
+
+  return latest.passed ? 'passed' : 'failed';
+}
+
 /** The head of `main` at `when`: its latest commit committed by then. */
 function mainAt(raw: RawWorkItem, when: number): string {
   const latest = until(readMain(raw), when).at(-1);
@@ -579,6 +598,7 @@ export function observe(raw: RawWorkItem, at: Date): WorkItemState {
       pullRequest: missing,
       runs: missing,
       main: missing,
+      mainCi: missing,
     };
   }
 
@@ -592,5 +612,6 @@ export function observe(raw: RawWorkItem, at: Date): WorkItemState {
     pullRequest: fact(() => pullRequestAt(raw, deployments, when, now)),
     runs: fact(() => runsAt(raw, when)),
     main: fact(() => mainAt(raw, when)),
+    mainCi: fact(() => mainCiAt(raw, when)),
   };
 }
