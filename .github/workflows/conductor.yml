@@ -71,3 +71,20 @@ jobs:
           # still collects its Tickets.
           FACTORY_BATCHES: ${{ vars.FACTORY_BATCHES }}
         run: node tools/conductor/main.ts run
+
+  # Mutation merge runs after every pass, with the Conductor on or off (ADR-0080). Started here, by
+  # `workflow_dispatch`: a run started with GITHUB_TOKEN, like every pass the sweeper or an
+  # Executor's `wake` job starts, never fires `workflow_run` when it ends, so a `workflow_run`
+  # trigger missed most passes and left ready Mutation pull requests waiting for a human's event
+  # (#338). A dispatch is the one event GITHUB_TOKEN may start a run with.
+  mutation-merge:
+    needs: conduct
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts Mutation merge
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run mutation-merge.yml -R "$GITHUB_REPOSITORY"
