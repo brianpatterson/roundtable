@@ -68,8 +68,11 @@ for arg in "$@"; do
   [ "$prev" = --jq ] && filter=$arg
   prev=$arg
 done
+# As gh does when GitHub refuses (a 404, say): `gh api` prints the error's JSON body on stdout,
+# --jq or not, so a script reading its stdout after a failed call must check the exit status.
 refuse() {
-  echo "GitHub says no" >&2
+  case "$CALL" in api*) echo '{"message":"Not Found","status":"404"}' ;; esac
+  echo "gh: Not Found (HTTP 404)" >&2
   exit 1
 }
 answer() {
