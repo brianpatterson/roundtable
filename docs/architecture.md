@@ -217,7 +217,11 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, Snackbar so far) and its theme. Base UI gives
+the web app's components (Button, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, Snackbar, MarkdownDocument so far) and its theme. `MarkdownDocument` is the one Document
+template ([ADR-0081](adr/0081-render-documents-in-the-browser-and-print-to-pdf.md)): the only importer of `markdown-it` and
+the only `dangerouslySetInnerHTML` in the app, configured to render no raw HTML, link, image or
+URL attribute, since the user's text is shown inside our origin. Its print CSS makes it the only
+thing a printed page holds, black on white, at whatever paper size the print dialog picks. Base UI gives
 each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules its
 Material 3 look. Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
 each color defined once with `light-dark()`, so the `ThemeProvider` switches themes by setting

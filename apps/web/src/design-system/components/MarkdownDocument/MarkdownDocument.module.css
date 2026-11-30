@@ -1,0 +1,131 @@
+/* The one Document template (ADR-0081): what the preview shows is what the PDF holds. Markdown
+   gives bare elements, so this styles them inside the article. */
+.document {
+  box-sizing: border-box;
+  max-width: 100%;
+  color: var(--ds-color-on-surface);
+  font: var(--ds-type-body-large);
+  overflow-wrap: anywhere;
+
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & > :last-child {
+    margin-bottom: 0;
+  }
+
+  & h1 {
+    margin: var(--ds-space-6) 0 var(--ds-space-3);
+    font: var(--ds-type-headline-small);
+  }
+
+  & h2 {
+    margin: var(--ds-space-6) 0 var(--ds-space-2);
+    font: var(--ds-type-title-large);
+  }
+
+  & h3,
+  & h4,
+  & h5,
+  & h6 {
+    margin: var(--ds-space-4) 0 var(--ds-space-2);
+    font: var(--ds-type-title-medium);
+  }
+
+  & p,
+  & ul,
+  & ol,
+  & blockquote,
+  & pre,
+  & table {
+    margin: 0 0 var(--ds-space-3);
+  }
+
+  & ul,
+  & ol {
+    padding-inline-start: var(--ds-space-6);
+  }
+
+  & li > p {
+    margin: 0;
+  }
+
+  & blockquote {
+    padding-inline-start: var(--ds-space-4);
+    border-inline-start: var(--ds-space-1) solid var(--ds-color-outline-variant);
+    color: var(--ds-color-on-surface-variant);
+  }
+
+  & code {
+    font-family: var(--ds-font-family-mono);
+  }
+
+  & pre {
+    padding: var(--ds-space-3);
+    border-radius: var(--ds-shape-small);
+    background: var(--ds-color-surface-container);
+    overflow-x: auto;
+    white-space: pre-wrap;
+  }
+
+  & hr {
+    margin: var(--ds-space-4) 0;
+    border: none;
+    border-top: 1px solid var(--ds-color-outline-variant);
+  }
+
+  & table {
+    border-collapse: collapse;
+  }
+
+  & th,
+  & td {
+    padding: var(--ds-space-1) var(--ds-space-3);
+    border: 1px solid var(--ds-color-outline-variant);
+    text-align: start;
+  }
+}
+
+/* Printing a Document is `window.print()` on its page: only the article prints, at the paper's
+   full width, black on white whatever the theme. No `@page` size, so the print dialog's Letter or
+   A4 applies. Everything that isn't the article or holds it is hidden; what holds it gives up its
+   own box (padding, width, layout), so the article fills the page. */
+@media print {
+  :global(body) {
+    background: var(--ds-color-print-paper);
+  }
+
+  :global(body) :not(.document, .document *, :has(.document)) {
+    display: none !important;
+  }
+
+  :global(body) :has(.document) {
+    display: contents !important;
+  }
+
+  .document {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: var(--ds-color-print-paper);
+    color: var(--ds-color-print-ink);
+
+    & blockquote {
+      color: var(--ds-color-print-ink);
+      border-color: var(--ds-color-print-ink);
+    }
+
+    & pre {
+      background: var(--ds-color-print-paper);
+      border: 1px solid var(--ds-color-print-ink);
+    }
+
+    & hr,
+    & th,
+    & td {
+      border-color: var(--ds-color-print-ink);
+    }
+  }
+}

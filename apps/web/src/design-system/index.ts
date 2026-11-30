@@ -14,6 +14,11 @@ export { Dialog, type DialogProps } from './components/Dialog/Dialog';
 export { Link } from './components/Link/Link';
 
 export {
+  MarkdownDocument,
+  type MarkdownDocumentProps,
+} from './components/MarkdownDocument/MarkdownDocument';
+
+export {
   Select,
   type SelectGroup,
   type SelectOption,
