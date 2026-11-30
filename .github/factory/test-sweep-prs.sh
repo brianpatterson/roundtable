@@ -17,6 +17,7 @@ state() { # state <mergeable> <head age> <ci JSON or null> [review JSON] [factor
 
 check "a factory PR's conflict goes to the resolver, whatever CI says" "$(state CONFLICTING 5 "$(ci completed success 1 5)")" resolve
 check "an autofix-only PR's conflict goes to a human" "$(state CONFLICTING 5 "$(ci completed success 1 5)" null false)" human
+check "Dependabot's own bump that conflicts is left to Dependabot's rebase" "$(state CONFLICTING 5 "$(ci completed success 1 5)" null false | jq -c '.reviewed = false')" ok
 check "no CI yet, just pushed: wait" "$(state MERGEABLE 10 null)" wait
 check "no CI half an hour after the push: human" "$(state MERGEABLE 31 null)" human
 check "CI running: wait" "$(state MERGEABLE 40 "$(ci in_progress '' 1 40)")" wait

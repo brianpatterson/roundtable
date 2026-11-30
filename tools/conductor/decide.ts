@@ -219,6 +219,9 @@ const handedOver = (ticket: TicketState | null, pr: PullRequestState | null): bo
 const UNSWEPT =
   'and the factory looks after only pull requests labeled `factory` or `autofix`, so it is yours';
 
+const DEPENDABOT_REBASES =
+  'It conflicts with main, and Dependabot rebases its own pull request when that happens, usually within minutes, so if its head stays put you can comment `@dependabot rebase` on it, but a push of your own to the branch would stop Dependabot rebasing it from then on.';
+
 const HELD =
   'It is labeled `needs-human`, so it waits for you: settle what it needs, then remove the label to hand it back to the factory.';
 
@@ -445,6 +448,13 @@ function onPullRequest(
   const attempts = pr.attempts;
 
   if (pr.mergeable.known && pr.mergeable.value === 'CONFLICTING') {
+    // Dependabot rebases its own pull request when it conflicts, but only while every commit is
+    // its own: a merge of main pushed by anyone else stops that, and the next merge to main
+    // conflicts it again (#349). So nobody touches the branch.
+    if (pr.dependabotOnly) {
+      return yours(number, 'checking', DEPENDABOT_REBASES);
+    }
+
     // The resolver merges only main (ADR-0058); teaching it Batch branches waits (ADR-0082).
     if (fixable && intoBatch(pr)) {
       return handOver(

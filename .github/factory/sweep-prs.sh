@@ -24,12 +24,15 @@ GH=${GH:-gh}
 # `changes` verdict there is the owner's turn, like `ready`, and no conflict resolver (ADR-0058).
 # A factory pull request's conflict goes to the resolver, which every merge to main starts anyway;
 # this catches one that run missed. The resolver counts its attempts and hands over to a human.
+# Dependabot rebases its own bump when it conflicts, but stops once anyone else pushes to it
+# (#349), so that conflict is left to Dependabot.
 # Prints {action: wait | ok | rerun | resolve | human, reason}.
 # shellcheck disable=SC2016 # jq's own $variables
 decide='
   def out($a; $r): {action: $a, reason: $r};
   if .mergeable == "CONFLICTING" then
     if .factory == true then out("resolve"; "it conflicts with main, which the conflict resolver hasn'"'"'t fixed")
+    elif .reviewed == false then out("ok"; "Dependabot'"'"'s own bump, which Dependabot rebases itself when it conflicts: comment @dependabot rebase if it doesn'"'"'t, and push nothing to it")
     else out("human"; "it conflicts with main, so CI can'"'"'t run on it. Merge main into the branch and resolve the conflict") end
   elif .ci == null then
     if .head_age > 30 then out("human"; "no CI run started for its latest commit in \(.head_age) minutes")
