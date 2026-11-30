@@ -3,17 +3,17 @@
 # never checks out a pull request's code: main's mutation-merge.sh reads every gate from GitHub.
 # Anything else stays the Owner's to merge, with one comment saying why.
 #
-# It runs after every Conductor pass, which follows CI, Review and the rest, and by hand for one
-# pull request. Level-triggered like the Conductor: each run decides every open one again.
+# It runs after every Conductor pass, which follows CI, Review and the rest: conductor.yml starts it
+# by `workflow_dispatch` as each pass ends, since passes started with GITHUB_TOKEN never fire
+# `workflow_run` (#338). And by hand for one pull request. Level-triggered like the Conductor: each
+# run decides every open one again.
 #
 # Off unless the repository variable MUTATION_MERGE is `on`: until then it runs dry, printing what
 # it would do.
 name: Mutation merge
 
 on:
-  workflow_run:
-    workflows: [Conductor]
-    types: [completed]
+  # From conductor.yml after every pass, and by hand.
   workflow_dispatch:
     inputs:
       pr:
