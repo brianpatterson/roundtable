@@ -15,7 +15,7 @@
 #   - scope: every file is added or modified, and is a module's test file (`$scope`), and no added
 #     line skips a test, touches a Stryker comment or names Stryker's reports (`$forbidden`);
 #     otherwise it's the Owner's. The one exception is the ticket's own file, when all it does is
-#     add `next-line` disable comments (`$disable`);
+#     add disable comments the disable check tests (`$disable`);
 #   - it contains main's head; if not, main is merged in (update-branch) and the pull request waits
 #     for CI and Review on the new head;
 #   - every check run on the head completed and passed, CI's `check` and `mutation` among them, and
@@ -56,9 +56,11 @@ forbidden='\.(skip|todo|only)\b|\b(skipIf|runIf)\b|Stryker|reports/mutation|muta
 # Removed lines that held a test or an assertion: fine only if the killed-set check shows they
 # detected nothing the remaining tests don't (ADR-0083).
 removed='\b(it|test|describe)(\.each)?\(|\bexpect\('
-# The only change a Mutation pull request may make to the ticket's file without the Owner: an added
-# `next-line` disable comment naming its mutators and a reason, which the disable check tests.
-disable='^\+\s*// Stryker disable next-line [A-Za-z]+(,[A-Za-z]+)*: \S'
+# The only change a Mutation pull request may make to the ticket's file without the Owner: added
+# disable comments naming their mutators (never `all`), which the disable check tests: a `next-line`
+# one or a block `disable`, each with a reason, and a `restore`. This reads lines one at a time; the
+# check decides whether each block `disable` has its `restore` (ADR-0084, ADR-0087). And blank lines.
+disable='^\+\s*$|^\+\s*// Stryker (disable (next-line )?(?!(?i:all)\b)[A-Za-z]+(,(?!(?i:all)\b)[A-Za-z]+)*: \S|restore (?!(?i:all)\b)[A-Za-z]+(,(?!(?i:all)\b)[A-Za-z]+)*$)'
 # The opening of a review that passed, as post-review.sh writes it.
 ready_review=$'<!-- factory-review -->\n### Factory review: ✅ Ready for you'
 passing='["success","skipped","neutral"]'

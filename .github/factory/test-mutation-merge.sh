@@ -173,13 +173,20 @@ for patch in \
   $'@@ -4 +4 @@\n-  return a;\n+  return b;' \
   $'@@ -3,0 +4 @@\n+  // Stryker disable next-line StringLiteral: why\n+  const extra = 1;' \
   $'@@ -3,0 +4 @@\n+  // Stryker disable all: everything' \
-  $'@@ -3,0 +4 @@\n+  // Stryker disable StringLiteral: a block' \
+  $'@@ -3,0 +4 @@\n+  // Stryker disable All: everything, any case' \
+  $'@@ -3,0 +4 @@\n+  // Stryker disable StringLiteral: a block\n@@ -6,0 +8 @@\n+  // Stryker restore StringLiteral: a reason' \
   $'@@ -3,0 +4 @@\n+  // Stryker disable next-line StringLiteral:'; do
   disabled 23 "$patch"
   echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s23.json"
   expect_in "any other change to the ticket's file is the Owner's: ${patch##*$'\n'}" "$(run 23)" \
     '#23: the Owner'"'"'s (it changes more than a module'"'"'s test files: `apps/web/src/modules/a/A.tsx` (modified))'
 done
+# A block `disable … restore` pair passes the gate's line-by-line read: whether it holds is the
+# check's, so it merges only with the check's status (ADR-0087).
+disabled 28 $'@@ -3,0 +4 @@\n+    // Stryker disable ConditionalExpression: no kind falls through\n@@ -9,0 +11 @@\n+    // Stryker restore ConditionalExpression'
+expect_in "a block pair waits for the disable check" "$(run 28)" "#28: the Owner's (it adds Stryker disable comments to \`apps/web/src/modules/a/A.tsx\`, and the disable check didn't run on this commit"
+echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s28.json"
+expect_in "a block pair the check passed merges" "$(run 28)" "#28: merge (s28: tests and checked disable comments"
 good 24
 jq '. + [{filename:"apps/web/src/modules/b/B.tsx",status:"modified",patch:"@@ -1,0 +2 @@\n+// Stryker disable next-line StringLiteral: why"}]' "$work/files-24.json" >"$work/f.json" && mv "$work/f.json" "$work/files-24.json"
 echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s24.json"
@@ -204,17 +211,18 @@ for file in "$here/../workflows/ci.yml" "$here/../workflows/review.yml" "$here/m
 done
 
 # Which comments count as checkable disables: this gate's `disable` (a jq regex) and the check's
-# `comment` (tools/stryker/disables.mjs) must accept the same lines. If they drifted, the check would
+# `classify` (tools/stryker/disables.mjs) must accept the same lines. If they drifted, the check would
 # list a comment the gate admits as `other` (a failed status), or the reverse, and every such pull
-# request would quietly go to the Owner.
+# request would quietly go to the Owner. Whether a block `disable` has its `restore` is the check's
+# alone: the gate reads lines one at a time.
 gate_disable=$(sed -n "s/^disable='\(.*\)'$/\1/p" "$here/mutation-merge.sh")
 [ -n "$gate_disable" ] || fail "mutation-merge.sh has no disable pattern"
 while IFS= read -r sample; do
   gate=$(jq -rn --arg re "$gate_disable" --arg l "+$sample" '$l | test($re)')
   # Both through the environment: the module reads argv[1] to tell whether it runs as the CLI.
   check=$(DISABLES_MJS="$here/../../tools/stryker/disables.mjs" SAMPLE="$sample" node --input-type=module -e '
-    const { parse } = await import(process.env.DISABLES_MJS);
-    console.log(parse("@@ -0,0 +1 @@\n+" + process.env.SAMPLE).disables.length === 1);')
+    const { classify } = await import(process.env.DISABLES_MJS);
+    console.log(classify(process.env.SAMPLE) !== undefined);')
   expect "the gate and the check agree on: $sample" "$check" "$gate"
 done <<'SAMPLES'
 // Stryker disable next-line StringLiteral: the title is set first
@@ -228,7 +236,18 @@ done <<'SAMPLES'
 // Stryker disable next-line StringLiteral, ConditionalExpression: a space in the list
 // Stryker disable next-line all: everything
 // Stryker disable all: a block
+// Stryker disable All: a block, any case
+// Stryker disable next-line StringLiteral,ALL: all among others
 // Stryker disable StringLiteral: a block
+    // Stryker disable ConditionalExpression,StringLiteral: a block of two
+// Stryker disable StringLiteral:
+// Stryker disable StringLiteral no colon
+// Stryker restore StringLiteral
+    // Stryker restore ConditionalExpression,StringLiteral
+// Stryker restore StringLiteral: a reason
+// Stryker restore StringLiteral 
+// Stryker restore all
+// Stryker restore
 //Stryker disable next-line StringLiteral: no space
 const a = 1; // Stryker disable next-line StringLiteral: after code
 /* Stryker disable next-line StringLiteral: a block comment */

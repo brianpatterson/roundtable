@@ -98,7 +98,7 @@ each module is what a future service or microfrontend would become.
   up to date, green and reviewed ✅; anything else stays the owner's ([ADR-0080](docs/adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
   One that removes a test or an assertion merges only when CI's killed-set check (`tools/stryker/killed-set.mjs`)
   shows its tests still detect every mutant the base's did ([ADR-0083](docs/adr/0083-mutation-merge-checks-the-killed-set.md)).
-  One that adds `next-line` Stryker disable comments to the ticket's file merges only with the `stryker-disables`
+  One that adds Stryker disable comments to the ticket's file (`next-line`, or a short `disable` … `restore` pair, [ADR-0087](docs/adr/0087-verify-disable-restore-pairs.md)) merges only with the `stryker-disables`
   status: Review's `verify` job switches them off, and every mutant they hide survives the PR's tests and those the
   verifier agent (`.github/factory/verifier.md`) writes to kill them, with every run of PR code sandboxed (`.github/factory/sandbox.sh`, `tools/stryker/disables.mjs`, [ADR-0084](docs/adr/0084-verify-stryker-disables.md)).
   `.github/workflows/security-audit.yml` and `.github/factory/auditor.md`: the nightly security
