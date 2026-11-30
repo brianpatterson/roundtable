@@ -117,7 +117,10 @@ current state as a whole.
 - One that removes a test or an assertion merges only when CI's killed-set check
   (`tools/stryker/killed-set.mjs`) shows its tests still detect every mutant the base's did
   ([ADR-0083](../adr/0083-mutation-merge-checks-the-killed-set.md)), in a CI job of its own
-  ([ADR-0089](../adr/0089-stryker-runs-finish-inside-their-steps.md)).
+  ([ADR-0089](../adr/0089-stryker-runs-finish-inside-their-steps.md)). The base's side comes from
+  the nightly run's reports for every file they hold as it is at the merge base, and from a Stryker
+  run with the base's tests only for the rest
+  ([ADR-0090](../adr/0090-killed-set-base-from-the-nightly-run.md)).
 - One that adds Stryker disable comments to the ticket's file (`next-line`, or a short `disable` …
   `restore` pair, [ADR-0087](../adr/0087-verify-disable-restore-pairs.md)) merges only with the
   `stryker-disables` status: Review's `verify` job switches them off, and every mutant they hide

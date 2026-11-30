@@ -1,8 +1,9 @@
 // The killed-set check on a Mutation pull request that removes lines from tests (ADR-0083): every
 // mutant main's tests kill must still be killed with the pull request's tests. CI's `killed-set` job
-// runs Stryker twice on the same files, once with the base's test files and once with the head's,
-// and this compares the two reports. Removing a test or an assertion is fine when it kills
-// nothing the others don't.
+// runs Stryker on the same files with the head's test files and compares that report with the
+// base's. The base's side comes from the nightly run's reports for every file they hold as it is at
+// the merge base, and from a Stryker run with the base's test files for the rest (ADR-0090).
+// Removing a test or an assertion is fine when it kills nothing the others don't.
 //
 //   node killed-set.mjs targets <app dir> <ticket's file> <base rev> <test file>...
 //     Prints, comma-separated for `--mutate`, the files to mutate: the ticket's file and every
@@ -10,10 +11,16 @@
 //     or the base's (`git show <base rev>:…`), so an import removed with a test still counts.
 //     Paths are relative to the app. Only direct imports: not what those files import in turn,
 //     not through a path alias or an `index.ts` re-export (ADR-0083).
+//   node killed-set.mjs nightly <app dir> <base rev> <files> <out.json> <nightly mutation.json>...
+//     Writes to <out.json> the nightly reports' results for each of the comma-separated files whose
+//     source in a report is the file at <base rev>, and prints, comma-separated, the files left
+//     for a Stryker run with the base's tests (none, when the nightly covers all of them).
+//   node killed-set.mjs merge <out.json> <mutation.json>...
+//     Writes one report of the given reports' files, which are each in one of them only.
 //   node killed-set.mjs compare <base mutation.json> <head mutation.json>
 //     Prints what the base kills that the head doesn't, and exits 1 if there's any.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import console from 'node:console';
 import process from 'node:process';
@@ -49,6 +56,19 @@ function resolve(app, from, specifier) {
   return undefined;
 }
 
+/** A file's text at a revision, from git, or undefined where it's absent. */
+function gitShow(app, rev, file) {
+  try {
+    return execFileSync('git', ['show', `${rev}:./${file}`], {
+      cwd: app,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 /** A test file's text in the head (on disk) and, given a revision, in the base: [] where absent. */
 export function versions(app, test, baseRev) {
   const texts = [];
@@ -56,19 +76,10 @@ export function versions(app, test, baseRev) {
 
   if (existsSync(path)) texts.push(readFileSync(path, 'utf8'));
 
-  if (baseRev) {
-    try {
-      texts.push(
-        execFileSync('git', ['show', `${baseRev}:./${test}`], {
-          cwd: app,
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'ignore'],
-        }),
-      );
-    } catch {
-      // Not in the base: a file the pull request added.
-    }
-  }
+  // Undefined for a file the pull request added.
+  const base = baseRev ? gitShow(app, baseRev, test) : undefined;
+
+  if (base !== undefined) texts.push(base);
 
   return texts;
 }
@@ -93,6 +104,52 @@ export function targets(app, ticketFile, tests) {
   }
 
   return [...files].sort();
+}
+
+/**
+ * The base's side from the nightly run (ADR-0090). A report's results for a file stand in for the
+ * base's only when the source Stryker mutated is the file at the merge base, byte for byte: the
+ * same text gives the same mutants, at the same places. Every other file, including one no shard's
+ * report holds (it failed or timed out), is left for a run with the base's tests.
+ * @param {{ files?: Record<string, { source?: string, mutants: object[] }> }[]} reports
+ * @param {string[]} files The files to mutate, relative to the app.
+ * @param {(file: string) => string | undefined} baseSource A file's text at the merge base.
+ * @returns {{ report: { files: Record<string, object> }, remaining: string[] }}
+ */
+export function fromNightly(reports, files, baseSource) {
+  const report = { files: {} };
+  const remaining = [];
+
+  for (const file of files) {
+    const result = reports.map((r) => r.files?.[file]).find(Boolean);
+    const source = baseSource(file);
+
+    // A report without its source, or a file the merge base lacks, never matches.
+    if (result && source !== undefined && result.source === source) {
+      report.files[file] = result;
+    } else {
+      remaining.push(file);
+    }
+  }
+
+  return { report, remaining };
+}
+
+/**
+ * One report of several, each holding other files: the nightly's and the base's own run.
+ * @param {{ files?: Record<string, object> }[]} reports
+ */
+export function merge(reports) {
+  const files = {};
+
+  for (const report of reports) {
+    for (const [file, result] of Object.entries(report.files ?? {})) {
+      if (file in files) throw new Error(`${file} is in two reports`);
+      files[file] = result;
+    }
+  }
+
+  return { files };
 }
 
 /** Each mutant's identity across two runs on the same source: file, mutator, place, replacement. */
@@ -134,6 +191,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     const texts = Object.fromEntries(tests.map((test) => [test, versions(app, test, baseRev)]));
 
     console.log(targets(app, ticketFile, texts).join(','));
+  } else if (command === 'nightly' && args.length >= 4) {
+    const [app, baseRev, files, out, ...reports] = args;
+
+    const { report, remaining } = fromNightly(
+      reports.map((f) => JSON.parse(readFileSync(f, 'utf8'))),
+      files.split(',').filter(Boolean),
+      (file) => gitShow(app, baseRev, file),
+    );
+
+    writeFileSync(out, JSON.stringify(report));
+    console.log(remaining.join(','));
+  } else if (command === 'merge' && args.length >= 2) {
+    const [out, ...reports] = args;
+
+    writeFileSync(
+      out,
+      JSON.stringify(merge(reports.map((f) => JSON.parse(readFileSync(f, 'utf8'))))),
+    );
   } else if (command === 'compare' && args.length === 2) {
     const [base, head] = args.map((f) => JSON.parse(readFileSync(f, 'utf8')));
     const { killed, lost } = compare(base, head);
@@ -150,7 +225,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     }
   } else {
     console.error(
-      'usage: killed-set.mjs targets <app> <file> <base rev> <test>... | compare <base.json> <head.json>',
+      'usage: killed-set.mjs targets <app> <file> <base rev> <test>... | nightly <app> <base rev> <files> <out.json> <report.json>... | merge <out.json> <report.json>... | compare <base.json> <head.json>',
     );
     process.exitCode = 2;
   }
