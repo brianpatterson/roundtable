@@ -47,6 +47,11 @@ export interface BatchState {
   readonly specOpen: boolean;
   /** `needs-human` on the Spec: the Batch is handed over. */
   readonly held: boolean;
+  /**
+   * When `needs-human` was last removed from the Spec, handing the Batch back to the factory;
+   * `null` when it never was.
+   */
+  readonly handedBack: string | null;
   /** Its Tickets, the Spec's sub-issues. */
   readonly tickets: readonly BatchTicket[];
   /** `batch/<spec>`, or `null` while it doesn't exist. */
