@@ -104,7 +104,13 @@ run "$base" "$work/out6"
 expect "no artifact: nothing" "0 []" "$status [$out]"
 expect_in "no artifact: says why" "$err" "No report from nightly run 2"
 
+# The download works but holds no report where the glob looks: another layout, or another file.
 mkdir -p "$work/artifacts/api-mutation-report-1"
+echo 'survivors' >"$work/artifacts/api-mutation-report-1/survivors.md"
+run "$base" "$work/out8"
+expect "no report in the download: nothing" "0 []" "$status [$out]"
+expect_in "no report in the download: says why" "$err" "Nightly run 2 has no api report"
+
 echo 'not json' >"$work/artifacts/api-mutation-report-1/mutation.json"
 run "$base" "$work/out7"
 expect "a broken report: nothing" "0 []" "$status [$out]"
