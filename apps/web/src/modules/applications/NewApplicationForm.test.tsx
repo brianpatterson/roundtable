@@ -1,9 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { setUpFakeApi } from '../../shared/testing/fake-api';
+import { api } from '../../shared/api';
+import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { NewApplicationForm } from './NewApplicationForm';
+import { applicationsQueryKey } from './queries';
 
 // The form calls the real typed client, answered by the in-memory API.
 const fake = setUpFakeApi();
@@ -35,6 +37,70 @@ describe('NewApplicationForm', () => {
       ]),
     );
     await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Company').value).toBe(''));
+    expect(screen.getByLabelText<HTMLInputElement>('Job title').value).toBe('');
+  });
+
+  it('sends the job description link, then clears it', async () => {
+    renderForm();
+    await fillIn();
+    await userEvent.type(screen.getByLabelText(/Job description link/), 'https://acme.test/job');
+    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ jobUrl: 'https://acme.test/job' });
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>(/Job description link/).value).toBe(''),
+    );
+  });
+
+  it('submits without the browser sending the form itself, which would reload the page', async () => {
+    const submits: boolean[] = [];
+    const onSubmit = (e: Event) => submits.push(e.defaultPrevented);
+
+    document.addEventListener('submit', onSubmit);
+
+    try {
+      renderForm();
+      await fillIn();
+      await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+      await waitFor(() => expect(sent()).toHaveLength(1));
+    } finally {
+      document.removeEventListener('submit', onSubmit);
+    }
+
+    expect(submits).toEqual([true]);
+  });
+
+  it('refreshes the applications list after adding, and not the Personas', async () => {
+    const client = new QueryClient();
+
+    // What the list beside the form shows: the applications the API has.
+    function Companies() {
+      const list = useQuery({ queryKey: applicationsQueryKey, queryFn: api.listApplications });
+
+      return (
+        <ul aria-label="Applications">
+          {list.data?.map((a) => (
+            <li key={a.id}>{a.company}</li>
+          ))}
+        </ul>
+      );
+    }
+
+    render(
+      <QueryClientProvider client={client}>
+        <NewApplicationForm />
+        <Companies />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(fake.received('personas.list')).toHaveLength(1));
+    await fillIn();
+    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+
+    expect(
+      await within(screen.getByRole('list', { name: 'Applications' })).findByText('Acme'),
+    ).toBeTruthy();
+    expect(fake.received('personas.list')).toHaveLength(1);
   });
 
   it('saves an application for later without sending it', async () => {
@@ -80,6 +146,17 @@ describe('NewApplicationForm: Persona', () => {
 
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ personaId: null });
+  });
+
+  it('has no Persona field when the Personas fail to load', async () => {
+    fake.seedPersona({ name: 'Backend engineer' });
+    fake.on('personas.list', serverError);
+    renderForm();
+
+    await waitFor(() => expect(fake.received('personas.list')).toHaveLength(1));
+    await screen.findByLabelText('Company');
+
+    expect(screen.queryByRole('combobox', { name: 'Persona' })).toBeNull();
   });
 
   it('offers None, the default, and the active Personas by name', async () => {
