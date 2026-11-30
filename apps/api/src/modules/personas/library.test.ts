@@ -530,19 +530,18 @@ describe('a Library whose database or instance misbehaves', () => {
   async function withTrigger(trigger: string, body: string, test: () => Promise<void>) {
     const owner = `'${userId.replaceAll("'", "''")}'`;
 
-    await t.db.execute(
-      sql.raw(`create function library_test_trigger() returns trigger language plpgsql as $$
-        begin ${body} end $$`),
-    );
-    await t.db.execute(
-      sql.raw(`create ${trigger.replace('$owner', owner)} library_test_trigger()`),
-    );
-
     try {
+      await t.db.execute(
+        sql.raw(`create or replace function library_test_trigger() returns trigger
+          language plpgsql as $$ begin ${body} end $$`),
+      );
+      await t.db.execute(
+        sql.raw(`create ${trigger.replace('$owner', owner)} library_test_trigger()`),
+      );
       await test();
     } finally {
-      await t.db.execute(sql.raw('drop trigger library_test on skills'));
-      await t.db.execute(sql.raw('drop function library_test_trigger()'));
+      await t.db.execute(sql.raw('drop trigger if exists library_test on skills'));
+      await t.db.execute(sql.raw('drop function if exists library_test_trigger()'));
     }
   }
 
