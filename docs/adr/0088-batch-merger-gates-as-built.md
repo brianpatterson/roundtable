@@ -86,6 +86,10 @@ Option 2:
   generating (a sequence, a schema) is handed over until the list names it. Every migration in the
   repository is a test case (`test-batch-merge.sh`): the generated ones merge, the hand-written
   ones and identity's own don't.
+- A Ticket's merge gets two runs before it's handed over, and the merger reads mergeability again
+  while GitHub works it out: a merge into the Batch moves every other pull request's base. The
+  merger's runs queue per Work item; steps on one Batch branch may overlap, since a merge names
+  its head and no push is forced.
 - The Owner's part in a hand-over is to merge and remove `needs-human`; closing the Ticket by hand
   is the one wrong move left, and reads as closed without merging.
 - The agent's comments read "**The implementer:**" or "**Claude:**" before its words.

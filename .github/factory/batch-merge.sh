@@ -35,7 +35,9 @@
 # marked comment naming the squash commit, which the Conductor and the dispatcher read as merged
 # into the Batch. An Owner path or a migration it can't vouch for hands the Ticket over
 # (`needs-human`, naming the files): the Owner merges it into the Batch by hand. A gate that may yet
-# pass (checks running, a moved head) leaves it for the Conductor to ask again.
+# pass (checks running, a moved head) ends the run with the reason; mergeability, which GitHub
+# works out after the base moves, is read again for up to two minutes first. The Conductor starts
+# the merger once more on a head that stays open past `stale.batchMerge`, then hands it over.
 #
 # When the Ticket's pull request into batch/<spec> already merged as <sha>, which the Owner does
 # after a hand-over, `merge` records it instead, the same way, and closes the Ticket (ADR-0088):
@@ -50,13 +52,14 @@
 # a Batch branch. Everything else uses GH_TOKEN, the job's own, so the marked comments are the
 # workflow's (github-actions[bot]), the only ones the Conductor reads.
 # Env: GITHUB_REPOSITORY, BATCH_MERGER_TOKEN; GH, DISPATCH_SH, OWNER_PATHS and REPO_URL override
-# the tools and files (tests).
+# the tools and files, and SLEEP the wait between reads of mergeability (tests).
 set -euo pipefail
 
 GH=${GH:-gh}
 here=$(cd "$(dirname "$0")" && pwd)
 DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
 OWNER_PATHS=${OWNER_PATHS:-$here/owner-paths}
+SLEEP=${SLEEP:-15}
 repo=${GITHUB_REPOSITORY:?}
 REPO_URL=${REPO_URL:-https://github.com/$repo.git}
 # The first line of the comment that closes a Ticket merged into its Batch: tools/conductor's
@@ -284,7 +287,15 @@ merge_ticket() {
   reviewed_ready "$pr" "$sha" || ready=$?
   [ "$ready" -le 1 ] || return 1
   [ "$ready" -eq 0 ] || later "#$ticket: wait (the reviewer hasn't said ✅ Ready for ${sha:0:7})"
-  mergeable=$(jq -r .mergeable <<<"$info")
+  # GitHub works mergeability out in the background after the base moves, which every merge into
+  # the Batch does: null until it has.
+  for _ in 1 2 3 4 5 6 7 8; do
+    mergeable=$(jq -r .mergeable <<<"$info")
+    [ "$mergeable" = null ] || break
+    sleep "$SLEEP"
+    info=$("$GH" api "repos/$repo/pulls/$pr")
+  done
+  [ "$(jq -r .head.sha <<<"$info")" = "$sha" ] || later "#$ticket: skip (#$pr has moved past ${sha:0:7})"
   [ "$mergeable" = true ] || later "#$ticket: wait (GitHub says #$pr's mergeable is $mergeable)"
 
   # At the head every gate was read on: GitHub refuses the merge if it moved since.
@@ -316,6 +327,9 @@ update_branch() {
     hand_over "$spec" "Main changed workflows since batch/$spec last took it in ($workflows), and the batch merger's token can't push workflow changes (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
   fi
   if ! merge_main "batch merger"; then
+    if [ -z "$MERGE_CONFLICTS" ]; then
+      hand_over "$spec" "Merging main into batch/$spec failed with no conflicted files (the run's log says why): merge main into batch/$spec yourself, then remove \`needs-human\`."
+    fi
     conflicts=$(printf '%s\n' "$MERGE_CONFLICTS" | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
     hand_over "$spec" "Merging main into batch/$spec conflicts in $conflicts, and the factory resolves conflicts only on its own pull requests (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
   fi

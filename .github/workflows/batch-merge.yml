@@ -42,10 +42,12 @@ on:
 permissions:
   contents: read
 
-# One step at a time across every Batch: two merges into one branch, or a merge and an update,
-# would race for its head. Never cancelled part-way through.
+# One run at a time per Work item, never cancelled part-way through. One group for every Batch would
+# hold one run and one queued, and GitHub cancels the queued run when a third arrives. Steps on one
+# Batch branch may overlap safely: a merge names the head it read (`sha=`), and `update` and `open`
+# never force a push, so a step that loses the race fails or skips and the Conductor asks again.
 concurrency:
-  group: batch-merge
+  group: batch-merge-${{ inputs.item }}
   cancel-in-progress: false
 
 jobs:

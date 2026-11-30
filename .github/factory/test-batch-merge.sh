@@ -25,6 +25,9 @@ fake_gh <<'ROUTES'
   "api --paginate repos/o/r/pulls?state=open&base=batch/50"*) answer pulls.json ;;
   "api --paginate repos/o/r/pulls?state=closed&base=batch/50"*) answer closed-pulls.json ;;
   "api --paginate repos/o/r/pulls/"*"/files"*) answer files.json ;;
+  # Each read counted; pr-52-next.json, when there, is what the next read after this one answers.
+  "api repos/o/r/pulls/52") echo x >>"$GH_FIXTURES/reads-52"; answer pr-52.json
+    [ ! -f "$GH_FIXTURES/pr-52-next.json" ] || mv "$GH_FIXTURES/pr-52-next.json" "$GH_FIXTURES/pr-52.json" ;;
   "api repos/o/r/pulls/"*) answer "pr-${2##*/}.json" ;;
   "api repos/o/r/rules/branches/main"*) answer rules.json ;;
   "api --paginate repos/o/r/commits/"*"/check-runs"*) answer checks.json ;;
@@ -61,12 +64,13 @@ good() {
   echo '[]' >"$work/comments-10.json"
   echo '[]' >"$work/comments-50.json"
   jq -n --arg sha "$MERGED" '{sha:$sha}' >"$work/merge.json"
+  rm -f "$work/reads-52"
 }
 edit() { jq "$2" "$work/$1" >"$work/edit.json" && mv "$work/edit.json" "$work/$1"; }
 
 run() {
   : >"$work/calls"
-  GITHUB_REPOSITORY=o/r GH=$work/gh GH_TOKEN=job BATCH_MERGER_TOKEN=merger DISPATCH_SH=$work/dispatch.sh \
+  GITHUB_REPOSITORY=o/r GH=$work/gh GH_TOKEN=job BATCH_MERGER_TOKEN=merger DISPATCH_SH=$work/dispatch.sh SLEEP=0 \
     "$here/batch-merge.sh" "$@" 2>&1
 }
 calls() { cat "$work/calls"; }
@@ -155,6 +159,20 @@ waits "the head moved" "#10: skip (#52 has moved past aaaaaaa)"
 good
 edit pr-52.json '.mergeable = false'
 waits "not mergeable" "mergeable is false"
+# GitHub works mergeability out after the base moves: it reads again while it's null.
+good
+cp "$work/pr-52.json" "$work/pr-52-next.json"
+edit pr-52.json '.mergeable = null'
+output=$(run merge 10 "$SHA")
+expect_in "mergeable null, then true: merged" "$output" "#10: merged #52 into batch/50"
+good
+edit pr-52.json '.mergeable = null'
+waits "mergeable still null after eight more reads" "mergeable is null"
+expect "read once, then eight more times" 9 "$(wc -l <"$work/reads-52" | tr -d ' ')"
+good
+jq '.mergeable = true | .head.sha = "cccccccccccccccccccccccccccccccccccccccc"' "$work/pr-52.json" >"$work/pr-52-next.json"
+edit pr-52.json '.mergeable = null'
+waits "the head moved while mergeability was worked out" "#10: skip (#52 has moved past aaaaaaa)"
 good
 echo '[]' >"$work/pulls.json"
 waits "no pull request into the Batch" "no open pull request into batch/50"
@@ -404,5 +422,14 @@ expect_in "naming the files" "$(calls)" "conflicts in \`a.txt\`"
 expect_in "on the Spec" "$(calls)" "issue edit 50 -R o/r --add-label needs-human"
 expect "and pushes nothing" "$head" "$(git -C "$origin" rev-parse batch/50)"
 expect_in "not when the branch moved" "$(update 4 cccccccccccccccccccccccccccccccccccccccc)" "has moved past"
+
+# A merge that fails with no conflicted file (here, git told to fast-forward only) says so.
+git -C "$seed" switch -q main
+commit c.txt main "main moves on"
+git -C "$seed" push -q "$origin" main
+output=$(GIT_CONFIG_PARAMETERS="'merge.ff'='only'" update 6 "$head")
+expect_in "a merge failing without conflicts hands the Batch over" "$output" "#50: handed over ("
+expect_in "saying the merge failed, with no empty list of files" "$(calls)" "failed with no conflicted files"
+expect "and pushes nothing" "$head" "$(git -C "$origin" rev-parse batch/50)"
 
 finish "The batch merger merges, opens, updates and hands over as ADR-0082 says"

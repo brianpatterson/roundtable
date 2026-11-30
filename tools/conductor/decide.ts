@@ -828,7 +828,8 @@ function review(
 
 /**
  * A reviewed Ticket's pull request into its Batch branch: the batch merger merges it there once its
- * gates pass on this head (ADR-0082), and hands it over itself when one doesn't.
+ * gates pass on this head (ADR-0082), and hands it over itself when one doesn't. Still open after
+ * a run, it gets one more, then the Ticket is handed over.
  */
 function mergeIntoBatch(
   context: Context,
@@ -838,9 +839,10 @@ function mergeIntoBatch(
 ): Decision {
   const { number, at } = context.state;
   const sha = short(head);
-  const ran = taken(context, 'batch-merge', head, reviewedAt).at(-1);
+  const ran = taken(context, 'batch-merge', head, reviewedAt);
+  const last = ran.at(-1);
 
-  if (ran === undefined) {
+  if (last === undefined) {
     return start(
       number,
       'reviewed',
@@ -849,12 +851,23 @@ function mergeIntoBatch(
     );
   }
 
-  const minutes = minutesBetween(ran.createdAt, at);
+  const minutes = minutesBetween(last.createdAt, at);
+
+  // A run that only waited (GitHub still working out mergeability, a run cancelled while queued)
+  // gets one more.
+  if (minutes > context.policy.stale.batchMerge && ran.length < 2) {
+    return start(
+      number,
+      'reviewed',
+      { executor: 'batch-merge', head, attempt: null },
+      `The batch merger ran on ${sha} and the pull request is still open ${minutes} minutes later, so the factory starts it once more to merge it into ${pr.base}.`,
+    );
+  }
 
   if (minutes > context.policy.stale.batchMerge) {
     return handOver(
       number,
-      `The batch merger ran on ${sha} and the pull request is still open ${minutes} minutes later, so it is yours: read its run, merge it into ${pr.base} or fix what stopped it, then remove \`needs-human\`.`,
+      `The batch merger ran twice on ${sha} and the pull request is still open ${minutes} minutes later, so it is yours: read its runs, merge it into ${pr.base} or fix what stopped it, then remove \`needs-human\`.`,
     );
   }
 

@@ -109,7 +109,8 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     batches are on): its pull request into the Batch branch is found by its branch's name
     (`claude/issue-<n>-…`), since GitHub links one to the issue it closes only on `main`. A ready
     Review starts the batch merger (`batch-merge`) on the head, after any Minor pass, once per
-    head; still open `stale.batchMerge` minutes later, it's handed over. A conflict with the Batch
+    head; still open `stale.batchMerge` minutes later, it gets one more run (a run may only have
+    waited, for GitHub to work out mergeability or queued behind another), then it's handed over. A conflict with the Batch
     branch is handed over: the resolver merges only `main`. Merged into the branch, it's `merged`,
     frees the build slot at once and has `building` taken off, and is never handed over waiting
     for a deploy: its Batch carries that. Merged while the Ticket is still open (the Owner's merge
@@ -445,7 +446,8 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   `workflows` permission, and the App has none, so `main`'s workflow changes reach a Batch through
   the Owner: `batch-update` hands it over, naming them.
   It closes a merged Ticket with the `<!-- factory-batch-merged -->` comment Evidence reads, and
-  hands over what the Owner must settle. A Ticket the Owner merges into its Batch after a
+  hands over what the Owner must settle. Its runs queue per Work item, so GitHub never cancels a
+  queued one for another's. A Ticket the Owner merges into its Batch after a
   hand-over gets the same comment and is closed the same way: the Owner merges, removes
   `needs-human` and leaves the Ticket open (ADR-0088). Its writes to a Batch branch use the batch merger App's
   token, from the `batch-merge` environment.

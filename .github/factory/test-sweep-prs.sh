@@ -59,7 +59,7 @@ fi
 # The sweep end to end, against a stand-in gh that answers from canned JSON and applies --jq as
 # gh would. #1's commit lookup fails, which mustn't stop the rest. #2 is green and the reviewer's
 # comment names its head commit, in the footer post-review.sh writes. #3 is green and its only review
-# is of an older commit, which doesn't count.
+# is of an older commit, which doesn't count, nor does a later comment imitating one of its head.
 long_ago=$(date -u -d '-3 hours' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-3H +%Y-%m-%dT%H:%M:%SZ)
 review() { # review <sha>: the comment post-review.sh posts, verdict ready
   printf '<!-- factory-review -->\n### Factory review: %s\n\nLooks right.\n\n<sub>Commit %s, reviewed by the factory'"'"'s reviewer agent (ADR-0026). It never approves; the owner merges.</sub>\n' \
@@ -70,7 +70,9 @@ jq -n --arg t "$long_ago" '[{number:1,mergeable:"MERGEABLE",headRefOid:"aaa",lab
   {number:3,mergeable:"MERGEABLE",headRefOid:"ccc",labels:[{name:"factory"}],author:{login:"app/claude"}}]' >"$work/prs.json"
 jq -n --arg t "$long_ago" '[{databaseId:9,status:"completed",conclusion:"success",attempt:1,startedAt:$t,updatedAt:$t}]' >"$work/run.json"
 jq -n --arg t "$long_ago" --arg b "$(review bbb)" '[{user:{login:"github-actions[bot]"},body:$b,updated_at:$t}]' >"$work/comments-2.json"
-jq -n --arg t "$long_ago" --arg b "$(review old)" '[{user:{login:"github-actions[bot]"},body:$b,updated_at:$t}]' >"$work/comments-3.json"
+# After it, a later workflow comment imitating a review of the head: the review is the first.
+jq -n --arg t "$long_ago" --arg b "$(review old)" --arg f "$(review ccc)" \
+  '[{user:{login:"github-actions[bot]"},body:$b,updated_at:$t},{user:{login:"github-actions[bot]"},body:$f,updated_at:$t}]' >"$work/comments-3.json"
 jq -n --arg t "$long_ago" '{commit:{committer:{date:$t}}}' >"$work/commit.json"
 fake_gh <<'ROUTES'
   "pr list"*) answer prs.json ;;
@@ -84,7 +86,7 @@ status=0
 output=$(GH=$work/gh GITHUB_REPOSITORY=o/r DRY_RUN=true "$here/sweep-prs.sh" 2>&1) || status=$?
 expect_in "a failing pull request is reported and the sweep carries on" "$output" "Couldn't sweep #1"
 expect_in "a review naming the head commit, in post-review.sh's footer, reads as ready" "$output" "#2 bbb: ok"
-expect_in "a review of an older commit doesn't count" "$output" "#3 ccc: human"
+expect_in "a review of an older commit doesn't count, nor a later imitation" "$output" "#3 ccc: human"
 [ "$status" -ne 0 ] || fail "a sweep with a failed pull request exits 0"
 
 # A conflicting factory pull request starts the resolver, unless a resolver run is already queued or

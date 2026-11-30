@@ -1336,21 +1336,35 @@ describe('a Ticket in a Batch (ADR-0082)', () => {
     expect(intoBatch({ review: known({ ...ready, minor: 2 }) }), 'reworking: start rework');
   });
 
-  test('the batch merger runs once on a head, and the Ticket is handed over when its pull request stays open', () => {
+  test('the batch merger runs on a head once, once more if its pull request stays open, then the Ticket is handed over', () => {
     expect(
       intoBatch({}, { runs: known(runs({ finished: [finished('batch-merge', 3)] })) }),
       'reviewed: nothing',
     );
 
-    const stuck = one(
+    const again = one(
       intoBatch(
         { review: known({ ...ready, at: ago(60) }) },
         { runs: known(runs({ finished: [finished('batch-merge', 40)] })) },
       ),
     );
 
+    assert.equal(outcome(again), 'reviewed: start batch-merge');
+    assert.match(again.reason, /starts it once more/);
+
+    const stuck = one(
+      intoBatch(
+        { review: known({ ...ready, at: ago(100) }) },
+        {
+          runs: known(
+            runs({ finished: [finished('batch-merge', 80), finished('batch-merge', 40)] }),
+          ),
+        },
+      ),
+    );
+
     assert.equal(outcome(stuck), 'needs-human: hand-over');
-    assert.match(stuck.reason, /batch merger ran/);
+    assert.match(stuck.reason, /batch merger ran twice/);
   });
 
   test("a conflict with its Batch branch is the Owner's: the resolver merges only main", () => {
