@@ -256,19 +256,23 @@ jobs:
 
   # The killed-set check (ADR-0083): when the pull request removes lines from a test file, every
   # mutant the base's tests detect must still be detected with the head's. Stryker mutates the
-  # ticket's file and the source files those tests import, once with the base's test files and
-  # once with the head's. The base's run goes first, before any test the pull request wrote has
-  # run on this runner. Only test files in the ticket's app are covered: any other that loses a
-  # line means no verdict, which leaves a pull request the Owner's (mutation-merge.sh).
+  # ticket's file and the source files those tests import with the head's test files, and the
+  # result is compared with the base's. The base's side comes from the newest nightly mutation run
+  # on main before the merge base, for each file its reports hold as it is at the merge base, when
+  # no test file the pull request touches has changed since (ADR-0090). The rest goes through a
+  # Stryker run with the base's test files, before any test the pull request wrote has run on this
+  # runner. Only test files in the ticket's app are covered: any other that loses a line means no
+  # verdict, which leaves a pull request the Owner's (mutation-merge.sh).
   killed-set:
     needs: mutation-target
     if: needs.mutation-target.outputs.file != ''
     runs-on: ubuntu-latest
-    # Two Stryker runs of up to 25 minutes, plus setup.
+    # Two Stryker runs of up to 25 minutes, plus setup, when the nightly covers nothing.
     timeout-minutes: 65
     continue-on-error: true
     permissions:
       contents: read
+      actions: read # the nightly mutation run's reports
     services:
       postgres:
         image: postgres:17
@@ -319,6 +323,47 @@ jobs:
             echo "mutate=$mutate"
           } >> "$GITHUB_OUTPUT"
           echo "Mutating $mutate, for: $(tr '\n' ' ' <<<"$losing")"
+      # From a run on main, which no pull request's code can write to. Anything that keeps the
+      # nightly from standing in for a file leaves that file to the base's run below; a failure
+      # here leaves it every file.
+      - name: Take the base's side from the nightly run
+        id: nightly
+        if: steps.killed.outputs.mutate != ''
+        timeout-minutes: 5
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ steps.killed.outputs.base }}
+          TESTS: ${{ steps.killed.outputs.tests }}
+          MUTATE: ${{ steps.killed.outputs.mutate }}
+        run: |
+          dir="$RUNNER_TEMP/nightly"
+          none() { echo "$1: the base's tests run on every file."; exit 0; }
+          # The newest finished run on main's own code, by schedule or by hand: never a pull
+          # request's run, whose branch could be named main in a fork.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mutation.yml/runs?branch=main&status=completed&per_page=30" \
+            --jq ".workflow_runs[] | select((.event == \"schedule\" or .event == \"workflow_dispatch\") and .head_repository.full_name == \"$GITHUB_REPOSITORY\") | \"\(.id) \(.head_sha)\"")
+          run='' sha=''
+          while read -r id commit; do
+            if [ -n "$id" ] && git merge-base --is-ancestor "$commit" "$BASE" 2>/dev/null; then
+              run=$id sha=$commit
+              break
+            fi
+          done <<<"$runs"
+          [ -n "$run" ] || none "No nightly mutation run on main before the merge base"
+          # A kill by any other test is the head's too; only these tests can hide a lost one.
+          # shellcheck disable=SC2086 # a checked list of paths
+          git diff --quiet "$sha" "$BASE" -- $TESTS ||
+            none "A test file this pull request touches changed after the nightly run on $sha"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -p "$APP-mutation-report-*" -D "$dir" ||
+            none "No report from nightly run $run"
+          remaining=$(cd "apps/$APP" && node ../../tools/stryker/killed-set.mjs nightly . "$BASE" "$MUTATE" "$dir/nightly.json" "$dir"/*/mutation.json)
+          {
+            echo "run=$run"
+            echo "remaining=$remaining"
+          } >> "$GITHUB_OUTPUT"
+          echo "Nightly run $run (on $sha) stands in for the base on: $(jq -r '.files | keys | join(" ")' "$dir/nightly.json")"
+          echo "Left for the base's tests: ${remaining:-none}"
       - if: steps.killed.outputs.mutate != ''
         run: pnpm install --frozen-lockfile
       - name: Mutate with the base's tests
@@ -330,13 +375,25 @@ jobs:
           BASE: ${{ steps.killed.outputs.base }}
           TESTS: ${{ steps.killed.outputs.tests }}
           MUTATE: ${{ steps.killed.outputs.mutate }}
+          NIGHTLY: ${{ steps.nightly.outputs.run }}
+          REMAINING: ${{ steps.nightly.outputs.remaining }}
         run: |
-          # shellcheck disable=SC2086 # a checked list of paths
-          git restore --source="$BASE" -- $TESTS
-          timeout --kill-after=30s 23m pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force ||
-            { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 23 minutes: no killed-set verdict."; exit "$s"; }
           mkdir -p "$RUNNER_TEMP/killed-set"
-          mv "apps/$APP/reports/mutation/mutation.json" "$RUNNER_TEMP/killed-set/base.json"
+          reports=()
+          if [ -n "$NIGHTLY" ]; then
+            reports+=("$RUNNER_TEMP/nightly/nightly.json")
+          else
+            REMAINING=$MUTATE
+          fi
+          if [ -n "$REMAINING" ]; then
+            # shellcheck disable=SC2086 # a checked list of paths
+            git restore --source="$BASE" -- $TESTS
+            timeout --kill-after=30s 23m pnpm --filter "@roundtable/$APP" test:mutation --mutate "$REMAINING" --force ||
+              { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 23 minutes: no killed-set verdict."; exit "$s"; }
+            mv "apps/$APP/reports/mutation/mutation.json" "$RUNNER_TEMP/killed-set/run.json"
+            reports+=("$RUNNER_TEMP/killed-set/run.json")
+          fi
+          node tools/stryker/killed-set.mjs merge "$RUNNER_TEMP/killed-set/base.json" "${reports[@]}"
           cp tools/stryker/killed-set.mjs "$RUNNER_TEMP/killed-set/killed-set.mjs"
           # The pull request's tests run next, and could rewrite these files. A step's output they can't.
           (cd "$RUNNER_TEMP/killed-set" && echo "sums=$(sha256sum base.json killed-set.mjs | base64 -w0)") >> "$GITHUB_OUTPUT"
