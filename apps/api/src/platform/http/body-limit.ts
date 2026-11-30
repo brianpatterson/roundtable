@@ -1,6 +1,7 @@
 /**
- * The largest request body the API reads. The largest one a client sends is a problem report:
- * a 2,000-character description and bounded diagnostics, well under 100 KiB. Caddy refuses
+ * The largest request body the API reads. The largest one a client sends is a Document's draft
+ * (Phase 4 step 5b): up to 50,000 characters, about 150 KiB as JSON even if every one takes three
+ * bytes; a problem report is well under 100 KiB. Caddy refuses
  * larger bodies first in production (apps/web/Caddyfile); this keeps the API safe without it.
  *
  * Effect applies it to the bodies it reads (server.ts provides it as MaxBodySize). A route that
