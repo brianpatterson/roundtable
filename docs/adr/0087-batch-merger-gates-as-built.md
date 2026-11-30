@@ -1,0 +1,66 @@
+# 0087. Read the Owner paths in the batch merger only, vouch for migrations by their SQL, and trust the first review comment
+
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- **Amends:** [ADR-0082](0082-batch-branches-through-the-conductor.md) (who reads the Owner paths,
+  how a Ticket's migrations are vouched for, and which reviewer comment counts)
+
+## Context
+
+Building the batch merger ([ADR-0082](0082-batch-branches-through-the-conductor.md)) met three of
+its gates differently from how the Decision words them:
+
+- ADR-0082 has `.github/factory/owner-paths` "read from `main` by both `decide` and the Executor".
+  Two readers of one list can disagree, and `decide` would act on it one run before the Executor
+  does, with the same outcome: the Ticket handed over.
+- It has the Executor run "`main`'s copy of `check:migrations`". The batch merger checks no code
+  out and runs none from a branch; running the replay means a Postgres, `pnpm install` and the
+  branch's migrations in the job that holds the merger App's token.
+- It reads "the latest reviewer comment from `github-actions[bot]`". The review isn't the only
+  text the workflow's token posts: the build's summary and the reply to a mention are the agent's
+  own words, posted as `github-actions[bot]`. One that opened with `<!-- factory-review -->` and a
+  ✅ for the head would be the latest, and the batch merger would merge an unreviewed head.
+  `mutation-merge.sh` ([ADR-0080](0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md))
+  read it the same way.
+
+## Options considered
+
+1. **Build ADR-0082 as written.** A second reader of the Owner paths in `tools/conductor/`, and a
+   job that checks the branch out and replays its migrations. More code holding the merger's token,
+   and still the latest comment.
+2. **Keep each gate in one place, and make the review comment unforgeable.** Described below.
+
+## Decision
+
+Option 2:
+
+- **The batch merger alone reads `owner-paths`**, from `main`. `decide` doesn't. A `+` line wins
+  over a `-` line, which only lifts the default rule for unlisted files.
+- **Migrations are vouched for by CI and by their SQL**, not by a replay in the merger. CI's
+  required `check` runs `check:migrations` on the Ticket's pull request, so the merger's
+  every-check-passed gate includes it. That run uses the Batch branch's copy of `scripts/` and
+  `apps/api/src/platform/`: `main`'s as of the Batch's last update, plus what the Owner merged into
+  the Batch by hand (both are Owner paths). It differs from `main`'s when `main` changed them since,
+  and the Batch pull request's own CI, run on its merge with `main`, replays with `main`'s.
+  On top of that, the merger reads each migration's SQL statement by statement: a migration must be
+  a new folder of `migration.sql` and `snapshot.json`, and no statement may read or change data,
+  grant, define a function or trigger, carry a comment, or create, change, index or take the name
+  of identity's tables, quoted or not. A foreign key that refers to `users` passes.
+- **The review is the workflow's first comment that opens with the review marker.**
+  `post-review.sh` keeps that one comment and edits it in place
+  ([ADR-0046](0046-review-posts-new-comment-on-changes.md)), and both mergers read it through
+  `.github/factory/merge-gates.sh`. Every step that posts an agent's text as the workflow opens the
+  comment with fixed text of its own, so no such comment can open with any marker the factory reads
+  (`test-agent-guards.sh` checks the workflows for it).
+
+## Consequences
+
+- One reader of the Owner paths, and no Postgres or branch code in the merger's job.
+- A Ticket's migration is checked against the Batch's copy of the replay, which can lag `main`'s
+  until the next update; the Batch pull request's CI closes that gap before anything reaches
+  `main`.
+- A hand-written statement the scan doesn't know merges only through the Owner: the scan rejects
+  more than it needs to, never less, and a new kind of generated SQL may need adding to it.
+- The agent's comments read "**The implementer:**" or "**Claude:**" before its words.
+- Revisit the replay in the merger if Batches grow long enough for `main`'s checker to drift from
+  the Batch's in ways that matter before the Batch pull request.

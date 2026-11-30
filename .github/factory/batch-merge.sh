@@ -49,6 +49,8 @@ GH=${GH:-gh}
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=.github/factory/clean-merge.sh
 . "$here/clean-merge.sh"
+# shellcheck source=.github/factory/merge-gates.sh
+. "$here/merge-gates.sh"
 DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
 OWNER_PATHS=${OWNER_PATHS:-$here/owner-paths}
 repo=${GITHUB_REPOSITORY:?}
@@ -57,21 +59,21 @@ REPO_URL=${REPO_URL:-https://github.com/$repo.git}
 # markers.ts and dispatch.sh read it, with the line after it.
 marker='<!-- factory-batch-merged -->'
 handed='<!-- factory-batch-merger -->'
-# The opening of a review that passed, as post-review.sh writes it.
-ready_review=$'<!-- factory-review -->\n### Factory review: ✅ Ready for you'
-passing='["success","skipped","neutral"]'
 # Read per statement of a migration's SQL (split at drizzle's `--> statement-breakpoint`), ignoring
-# case. What `drizzle-kit generate` doesn't write: data, grants, functions, triggers, dollar quoting.
-not_generated='\b(INSERT|UPDATE|DELETE|TRUNCATE|COPY|GRANT|REVOKE|FUNCTION|TRIGGER|PROCEDURE|EXTENSION|POLICY)\b|^\s*DO\b|\$\$'
+# case. What `drizzle-kit generate` doesn't write: reading or changing data, grants, functions,
+# triggers, dollar quoting, and comments, which could also hide where a statement starts.
+not_generated='\b(SELECT|INSERT|UPDATE|DELETE|TRUNCATE|COPY|GRANT|REVOKE|FUNCTION|TRIGGER|PROCEDURE|EXTENSION|POLICY)\b|^\s*DO\b|\$\$|--|/\*'
 # The actions it writes on every foreign key (`ON DELETE cascade ON UPDATE no action`), taken out
 # before that scan.
 fk_actions='\bON\s+(DELETE|UPDATE)\s+(CASCADE|RESTRICT|NO\s+ACTION|SET\s+NULL|SET\s+DEFAULT)\b'
-# A statement that changes one of identity's tables (apps/api/src/modules/identity/schema.ts), or
-# indexes one: authentication is the Owner's. A foreign key that refers to one doesn't change it.
-tables='"(users|sessions|accounts|verifications)'
-identity='^\s*(CREATE|ALTER|DROP)\s+TABLE\s+(IF\s+(NOT\s+)?EXISTS\s+)?("public"\.)?'$tables'"'
-identity+='|\bON\s+(ONLY\s+)?("public"\.)?'$tables'"'
-identity+='|^\s*(ALTER|DROP)\s+INDEX\s+(IF\s+EXISTS\s+)?("public"\.)?'$tables'_'
+# A statement that changes one of identity's tables (apps/api/src/modules/identity/schema.ts),
+# indexes one or takes one's name: authentication is the Owner's. A foreign key that refers to one
+# doesn't change it. Quoted or not, with the schema or without.
+table='("?public"?\s*\.\s*)?"?(users|sessions|accounts|verifications)'
+identity='^\s*(CREATE|ALTER|DROP)\s+TABLE\s+(IF\s+(NOT\s+)?EXISTS\s+)?(ONLY\s+)?'$table'"?\b'
+identity+='|\bON\s+(ONLY\s+)?'$table'"?\b'
+identity+='|\bRENAME\s+TO\s+'$table'"?\b'
+identity+='|^\s*(ALTER|DROP)\s+INDEX\s+(CONCURRENTLY\s+)?(IF\s+EXISTS\s+)?'$table'_'
 
 say() { echo "$1"; }
 
@@ -122,30 +124,20 @@ spec_of() {
 # The head of a branch, or empty when it doesn't exist.
 head_of() { "$GH" api "repos/$repo/git/ref/heads/$1" --jq .object.sha 2>/dev/null || true; }
 
-# Whether a path is an Owner path, by owner-paths (see its header).
+# Whether a path is an Owner path, by owner-paths (see its header): a `+` line wins, and a `-` line
+# only lifts the default rule, so an exemption can never open a listed Owner path.
 owner_path() {
   local path=$1 line kind pattern
   while IFS= read -r line; do
     kind=${line%% *} pattern=${line#* }
-    [ "$kind" = - ] && [[ $path =~ $pattern ]] && return 1
+    [ "$kind" = + ] && [[ $path =~ $pattern ]] && return 0
   done < <(grep -E '^[-+] ' "$OWNER_PATHS")
   while IFS= read -r line; do
     kind=${line%% *} pattern=${line#* }
-    [ "$kind" = + ] && [[ $path =~ $pattern ]] && return 0
+    [ "$kind" = - ] && [[ $path =~ $pattern ]] && return 1
   done < <(grep -E '^[-+] ' "$OWNER_PATHS")
   # Unlisted at a root, or among scripts and tools: the Owner's until the list says otherwise.
   [[ $path != */* || $path =~ ^(apps|packages)/[^/]+/[^/]+$ || $path =~ ^(scripts|tools)/ ]]
-}
-
-# The reviewer's latest comment on #$1 says ✅ Ready for commit $2. It edits one comment in place
-# (ADR-0046), so the latest is the one that counts. Returns 2 when the read fails.
-reviewed_ready() {
-  local review
-  review=$("$GH" api --paginate "repos/$repo/issues/$1/comments?per_page=100" \
-    --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- factory-review -->"))) | .body]' |
-    jq -sc 'add // [] | last // ""') || return 2
-  jq -e --arg ready "$ready_review" --arg sha "$2" 'startswith($ready) and contains("<sub>Commit " + $sha + ",")' \
-    <<<"$review" >/dev/null
 }
 
 open_branch() {
@@ -210,14 +202,13 @@ merge_ticket() {
   # Its checks: every one passed, among them those main requires and the browser tests.
   required=$("$GH" api "repos/$repo/rules/branches/main" \
     --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]')
-  checks=$("$GH" api --paginate "repos/$repo/commits/$sha/check-runs?per_page=100" \
-    --jq '.check_runs[] | {name, status, conclusion}' | jq -sc .)
+  checks=$(check_runs "$sha")
   if ! jq -e --argjson required "$required" 'all(.status == "completed")
       and ([.[].name] as $names | all($required[]; . as $r | $names | index($r) != null))
       and any(.name | startswith("browser"))' <<<"$checks" >/dev/null; then
     later "#$ticket: wait (checks on ${sha:0:7} are still running, or a required check or the browser tests haven't run)"
   fi
-  failed=$(jq -r --argjson ok "$passing" '[.[] | select(.conclusion as $c | $ok | index($c) == null) | .name] | join(", ")' <<<"$checks")
+  failed=$(failed_checks "$checks")
   [ -z "$failed" ] || later "#$ticket: wait (a check failed on ${sha:0:7}: $failed)"
 
   ready=0

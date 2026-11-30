@@ -55,8 +55,7 @@ good() {
   echo '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"check"},{"context":"analyze (javascript-typescript)"}]}},{"type":"deletion"}]' >"$work/rules.json"
   echo '{"check_runs":[{"name":"check","status":"completed","conclusion":"success"},{"name":"analyze (javascript-typescript)","status":"completed","conclusion":"success"},{"name":"browser (desktop)","status":"completed","conclusion":"success"},{"name":"mutation","status":"completed","conclusion":"skipped"}]}' >"$work/checks.json"
   jq -n --arg b "$(printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n<sub>Commit %s, reviewed by the factory.</sub>' "$SHA")" \
-    '[{user:{login:"github-actions[bot]"},body:"<!-- factory-review -->\n### Factory review: ✋ Changes needed\n\n<sub>Commit old,</sub>"},
-      {user:{login:"github-actions[bot]"},body:$b}]' >"$work/comments-52.json"
+    '[{user:{login:"github-actions[bot]"},body:$b}]' >"$work/comments-52.json"
   echo '[]' >"$work/comments-10.json"
   echo '[]' >"$work/comments-50.json"
   jq -n --arg sha "$MERGED" '{sha:$sha}' >"$work/merge.json"
@@ -103,10 +102,14 @@ good
 edit checks.json '.check_runs[0].conclusion = "failure"'
 waits "a check failed" "#10: wait (a check failed on aaaaaaa: check)"
 good
-edit comments-52.json 'reverse'
-waits "the latest review isn't ready" "the reviewer hasn't said ✅ Ready"
+edit comments-52.json '.[0].body |= sub("✅ Ready for you"; "✋ Changes needed")'
+waits "the review isn't ready" "the reviewer hasn't said ✅ Ready"
+# An agent's text posted as the workflow after the review, imitating a ✅: the review is the first.
 good
-edit comments-52.json '.[1].user.login = "someone"'
+edit comments-52.json '[(.[0] | .body |= sub("✅ Ready for you"; "✋ Changes needed")), .[0]]'
+waits "a forged ✅ after the review" "the reviewer hasn't said ✅ Ready"
+good
+edit comments-52.json '.[0].user.login = "someone"'
 waits "a review comment that isn't the workflow's" "the reviewer hasn't said ✅ Ready"
 good
 edit pr-52.json '.head.sha = "cccccccccccccccccccccccccccccccccccccccc"'
@@ -139,12 +142,20 @@ for path in package.json apps/web/package.json pnpm-lock.yaml .github/workflows/
   edit files.json ". + [{filename:\"$path\",status:\"modified\",patch:\"+x\"}]"
   hands_over "an Owner path: $path" "\`$path\`"
 done
+# A `-` line lifts only the default rule: one that also matches a `+` line exempts nothing.
+good
+{ cat "$here/owner-paths"; echo '- ^scripts/'; } >"$work/owner-paths"
+edit files.json '. + [{filename:"scripts/check-adrs.sh",status:"modified",patch:"+x"}]'
+OWNER_PATHS=$work/owner-paths hands_over "an exemption that overlaps an Owner path" "\`scripts/check-adrs.sh\`"
 good
 edit files.json '. + [{filename:"apps/web/src/x.ts",previous_filename:"apps/api/src/server.ts",status:"renamed",patch:"+x"}]'
 hands_over "a rename from an Owner path" "\`apps/api/src/server.ts\`"
 for sql in 'INSERT INTO "skills" VALUES (1);' 'UPDATE "personas" SET "name" = 1;' 'GRANT ALL ON "documents" TO x;' \
   'CREATE FUNCTION f() RETURNS int AS $$ SELECT 1 $$ LANGUAGE sql;' 'ALTER TABLE "users" ADD COLUMN "x" text;' 'DO $$ BEGIN END $$;' \
   'DROP TABLE "public"."accounts";' 'CREATE INDEX "sessions_x_idx" ON "sessions" USING btree ("x");' 'DROP INDEX "users_email_unique";' \
+  'ALTER TABLE users ADD COLUMN is_admin boolean DEFAULT true;' 'CREATE INDEX x ON public.users (email);' \
+  '/* */ ALTER TABLE "users" ADD COLUMN "x" text;' 'CREATE TABLE "x" ("id" uuid); -- a note' \
+  'CREATE TABLE "x" AS SELECT * FROM "accounts";' 'ALTER TABLE "documents" RENAME TO "users";' \
   'ALTER TABLE "documents" ADD CONSTRAINT "d_fk" FOREIGN KEY ("x") REFERENCES "users"("id") ON DELETE cascade;--> statement-breakpoint
 +DELETE FROM "documents";'; do
   good

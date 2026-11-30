@@ -115,7 +115,8 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     for a deploy: its Batch carries that. The next to build in a Spec whose branch isn't open
     waits while its Batch opens it. A Blocker the batch merger closed into the Ticket's own Batch
     counts as done; one merged into another Batch counts once its squash commit is Deployed.
-    `decide` doesn't read the Owner paths: the batch merger checks them, and hands the Ticket over.
+    `decide` doesn't read the Owner paths: the batch merger checks them, and hands the Ticket over
+    (ADR-0087).
   - **A Batch** (the Spec's number, ADR-0082), in order: handed over on its Spec or its pull
     request waits for the Owner; its pull request merged into `main` is `merged` until Deployed,
     as a Ticket's; closed without merging, the factory leaves it. Without a branch, with batches
@@ -436,7 +437,7 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   request into it once every gate passes on its head (its checks, `main`'s required ones and the
   browser tests among them; a ✅ Ready Review of that head; the Owner's Approval; no `user-report`;
   no Owner path from `.github/factory/owner-paths`; only migrations `drizzle-kit generate`
-  writes), merges `main` into it when `main` is clean to merge and changes no workflow, and opens
+  writes, read statement by statement, ADR-0087), merges `main` into it when `main` is clean to merge and changes no workflow, and opens
   the Batch pull request. GitHub refuses a push of workflow changes from a token without the
   `workflows` permission, and the App has none, so `main`'s workflow changes reach a Batch through
   the Owner: `batch-update` hands it over, naming them.

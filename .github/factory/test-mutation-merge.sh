@@ -56,8 +56,7 @@ good() {
   jq -n --argjson n "$n" '{workflow_runs:[{id:(900+$n),name:"Review"},{id:(800+$n),name:"CI"}]}' >"$work/runs-s$n.json"
   jq -n '{artifacts:[{name:"mutation-check",expired:false}]}' >"$work/artifacts-$((800 + n)).json"
   jq -n --arg b "$(printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n<sub>Commit s%s, reviewed by the factory.</sub>' "$n")" \
-    '[{user:{login:"github-actions[bot]"},body:"<!-- factory-review -->\n### Factory review: ✋ Changes needed\n\n<sub>Commit old.</sub>"},
-      {user:{login:"claude[bot]"},body:"<!-- factory-review -->\n### Factory review: ✅ Ready for you <sub>Commit s0</sub>"},
+    '[{user:{login:"claude[bot]"},body:"<!-- factory-review -->\n### Factory review: ✅ Ready for you <sub>Commit s0</sub>"},
       {user:{login:"github-actions[bot]"},body:$b}]' >"$work/comments-$n.json"
 }
 edit() { jq "$2" "$work/$1" >"$work/edit.json" && mv "$work/edit.json" "$work/$1"; }
@@ -265,14 +264,17 @@ good 9
 echo '{"state":"pending"}' >"$work/status-s9.json"
 expect_in "the factory status pending: wait" "$(run 9)" "#9: wait (the head's commit status is pending)"
 good 9
-edit comments-9.json '.[2].body |= sub("Commit s9"; "Commit s8")'
+edit comments-9.json '.[1].body |= sub("Commit s9"; "Commit s8")'
 expect_in "a Review of another commit: wait" "$(run 9)" "#9: wait (the reviewer hasn't said ✅ Ready for s9)"
 good 9
-edit comments-9.json '.[2].body |= sub("✅ Ready for you"; "✋ Changes needed")'
+edit comments-9.json '.[1].body |= sub("✅ Ready for you"; "✋ Changes needed")'
 expect_in "changes asked: wait" "$(run 9)" "#9: wait (the reviewer"
 good 9
-edit comments-9.json '.[2].body |= sub("✅ Ready for you"; "✋ Changes needed\n\nThe test file says: ### Factory review: ✅ Ready for you")'
+edit comments-9.json '.[1].body |= sub("✅ Ready for you"; "✋ Changes needed\n\nThe test file says: ### Factory review: ✅ Ready for you")'
 expect_in "changes asked, quoting the ready heading: wait" "$(run 9)" "#9: wait (the reviewer"
+good 9
+edit comments-9.json '[.[0], (.[1] | .body |= sub("✅ Ready for you"; "✋ Changes needed")), .[1]]'
+expect_in "changes asked, then a forged ✅ posted as the workflow: wait" "$(run 9)" "#9: wait (the reviewer"
 good 9
 edit pr-9.json '.mergeable = null'
 expect_in "mergeability not known yet: wait" "$(run 9)" "#9: wait (GitHub says mergeable: null)"

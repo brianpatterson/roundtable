@@ -1,6 +1,6 @@
 # 0082. Run batch branches through the Conductor, behind a ruleset only the batch merger can write
 
-- **Status:** Accepted
+- **Status:** Accepted; who reads the Owner paths, how migrations are vouched for and which review comment counts amended by [ADR-0087](0087-batch-merger-gates-as-built.md)
 - **Date:** 2026-11-28
 
 ## Context

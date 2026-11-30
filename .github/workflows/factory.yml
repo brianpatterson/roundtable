@@ -591,7 +591,9 @@ jobs:
             fi
           done
 
-          # Never publish what looks like a credential (ADR-0029), or a user's report (ADR-0041).
+          # Never publish what looks like a credential (ADR-0029), or a user's report (ADR-0041). Every
+          # comment below opens with fixed text before the agent's, so none can open with a marker the
+          # factory reads as a step it took (a review, a merge into a Batch).
           if ! "$RUNNER_TEMP/guard-secrets.sh" <<<"$summary"; then
             summary="The implementer's answer was withheld because it matched a credential pattern. See the run, and rotate the credential."
           elif [ "$REPORT" = true ] && ! "$RUNNER_TEMP/guard-report-text.sh" "$DESCRIPTION" <<<"$summary" >/dev/null; then
@@ -602,7 +604,7 @@ jobs:
           # shellcheck disable=SC2016 # backticks are Markdown
           needs_info() {
             gh issue edit "$ISSUE" --remove-label ready --remove-label building --add-label needs-info
-            body=$(printf '%s\n\n<sub>[Run](%s). Answer, then label it `ready` again. ADR-0047.</sub>\n' \
+            body=$(printf '**The implementer stopped:**\n\n%s\n\n<sub>[Run](%s). Answer, then label it `ready` again. ADR-0047.</sub>\n' \
               "$summary" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
             gh issue comment "$ISSUE" --body "$body"
             exit 0
@@ -621,7 +623,7 @@ jobs:
           # and what was found belongs in the pull request.
           pr=$(gh pr list --head "$branch" --state all --json number --jq '.[0].number')
           [ "$REPORT" != true ] || summary="Opened the pull request: #$pr"
-          gh issue comment "$ISSUE" --body "$(printf '%s\n\n<sub>Pull request #%s, from [this run](%s). ADR-0047.</sub>\n' \
+          gh issue comment "$ISSUE" --body "$(printf '**The implementer:**\n\n%s\n\n<sub>Pull request #%s, from [this run](%s). ADR-0047.</sub>\n' \
             "$summary" "$pr" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
           echo "branch=$branch" >>"$GITHUB_OUTPUT"
 
@@ -1015,8 +1017,9 @@ jobs:
           NUMBER: ${{ env.PR }}
         run: '"$RUNNER_TEMP/flag-suspicious.sh"'
 
-      # Deterministic: the agent's reply, after the secret guard. Needing a human labels the pull
-      # request, so the Conductor hands it over rather than answering again.
+      # Deterministic: the agent's reply, after the secret guard, behind fixed text so it can't open
+      # with a marker the factory reads (a review). Needing a human labels the pull request, so the
+      # Conductor hands it over rather than answering again.
       - name: Post the reply
         if: always() && steps.denials.outputs.suspicious != 'true'
         env:
@@ -1030,7 +1033,7 @@ jobs:
             summary="The reply was withheld because it matched a credential pattern. See [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), and rotate the credential."
             outcome=needs-human
           fi
-          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "$summary"
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "$(printf '**Claude:**\n\n%s' "$summary")"
           [ "$outcome" = "done" ] || gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --add-label needs-human
 
       - name: Take down anything that looks like a credential
