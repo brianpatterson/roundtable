@@ -17,6 +17,12 @@ exit "$(cat "$WORK/exit" 2>/dev/null || echo 0)"
 DOCKER
 chmod +x "$work/docker" # in the scratch directory
 
+# aged <days> <file>: sets its time that many days back, with GNU date (the server, CI) or BSD
+# date (a Mac), since only GNU touch reads `-d '8 days ago'`.
+aged() {
+  touch -t "$(date -d "$1 days ago" +%Y%m%d%H%M 2>/dev/null || date -v-"$1"d +%Y%m%d%H%M)" "$2"
+}
+
 # A fresh /opt/interview-app: the script, .env, .deployed, today's snapshot, and older ones.
 server() {
   rm -rf "$work/app" "$work/calls" "$work/exit"
@@ -26,11 +32,11 @@ server() {
   echo 'ghcr.io/o/api:new ghcr.io/o/web:new' >"$work/app/.deployed"
   echo 'SNAPSHOT-CONTENTS' >"$work/app/snapshots/today.dump.age"
   echo old >"$work/app/snapshots/old.dump.age"
-  touch -d '8 days ago' "$work/app/snapshots/old.dump.age"
+  aged 8 "$work/app/snapshots/old.dump.age"
   echo recent >"$work/app/snapshots/recent.dump.age"
-  touch -d '6 days ago' "$work/app/snapshots/recent.dump.age"
+  aged 6 "$work/app/snapshots/recent.dump.age"
   echo other >"$work/app/snapshots/notes.txt"
-  touch -d '30 days ago' "$work/app/snapshots/notes.txt"
+  aged 30 "$work/app/snapshots/notes.txt"
 }
 
 run() { # run <args…>; sets status and out
