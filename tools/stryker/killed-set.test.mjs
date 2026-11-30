@@ -1,4 +1,4 @@
-// Pins the killed-set check on Mutation pull requests (ADR-0083). Run by
+// Pins the killed-set check on Mutation pull requests (ADR-0083, ADR-0090). Run by
 // scripts/test-stryker-killed-set.sh, which CI's script tests run.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { compare, targets, versions } from './killed-set.mjs';
+import { compare, fromNightly, merge, targets, versions } from './killed-set.mjs';
 
 const app = mkdtempSync(join(tmpdir(), 'killed-set-'));
 
@@ -210,6 +210,106 @@ test('compare: the same place with another replacement is another mutant', () =>
   });
 
   assert.deepEqual(compare(base, head).lost, ['src/a.ts:2:1-2:9 StringLiteral → ""']);
+});
+
+// The nightly run's report on a file: its source, as Stryker read it, and one mutant.
+const nightly = (source, status = 'Killed') => ({
+  source,
+  mutants: [
+    {
+      mutatorName: 'StringLiteral',
+      replacement: '""',
+      status,
+      location: { start: { line: 1, column: 1 }, end: { line: 1, column: 9 } },
+    },
+  ],
+});
+
+test("fromNightly: a file stands in for the base's only when its source is the merge base's", () => {
+  const atBase = { 'src/a.ts': 'a', 'src/b.ts': 'b', 'src/c.ts': 'c', 'src/d.ts': 'd' };
+
+  const shards = [
+    { files: { 'src/a.ts': nightly('a'), 'src/b.ts': nightly('b, since changed') } },
+    { files: { 'src/d.ts': { mutants: nightly('d').mutants } } },
+  ];
+
+  const { report, remaining } = fromNightly(
+    shards,
+    ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts', 'src/e.ts'],
+    (file) => atBase[file],
+  );
+
+  assert.deepEqual(Object.keys(report.files), ['src/a.ts']);
+  assert.equal(report.files['src/a.ts'], shards[0].files['src/a.ts']);
+  // Changed since the nightly; in no shard's report (one that failed); no source in the report;
+  // not in the merge base at all.
+  assert.deepEqual(remaining, ['src/b.ts', 'src/c.ts', 'src/d.ts', 'src/e.ts']);
+});
+
+test('fromNightly: no reports leave every file to the run', () => {
+  assert.deepEqual(
+    fromNightly([], ['src/a.ts'], () => 'a'),
+    {
+      report: { files: {} },
+      remaining: ['src/a.ts'],
+    },
+  );
+});
+
+test("merge: one report of the nightly's files and the run's", () => {
+  const a = { files: { 'src/a.ts': nightly('a') } };
+  const b = { files: { 'src/b.ts': nightly('b') } };
+
+  assert.deepEqual(Object.keys(merge([a, b]).files), ['src/a.ts', 'src/b.ts']);
+  assert.deepEqual(merge([a, {}]), { files: a.files });
+  assert.throws(() => merge([a, a]), /src\/a\.ts is in two reports/);
+});
+
+test('merged nightly and run reports compare like one run', () => {
+  const head = { files: { 'src/a.ts': nightly('a'), 'src/b.ts': nightly('b', 'Survived') } };
+
+  const base = merge([
+    { files: { 'src/a.ts': nightly('a') } },
+    { files: { 'src/b.ts': nightly('b') } },
+  ]);
+
+  assert.deepEqual(compare(base, head), {
+    killed: 2,
+    lost: ['src/b.ts:1:1-1:9 StringLiteral → ""'],
+  });
+});
+
+test('the command line: nightly writes the covered files and prints the rest; merge joins them', () => {
+  // At the fixture's base commit, src/shared/api.ts and src/modules/a/format.ts are empty.
+  write('shard-1.json', JSON.stringify({ files: { 'src/shared/api.ts': nightly('') } }));
+  write('shard-2.json', JSON.stringify({ files: { 'src/modules/a/format.ts': nightly('old') } }));
+  const script = join(import.meta.dirname, 'killed-set.mjs');
+  const out = join(app, 'nightly.json');
+
+  const printed = execFileSync(
+    'node',
+    [
+      script,
+      'nightly',
+      app,
+      'HEAD',
+      'src/modules/a/A.tsx,src/modules/a/format.ts,src/shared/api.ts',
+      out,
+      join(app, 'shard-1.json'),
+      join(app, 'shard-2.json'),
+    ],
+    { encoding: 'utf8' },
+  );
+
+  assert.equal(printed.trim(), 'src/modules/a/A.tsx,src/modules/a/format.ts');
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(out, 'utf8')).files), ['src/shared/api.ts']);
+
+  write('run.json', JSON.stringify({ files: { 'src/modules/a/A.tsx': nightly('') } }));
+  execFileSync('node', [script, 'merge', join(app, 'base.json'), out, join(app, 'run.json')]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(app, 'base.json'), 'utf8')).files), [
+    'src/shared/api.ts',
+    'src/modules/a/A.tsx',
+  ]);
 });
 
 test('the command line: compare exits 1 with the lost mutants, 0 without', () => {
