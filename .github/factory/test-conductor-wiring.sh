@@ -32,6 +32,12 @@ for file in $table; do
   grep -q 'gh workflow run conductor.yml' "$path" || fail "$file doesn't wake the Conductor when it ends"
 done
 
+# Mutation merge after every pass: conductor.yml starts it by dispatch, whatever the pass did, and
+# it has no `workflow_run` trigger, which passes started with GITHUB_TOKEN never fire (#338).
+grep -q 'run: gh workflow run mutation-merge.yml' "$workflows/conductor.yml" || fail "conductor.yml doesn't start Mutation merge after each pass"
+sed -n '/^  mutation-merge:/,/^  [a-z]/p' "$workflows/conductor.yml" | grep -qx '    if: always()' || fail "conductor.yml's mutation-merge job doesn't run after every pass (if: always())"
+grep -q '^  workflow_run:' "$workflows/mutation-merge.yml" && fail "mutation-merge.yml still has a workflow_run trigger, which would run it twice after a pass a human's event started"
+
 # The budget: budget.sh against policy.ts's `budget`.
 # shellcheck source=.github/factory/budget.sh
 . "$here/budget.sh"
