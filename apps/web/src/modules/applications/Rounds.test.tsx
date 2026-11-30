@@ -551,6 +551,93 @@ describe('Tags on a Round', () => {
     await waitFor(() => expect(tagsShown('Coding 1')).toEqual(['React', 'SQL']));
     expect(within(tagsGroup('Coding 1')).queryByRole('alert')).toBeNull();
   });
+
+  it('clears a failed removal’s message once the user types', async () => {
+    seed(round(1, 'coding', { tags: ['React'] }));
+    await renderPage();
+    await listed();
+
+    fake.on('applications.removeTag', serverError);
+    await userEvent.click(
+      within(tagsGroup('Coding 1')).getByRole('button', { name: 'Remove React' }),
+    );
+    await within(tagsGroup('Coding 1')).findByRole('alert');
+
+    await userEvent.type(tagField('Coding 1'), 'S');
+
+    expect(within(tagsGroup('Coding 1')).queryByRole('alert')).toBeNull();
+  });
+
+  it('clears a failed removal’s message once a Tag typed before it is added', async () => {
+    seed(round(1, 'coding', { tags: ['React'] }));
+    await renderPage();
+    await listed();
+    await userEvent.type(tagField('Coding 1'), 'SQL');
+
+    fake.on('applications.removeTag', serverError);
+    await userEvent.click(
+      within(tagsGroup('Coding 1')).getByRole('button', { name: 'Remove React' }),
+    );
+    await within(tagsGroup('Coding 1')).findByRole('alert');
+
+    await userEvent.click(within(tagsGroup('Coding 1')).getByRole('button', { name: 'Add tag' }));
+
+    await waitFor(() => expect(tagsShown('Coding 1')).toEqual(['React', 'SQL']));
+    expect(within(tagsGroup('Coding 1')).queryByRole('alert')).toBeNull();
+  });
+
+  it('clears why a Tag wasn’t added once the user types again', async () => {
+    seed(round(1, 'coding', { tags: Array.from({ length: 10 }, (_, i) => `tag ${i + 1}`) }));
+    await renderPage();
+    await listed();
+    await addTag('Coding 1', 'one more');
+    await within(tagsGroup('Coding 1')).findByText('A round can have at most 10 tags.');
+
+    await userEvent.type(tagField('Coding 1'), '!');
+
+    expect(
+      within(tagsGroup('Coding 1')).queryByText('A round can have at most 10 tags.'),
+    ).toBeNull();
+    expect(tagField('Coding 1').getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('shows no list of Tags on a Round without any', async () => {
+    seed(round(1, 'coding'));
+    await renderPage();
+    await listed();
+
+    expect(within(tagsGroup('Coding 1')).queryByRole('list', { name: 'Tags' })).toBeNull();
+  });
+
+  it('adds a Tag without the browser submitting the form and leaving the page', async () => {
+    seed(round(1, 'coding'));
+    await renderPage();
+    await listed();
+    await userEvent.type(tagField('Coding 1'), 'SQL');
+
+    const { form } = within(tagsGroup('Coding 1')).getByRole<HTMLButtonElement>('button', {
+      name: 'Add tag',
+    });
+
+    // `fireEvent` returns false when the page cancelled the browser's own handling of the event.
+    expect(form && fireEvent.submit(form)).toBe(false);
+    await waitFor(() => expect(tagsShown('Coding 1')).toEqual(['SQL']));
+  });
+
+  it('reloads only the Rounds after adding or removing a Tag, not the application', async () => {
+    seed(round(1, 'coding', { tags: ['React'] }));
+    await renderPage();
+    await listed();
+    await addTag('Coding 1', 'SQL');
+    await waitFor(() => expect(tagsShown('Coding 1')).toEqual(['React', 'SQL']));
+
+    await userEvent.click(
+      within(tagsGroup('Coding 1')).getByRole('button', { name: 'Remove React' }),
+    );
+    await waitFor(() => expect(tagsShown('Coding 1')).toEqual(['SQL']));
+
+    expect(fake.calls().filter((call) => call.endpoint === 'applications.get')).toHaveLength(1);
+  });
 });
 
 // The tests run in America/Los_Angeles (vite.config.ts): UTC−8 on these November dates.
