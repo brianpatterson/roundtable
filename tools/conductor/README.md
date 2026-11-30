@@ -112,7 +112,10 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     head; still open `stale.batchMerge` minutes later, it's handed over. A conflict with the Batch
     branch is handed over: the resolver merges only `main`. Merged into the branch, it's `merged`,
     frees the build slot at once and has `building` taken off, and is never handed over waiting
-    for a deploy: its Batch carries that. The next to build in a Spec whose branch isn't open
+    for a deploy: its Batch carries that. Merged while the Ticket is still open (the Owner's merge
+    after a hand-over), it starts the batch merger (`batch-merge`) at the merge commit to record
+    the merge and close the Ticket, once more `stale.batchMerge` minutes later, and then waits for
+    the Owner to run it by hand (ADR-0088). The next to build in a Spec whose branch isn't open
     waits while its Batch opens it. A Blocker the batch merger closed into the Ticket's own Batch
     counts as done; one merged into another Batch counts once its squash commit is Deployed.
     `decide` doesn't read the Owner paths: the batch merger checks them, and hands the Ticket over
@@ -442,7 +445,9 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   `workflows` permission, and the App has none, so `main`'s workflow changes reach a Batch through
   the Owner: `batch-update` hands it over, naming them.
   It closes a merged Ticket with the `<!-- factory-batch-merged -->` comment Evidence reads, and
-  hands over what the Owner must settle. Its writes to a Batch branch use the batch merger App's
+  hands over what the Owner must settle. A Ticket the Owner merges into its Batch after a
+  hand-over gets the same comment and is closed the same way: the Owner merges, removes
+  `needs-human` and leaves the Ticket open (ADR-0088). Its writes to a Batch branch use the batch merger App's
   token, from the `batch-merge` environment.
 - **`factory.yml`'s build** starts a Ticket whose Spec has a Batch branch on that branch, tells
   the agent its base, and opens the fallback pull request against it.

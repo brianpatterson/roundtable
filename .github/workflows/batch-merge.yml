@@ -27,7 +27,7 @@ on:
         type: string
         required: true
       sha:
-        description: The head it was started for (the pull request's, or the Batch branch's), empty for batch-open
+        description: The head it was started for (the pull request's, or the Batch branch's; for a merge the Owner made, its merge commit), empty for batch-open
         type: string
         required: false
       attempt:

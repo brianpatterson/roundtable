@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-11-29
 - **Amends:** [ADR-0082](0082-batch-branches-through-the-conductor.md) (who reads the Owner paths,
-  how a Ticket's migrations are vouched for, and which reviewer comment counts)
+  how a Ticket's migrations are vouched for, which reviewer comment counts, and how the Owner's
+  merge of a handed-over Ticket is recorded)
 
 ## Context
 
@@ -22,6 +23,11 @@ its gates differently from how the Decision words them:
   ✅ for the head would be the latest, and the batch merger would merge an unreviewed head.
   `mutation-merge.sh` ([ADR-0080](0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md))
   read it the same way.
+- It hands a Ticket over for the Owner to merge into the Batch, and says nothing about what then
+  closes it. GitHub closes an issue only for a pull request merged into the default branch, and
+  only the batch merger's marked comment, posted as `github-actions[bot]`, tells the Conductor and
+  the dispatcher it merged. Left open, the Ticket keeps its Batch pull request from opening; closed
+  by hand, it reads as closed without merging, and every Ticket it blocks is handed over.
 
 ## Options considered
 
@@ -61,6 +67,14 @@ Option 2:
   `.github/factory/merge-gates.sh`. Every step that posts an agent's text as the workflow opens the
   comment with fixed text of its own, so no such comment can open with any marker the factory reads
   (`test-agent-guards.sh` checks the workflows for it).
+- **The batch merger records the Owner's merge.** For an open Ticket whose pull request merged into
+  its Batch branch, `decide` starts `batch-merge` at the merge commit, and the batch merger, finding
+  that pull request (from `claude/issue-<n>-…`, into `batch/<spec>`) merged as that commit, posts
+  the same marked comment naming it and closes the Ticket, whatever gate had handed it over: only
+  the Owner and the merger can write a Batch branch. A run that leaves it open is retried once;
+  then `decide` waits, naming the run the Owner can start by hand, rather than handing it over,
+  since `needs-human` would stop that run too. Every hand-over that asks for a merge into the
+  Batch says to leave the Ticket open.
 
 ## Consequences
 
@@ -72,6 +86,8 @@ Option 2:
   generating (a sequence, a schema) is handed over until the list names it. Every migration in the
   repository is a test case (`test-batch-merge.sh`): the generated ones merge, the hand-written
   ones and identity's own don't.
+- The Owner's part in a hand-over is to merge and remove `needs-human`; closing the Ticket by hand
+  is the one wrong move left, and reads as closed without merging.
 - The agent's comments read "**The implementer:**" or "**Claude:**" before its words.
 - Revisit the replay in the merger if Batches grow long enough for `main`'s checker to drift from
   the Batch's in ways that matter before the Batch pull request.

@@ -866,6 +866,43 @@ function mergeIntoBatch(
 }
 
 /**
+ * A Ticket whose pull request merged into its Batch branch while it's still open: the Owner merged
+ * it after a hand-over. The batch merger records the merge (ADR-0088), and once more if a run left
+ * it open. Past that it waits for the Owner to run the batch merger by hand, which
+ * `needs-human` would stop, so it isn't handed over.
+ */
+function recordBatchMerge(context: Context, pr: PullRequestState, commit: string): Decision {
+  const { number, at } = context.state;
+  const sha = short(commit);
+  const ran = taken(context, 'batch-merge', commit, EVER);
+  const last = ran.at(-1);
+  const minutes = last === undefined ? null : minutesBetween(last.createdAt, at);
+
+  if (minutes === null || (minutes > context.policy.stale.batchMerge && ran.length < 2)) {
+    return start(
+      number,
+      'merged',
+      { executor: 'batch-merge', head: commit, attempt: null },
+      `Its pull request merged into ${pr.base} as ${sha} and it is still open, so the factory starts the batch merger to record the merge and close it.`,
+    );
+  }
+
+  if (minutes > context.policy.stale.batchMerge) {
+    return wait(
+      number,
+      'merged',
+      `The batch merger ran ${ran.length} times to record its merge into ${pr.base} as ${sha} and it is still open, so it is yours: read those runs, fix what stopped them, then run the batch merger yourself (Batch merger, Run workflow: name \`batch-merge #${number} ${sha}\`, kind \`batch-merge\`, item ${number}, sha ${commit}).`,
+    );
+  }
+
+  return wait(
+    number,
+    'merged',
+    `The batch merger has run to record its merge into ${pr.base} as ${sha}, and the factory waits for it to close it.`,
+  );
+}
+
+/**
  * A Batch (ADR-0082): its branch opened before its first build, `main` merged into it as `main`
  * moves, its Batch pull request opened once every Ticket is closed, then checked and reviewed as a
  * pull request the factory doesn't look after, since only the Owner merges it.
@@ -1191,6 +1228,12 @@ function core(context: Context, ticket: TicketState | null, pr: PullRequestState
     if (!intoBatch(pr)) return settled(merged(context, held, pr.merged));
 
     if (held) return settled(wait(number, 'needs-human', HELD));
+
+    // Merged by the Owner after a hand-over, so nothing has recorded it: the batch merger posts the
+    // marked comment naming its merge commit and closes the Ticket, as when it merges (ADR-0088).
+    if (ticket !== null && ticket.open) {
+      return settled({ ...recordBatchMerge(context, pr, pr.merged.commit), batched: true });
+    }
 
     // Its Batch carries it from here: no deploy to wait for, and no slot to hold (ADR-0082).
     return settled({

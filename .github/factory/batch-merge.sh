@@ -4,7 +4,8 @@
 # read from GitHub, and `update` merges with git alone, in a repository of its own.
 #
 #   batch-merge.sh open <spec>           create batch/<spec> from main's head
-#   batch-merge.sh merge <ticket> <sha>  squash-merge the Ticket's pull request into its Batch branch
+#   batch-merge.sh merge <ticket> <sha>  squash-merge the Ticket's pull request into its Batch branch,
+#                                        or record the Owner's merge of it, as <sha>
 #   batch-merge.sh update <spec> <sha>   merge main into batch/<spec>, which is at <sha>
 #   batch-merge.sh pr <spec> <sha>       open the Batch pull request from batch/<spec>, at <sha>
 #   batch-merge.sh spec <ticket>         print the Spec whose Batch the Ticket is in (empty for none),
@@ -36,6 +37,10 @@
 # (`needs-human`, naming the files): the Owner merges it into the Batch by hand. A gate that may yet
 # pass (checks running, a moved head) leaves it for the Conductor to ask again.
 #
+# When the Ticket's pull request into batch/<spec> already merged as <sha>, which the Owner does
+# after a hand-over, `merge` records it instead, the same way, and closes the Ticket (ADR-0088):
+# the Conductor starts it for an open Ticket whose pull request merged into its Batch.
+#
 # `update` hands the Batch over, naming the files, when merging main conflicts, and when main brings
 # in changes to `.github/workflows/`: GitHub refuses a push of those, even commits main already has,
 # from a token without the `workflows` permission, which the batch merger's lacks on purpose.
@@ -58,6 +63,8 @@ REPO_URL=${REPO_URL:-https://github.com/$repo.git}
 # markers.ts and dispatch.sh read it, with the line after it.
 marker='<!-- factory-batch-merged -->'
 handed='<!-- factory-batch-merger -->'
+# How a Ticket the Owner merges into its Batch by hand gets recorded (ADR-0088).
+by_hand=' and leave the Ticket open: the batch merger then records your merge and closes it.'
 # Read per statement of a migration's SQL (split at drizzle's `--> statement-breakpoint`), ignoring
 # case. A statement passes only in a form `drizzle-kit generate` writes, as one statement (no `;`
 # but at its end), without a word it never writes, and not on identity's tables.
@@ -176,20 +183,45 @@ open_branch() {
   say "#$spec: opened batch/$spec at ${main:0:7}"
 }
 
+# Closes a Ticket merged into its Batch with the marked comment naming the commit, which the
+# Conductor and the dispatcher read as merged into the Batch.
+close_merged() { # close_merged <ticket> <spec> <pr> <commit>
+  "$GH" issue comment "$1" -R "$repo" --body "$marker
+Merged into batch/$2 as $4, from #$3.
+
+<sub>The batch merger, ADR-0082: it is Deployed when its Batch is.</sub>" >/dev/null
+  "$GH" issue close "$1" -R "$repo" --reason completed >/dev/null
+  # No longer in flight: its Batch carries it (ADR-0082).
+  "$GH" issue edit "$1" -R "$repo" --remove-label building >/dev/null || true
+}
+
 merge_ticket() {
   local ticket=$1 sha=$2 state labels spec pr info files owner migrations bad required checks failed mergeable merged ready
   state=$("$DISPATCH_SH" --state "$ticket")
   jq -e '.open' <<<"$state" >/dev/null || later "#$ticket: skip (it's closed)"
   labels=$(labels_of "$ticket")
   ! jq -e 'index("needs-human") != null' <<<"$labels" >/dev/null || later "#$ticket: skip (it's waiting for the Owner, \`needs-human\`)"
+  spec=$(spec_of "$ticket")
+  # Its pull request already merged into the Batch at <sha>: the Owner merged it after a hand-over
+  # (the `batch/**` ruleset lets only them and the batch merger write a Batch branch), so it records
+  # the merge as its own, whoever's `ready` it was (ADR-0088).
+  if [ -n "$spec" ]; then
+    pr=$("$GH" api --paginate "repos/$repo/pulls?state=closed&base=batch/$spec&per_page=100" \
+      --jq ".[] | select((.head.ref | startswith(\"claude/issue-$ticket-\")) and .merged_at != null and .merge_commit_sha == \"$sha\") | .number" |
+      tail -1)
+    if [ -n "$pr" ]; then
+      close_merged "$ticket" "$spec" "$pr" "$sha"
+      say "#$ticket: recorded #$pr's merge into batch/$spec as ${sha:0:7}"
+      return 0
+    fi
+  fi
   if jq -e 'index("user-report") != null' <<<"$labels" >/dev/null; then
-    hand_over "$ticket" "It's a user report, so the batch merger doesn't merge it into its Batch (ADR-0074): merge its pull request into the Batch branch yourself, then remove \`needs-human\`."
+    hand_over "$ticket" "It's a user report, so the batch merger doesn't merge it into its Batch (ADR-0074): merge its pull request into the Batch branch yourself, then remove \`needs-human\`$by_hand"
   fi
   if ! jq -e '.ready.approved == true and .ready.nightly != true and (.edited_after_ready | not) and .held == null' \
     <<<"$state" >/dev/null; then
     hand_over "$ticket" "Its \`ready\` isn't yours, or it was edited since, so the batch merger doesn't merge it: reread it, label it \`ready\` again, then remove \`needs-human\`."
   fi
-  spec=$(spec_of "$ticket")
   [ -n "$spec" ] || hand_over "$ticket" "It isn't a sub-issue of a Spec, so it has no Batch to merge into: merge its pull request yourself, then remove \`needs-human\`."
 
   pr=$("$GH" api --paginate "repos/$repo/pulls?state=open&base=batch/$spec&per_page=100" \
@@ -198,7 +230,7 @@ merge_ticket() {
   info=$("$GH" api "repos/$repo/pulls/$pr")
   if ! jq -e --arg repo "$repo" '.draft == false and .user.login == "claude[bot]" and .head.repo.full_name == $repo' \
     <<<"$info" >/dev/null; then
-    hand_over "$ticket" "Pull request #$pr isn't the factory's own (claude[bot]'s, from this repository, not a draft), so the batch merger doesn't merge it: merge it into batch/$spec yourself, then remove \`needs-human\`."
+    hand_over "$ticket" "Pull request #$pr isn't the factory's own (claude[bot]'s, from this repository, not a draft), so the batch merger doesn't merge it: merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
   ! jq -e '[.labels[].name] | index("needs-human") != null' <<<"$info" >/dev/null || later "#$ticket: skip (#$pr is waiting for the Owner, \`needs-human\`)"
   [ "$(jq -r .head.sha <<<"$info")" = "$sha" ] || later "#$ticket: skip (#$pr has moved past ${sha:0:7})"
@@ -208,13 +240,13 @@ merge_ticket() {
     --jq '.[] | {filename, previous_filename, status, patch}' | jq -sc .)
   # GitHub lists at most 3,000 of a pull request's files: past that, an Owner path could go unseen.
   if [ "$(jq length <<<"$files")" -ge 3000 ]; then
-    hand_over "$ticket" "Pull request #$pr changes 3,000 files or more, past what GitHub lists, so the batch merger can't see them all: review it and merge it into batch/$spec yourself, then remove \`needs-human\`."
+    hand_over "$ticket" "Pull request #$pr changes 3,000 files or more, past what GitHub lists, so the batch merger can't see them all: review it and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
   owner=$(jq -r '.[] | .filename, (.previous_filename // empty)' <<<"$files" | while IFS= read -r path; do
     ! owner_path "$path" || printf '`%s`\n' "$path"
   done | sort -u | paste -sd, - | sed 's/,/, /g')
   if [ -n "$owner" ]; then
-    hand_over "$ticket" "Pull request #$pr changes Owner paths ($owner), which never merge into a Batch without you (ADR-0082): review and merge it into batch/$spec yourself, then remove \`needs-human\`."
+    hand_over "$ticket" "Pull request #$pr changes Owner paths ($owner), which never merge into a Batch without you (ADR-0082): review and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
   migrations=$(jq -c '[.[] | select(.filename | startswith("apps/api/drizzle/"))]' <<<"$files")
   bad=$(jq -r --arg ok "$generated" --arg sql "$not_generated" --arg fk "$fk_actions" --arg identity "$identity" \
@@ -233,7 +265,7 @@ merge_ticket() {
         | split("--> statement-breakpoint") | map(gsub($fk; ""; "i")) | all(vouched) | not)))
     | "`\(.filename)`"' <<<"$migrations" | paste -sd, - | sed 's/,/, /g')
   if [ -n "$bad" ]; then
-    hand_over "$ticket" "Pull request #$pr has a migration the batch merger can't vouch for ($bad): only a new folder of what \`drizzle-kit generate\` writes, touching none of identity's tables, merges without you (ADR-0073). Review it and merge it into batch/$spec yourself, then remove \`needs-human\`."
+    hand_over "$ticket" "Pull request #$pr has a migration the batch merger can't vouch for ($bad): only a new folder of what \`drizzle-kit generate\` writes, touching none of identity's tables, merges without you (ADR-0073). Review it and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
 
   # Its checks: every one passed, among them those main requires and the browser tests.
@@ -261,13 +293,7 @@ merge_ticket() {
     echo "::error::Merged #$pr, but GitHub named no commit."
     return 1
   }
-  "$GH" issue comment "$ticket" -R "$repo" --body "$marker
-Merged into batch/$spec as $merged, from #$pr.
-
-<sub>The batch merger, ADR-0082: it is Deployed when its Batch is.</sub>" >/dev/null
-  "$GH" issue close "$ticket" -R "$repo" --reason completed >/dev/null
-  # No longer in flight: its Batch carries it (ADR-0082).
-  "$GH" issue edit "$ticket" -R "$repo" --remove-label building >/dev/null || true
+  close_merged "$ticket" "$spec" "$pr" "$merged"
   say "#$ticket: merged #$pr into batch/$spec as ${merged:0:7}"
 }
 

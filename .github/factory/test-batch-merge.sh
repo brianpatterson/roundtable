@@ -23,6 +23,7 @@ fake_gh <<'ROUTES'
   "api graphql"*"parent"*) answer parent.json ;;
   "api graphql"*"subIssues"*) answer sub-issues.json ;;
   "api --paginate repos/o/r/pulls?state=open&base=batch/50"*) answer pulls.json ;;
+  "api --paginate repos/o/r/pulls?state=closed&base=batch/50"*) answer closed-pulls.json ;;
   "api --paginate repos/o/r/pulls/"*"/files"*) answer files.json ;;
   "api repos/o/r/pulls/"*) answer "pr-${2##*/}.json" ;;
   "api repos/o/r/rules/branches/main"*) answer rules.json ;;
@@ -46,6 +47,7 @@ good() {
   labeled 50 '[]'
   echo '{"data":{"repository":{"issue":{"parent":{"number":50,"labels":{"nodes":[]}}}}}}' >"$work/parent.json"
   jq -n --arg sha "$SHA" '[{number:52,head:{ref:"claude/issue-10-documents"}},{number:51,head:{ref:"claude/issue-11-other"}}]' >"$work/pulls.json"
+  echo '[]' >"$work/closed-pulls.json"
   jq -n --arg sha "$SHA" '{number:52,draft:false,mergeable:true,user:{login:"claude[bot]"},labels:[{name:"factory"}],
     head:{ref:"claude/issue-10-documents",sha:$sha,repo:{full_name:"o/r"}}}' >"$work/pr-52.json"
   jq -n '[{filename:"apps/api/src/modules/personas/documents.ts",status:"added",patch:"+export const x = 1;"},
@@ -81,6 +83,42 @@ expect_in "closes the Ticket with the marked comment naming the squash commit" "
 Merged into batch/50 as $MERGED, from #52."
 expect_in "as completed" "$(calls)" "issue close 10 -R o/r --reason completed"
 expect_in "and takes building off" "$(calls)" "issue edit 10 -R o/r --remove-label building"
+
+# The Owner merged its pull request into the Batch by hand after a hand-over: the batch merger
+# records that merge, which the Conductor starts it on, whatever gate stopped it (ADR-0088).
+hand_merged() { # hand_merged <ref> <merged_at> <merge commit>
+  jq -n --arg ref "$1" --arg at "$2" --arg sha "$3" \
+    '[{number:52,head:{ref:$ref},merged_at:(if $at == "" then null else $at end),merge_commit_sha:$sha}]' >"$work/closed-pulls.json"
+}
+good
+hand_merged claude/issue-10-documents 2026-12-01T12:00:00Z "$MERGED"
+labeled 10 '["ready","building","user-report"]'
+output=$(run merge 10 "$MERGED")
+expect_in "a pull request merged by hand: recorded" "$output" "#10: recorded #52's merge into batch/50 as bbbbbbb"
+expect_in "with the marked comment naming its merge commit" "$(calls)" \
+  "issue comment 10 -R o/r --body <!-- factory-batch-merged -->
+Merged into batch/50 as $MERGED, from #52."
+expect_in "the Ticket closed" "$(calls)" "issue close 10 -R o/r --reason completed"
+expect_in "and building taken off" "$(calls)" "issue edit 10 -R o/r --remove-label building"
+expect_out() { [[ $2 != *"$3"* ]] || fail "$1: found [$3] in [$2]"; }
+expect_out "nothing merged again" "$(calls)" "pulls/52/merge"
+for case in "closed unmerged|claude/issue-10-documents||$MERGED" \
+  "another Ticket's|claude/issue-11-other|2026-12-01T12:00:00Z|$MERGED" \
+  "merged as another commit|claude/issue-10-documents|2026-12-01T12:00:00Z|$SHA"; do
+  IFS='|' read -r what ref at commit <<<"$case"
+  good
+  hand_merged "$ref" "$at" "$commit"
+  edit pulls.json '[]'
+  output=$(run merge 10 "$MERGED")
+  expect_in "$what: not recorded" "$output" "#10: skip (no open pull request into batch/50"
+  expect "$what: nothing written" "" "$(calls)"
+done
+good
+hand_merged claude/issue-10-documents 2026-12-01T12:00:00Z "$MERGED"
+labeled 10 '["ready","needs-human"]'
+output=$(run merge 10 "$MERGED")
+expect_in "still \`needs-human\`: not recorded" "$output" "#10: skip (it's waiting for the Owner"
+expect "still \`needs-human\`: nothing written" "" "$(calls)"
 
 # A step that may still pass is left for the Conductor to ask again, with nothing written.
 waits() { # waits <what> <expected output>
@@ -240,7 +278,7 @@ edit pr-52.json '.head.repo.full_name = "fork/r"'
 hands_over "a fork's" "isn't the factory's own"
 
 good
-printf '[{"user":{"login":"github-actions[bot]"},"body":"<!-- factory-batch-merger -->\\nPull request #52 changes Owner paths (`package.json`), which never merge into a Batch without you (ADR-0082): review and merge it into batch/50 yourself, then remove `needs-human`."}]' >"$work/comments-10.json"
+printf '[{"user":{"login":"github-actions[bot]"},"body":"<!-- factory-batch-merger -->\\nPull request #52 changes Owner paths (`package.json`), which never merge into a Batch without you (ADR-0082): review and merge it into batch/50 yourself, then remove `needs-human` and leave the Ticket open: the batch merger then records your merge and closes it."}]' >"$work/comments-10.json"
 edit files.json '. + [{filename:"package.json",status:"modified",patch:"+x"}]'
 run merge 10 "$SHA" >/dev/null
 case "$(calls)" in *"issue comment"*) fail "the same hand-over reason is posted again" ;; esac
