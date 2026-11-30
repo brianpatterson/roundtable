@@ -48,17 +48,6 @@ jobs:
         run: pnpm check:format
       - name: Typecheck
         run: pnpm typecheck
-      # Every shell script in the repo, the factory's guards included. .shellcheckrc lists the
-      # notes switched off and why.
-      - name: ShellCheck
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck
-      # The workflows: expressions, job references, action inputs, and ShellCheck on each `run:`
-      # script. Dependabot doesn't update an image run this way: bump the tag and digest together.
-      - name: actionlint
-        run: >-
-          docker run --rm -v "$PWD":/repo:ro -w /repo
-          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-          -color
       # Effect-specific mistakes stock tsc can't see (an Effect never run, `yield` without `*`).
       # Annotated inline on the PR.
       - name: Effect diagnostics
@@ -72,19 +61,12 @@ jobs:
       # the Review's disable check relies on, instead of skipping (ADR-0084). It fails in CI
       # without them.
       - uses: ./.github/actions/isolate-agent
-      # Every test-*.sh in .github/factory/, scripts/ and deploy/, so a new one runs without being
-      # listed here: a factory ticket can add one, and its sandbox can't edit this file (retro
-      # #281). Each script's header names what it pins and the ADR behind it. All run, then the
-      # step fails if any did, with one error line per failed script.
-      - name: Script tests
-        run: |
-          failed=0
-          for test in .github/factory/test-*.sh scripts/test-*.sh deploy/test-*.sh; do
-            echo "::group::$test"
-            "$test" || { failed=1; echo "::error file=$test::$test failed"; }
-            echo "::endgroup::"
-          done
-          exit "$failed"
+      # ShellCheck, actionlint (its pinned image is in the script) and every test-*.sh, the same
+      # script `pnpm check` runs, so the two can't drift apart.
+      - name: Shell and workflow checks
+        run: scripts/check-scripts.sh
+        env:
+          REQUIRE_BUBBLEWRAP: '1' # test-sandbox.sh fails here rather than skip
       - name: Schema and migrations are in sync
         run: |
           pnpm db:generate
