@@ -218,9 +218,12 @@ other file waits for the owner ([ADR-0080](../../docs/adr/0080-mutation-tickets-
 Removing or rewriting a line that holds a test or an assertion is allowed, but such a pull request
 merges only when CI's killed-set check shows the tests still detect every mutant main's do; if not,
 it waits for the owner ([ADR-0083](../../docs/adr/0083-mutation-merge-checks-the-killed-set.md)).
-A `next-line` disable comment in the file under test merges too, once Review's verifier, an agent
-with no stake in your claim, has tried and failed to write a test that kills its mutants; any other
-form of disable waits for the owner ([ADR-0084](../../docs/adr/0084-verify-stryker-disables.md)).
+A disable comment in the file under test merges too, once Review's verifier, an agent with no stake
+in your claim, has tried and failed to write a test that kills its mutants: a `next-line` one, or a
+`disable` … `restore` pair at most 20 lines apart, naming the same mutators. Any other form of
+disable waits for the owner ([ADR-0084](../../docs/adr/0084-verify-stryker-disables.md),
+[ADR-0087](../../docs/adr/0087-verify-disable-restore-pairs.md)). The check finds what a comment
+hides with Stryker's own instrumenter, and fails a pair that hides anything outside its lines.
 That's not a reason to skip a disable an equivalent mutant needs:
 
 - **Change only tests.** In the file under test, the only change allowed is a Stryker disable comment
@@ -246,9 +249,15 @@ That's not a reason to skip a disable an equivalent mutant needs:
     test kills, add no comment: leave the equivalent mutant alive and name it in the pull request
     as equivalent, with why.
   - A `next-line` comment at the end of a block (above `}, []);`) attaches inside the block and
-    silences nothing (PR 194). There, wrap the smallest span in
+    silences nothing (PR 194), and one can't go between two `case` labels (Oxlint's
+    `no-fallthrough`). There, wrap the smallest span in
     `// Stryker disable <Mutator>: <reason>` and `// Stryker restore <Mutator>`. Never move code
     to make room for a comment: that changes the source.
+  - Stryker applies a comment only when it comes before code in the same block. A `restore` at the
+    end of a block, just above a `}`, never applies, and the disable then hides every later mutant
+    of that kind to the end of the file (#338). Put the `restore` above the next statement after
+    the block instead, and confirm with Stryker that it hides nothing else: the report lists each
+    `Ignored` mutant with its reason.
 - **Confirm each kill with Stryker, on that file alone:**
   `pnpm --filter @roundtable/web test:mutation --mutate src/path/File.tsx --force` (or
   `@roundtable/api`, whose run takes a few minutes; add `:<from>-<to>` lines to narrow it).
