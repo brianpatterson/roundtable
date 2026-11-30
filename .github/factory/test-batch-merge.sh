@@ -160,6 +160,15 @@ for sql in 'INSERT INTO "skills" VALUES (1);' 'UPDATE "personas" SET "name" = 1;
   'ALTER SYSTEM SET x = 1;' "CREATE SUBSCRIPTION s CONNECTION 'host=x' PUBLICATION p;" 'SET ROLE r;' \
   "CREATE SERVER s FOREIGN DATA WRAPPER w;" 'ALTER TABLE "documents" OWNER TO r;' \
   'CREATE TABLE "x" ("id" uuid); CREATE ROLE r;' 'COMMENT ON TABLE "documents" IS $$x$$;' \
+  "ALTER TABLE \"applications\" ALTER COLUMN \"user_id\" SET DATA TYPE text USING 'u1';" \
+  "ALTER TABLE \"documents\" ALTER COLUMN \"x\" SET DATA TYPE text USING '';" \
+  'ALTER TABLE "documents" ALTER COLUMN "x" SET DATA TYPE text USING "y"::text;' \
+  'ALTER TABLE "documents" ALTER COLUMN "x" SET DATA TYPE text USING "x"::text || "y";' \
+  "ALTER TABLE \"documents\" ADD COLUMN \"x\" text DEFAULT pg_read_file('/etc/passwd');" \
+  "ALTER TABLE \"documents\" ADD COLUMN \"x\" text DEFAULT \"pg_read_file\"('/etc/passwd');" \
+  'ALTER TABLE "documents" ADD COLUMN "x" timestamp DEFAULT pg_catalog.now();' \
+  "ALTER TABLE \"documents\" ADD CONSTRAINT \"c\" CHECK (set_config('a', 'b', false) <> '');" \
+  'CREATE INDEX "i" ON "documents" USING btree (pg_sleep(1));' \
   'ALTER TABLE "documents" ADD CONSTRAINT "d_fk" FOREIGN KEY ("x") REFERENCES "users"("id") ON DELETE cascade;--> statement-breakpoint
 +DELETE FROM "documents";'; do
   good
@@ -177,6 +186,16 @@ expect_in "a real generated migration with a foreign key to users merges" "$(run
 good
 edit files.json '.[1].patch = "@@ -0,0 +1,2 @@\n+CREATE TABLE \"documents\" (\"user_id\" text NOT NULL);--> statement-breakpoint\n+ALTER TABLE \"documents\" ADD CONSTRAINT \"documents_user_id_users_id_fk\" FOREIGN KEY (\"user_id\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE cascade ON UPDATE no action;"'
 expect_in "and one in the public schema, with both actions" "$(run merge 10 "$SHA")" "#10: merged #52"
+# Forms drizzle writes merge: a column cast to its new type, its defaults, index methods, sizes.
+for sql in 'ALTER TABLE "applications" ALTER COLUMN "status" SET DATA TYPE "application_status" USING "status"::"application_status";' \
+  'ALTER TABLE "documents" ADD COLUMN "at" timestamp with time zone DEFAULT now() NOT NULL;' \
+  'CREATE INDEX "documents_user_id_idx" ON "documents" USING btree ("user_id");' \
+  'ALTER TABLE "documents" ADD COLUMN "name" varchar(255);' \
+  'ALTER TABLE "documents" ADD CONSTRAINT "documents_name_check" CHECK (char_length("name") <= 200);'; do
+  good
+  jq --arg sql "+$sql" '.[1].patch = $sql' "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
+  expect_in "drizzle's own SQL merges: $sql" "$(run merge 10 "$SHA")" "#10: merged #52"
+done
 # Every migration in the repository merges, but the two with hand-written SQL and identity's own.
 for sql in "$here"/../../apps/api/drizzle/*/migration.sql; do
   folder=$(basename "$(dirname "$sql")")

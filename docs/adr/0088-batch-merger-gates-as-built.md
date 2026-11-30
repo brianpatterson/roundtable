@@ -49,7 +49,12 @@ Option 2:
   `ALTER TABLE … ADD|DROP|ALTER COLUMN|CONSTRAINT`, `DROP TABLE|INDEX|TYPE`), alone (no `;` but
   at its end), with no word it never writes (reading or changing data, grants, ownership, roles,
   functions, triggers, connections out, comments), and not creating, changing, indexing or taking
-  the name of identity's tables, quoted or not. A foreign key that refers to `users` passes.
+  the name of identity's tables, quoted or not. A foreign key that refers to `users` passes. A
+  `USING` is an index's method or the altered column cast to its new type (`USING "c"::t`), never
+  another expression, which would rewrite every row. Before a `(` stands only a keyword, a type's
+  size or a function drizzle's defaults, checks and indexes call (`now`, `gen_random_uuid`,
+  `lower`, `char_length`, …): any other function could run once per row with the migrator's
+  privileges.
 - **The review is the workflow's first comment that opens with the review marker.**
   `post-review.sh` keeps that one comment and edits it in place
   ([ADR-0046](0046-review-posts-new-comment-on-changes.md)), and both mergers read it through

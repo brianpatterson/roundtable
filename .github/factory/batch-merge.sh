@@ -22,11 +22,13 @@
 #   - each migration it adds is a new folder of what `drizzle-kit generate` writes: every statement
 #     of its SQL is in a form drizzle writes and touches none of identity's tables (a foreign key to
 #     `users` only refers to one) (ADR-0073, ADR-0088).
-#     CI's required `check` ran `check:migrations` on it, and the code of that check is an Owner
-#     path, so it was main's copy;
+#     CI's required `check` ran `check:migrations` on it, with the Batch branch's copy of that check
+#     (main's as of the Batch's last update, plus what the Owner merged in by hand), not
+#     necessarily main's: the Batch pull request's CI runs main's;
 #   - every check run on the head completed and passed, among them each check `main`'s rules
 #     require and the browser tests;
-#   - the reviewer's latest comment says ✅ Ready for <sha> (post-review.sh);
+#   - the review, the workflow's first comment with its marker, says ✅ Ready for <sha>
+#     (merge-gates.sh);
 #   - GitHub says it's mergeable.
 # It merges with <sha>, which GitHub refuses if the head has moved, then closes the Ticket with the
 # marked comment naming the squash commit, which the Conductor and the dispatcher read as merged
@@ -66,6 +68,21 @@ generated+='|CREATE\s+TYPE\s+'$name'\s+AS\s+ENUM\s*\('
 generated+='|ALTER\s+TYPE\s+'$name'\s+ADD\s+VALUE\s'
 generated+='|ALTER\s+TABLE\s+(ONLY\s+)?'$name'\s+(ADD|DROP|ALTER)\s+(COLUMN|CONSTRAINT)\s'
 generated+='|DROP\s+(TABLE|INDEX|TYPE)\s+(IF\s+EXISTS\s+)?'$name'(\s+CASCADE)?\s*;?\s*\z)'
+# `USING` only as drizzle writes it: an index's method, or a column cast to the type it's changed
+# to (`ALTER COLUMN "c" SET DATA TYPE t USING "c"::t`). Any other expression rewrites every row.
+methods='\bUSING\s+(btree|hash|gin|gist|brin|spgist)\b'
+type='[a-z0-9_". \[\]]+?'
+cast='\A\s*ALTER\s+TABLE\s+(ONLY\s+)?'$name'\s+ALTER\s+COLUMN\s+"?(?<col>[a-z0-9_]+)"?\s+SET\s+DATA\s+TYPE\s+'$type
+cast+='\s+USING\s+"?\k<col>"?\s*::\s*'$type'\s*;?\s*\z'
+# Before a `(`, only the names drizzle writes there: keywords, index methods, types' sizes, and the
+# functions its defaults, checks and indexes call. Any other function may run once per row, with the
+# migrator's privileges. A quoted name before a `(` is only a table's, after CREATE TABLE, ON or
+# REFERENCES, and no call names a schema.
+calls='check|enum|key|unique|and|or|not|in|btree|hash|gin|gist|brin|spgist|varchar|char|character|varying'
+calls+='|numeric|decimal|timestamp|time|interval|bit|varbit|vector|now|gen_random_uuid|lower|upper|length|char_length'
+call='(?<!["a-z0-9_$])([a-z_][a-z0-9_$]*)\s*\('
+before_table='(CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?|\bON\s+(ONLY\s+)?|\bREFERENCES\s+)'$name
+odd_call='"\s*\(|\.\s*"?[a-z_][a-z0-9_$]*"?\s*\('
 # What it never writes, even inside those forms: reading or changing data, grants, ownership, roles,
 # functions, triggers, connections out, dollar quoting, and comments.
 not_generated='\b(SELECT|INSERT|UPDATE|DELETE|TRUNCATE|COPY|GRANT|REVOKE|OWNER|ROLE|USER|DATABASE|SYSTEM'
@@ -200,9 +217,14 @@ merge_ticket() {
     hand_over "$ticket" "Pull request #$pr changes Owner paths ($owner), which never merge into a Batch without you (ADR-0082): review and merge it into batch/$spec yourself, then remove \`needs-human\`."
   fi
   migrations=$(jq -c '[.[] | select(.filename | startswith("apps/api/drizzle/"))]' <<<"$files")
-  bad=$(jq -r --arg ok "$generated" --arg sql "$not_generated" --arg fk "$fk_actions" --arg identity "$identity" '
+  bad=$(jq -r --arg ok "$generated" --arg sql "$not_generated" --arg fk "$fk_actions" --arg identity "$identity" \
+    --arg methods "$methods" --arg cast "$cast" --arg calls "^($calls)$" --arg call "$call" \
+    --arg before_table "$before_table" --arg odd_call "$odd_call" '
+    def using_ok: (gsub($methods; ""; "i") | test("\\bUSING\\b"; "i") | not) or test($cast; "i");
+    def calls_ok: gsub($before_table; " 0 "; "i") as $s | ($s | test($odd_call; "i") | not)
+      and ([$s | scan($call; "i")[0] | ascii_downcase] | all(test($calls)));
     def vouched: test("^\\s*$") or (test($ok; "i") and (sub(";\\s*$"; "") | contains(";") | not)
-      and (test($sql; "i") | not) and (test($identity; "i") | not));
+      and (test($sql; "i") | not) and (test($identity; "i") | not) and using_ok and calls_ok);
     .[]
     | select((.status != "added")
       or (.filename | test("^apps/api/drizzle/[0-9]{14}_[a-z0-9_]+/(migration\\.sql|snapshot\\.json)$") | not)
