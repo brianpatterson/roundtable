@@ -22,7 +22,7 @@ import {
   splitStatements,
 } from './migrate.js';
 import type { Migration } from './migrate.js';
-import { runMigrateCommand, usage } from './migrate-command.js';
+import { runMigrateCommand } from './migrate-command.js';
 import { createDb } from './promise.js';
 import { env } from '#test/helpers';
 
@@ -576,7 +576,10 @@ describe('runMigrateCommand', () => {
   it.each([[['both']], [['PRE']], [['pre', 'post']], [['']]])(
     'answers %j with its usage, without touching the database',
     async (args) => {
-      expect(await runMigrateCommand(args, nowhere)).toEqual({ code: 1, output: usage });
+      expect(await runMigrateCommand(args, nowhere)).toEqual({
+        code: 1,
+        output: 'Usage: migrate.js [pre|post]',
+      });
     },
   );
 
@@ -605,6 +608,22 @@ describe('runMigrateCommand', () => {
     expect(await runMigrateCommand(['pre'], nowhere, folder)).toEqual({
       code: 1,
       output: 'Migrations failed: connect ECONNREFUSED 127.0.0.1:9 (code ECONNREFUSED)',
+    });
+  });
+
+  it('gives a failure outside a statement that has no code only its message', async () => {
+    // Drizzle refuses a folder in the old drizzle-kit layout with a plain Error, before it runs
+    // anything: the database is only read.
+    const migrations = roundsMigrations('command-old-layout');
+
+    mkdirSync(join(migrations.folder, 'meta'));
+    writeFileSync(join(migrations.folder, 'meta', '_journal.json'), '{}');
+
+    expect(await runMigrateCommand([], env.DATABASE_URL, migrations.folder)).toEqual({
+      code: 1,
+      output:
+        'Migrations failed: We detected that you have old drizzle-kit migration folders. ' +
+        'You must upgrade drizzle-kit and run "drizzle-kit up"',
     });
   });
 
