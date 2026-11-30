@@ -349,6 +349,9 @@ jobs:
           # Each comment with the mutants it hides, for the verifier's prompt, where it sits in a
           # fenced block: still JSON, with no backtick in a reason left to close the fence.
           echo "claims=$(node "$RUNNER_TEMP/disables.mjs" claims "$DISABLES" "$RUNNER_TEMP/hidden.json" | sed 's/`/\\u0060/g')" >> "$GITHUB_OUTPUT"
+          # What both runs mutate: the lines of those mutants, not the whole file. All of an API
+          # file's mutants took longer than the run's 12 minutes (#360), and the check reads no other.
+          echo "mutate=$(node "$RUNNER_TEMP/disables.mjs" ranges "$FILE" "$RUNNER_TEMP/hidden.json")" >> "$GITHUB_OUTPUT"
           # shellcheck disable=SC2086 # line numbers
           node "$RUNNER_TEMP/disables.mjs" neutralize "apps/$APP" "$FILE" $LINES
           # What the last run compares the file with: the agent's commands can write the tree.
@@ -359,13 +362,16 @@ jobs:
         continue-on-error: true
         env:
           DISABLES: ${{ steps.find.outputs.disables }}
+          MUTATE: ${{ steps.off.outputs.mutate }}
         timeout-minutes: 12
         run: |
           set -o pipefail
           rm -rf .stryker-tmp "apps/$APP/reports" "apps/$APP/node_modules/.vite-temp" "apps/$APP/node_modules/.vite"
           # Hidden from it: the job's temporary files (the agent's output among them) and Claude's own.
-          SANDBOX_HIDE="$RUNNER_TEMP $HOME/.claude $HOME/.claude.json" \
-            "$RUNNER_TEMP/sandbox.sh" pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
+          # `timeout` stops Stryker and every process it started, inside the step's 12 minutes.
+          SANDBOX_HIDE="$RUNNER_TEMP $HOME/.claude $HOME/.claude.json" timeout --kill-after=30s 11m \
+            "$RUNNER_TEMP/sandbox.sh" pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force ||
+            { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 11 minutes: no verdict."; exit "$s"; }
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" "$RUNNER_TEMP/hidden.json" |
             tee -a "$GITHUB_STEP_SUMMARY"
       # Which of the names Claude Code's sandbox leaves behind are here before it runs: none, unless
@@ -439,6 +445,7 @@ jobs:
         continue-on-error: true
         env:
           DISABLES: ${{ steps.find.outputs.disables }}
+          MUTATE: ${{ steps.off.outputs.mutate }}
         run: |
           set -o pipefail
           # The agent's sandbox lets what it runs, the pull request's tests included, write the working
@@ -470,8 +477,9 @@ jobs:
           pnpm install --frozen-lockfile --offline --package-import-method=copy
           rm -rf .stryker-tmp "apps/$APP/reports"
           # Hidden from it: the job's temporary files (the agent's output among them) and Claude's own.
-          SANDBOX_HIDE="$RUNNER_TEMP $HOME/.claude $HOME/.claude.json" \
-            "$RUNNER_TEMP/sandbox.sh" pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force
+          SANDBOX_HIDE="$RUNNER_TEMP $HOME/.claude $HOME/.claude.json" timeout --kill-after=30s 11m \
+            "$RUNNER_TEMP/sandbox.sh" pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force ||
+            { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 11 minutes: no verdict."; exit "$s"; }
           echo "### With the verifier's tests" >> "$GITHUB_STEP_SUMMARY"
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" "$RUNNER_TEMP/hidden.json" |
             tee -a "$GITHUB_STEP_SUMMARY"
