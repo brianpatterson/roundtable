@@ -11,6 +11,8 @@
 # the issues from its structured output. On a Batch, its instructions, guards and isolation still
 # come from main; only the code it reads is the Batch's.
 name: Architecture review
+# A Batch's run names its branch, so select-architecture.sh never takes it for a review of main.
+run-name: ${{ inputs.ref && format('Architecture review of {0}', inputs.ref) || 'Architecture review' }}
 
 on:
   schedule:

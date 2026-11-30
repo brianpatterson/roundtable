@@ -42,8 +42,10 @@ if [ "$event" = workflow_dispatch ] && [ -z "$spec" ]; then
   run "Started by hand: the review runs."
 fi
 
+# A Batch's run is dispatched on main too, so its headSha is main's: its name says it read a Batch.
 done_on=$("$GH" run list -R "$repo" --workflow architecture.yml --status success --limit 100 \
-  --json headSha,url --jq "[.[] | select(.headSha == \"$sha\") | .url] | first // empty")
+  --json headSha,url,displayTitle \
+  --jq "[.[] | select(.headSha == \"$sha\" and ((.displayTitle // \"\") | contains(\" of batch/\") | not)) | .url] | first // empty")
 if [ -n "$done_on" ]; then
   echo "Main hasn't changed since the last architecture review ($done_on): nothing new to review."
   exit 0

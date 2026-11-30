@@ -47,7 +47,7 @@ batch=$("$GH" api graphql -F owner="$owner" -F name="$name" -F number="$parent" 
         subIssues(first: 100) {
           nodes {
             number title state stateReason createdAt closedAt body
-            comments(first: 100) { nodes { author { login } createdAt body } }
+            comments(last: 100) { nodes { author { login } createdAt body } }
             timelineItems(first: 200, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
               nodes {
                 __typename
