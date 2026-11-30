@@ -162,8 +162,13 @@ spec_of() {
       | select([.labels.nodes[].name] | index("retro") | not) | .number'
 }
 
-# The head of a branch, or empty when it doesn't exist.
-head_of() { "$GH" api "repos/$repo/git/ref/heads/$1" --jq .object.sha 2>/dev/null || true; }
+# The head of a branch, or empty when it doesn't exist. On a 404, gh still prints the error's JSON
+# on stdout, so only its exit status says whether there's a head.
+head_of() {
+  local sha
+  sha=$("$GH" api "repos/$repo/git/ref/heads/$1" --jq .object.sha 2>/dev/null) || return 0
+  printf '%s\n' "$sha"
+}
 
 # Whether a path is an Owner path, by owner-paths (see its header): a `+` line wins, and a `-` line
 # only lifts the default rule, so an exemption can never open a listed Owner path.
