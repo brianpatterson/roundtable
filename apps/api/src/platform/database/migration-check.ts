@@ -333,9 +333,10 @@ function judgeChange(change: Change, main: Schema, postDeploy: boolean): string 
     case 'create-table':
     case 'create-type':
       return undefined;
-    // Stryker restore ConditionalExpression
   }
 }
+
+// Stryker restore ConditionalExpression
 
 /** The tables, columns and enum types in `public`, as the check compares them. */
 export async function readSchema(pool: pg.Pool): Promise<Schema> {
