@@ -13,7 +13,7 @@
 #      bash: a factory agent's new test has its executable bit only in git, not on disk.
 # On GitHub Actions each failure is an error annotation and each test a collapsed group.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 # Dependabot doesn't update an image run this way: bump the tag and digest together.
 ACTIONLINT_IMAGE=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
