@@ -17,10 +17,11 @@
 #   - its parent issue is a Spec (not a Retro), and its open pull request into batch/<spec> is the
 #     factory's: claude[bot]'s, from claude/issue-<ticket>-… in this repository, not a draft, not
 #     `needs-human`, still at <sha>;
-#   - it changes no Owner path (`owner-paths`, read from main beside this script);
-#   - each migration it adds is a new folder of what `drizzle-kit generate` writes, and no statement
-#     of its SQL changes data, grants, functions or triggers, or changes identity's tables (a foreign
-#     key to `users` only refers to one) (ADR-0073).
+#   - GitHub lists all its files (fewer than 3,000), and it changes no Owner path (`owner-paths`,
+#     read from main beside this script);
+#   - each migration it adds is a new folder of what `drizzle-kit generate` writes: every statement
+#     of its SQL is in a form drizzle writes and touches none of identity's tables (a foreign key to
+#     `users` only refers to one) (ADR-0073, ADR-0087).
 #     CI's required `check` ran `check:migrations` on it, and the code of that check is an Owner
 #     path, so it was main's copy;
 #   - every check run on the head completed and passed, among them each check `main`'s rules
@@ -47,10 +48,6 @@ set -euo pipefail
 
 GH=${GH:-gh}
 here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=.github/factory/clean-merge.sh
-. "$here/clean-merge.sh"
-# shellcheck source=.github/factory/merge-gates.sh
-. "$here/merge-gates.sh"
 DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
 OWNER_PATHS=${OWNER_PATHS:-$here/owner-paths}
 repo=${GITHUB_REPOSITORY:?}
@@ -60,11 +57,22 @@ REPO_URL=${REPO_URL:-https://github.com/$repo.git}
 marker='<!-- factory-batch-merged -->'
 handed='<!-- factory-batch-merger -->'
 # Read per statement of a migration's SQL (split at drizzle's `--> statement-breakpoint`), ignoring
-# case. What `drizzle-kit generate` doesn't write: reading or changing data, grants, functions,
-# triggers, dollar quoting, and comments, which could also hide where a statement starts.
-not_generated='\b(SELECT|INSERT|UPDATE|DELETE|TRUNCATE|COPY|GRANT|REVOKE|FUNCTION|TRIGGER|PROCEDURE|EXTENSION|POLICY)\b|^\s*DO\b|\$\$|--|/\*'
+# case. A statement passes only in a form `drizzle-kit generate` writes, as one statement (no `;`
+# but at its end), without a word it never writes, and not on identity's tables.
+name='("?[a-z0-9_]+"?\s*\.\s*)?"?[a-z0-9_]+"?'
+generated='\A\s*(CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?'$name'\s*\('
+generated+='|CREATE\s+(UNIQUE\s+)?INDEX\s+(CONCURRENTLY\s+)?(IF\s+NOT\s+EXISTS\s+)?'$name'\s+ON\s'
+generated+='|CREATE\s+TYPE\s+'$name'\s+AS\s+ENUM\s*\('
+generated+='|ALTER\s+TYPE\s+'$name'\s+ADD\s+VALUE\s'
+generated+='|ALTER\s+TABLE\s+(ONLY\s+)?'$name'\s+(ADD|DROP|ALTER)\s+(COLUMN|CONSTRAINT)\s'
+generated+='|DROP\s+(TABLE|INDEX|TYPE)\s+(IF\s+EXISTS\s+)?'$name'(\s+CASCADE)?\s*;?\s*\z)'
+# What it never writes, even inside those forms: reading or changing data, grants, ownership, roles,
+# functions, triggers, connections out, dollar quoting, and comments.
+not_generated='\b(SELECT|INSERT|UPDATE|DELETE|TRUNCATE|COPY|GRANT|REVOKE|OWNER|ROLE|USER|DATABASE|SYSTEM'
+not_generated+='|SUBSCRIPTION|PUBLICATION|SERVER|SECURITY|EXECUTE|FUNCTION|TRIGGER|PROCEDURE|EXTENSION|POLICY)\b'
+not_generated+='|\$\$|--|/\*'
 # The actions it writes on every foreign key (`ON DELETE cascade ON UPDATE no action`), taken out
-# before that scan.
+# before those checks.
 fk_actions='\bON\s+(DELETE|UPDATE)\s+(CASCADE|RESTRICT|NO\s+ACTION|SET\s+NULL|SET\s+DEFAULT)\b'
 # A statement that changes one of identity's tables (apps/api/src/modules/identity/schema.ts),
 # indexes one or takes one's name: authentication is the Owner's. A foreign key that refers to one
@@ -181,6 +189,10 @@ merge_ticket() {
   # What it changes: no Owner path, and only migrations it can vouch for.
   files=$("$GH" api --paginate "repos/$repo/pulls/$pr/files?per_page=100" \
     --jq '.[] | {filename, previous_filename, status, patch}' | jq -sc .)
+  # GitHub lists at most 3,000 of a pull request's files: past that, an Owner path could go unseen.
+  if [ "$(jq length <<<"$files")" -ge 3000 ]; then
+    hand_over "$ticket" "Pull request #$pr changes 3,000 files or more, past what GitHub lists, so the batch merger can't see them all: review it and merge it into batch/$spec yourself, then remove \`needs-human\`."
+  fi
   owner=$(jq -r '.[] | .filename, (.previous_filename // empty)' <<<"$files" | while IFS= read -r path; do
     ! owner_path "$path" || printf '`%s`\n' "$path"
   done | sort -u | paste -sd, - | sed 's/,/, /g')
@@ -188,12 +200,15 @@ merge_ticket() {
     hand_over "$ticket" "Pull request #$pr changes Owner paths ($owner), which never merge into a Batch without you (ADR-0082): review and merge it into batch/$spec yourself, then remove \`needs-human\`."
   fi
   migrations=$(jq -c '[.[] | select(.filename | startswith("apps/api/drizzle/"))]' <<<"$files")
-  bad=$(jq -r --arg sql "$not_generated" --arg fk "$fk_actions" --arg identity "$identity" '.[]
+  bad=$(jq -r --arg ok "$generated" --arg sql "$not_generated" --arg fk "$fk_actions" --arg identity "$identity" '
+    def vouched: test("^\\s*$") or (test($ok; "i") and (sub(";\\s*$"; "") | contains(";") | not)
+      and (test($sql; "i") | not) and (test($identity; "i") | not));
+    .[]
     | select((.status != "added")
       or (.filename | test("^apps/api/drizzle/[0-9]{14}_[a-z0-9_]+/(migration\\.sql|snapshot\\.json)$") | not)
       or (.patch == null)
       or ((.filename | endswith(".sql")) and ([.patch | split("\n")[] | select(startswith("+")) | .[1:]] | join("\n")
-        | split("--> statement-breakpoint") | map(gsub($fk; ""; "i")) | any(test($sql; "i") or test($identity; "i")))))
+        | split("--> statement-breakpoint") | map(gsub($fk; ""; "i")) | all(vouched) | not)))
     | "`\(.filename)`"' <<<"$migrations" | paste -sd, - | sed 's/,/, /g')
   if [ -n "$bad" ]; then
     hand_over "$ticket" "Pull request #$pr has a migration the batch merger can't vouch for ($bad): only a new folder of what \`drizzle-kit generate\` writes, touching none of identity's tables, merges without you (ADR-0073). Review it and merge it into batch/$spec yourself, then remove \`needs-human\`."
@@ -305,10 +320,20 @@ step=${1:-} number=${2:-} sha=${3:-}
   echo "usage: batch-merge.sh open|merge|update|pr|spec <number> [<sha>]" >&2
   exit 2
 }
+# Each step loads only the helpers it uses: `spec` runs from $RUNNER_TEMP in factory.yml's build
+# (test-copied-sources.sh checks what's copied there).
 case "$step" in
   open) open_branch "$number" ;;
-  merge) merge_ticket "$number" "${sha:?sha}" ;;
-  update) update_branch "$number" "${sha:?sha}" ;;
+  merge)
+    # shellcheck source=.github/factory/merge-gates.sh
+    . "$here/merge-gates.sh"
+    merge_ticket "$number" "${sha:?sha}"
+    ;;
+  update)
+    # shellcheck source=.github/factory/clean-merge.sh
+    . "$here/clean-merge.sh"
+    update_branch "$number" "${sha:?sha}"
+    ;;
   pr) open_pull_request "$number" "${sha:?sha}" ;;
   spec) spec_of "$number" ;;
   *)

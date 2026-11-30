@@ -156,6 +156,10 @@ for sql in 'INSERT INTO "skills" VALUES (1);' 'UPDATE "personas" SET "name" = 1;
   'ALTER TABLE users ADD COLUMN is_admin boolean DEFAULT true;' 'CREATE INDEX x ON public.users (email);' \
   '/* */ ALTER TABLE "users" ADD COLUMN "x" text;' 'CREATE TABLE "x" ("id" uuid); -- a note' \
   'CREATE TABLE "x" AS SELECT * FROM "accounts";' 'ALTER TABLE "documents" RENAME TO "users";' \
+  "CREATE ROLE r SUPERUSER LOGIN PASSWORD 'x';" "ALTER USER app PASSWORD 'x';" 'ALTER DATABASE app SET x = 1;' \
+  'ALTER SYSTEM SET x = 1;' "CREATE SUBSCRIPTION s CONNECTION 'host=x' PUBLICATION p;" 'SET ROLE r;' \
+  "CREATE SERVER s FOREIGN DATA WRAPPER w;" 'ALTER TABLE "documents" OWNER TO r;' \
+  'CREATE TABLE "x" ("id" uuid); CREATE ROLE r;' 'COMMENT ON TABLE "documents" IS $$x$$;' \
   'ALTER TABLE "documents" ADD CONSTRAINT "d_fk" FOREIGN KEY ("x") REFERENCES "users"("id") ON DELETE cascade;--> statement-breakpoint
 +DELETE FROM "documents";'; do
   good
@@ -171,8 +175,19 @@ jq --argjson patch "$(patch "$here/../../apps/api/drizzle/20261126162813_persona
   "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
 expect_in "a real generated migration with a foreign key to users merges" "$(run merge 10 "$SHA")" "#10: merged #52"
 good
-edit files.json '.[1].patch = "@@ -0,0 +1,2 @@\n+CREATE TABLE \"documents\" (\"user_id\" text NOT NULL);\n--> statement-breakpoint\n+ALTER TABLE \"documents\" ADD CONSTRAINT \"documents_user_id_users_id_fk\" FOREIGN KEY (\"user_id\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE cascade ON UPDATE no action;"'
+edit files.json '.[1].patch = "@@ -0,0 +1,2 @@\n+CREATE TABLE \"documents\" (\"user_id\" text NOT NULL);--> statement-breakpoint\n+ALTER TABLE \"documents\" ADD CONSTRAINT \"documents_user_id_users_id_fk\" FOREIGN KEY (\"user_id\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE cascade ON UPDATE no action;"'
 expect_in "and one in the public schema, with both actions" "$(run merge 10 "$SHA")" "#10: merged #52"
+# Every migration in the repository merges, but the two with hand-written SQL and identity's own.
+for sql in "$here"/../../apps/api/drizzle/*/migration.sql; do
+  folder=$(basename "$(dirname "$sql")")
+  good
+  jq --argjson patch "$(patch "$sql")" '.[1].patch = $patch' "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
+  case "$folder" in
+    *_add_auth | *_application_status_rework | *_drop_screening_status)
+      expect_in "the repository's $folder is the Owner's" "$(run merge 10 "$SHA")" "#10: handed over (" ;;
+    *) expect_in "the repository's $folder merges" "$(run merge 10 "$SHA")" "#10: merged #52" ;;
+  esac
+done
 
 good
 edit files.json '.[1].status = "modified"'
@@ -180,6 +195,12 @@ hands_over "an existing migration edited" "migration.sql"
 good
 edit files.json '. + [{filename:"apps/api/drizzle/meta/_journal.json",status:"added",patch:"+{}"}]'
 hands_over "a file in drizzle/ that isn't a migration folder's" "_journal.json"
+good
+jq '. + [range(3000) | {filename: "apps/web/src/f\(.).ts", status: "added", patch: "+x"}]' "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
+hands_over "more files than GitHub lists" "3,000 files or more"
+good
+edit files.json '. + [range(2995) | {filename: "apps/web/src/f\(.).ts", status: "added", patch: "+x"}]'
+expect_in "just under the limit merges" "$(run merge 10 "$SHA")" "#10: merged #52"
 good
 labeled 10 '["ready","user-report"]'
 hands_over "a user report" "user report"
@@ -250,6 +271,8 @@ expect_in "not when the branch moved" "$(run pr 50 ccccccccccccccccccccccccccccc
 
 good
 expect "spec: the Ticket's parent Spec" "50" "$(run spec 10)"
+mkdir "$work/alone" && cp "$here/batch-merge.sh" "$work/alone/"
+expect "spec: runs with nothing beside it" "50" "$(GITHUB_REPOSITORY=o/r GH=$work/gh "$work/alone/batch-merge.sh" spec 10 2>&1)"
 echo '{"data":{"repository":{"issue":{"parent":{"number":50,"labels":{"nodes":[{"name":"retro"}]}}}}}}' >"$work/parent.json"
 expect "spec: none for a Retro's finding" "" "$(run spec 10)"
 echo '{"data":{"repository":{"issue":{"parent":null}}}}' >"$work/parent.json"

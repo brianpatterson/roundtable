@@ -381,7 +381,7 @@ jobs:
             .github/factory/flag-suspicious.sh .github/factory/takedown-credentials.sh \
             .github/factory/protected-changes.sh .github/factory/merge-main.sh \
             .github/factory/claude-app-token.sh .github/factory/clean-merge.sh \
-            .github/factory/batch-merge.sh "$RUNNER_TEMP/"
+            .github/factory/batch-merge.sh .github/factory/merge-gates.sh "$RUNNER_TEMP/"
           mkdir -p "$RUNNER_TEMP/user-report"
       # The ticket as the label path's agent sees it: the title, the description, and comments from
       # the owner and from github-actions[bot] (the reviewer, the dispatcher); nobody else's.

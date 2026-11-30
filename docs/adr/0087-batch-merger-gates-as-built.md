@@ -42,10 +42,14 @@ Option 2:
   `apps/api/src/platform/`: `main`'s as of the Batch's last update, plus what the Owner merged into
   the Batch by hand (both are Owner paths). It differs from `main`'s when `main` changed them since,
   and the Batch pull request's own CI, run on its merge with `main`, replays with `main`'s.
-  On top of that, the merger reads each migration's SQL statement by statement: a migration must be
-  a new folder of `migration.sql` and `snapshot.json`, and no statement may read or change data,
-  grant, define a function or trigger, carry a comment, or create, change, index or take the name
-  of identity's tables, quoted or not. A foreign key that refers to `users` passes.
+  On top of that, the merger reads each migration's SQL statement by statement, and lets through
+  only what it recognizes: a migration must be a new folder of `migration.sql` and `snapshot.json`,
+  and each statement one of the forms `drizzle-kit generate` writes (`CREATE TABLE`,
+  `CREATE [UNIQUE] INDEX`, `CREATE TYPE … AS ENUM`, `ALTER TYPE … ADD VALUE`,
+  `ALTER TABLE … ADD|DROP|ALTER COLUMN|CONSTRAINT`, `DROP TABLE|INDEX|TYPE`), alone (no `;` but
+  at its end), with no word it never writes (reading or changing data, grants, ownership, roles,
+  functions, triggers, connections out, comments), and not creating, changing, indexing or taking
+  the name of identity's tables, quoted or not. A foreign key that refers to `users` passes.
 - **The review is the workflow's first comment that opens with the review marker.**
   `post-review.sh` keeps that one comment and edits it in place
   ([ADR-0046](0046-review-posts-new-comment-on-changes.md)), and both mergers read it through
@@ -59,8 +63,10 @@ Option 2:
 - A Ticket's migration is checked against the Batch's copy of the replay, which can lag `main`'s
   until the next update; the Batch pull request's CI closes that gap before anything reaches
   `main`.
-- A hand-written statement the scan doesn't know merges only through the Owner: the scan rejects
-  more than it needs to, never less, and a new kind of generated SQL may need adding to it.
+- A statement in no listed form merges only through the Owner, so a kind of SQL drizzle starts
+  generating (a sequence, a schema) is handed over until the list names it. Every migration in the
+  repository is a test case (`test-batch-merge.sh`): the generated ones merge, the hand-written
+  ones and identity's own don't.
 - The agent's comments read "**The implementer:**" or "**Claude:**" before its words.
 - Revisit the replay in the merger if Batches grow long enough for `main`'s checker to drift from
   the Batch's in ways that matter before the Batch pull request.
