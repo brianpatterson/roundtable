@@ -15,6 +15,7 @@ import {
   maxSpan,
   neutralize,
   parse,
+  ranges,
 } from './disables.mjs';
 
 const script = join(import.meta.dirname, 'disables.mjs');
@@ -351,11 +352,27 @@ test('claims: each comment with the mutants it hides', () => {
   ]);
 });
 
+test('ranges: the lines of each hidden mutant, once each, for Stryker to mutate those alone', () => {
+  const spanning = {
+    ...hiddenMutants[0],
+    location: { start: { line: 30, column: 5 }, end: { line: 34, column: 2 } },
+  };
+
+  assert.equal(
+    ranges('src/a.ts', [...hiddenMutants, spanning]),
+    'src/a.ts:5-5,src/a.ts:10-10,src/a.ts:21-21,src/a.ts:23-23,src/a.ts:30-34',
+  );
+});
+
+test('ranges: no hidden mutant mutates the whole file', () => {
+  assert.equal(ranges('src/a.ts', []), 'src/a.ts');
+});
+
 const repo = mkdtempSync(join(tmpdir(), 'disables-'));
 
 after(() => rmSync(repo, { recursive: true, force: true }));
 
-test('the command line: find, hidden, neutralize, claims and check on a real diff', () => {
+test('the command line: find, hidden, ranges, neutralize, claims and check on a real diff', () => {
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
       cwd: repo,
@@ -403,6 +420,11 @@ test('the command line: find, hidden, neutralize, claims and check on a real dif
   assert.deepEqual(
     hiddenFound.map((m) => [m.location.start.line, m.mutatorName, m.replacement]),
     [[3, 'StringLiteral', '""']],
+  );
+
+  assert.equal(
+    execFileSync('node', [script, 'ranges', 'src/a.ts', hiddenPath], { encoding: 'utf8' }),
+    'src/a.ts:3-3\n',
   );
 
   execFileSync('node', [script, 'neutralize', repo, 'src/a.ts', '2']);

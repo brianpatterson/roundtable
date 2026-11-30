@@ -7,7 +7,8 @@
 #   batch-merge.sh merge <ticket> <sha>  squash-merge the Ticket's pull request into its Batch branch,
 #                                        or record the Owner's merge of it, as <sha>
 #   batch-merge.sh update <spec> <sha>   merge main into batch/<spec>, which is at <sha>
-#   batch-merge.sh pr <spec> <sha>       open the Batch pull request from batch/<spec>, at <sha>
+#   batch-merge.sh pr <spec> <sha>       open the Batch pull request from batch/<spec>, at <sha>, and
+#                                        start Retro on the Batch
 #   batch-merge.sh spec <ticket>         print the Spec whose Batch the Ticket is in (empty for none),
 #                                        for factory.yml to pick the build's base branch
 #
@@ -47,10 +48,15 @@
 # in changes to `.github/workflows/`: GitHub refuses a push of those, even commits main already has,
 # from a token without the `workflows` permission, which the batch merger's lacks on purpose.
 #
+# `pr` then starts Retro (retro.yml, ADR-0064) on the Spec, which runs the architecture review on
+# batch/<spec> (ADR-0067) and leaves the Spec for the Batch pull request to close: the batch merger
+# closes Tickets with the job's token, and a close made with it starts no workflow.
+#
 # Writes that must start workflows (the branch, the merges, the push, the Batch pull request) use
 # the batch merger App's token, BATCH_MERGER_TOKEN, the one token the `batch/**` ruleset lets write
 # a Batch branch. Everything else uses GH_TOKEN, the job's own, so the marked comments are the
-# workflow's (github-actions[bot]), the only ones the Conductor reads.
+# workflow's (github-actions[bot]), the only ones the Conductor reads; a `workflow_dispatch` with it
+# is the one event the job's token starts.
 # Env: GITHUB_REPOSITORY, BATCH_MERGER_TOKEN; GH, DISPATCH_SH, OWNER_PATHS and REPO_URL override
 # the tools and files, and SLEEP the wait between reads of mergeability (tests).
 set -euo pipefail
@@ -375,6 +381,10 @@ The Batch of #$spec ([ADR-0082](../blob/main/docs/adr/0082-batch-branches-throug
   "$GH" label create batch -R "$repo" --color 5319e7 --description "A Batch pull request (ADR-0082)" >/dev/null 2>&1 || true
   as_merger pr create -R "$repo" --base main --head "batch/$spec" --title "Batch: $title" --body "$body" --label batch >/dev/null
   say "#$spec: opened its Batch pull request"
+  # Once: a later run finds the pull request open and skips. If this fails, start it by hand
+  # (`gh workflow run retro.yml -f parent=<spec> -f batch=true`).
+  "$GH" workflow run retro.yml -R "$repo" --ref main -f parent="$spec" -f batch=true
+  say "#$spec: started its retrospective"
 }
 
 step=${1:-} number=${2:-} sha=${3:-}

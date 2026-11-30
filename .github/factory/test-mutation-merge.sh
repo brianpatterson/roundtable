@@ -201,7 +201,7 @@ edit files-26.json '.[0].patch = "@@ -1 +1,2 @@\n+  // Stryker disable next-line
 echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s26.json"
 expect_in "a Stryker comment in a test file is still the Owner's" "$(run 26)" "#26: the Owner's (an added line"
 
-# Which file is the ticket's: CI's mutation job, Review's select (which starts the disable check)
+# Which file is the ticket's: CI's mutation-target job, Review's select (which starts the disable check)
 # and this gate must read it from the Ticket's title with one pattern, or the check could test one
 # file while the gate admits another.
 pattern='[[ "$title" =~ ^Mutation:\ test\ \`apps/(web|api)/(src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ "$title" != *..* ]]'

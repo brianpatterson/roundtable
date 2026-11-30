@@ -24,7 +24,7 @@
 #     `mutation` job succeeds even when Stryker doesn't, and uploads the report only when it ran.
 #     Without one, it's the Owner's;
 #   - if a removed line held a test or an assertion (`$removed`), CI's run on the head also left
-#     `killed-set-kept`: every mutant the base's tests detect, the head's still do (ADR-0083).
+#     `killed-set-kept` (its `killed-set` job, a check run the first condition waits for): every mutant the base's tests detect, the head's still do (ADR-0083).
 #     Without it, it's the Owner's;
 #   - the head's combined commit status is success (the `factory` status says it's the Owner's turn);
 #   - the reviewer's latest comment (github-actions[bot]'s `factory-review`) opens with the ✅ Ready
@@ -145,7 +145,7 @@ decide() {
   # check, once Review has run. Which file comes from the Ticket's title, as CI and Review read it.
   title=$("$GH" issue view "$ticket" -R "$repo" --json title --jq .title)
   source=
-  # The same pattern as CI's `mutation` job and Review's `select` (test-mutation-merge.sh checks).
+  # The same pattern as CI's `mutation-target` job and Review's `select` (test-mutation-merge.sh checks).
   if [[ "$title" =~ ^Mutation:\ test\ \`apps/(web|api)/(src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ "$title" != *..* ]]; then
     source=apps/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}
   fi

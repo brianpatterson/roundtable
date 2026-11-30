@@ -7,8 +7,10 @@
 #                            labels it went through, and what the factory's runs cost
 #   <dir>/spec.md            the parent issue: the spec the tickets were cut from
 #   <dir>/tickets/<n>.md     each ticket, its label history and its comments
-#   <dir>/prs/<n>.md         each pull request that closed a ticket: its commits and their
-#                            authors, files, merge commit and comments
+#   <dir>/prs/<n>.md         each ticket's pull request: its commits and their authors, files,
+#                            merge commit and comments. One that merged into main closed its
+#                            ticket; one in a Batch (ADR-0082) is named by the batch merger's
+#                            marked comment, since GitHub links only pull requests into main
 #   <dir>/trails/<name>.json each agent run's trail on those tickets and pull requests, while the
 #                            artifact lasts (90 days; agent-trail.sh)
 #   <dir>/previous-retros.md earlier retrospectives and the owner's answers to them
@@ -45,7 +47,7 @@ batch=$("$GH" api graphql -F owner="$owner" -F name="$name" -F number="$parent" 
         subIssues(first: 100) {
           nodes {
             number title state stateReason createdAt closedAt body
-            comments(first: 100) { nodes { author { login } createdAt body } }
+            comments(last: 100) { nodes { author { login } createdAt body } }
             timelineItems(first: 200, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
               nodes {
                 __typename
@@ -60,6 +62,18 @@ batch=$("$GH" api graphql -F owner="$owner" -F name="$name" -F number="$parent" 
     }
   }' --jq '.data.repository.issue')
 
+# Each ticket's pull requests (`prs`): those that closed it, and the one the batch merger's marked
+# comment says it merged into the Batch branch ("Merged into batch/<spec> as <sha>, from #<pr>.",
+# kept as `batched`).
+batch=$(jq -c --arg merged '<!-- factory-batch-merged -->' '.subIssues.nodes |= map(
+  [.comments.nodes[] | select(.author.login == "github-actions" and (.body | startswith($merged)))
+    | .body | split("\n")[1]] as $lines
+  | . + {
+      batched: ($lines | last),
+      prs: ([.closedByPullRequestsReferences.nodes[].number]
+        + [$lines[] | strings | capture("from #(?<n>[0-9]+)") | .n | tonumber] | unique)
+    })' <<<"$batch")
+
 jq -r --arg me "$me" "$comments_md"'
   "# Spec #\(.number): \(.title)\n\n\(.body // "")\n" + comments_md
 ' <<<"$batch" >"$dir/spec.md"
@@ -68,14 +82,15 @@ jq -c '.subIssues.nodes[]' <<<"$batch" | while read -r ticket; do
   jq -r --arg me "$me" "$comments_md"'
     "# Ticket #\(.number): \(.title)\n\n" +
     "- State: \(.state) (\(.stateReason // "open")), opened \(.createdAt), closed \(.closedAt // "never")\n" +
-    "- Closed by: " + ([.closedByPullRequestsReferences.nodes[] | "#\(.number)"] | join(", ") | if . == "" then "no pull request" else . end) + "\n\n" +
+    "- Pull requests: " + ([.prs[] | "#\(.)"] | join(", ") | if . == "" then "none" else . end) + "\n" +
+    (if (.batched // "") != "" then "- Batch: \(.batched)\n" else "" end) + "\n" +
     "## Labels\n\n" +
     ([.timelineItems.nodes[] | "- \(.createdAt): \(if .__typename == "LabeledEvent" then "added" else "removed" end) `\(.label.name)` (\(.actor.login // "?"))"] | join("\n")) +
     "\n\n## Description\n\n\(.body // "")\n" + comments_md
   ' <<<"$ticket" >"$dir/tickets/$(jq -r .number <<<"$ticket").md"
 done
 
-prs=$(jq -r '[.subIssues.nodes[].closedByPullRequestsReferences.nodes[].number] | unique | .[]' <<<"$batch")
+prs=$(jq -r '[.subIssues.nodes[].prs[]] | unique | .[]' <<<"$batch")
 pr_data='[]'
 for pr in $prs; do
   # shellcheck disable=SC2016 # GraphQL variables, not shell
@@ -140,7 +155,7 @@ jq -r --arg me "$me" --argjson prs "$pr_data" --argjson trails "$trails" '
   "| Ticket | Closed | Pull requests | Commits: factory / owner | Labels it went through | Agent runs | Turns | Cost (USD) |\n" +
   "| --- | --- | --- | --- | --- | --- | --- | --- |\n" +
   ([.subIssues.nodes[] | . as $t
-    | [.closedByPullRequestsReferences.nodes[].number] as $mine
+    | .prs as $mine
     | [$prs[] | select(.number as $p | $mine | index($p))] as $own
     | [$own[].commits.nodes[].commit | select(any(.authors.nodes[]; .user.login == $me))] as $by_owner
     | ([$own[].commits.nodes[]] | length) as $all

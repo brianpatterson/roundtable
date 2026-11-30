@@ -17,8 +17,8 @@ workflows are what's true.
 - **Batch**: the Tickets of one Spec, built one at a time in Blocker order. It closes when its
   last Ticket does, which starts its Retro and the architecture review. With batches on
   (ADR-0082), its Tickets merge into its Batch branch, and its Batch pull request merges into
-  `main` once, by the Owner; its Retro and architecture review on the Batch branch are _(planned,
-  ADR-0074)_. A Work item numbered as its Spec: **collecting** while a Ticket of it
+  `main` once, by the Owner, closing the Spec; opening that pull request starts its Retro and the
+  architecture review of the Batch branch instead. A Work item numbered as its Spec: **collecting** while a Ticket of it
   is open, **gating** while its Batch pull request is checked and reviewed (the Owner's turn once
   it's reviewed), then **merged** and **Deployed**.
 - **Batch branch** (ADR-0082): `batch/<spec>`, opened from `main` before the Spec's

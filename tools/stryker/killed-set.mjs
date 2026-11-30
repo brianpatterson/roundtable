@@ -1,5 +1,5 @@
 // The killed-set check on a Mutation pull request that removes lines from tests (ADR-0083): every
-// mutant main's tests kill must still be killed with the pull request's tests. CI's `mutation` job
+// mutant main's tests kill must still be killed with the pull request's tests. CI's `killed-set` job
 // runs Stryker twice on the same files, once with the base's test files and once with the head's,
 // and this compares the two reports. Removing a test or an assertion is fine when it kills
 // nothing the others don't.

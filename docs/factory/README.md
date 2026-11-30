@@ -84,11 +84,16 @@ current state as a whole.
 - `.github/workflows/retro.yml` and `.github/factory/retro.md`: when every sub-issue of a spec
   closes, the batch retrospective reads how the factory built it, from the trails
   `.github/factory/agent-trail.sh` keeps of each agent run, and opens one `retro` issue of fixes to
-  the factory's environment ([ADR-0064](../adr/0064-factory-retro-per-batch.md)).
+  the factory's environment ([ADR-0064](../adr/0064-factory-retro-per-batch.md)). For a Batch
+  ([ADR-0082](../adr/0082-batch-branches-through-the-conductor.md)), `batch-merge.sh`'s `pr` step
+  starts it instead, by `workflow_dispatch`, when it opens the Batch pull request:
+  `select-retro.sh` and `gather-retro.sh` find each Ticket's pull request from the batch merger's
+  marked comment, and the Spec stays open for the Batch pull request to close.
 - `.github/workflows/architecture.yml` runs the vendored architecture skills in
   `.github/factory/skills/` and opens `architecture` issues
   ([ADR-0031](../adr/0031-weekly-architecture-review.md)); don't edit those skills, update them
-  from upstream. Retro starts it when a spec's batch closes; the Monday run is a backstop that
+  from upstream. Retro starts it when a spec's batch closes (with `ref: batch/<spec>` for a Batch,
+  which it then reviews before it reaches main); the Monday run is a backstop that
   `.github/factory/select-architecture.sh` skips when main hasn't changed since a review
   ([ADR-0067](../adr/0067-architecture-review-per-batch.md)).
 
@@ -111,13 +116,15 @@ current state as a whole.
   ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
 - One that removes a test or an assertion merges only when CI's killed-set check
   (`tools/stryker/killed-set.mjs`) shows its tests still detect every mutant the base's did
-  ([ADR-0083](../adr/0083-mutation-merge-checks-the-killed-set.md)).
+  ([ADR-0083](../adr/0083-mutation-merge-checks-the-killed-set.md)), in a CI job of its own
+  ([ADR-0089](../adr/0089-stryker-runs-finish-inside-their-steps.md)).
 - One that adds Stryker disable comments to the ticket's file (`next-line`, or a short `disable` …
   `restore` pair, [ADR-0087](../adr/0087-verify-disable-restore-pairs.md)) merges only with the
   `stryker-disables` status: Review's `verify` job switches them off, and every mutant they hide
   survives the PR's tests and those the verifier agent (`.github/factory/verifier.md`) writes to
   kill them, with every run of PR code sandboxed (`.github/factory/sandbox.sh`,
-  `tools/stryker/disables.mjs`, [ADR-0084](../adr/0084-verify-stryker-disables.md)).
+  `tools/stryker/disables.mjs`, [ADR-0084](../adr/0084-verify-stryker-disables.md)), mutating only
+  the lines of the mutants they hide ([ADR-0089](../adr/0089-stryker-runs-finish-inside-their-steps.md)).
 
 ## Security audit
 
