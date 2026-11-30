@@ -21,7 +21,7 @@
 #     read from main beside this script);
 #   - each migration it adds is a new folder of what `drizzle-kit generate` writes: every statement
 #     of its SQL is in a form drizzle writes and touches none of identity's tables (a foreign key to
-#     `users` only refers to one) (ADR-0073, ADR-0087).
+#     `users` only refers to one) (ADR-0073, ADR-0088).
 #     CI's required `check` ran `check:migrations` on it, and the code of that check is an Owner
 #     path, so it was main's copy;
 #   - every check run on the head completed and passed, among them each check `main`'s rules

@@ -1,4 +1,4 @@
-# 0087. Read the Owner paths in the batch merger only, vouch for migrations by their SQL, and trust the first review comment
+# 0088. Read the Owner paths in the batch merger only, vouch for migrations by their SQL, and trust the first review comment
 
 - **Status:** Accepted
 - **Date:** 2026-11-29

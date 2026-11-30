@@ -85,8 +85,13 @@ the owner always merges.
    change is **blocking**, code moved to make room for a comment included. So is `disable all`, a
    disable that names no mutator, or one with no reason. For each disable, ask whether every
    mutant it silences really is equivalent (no test could tell it apart); if a test could kill
-   one, that's **blocking** too. An equivalent mutant left alive and named, because its disable
-   would hide a killable one, meets the ticket: check its reason, and raise no finding for it. For
+   one, that's **blocking** too. So is a `restore` just above a closing `}`: Stryker never applies
+   it, and the disable hides every later mutant of its kind (#338). An equivalent mutant left alive
+   and named meets the ticket: check its reason, and raise no finding asking for a disable. A
+   disable is the implementer's choice, and only a `next-line` comment or a `disable` … `restore`
+   pair at most 20 lines apart merges without the owner
+   ([ADR-0087](../../docs/adr/0087-verify-disable-restore-pairs.md)); asking for another kind
+   hands a pull request that could merge itself to the owner. For
    each new test, ask whether it checks behavior a user or caller sees, or only pins an
    implementation detail to kill a mutant (a class name, a call count, a log string). The second
    is **minor**, and should have been left alive and named instead.
