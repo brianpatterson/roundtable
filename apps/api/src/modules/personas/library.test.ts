@@ -2,7 +2,7 @@
 // its instances: the skill library and Personas. What's a Persona's own (its Skills) is in
 // personas.test.ts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Cause, Effect, Exit, Layer, Schema } from 'effect';
 import {
   MAX_PERSONAS,
@@ -20,6 +20,7 @@ import { Database } from '../../platform/database/effect.js';
 import { env, setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
 import { users } from '../identity/index.js';
 import { Personas, Skills } from './index.js';
+import { Library, type LibraryConfig, type LibraryItem } from './library.js';
 import { personas, skills } from './schema.js';
 
 const t = setupTestApp();
@@ -484,5 +485,100 @@ describe.each(libraries)('the $entry Library', (library) => {
 
       expect(library.failedNotFound(exit)).toBe(true);
     });
+  });
+});
+
+// What the Library does when something it relies on breaks: each is a defect (a 500, reported),
+// never an answer that's missing its entry or an error the caller's type doesn't name.
+describe('a Library whose database or instance misbehaves', () => {
+  type Answer = LibraryConfig<LibraryItem, string, string, string>['answer'];
+
+  /** Adds a Skill named `name` for the user through a Library made with `answer`. */
+  const create = (name: string, answer: Answer = (_reader, items) => Effect.succeed(items)) =>
+    Effect.runPromiseExit(
+      Effect.gen(function* () {
+        const library = yield* Library.make({
+          table: skills,
+          lock: 'skills',
+          max: MAX_SKILLS,
+          isId: () => true,
+          errors: {
+            notFound: () => 'not found',
+            nameTaken: () => 'name taken',
+            tooMany: () => 'too many',
+          },
+          answer,
+        });
+
+        return yield* library.create(userId, name);
+      }).pipe(Effect.provide(database)),
+    );
+
+  /** The error `exit` died with, or undefined if it didn't die. */
+  const defect = (exit: Exit.Exit<unknown, unknown>) =>
+    Exit.isFailure(exit) && Cause.hasDies(exit.cause) && !Cause.hasFails(exit.cause)
+      ? Cause.squash(exit.cause)
+      : undefined;
+
+  const skillCount = async () =>
+    (await t.db.select().from(skills).where(eq(skills.userId, userId))).length;
+
+  /**
+   * Runs `test` with `trigger` (the rest of a `create trigger` statement after its name, ending in
+   * `execute function`) on skills for this user's rows only, calling a function that runs `body`.
+   */
+  async function withTrigger(trigger: string, body: string, test: () => Promise<void>) {
+    const owner = `'${userId.replaceAll("'", "''")}'`;
+
+    await t.db.execute(
+      sql.raw(`create function library_test_trigger() returns trigger language plpgsql as $$
+        begin ${body} end $$`),
+    );
+    await t.db.execute(
+      sql.raw(`create ${trigger.replace('$owner', owner)} library_test_trigger()`),
+    );
+
+    try {
+      await test();
+    } finally {
+      await t.db.execute(sql.raw('drop trigger library_test on skills'));
+      await t.db.execute(sql.raw('drop function library_test_trigger()'));
+    }
+  }
+
+  it('dies when its instance answers for fewer entries than it was given', async () => {
+    const exit = await create('System design', () => Effect.succeed([]));
+
+    expect(defect(exit)).toEqual(new Error('an entry lost its answer'));
+  });
+
+  it('dies when the insert writes no row, rather than answering for none', async () => {
+    // A before-insert trigger that returns null skips the row, so `returning` returns nothing.
+    await withTrigger(
+      `trigger library_test before insert on skills for each row
+        when (new.user_id = $owner) execute function`,
+      'return null;',
+      async () => {
+        const exit = await create('System design');
+
+        expect(defect(exit)).toEqual(new Error('insert returned no row'));
+      },
+    );
+  });
+
+  it('dies, adding nothing, when the transaction fails to commit', async () => {
+    // A deferred constraint trigger runs at commit, after every query in the change succeeded.
+    await withTrigger(
+      `constraint trigger library_test after insert on skills
+        deferrable initially deferred for each row
+        when (new.user_id = $owner) execute function`,
+      `raise exception 'refused at commit';`,
+      async () => {
+        const exit = await create('System design');
+
+        expect(defect(exit)).toBeInstanceOf(Error);
+        expect(await skillCount()).toBe(0);
+      },
+    );
   });
 });
