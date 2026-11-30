@@ -156,6 +156,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # It only reads the checkout, so the job's own token is enough (as in the architecture review).
           github_token: ${{ github.token }}
+          # The batch merger dispatches a Batch's run with the workflow's token, so the actor is
+          # github-actions[bot], and the action refuses bots it isn't told about.
+          allowed_bots: github-actions[bot]
           prompt: |
             The factory finished the batch of spec #${{ needs.select.outputs.parent }}. Its evidence is
             in .retro/.${{ needs.select.outputs.batch && format(' Its tickets were merged into {0}, not main: read their commits on origin/{0}.', needs.select.outputs.batch) || '' }}

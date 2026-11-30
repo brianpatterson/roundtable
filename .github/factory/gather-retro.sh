@@ -67,11 +67,11 @@ batch=$("$GH" api graphql -F owner="$owner" -F name="$name" -F number="$parent" 
 # kept as `batched`).
 batch=$(jq -c --arg merged '<!-- factory-batch-merged -->' '.subIssues.nodes |= map(
   [.comments.nodes[] | select(.author.login == "github-actions" and (.body | startswith($merged)))
-    | .body | split("\n")[1] // ""] as $lines
+    | .body | split("\n")[1]] as $lines
   | . + {
       batched: ($lines | last),
       prs: ([.closedByPullRequestsReferences.nodes[].number]
-        + [$lines[] | capture("from #(?<n>[0-9]+)") | .n | tonumber] | unique)
+        + [$lines[] | strings | capture("from #(?<n>[0-9]+)") | .n | tonumber] | unique)
     })' <<<"$batch")
 
 jq -r --arg me "$me" "$comments_md"'
@@ -83,7 +83,7 @@ jq -c '.subIssues.nodes[]' <<<"$batch" | while read -r ticket; do
     "# Ticket #\(.number): \(.title)\n\n" +
     "- State: \(.state) (\(.stateReason // "open")), opened \(.createdAt), closed \(.closedAt // "never")\n" +
     "- Pull requests: " + ([.prs[] | "#\(.)"] | join(", ") | if . == "" then "none" else . end) + "\n" +
-    (if .batched then "- Batch: \(.batched)\n" else "" end) + "\n" +
+    (if (.batched // "") != "" then "- Batch: \(.batched)\n" else "" end) + "\n" +
     "## Labels\n\n" +
     ([.timelineItems.nodes[] | "- \(.createdAt): \(if .__typename == "LabeledEvent" then "added" else "removed" end) `\(.label.name)` (\(.actor.login // "?"))"] | join("\n")) +
     "\n\n## Description\n\n\(.body // "")\n" + comments_md

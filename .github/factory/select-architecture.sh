@@ -18,8 +18,8 @@
 set -euo pipefail
 
 GH=${GH:-gh}
-event=${1:?usage: select-architecture.sh <event> <sha> [spec]}
-sha=${2:?usage: select-architecture.sh <event> <sha> [spec]}
+event=${1:?usage: select-architecture.sh <event> <sha> [spec] [ref]}
+sha=${2:?usage: select-architecture.sh <event> <sha> [spec] [ref]}
 spec=${3:-}
 ref=${4:-}
 repo=${GITHUB_REPOSITORY:?}

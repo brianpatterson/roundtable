@@ -34,7 +34,7 @@ cat >"$work/batch.json" <<JSON
      "closedByPullRequestsReferences": {"nodes": [{"number": 20}]}},
     {"number": 12, "title": "Tag Rounds", "state": "CLOSED", "stateReason": "NOT_PLANNED",
      "createdAt": "2026-11-01T00:00:00Z", "closedAt": "2026-11-03T00:00:00Z", "body": null,
-     "comments": {"nodes": []}, "timelineItems": {"nodes": []},
+     "comments": {"nodes": [$(comment github-actions "<!-- factory-batch-merged -->")]}, "timelineItems": {"nodes": []},
      "closedByPullRequestsReferences": {"nodes": []}},
     {"number": 13, "title": "Rate Rounds", "state": "CLOSED", "stateReason": "COMPLETED",
      "createdAt": "2026-11-01T00:00:00Z", "closedAt": "2026-11-04T00:00:00Z", "body": "In a Batch.",
@@ -122,6 +122,7 @@ expect_in "a ticket has the owner's answer" "$ticket" "The rounds table."
 expect_in "a ticket has its label history" "$ticket" "added \`needs-info\` (github-actions)"
 expect_in "a ticket names what closed it" "$ticket" "Pull requests: #20"
 expect_in "a ticket closed by hand says so" "$(cat "$out/tickets/12.md")" "Pull requests: none"
+[[ "$(cat "$out/tickets/12.md")" != *"- Batch:"* ]] || fail "a marked comment with nothing after the marker names no Batch"
 batched=$(cat "$out/tickets/13.md")
 expect_in "a ticket in a Batch names its pull request from the batch merger's comment" "$batched" "Pull requests: #21"
 expect_in "and what it merged as" "$batched" "Batch: Merged into batch/10 as ccc333, from #21."
