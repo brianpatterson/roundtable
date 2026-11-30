@@ -15,17 +15,18 @@ workflows are what's true.
   (for a conflict, per commit of `main`); after the second comes a Hand-over. A Minor pass isn't
   one. Builds get two as well _(planned, ADR-0075)_.
 - **Batch**: the Tickets of one Spec, built one at a time in Blocker order. It closes when its
-  last Ticket does, which starts its Retro and the architecture review. _(planned, ADR-0074,
-  ADR-0082)_: its Tickets merge into its Batch branch, and its Batch pull request merges into
-  `main` once, by the Owner. A Work item numbered as its Spec: **collecting** while a Ticket of it
+  last Ticket does, which starts its Retro and the architecture review. With batches on
+  (ADR-0082), its Tickets merge into its Batch branch, and its Batch pull request merges into
+  `main` once, by the Owner; its Retro and architecture review on the Batch branch are _(planned,
+  ADR-0074)_. A Work item numbered as its Spec: **collecting** while a Ticket of it
   is open, **gating** while its Batch pull request is checked and reviewed (the Owner's turn once
   it's reviewed), then **merged** and **Deployed**.
-- **Batch branch** _(planned, ADR-0082)_: `batch/<spec>`, opened from `main` before the Spec's
+- **Batch branch** (ADR-0082): `batch/<spec>`, opened from `main` before the Spec's
   first build. Only the batch merger and the Owner write it. A Ticket of the Batch is **merged**
   once the batch merger has squash-merged its pull request there and closed it: that frees the
   build slot and counts as done for a Blocker in the same Batch, and the Ticket is Deployed when
   its Batch is.
-- **Batch pull request** _(planned, ADR-0082)_: the Batch branch into `main`, labeled `batch`,
+- **Batch pull request** (ADR-0082): the Batch branch into `main`, labeled `batch`,
   opened once every Ticket of the Batch is closed.
 - **Blocker**: an issue a Ticket waits on. The Ticket starts only once every Blocker's change is
   merged and Deployed.
@@ -54,9 +55,9 @@ workflows are what's true.
 - **Needs info**: a Ticket the implementer can't build as written, with its questions to the
   Owner. The Owner answers by editing the Ticket and giving Approval again.
 - **Owner**: the repository's one human. Approves, answers, merges, and takes Hand-overs.
-- **Owner path** _(planned, ADR-0074)_: a file whose change never merges without the Owner: what
-  configures a gate, the supply chain, authentication, what runs in production, and the
-  Conductor itself.
+- **Owner path** (ADR-0074, ADR-0082): a file whose change never merges into a Batch without the
+  Owner: what configures a gate, the supply chain, authentication, what runs in production, and
+  the Conductor itself. Listed in `.github/factory/owner-paths`.
 - **Retro**: the review of how the factory built a Batch, from the trail its agents left, filed
   as one issue of fixes to the factory's environment.
 - **Review**: the reviewer's verdict on a pull request's head commit: **ready** (no blocking
@@ -73,4 +74,4 @@ workflows are what's true.
   Mutation pull request's disable comments hide. It decides nothing: Stryker does (ADR-0084).
 - **Work item** _(planned, ADR-0075)_: a Ticket and its pull request, followed together from
   Approval to Deployed. A pull request with no Ticket (Dependabot's, the Owner's) is a Work item
-  too, and so is a Batch once ADR-0074 is built.
+  too, and so is a Batch (ADR-0082).

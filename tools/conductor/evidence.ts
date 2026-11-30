@@ -10,6 +10,7 @@
 
 import { type Json, Missing, Read } from './json.ts';
 import {
+  BATCH_MERGED,
   CHANGES_NEEDED,
   CI_FIX,
   CONFLICT,
@@ -139,10 +140,49 @@ export interface Issue {
   readonly author: string | null;
   readonly timeline: readonly TimelineEvent[];
   readonly edits: readonly Edit[];
+  /** The batch merger's latest comment closing it merged into its Batch branch; `null` without one. */
+  readonly batchMerge: BatchMerge | null;
+}
+
+/** A Ticket merged into its Batch branch, as the batch merger's closing comment says (ADR-0082). */
+export interface BatchMerge {
+  readonly spec: number;
+  /** The squash commit on the Batch branch, which is Deployed once a deploy includes it. */
+  readonly commit: string;
+  readonly at: number;
+}
+
+/**
+ * The batch merger's latest closing comment among an issue's comments (`batch-merge.sh`), or `null`.
+ * `gather` keeps only the workflow's own comments, cut to the marker and the line after it.
+ */
+function readBatchMerge(issue: Read): BatchMerge | null {
+  const comments = issue.field('comments');
+
+  return comments.absent() ? null : readBatchMergeComments(comments);
+}
+
+/** The same, from the comments themselves (`gather` reads the commit's deploys with it). */
+export function readBatchMergeComments(comments: Read): BatchMerge | null {
+  const merges = comments.items().flatMap((comment): BatchMerge[] => {
+    const [marker, line = ''] = comment.field('body').text().split('\n');
+
+    if (marker !== BATCH_MERGED) return [];
+
+    const said = /^Merged into batch\/([1-9][0-9]*) as ([0-9a-f]{40})\b/.exec(line);
+
+    if (said?.[1] === undefined || said[2] === undefined)
+      throw new Missing(`${comment.path}.body doesn't name a Batch and a commit`);
+
+    return [{ spec: Number(said[1]), commit: said[2], at: comment.field('created_at').time() }];
+  });
+
+  return byTime(merges).at(-1) ?? null;
 }
 
 function readIssue(issue: Read, withEdits: boolean): Issue {
   return {
+    batchMerge: readBatchMerge(issue),
     number: issue.field('number').number(),
     createdAt: issue.field('createdAt').time(),
     author: issue.field('author').field('login').optionalText(),

@@ -32,6 +32,11 @@ for file in $table; do
   grep -q 'gh workflow run conductor.yml' "$path" || fail "$file doesn't wake the Conductor when it ends"
 done
 
+# The kinds: the guard counts the budget by the run names run-name.ts makes, every kind of them.
+kinds=$(sed -n '/^export const RUN_KINDS = \[/,/\] as const;/p' "$conductor/run-name.ts" | grep -oE "'[a-z-]+'" | tr -d "'" | sort)
+guarded=$(grep -oE "^pattern='\^\([a-z|-]+\)" "$here/executor-guard.sh" | sed -E "s/^pattern='\^\(//; s/\)$//" | tr '|' '\n' | sort)
+expect "the guard's run names are run-name.ts's kinds" "$kinds" "$guarded"
+
 # Mutation merge after every pass: conductor.yml starts it by dispatch, whatever the pass did, and
 # it has no `workflow_run` trigger, which passes started with GITHUB_TOKEN never fire (#338).
 grep -q 'run: gh workflow run mutation-merge.yml' "$workflows/conductor.yml" || fail "conductor.yml doesn't start Mutation merge after each pass"
@@ -47,6 +52,7 @@ expect "the guards' budget is policy.ts's" "budget: { item: $BUDGET_ITEM, all: $
 # The switch: the Conductor runs only when it's on.
 grep -q "if: vars.FACTORY_CONDUCTOR == 'on'" "$workflows/conductor.yml" || fail "conductor.yml runs whatever FACTORY_CONDUCTOR says"
 grep -q 'node tools/conductor/main.ts run$' "$workflows/conductor.yml" || fail "conductor.yml doesn't run the Conductor"
+grep -q 'FACTORY_BATCHES: ${{ vars.FACTORY_BATCHES }}' "$workflows/conductor.yml" || fail "conductor.yml doesn't pass the Conductor the FACTORY_BATCHES switch (ADR-0082)"
 
 # ...and today's deciding paths only when it's off. Each is the job (or step) and the line that must
 # hold the check, found from its own text.

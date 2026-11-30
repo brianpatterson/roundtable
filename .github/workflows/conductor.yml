@@ -67,6 +67,9 @@ jobs:
       # emailed.
       - env:
           GH_TOKEN: ${{ github.token }}
+          # `on` opens a Spec's Batch branch before its first build (ADR-0082). Off, an open Batch
+          # still collects its Tickets.
+          FACTORY_BATCHES: ${{ vars.FACTORY_BATCHES }}
         run: node tools/conductor/main.ts run
 
   # Mutation merge runs after every pass, with the Conductor on or off (ADR-0080). Started here, by

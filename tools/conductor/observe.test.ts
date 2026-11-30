@@ -257,6 +257,53 @@ describe('Blockers', () => {
     assert.deepEqual(blockersAt(30)[0]?.deployed, { known: true, value: true });
   });
 
+  test('closed by the batch merger, it is merged into that Batch, and Deployed once a deploy includes its squash commit (ADR-0082)', () => {
+    const squash = 'b'.repeat(40);
+
+    const merged = (comments: Json[]): Json => ({
+      number: 3,
+      createdAt: time(-200),
+      timeline: [closedByHand(5)],
+      comments,
+    });
+
+    const said = (body: string, minutes = 5): Json => ({
+      user: { login: 'github-actions[bot]' },
+      created_at: time(minutes),
+      body,
+    });
+
+    const raw = with_({
+      blockers: [
+        merged([
+          said(`<!-- factory-batch-merged -->\nMerged into batch/50 as ${squash}, from #52.`),
+        ]),
+      ],
+      deploys: [{ head_sha: 'd1', updated_at: time(20) }],
+      inclusions: [{ commit: squash, deploy: 'd1', status: 'ahead' }],
+    });
+
+    const at = (minutes: number) => known(ticketAt(raw, minutes).blockers)[0];
+
+    assert.equal(at(10)?.status, 'merged');
+    assert.equal(at(10)?.batch, 50);
+    assert.deepEqual(at(10)?.deployed, { known: true, value: false });
+    assert.deepEqual(at(30)?.deployed, { known: true, value: true });
+
+    // The dispatcher's comments aren't the batch merger's.
+    const dispatched = with_({
+      blockers: [merged([said('<!-- factory-dispatch -->\nThe factory started building this.')])],
+    });
+
+    assert.equal(known(ticketAt(dispatched, 10).blockers)[0]?.status, 'unmerged');
+
+    const unreadable = with_({
+      blockers: [merged([said('<!-- factory-batch-merged -->\nMerged somewhere.')])],
+    });
+
+    assert.equal(ticketAt(unreadable, 10).blockers.known, false);
+  });
+
   test('closed by hand, or reopened and then closed by hand, is closed unmerged', () => {
     const byHand = with_({ blockers: [blocker([closedByHand(5)])] });
 

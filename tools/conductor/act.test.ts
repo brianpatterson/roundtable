@@ -170,12 +170,6 @@ describe('starting an Executor', () => {
     for (const kind of RUN_KINDS) {
       const workflow = WORKFLOWS[kind];
 
-      // The batch merger's kinds wait for `batch-merge.yml` (ADR-0082).
-      if (workflow === null) {
-        assert.match(kind, /^batch-/);
-        continue;
-      }
-
       assert.match(workflow, /^[a-z-]+\.yml$/);
 
       // A table row, however Prettier pads it: | `build`    | `factory.yml`   |
@@ -567,7 +561,7 @@ describe('a Batch (ADR-0082)', () => {
     }),
   });
 
-  test("the batch merger's kinds are refused until batch-merge.yml is wired, and the rest still written", () => {
+  test("the batch merger's kinds are started through batch-merge.yml", () => {
     for (const executor of ['batch-open', 'batch-merge', 'batch-update', 'batch-pr'] as const) {
       const writes = planned(
         decision(50, 'collecting', {
@@ -583,7 +577,7 @@ describe('a Batch (ADR-0082)', () => {
       );
 
       assert.deepEqual(requests(writes), [
-        `refused: no workflow is wired for the ${executor} Executor yet`,
+        'POST /repos/o/r/actions/workflows/batch-merge.yml/dispatches',
         'POST /repos/o/r/issues/50/comments',
       ]);
     }

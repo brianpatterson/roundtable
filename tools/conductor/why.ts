@@ -56,7 +56,7 @@ function ticketLines(ticket: TicketState | null): string[] {
       value.map((blocker) => {
         const status =
           blocker.status === 'merged'
-            ? `merged, ${told(blocker.deployed, (deployed) => (deployed ? 'Deployed' : 'not Deployed'))}`
+            ? `merged${blocker.batch === null ? '' : ` into batch/${blocker.batch}`}, ${told(blocker.deployed, (deployed) => (deployed ? 'Deployed' : 'not Deployed'))}`
             : blocker.status === 'unmerged'
               ? 'closed without a merged pull request'
               : 'open';

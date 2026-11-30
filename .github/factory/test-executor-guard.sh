@@ -192,4 +192,30 @@ own 'claude[bot]' o/r feature/x
 guard mention 5 "$head" '' >/dev/null
 expect "so is one from a branch the factory didn't name" 1 "$(status)"
 
+# --- the batch merger's steps (ADR-0082) ---
+
+reset
+out=$(guard batch-open 50 '' '')
+expect "opening a Batch branch goes ahead" "0 ok=true" "$(status) $(head -1 <<<"$out")"
+reset
+guard batch-open 50 "$head" '' >/dev/null
+expect "at a commit, it's refused" 1 "$(status)"
+reset
+guard batch-merge 5 '' '' >/dev/null
+expect "a merge without a commit is refused" 1 "$(status)"
+reset
+guard batch-merge 5 "$head" 1 >/dev/null
+expect "a step of the batch merger isn't an Attempt" 1 "$(status)"
+reset
+out=$(guard batch-merge 5 "$head" '')
+expect_in "a merge goes ahead, at its commit" "$out" "sha=$head"
+reset
+labels 5 ready needs-human
+out=$(guard batch-merge 5 "$head" '')
+expect "a Ticket waiting for the Owner isn't merged, and nothing fails" "0 " "$(status) $out"
+reset
+many 21 'batch-update #5 0123456' | runs
+guard batch-update 5 "$head" '' >/dev/null
+expect "the batch merger's runs count toward the budget" 1 "$(status)"
+
 finish "executor-guard.sh: all checks passed"

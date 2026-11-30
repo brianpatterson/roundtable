@@ -21,20 +21,14 @@ set -euo pipefail
 branch=${1:?branch}
 # shellcheck source=.github/factory/claude-app-token.sh
 . "$(dirname "$0")/claude-app-token.sh"
+# shellcheck source=.github/factory/clean-merge.sh
+. "$(dirname "$0")/clean-merge.sh"
 protected='^(\.github/|\.claude/|CLAUDE\.md$)'
 REPO_URL=${REPO_URL:-https://github.com/${GITHUB_REPOSITORY:?}.git}
 
-# No git config but this repository's, which this script writes: the agent's code ran on this
-# runner and could have left a ~/.gitconfig (a proxy, a credential helper, an fsmonitor) for the
-# step that holds the OIDC request token. Likewise a new directory, never one that may exist.
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-repo=${MERGE_DIR:-$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/merge-main.XXXXXX")} # MERGE_DIR: tests
-mkdir "$repo" 2>/dev/null || [ -z "$(ls -A "$repo")" ]
-cd "$repo"
-git init -q
-git remote add origin "$REPO_URL"
-git fetch -q origin "+refs/heads/main:refs/remotes/origin/main" "+refs/heads/$branch:refs/remotes/origin/$branch"
-git checkout -q -b "$branch" "origin/$branch"
+# A new repository of its own (clean-merge.sh): the agent's code ran on this runner and could have
+# left a ~/.gitconfig for the step that holds the OIDC request token.
+clean_checkout "$branch" merge-main
 
 if git merge-base --is-ancestor origin/main HEAD; then
   echo "$branch already has main."
@@ -50,9 +44,7 @@ if others=$(grep -Ev "$protected" <<<"$changed"); then
   exit 0
 fi
 
-if ! git -c user.name=factory -c user.email=factory@invalid -c core.hooksPath=/dev/null \
-  merge --no-edit -q origin/main; then
-  git merge --abort
+if ! merge_main factory; then
   echo "Merging main into $branch conflicts; leaving it to the conflict resolver."
   exit 0
 fi
@@ -64,9 +56,7 @@ claude_app_token || {
 }
 token=$CLAUDE_APP_TOKEN
 
-# Not --force: if the branch moved while this ran, the push fails and the branch keeps the new commit.
-auth=$(printf 'x-access-token:%s' "$token" | base64 | tr -d '\n')
-if ! git -c "http.extraheader=AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$branch"; then
+if ! push_branch "$token" "$branch"; then
   echo "::error::Merged main into $branch but couldn't push it."
   exit 1
 fi
