@@ -329,9 +329,11 @@ function judgeChange(change: Change, main: Schema, postDeploy: boolean): string 
       return onMain(change.table)
         ? preDeployOnly(`Adds a unique index to table ${change.table}`)
         : undefined;
+    // Stryker disable ConditionalExpression: a kind no case matches also falls out of the switch and returns undefined
     case 'create-table':
     case 'create-type':
       return undefined;
+    // Stryker restore ConditionalExpression
   }
 }
 
