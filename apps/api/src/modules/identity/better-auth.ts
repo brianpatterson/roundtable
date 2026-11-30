@@ -62,6 +62,7 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
     baseURL: env.BETTER_AUTH_URL,
     secret: Redacted.value(env.BETTER_AUTH_SECRET),
     database: drizzleAdapter(db, {
+      // Stryker disable next-line StringLiteral: another provider only changes ILIKE to LOWER() LIKE (same matches), JSON, array and UUID-id handling, and dates in text columns, none of which our tables have
       provider: 'pg',
       schema: { user: users, session: sessions, account: accounts, verification: verifications },
     }),
@@ -104,6 +105,7 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
     // (`requireLocalEmailVerified`, on by default). Listing providers as trusted skips the
     // provider check: a GitHub account showing someone's address without having verified it would
     // be signed into their account (oauth.test.ts).
+    // Stryker disable next-line ObjectLiteral: both settings are Better Auth's defaults, so an empty object configures the same; spelled out so a change to the defaults can't loosen linking unseen
     account: { accountLinking: { enabled: true, requireLocalEmailVerified: true } },
     // Better Auth silently disables its CSRF origin check when NODE_ENV=test. Force it on so the
     // test suite exercises the same protection as production.
@@ -199,6 +201,7 @@ export class BetterAuth extends Context.Service<BetterAuth, Auth>()('roundtable/
           );
 
           sending.add(sent);
+          // Stryker disable next-line ArrowFunction: keeping a settled send in the set changes nothing anyone sees: the finalizer's allSettled passes it at once, so only memory grows
           void sent.finally(() => sending.delete(sent));
           onBackgroundSend?.(sent);
         };

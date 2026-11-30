@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/node';
-import { Redacted, Schema } from 'effect';
+import { Effect, ErrorReporter, Layer, Redacted, Schema } from 'effect';
 import { AuthConfig } from '@roundtable/contract';
-import { configuredProviders, createAuth, reportingFailures } from './better-auth.js';
-import { createDb } from '../../platform/database/promise.js';
+import { BetterAuth, configuredProviders, createAuth, reportingFailures } from './better-auth.js';
+import { createDb, PromiseDatabase } from '../../platform/database/promise.js';
 import { Sentry } from '../../platform/observability/error-tracking.js';
-import { createLogger } from '../../platform/observability/logging.js';
-import type { Email } from '../email/index.js';
+import { createLogger, effectLoggerLayer } from '../../platform/observability/logging.js';
+import { EmailTransport, Mailer, type Email } from '../email/index.js';
 import { env, setupTestApp, signUp } from '#test/helpers';
 
 const startSocialSignIn = (t: ReturnType<typeof setupTestApp>, provider: string) =>
@@ -305,5 +305,140 @@ describe("sending Better Auth's emails", () => {
       { to: existing, kind: 'password-reset' },
       { to: created, kind: 'verification' },
     ]);
+  });
+});
+
+// BetterAuth.layer on its own, with a Mailer the test chooses: for what the App's own Mailer never
+// does (fail with anything but EmailSendFailed), and for the App as production builds it, with no
+// one watching the background sends.
+describe("Better Auth's layer, sending in the background", () => {
+  const t = setupTestApp();
+
+  beforeAll(() => t.migrate());
+  afterAll(() => t.close());
+
+  /** Runs `use` with the layer's handler, its log lines and what its error reporter got. */
+  async function withLayer(
+    send: Parameters<typeof Mailer.of>[0]['send'],
+    options: Parameters<typeof BetterAuth.layer>[2],
+    use: (handler: (request: Request) => Promise<Response>) => Promise<void>,
+  ) {
+    const lines: string[] = [];
+    const reported: unknown[] = [];
+    const log = createLogger({ stream: { write: (line) => void lines.push(line) } });
+
+    const layer = BetterAuth.layer(env, log, options).pipe(
+      Layer.provide(Layer.succeed(Mailer, { send })),
+      Layer.provide(PromiseDatabase.layer(env.DATABASE_URL)),
+      Layer.provide(
+        Layer.merge(
+          effectLoggerLayer(log),
+          ErrorReporter.layer([ErrorReporter.make(({ error }) => void reported.push(error))]),
+        ),
+      ),
+    );
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const auth = yield* BetterAuth;
+
+        yield* Effect.promise(() => use(auth.handler));
+      }).pipe(Effect.provide(layer), Effect.scoped),
+    );
+
+    return { lines: lines.map((line) => JSON.parse(line)), reported };
+  }
+
+  const signUpRequest = (email: string) =>
+    new Request(`${env.BETTER_AUTH_URL}/api/auth/sign-up/email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: env.BETTER_AUTH_URL },
+      body: JSON.stringify({ email, password: 'correct horse battery', name: 'Someone' }),
+    });
+
+  it('logs and reports a send that fails unexpectedly, without the address', async () => {
+    const email = `broken-mailer-${crypto.randomUUID()}@example.com`;
+    const sends: Promise<void>[] = [];
+
+    const { lines, reported } = await withLayer(
+      () => Effect.die(new Error('mailer crashed')),
+      { onBackgroundSend: (sent) => void sends.push(sent) },
+      async (handler) => {
+        expect((await handler(signUpRequest(email))).status).toBe(200);
+        await Promise.all(sends);
+      },
+    );
+
+    expect(sends).toHaveLength(1);
+    expect(lines.filter((line) => line.level === 50)).toMatchObject([
+      { msg: 'Email send failed', err: { message: 'mailer crashed' } },
+    ]);
+    expect(reported).toMatchObject([{ message: 'mailer crashed' }]);
+    expect(JSON.stringify(lines)).not.toContain(email);
+  });
+
+  it('leaves a failed delivery to the Mailer, which has logged and reported it', async () => {
+    const sends: Promise<void>[] = [];
+
+    // The transport's own failure (EmailSendFailed), as the Mailer passes it on.
+    const failedDelivery = (email: Email) =>
+      Effect.gen(function* () {
+        const transport = yield* EmailTransport;
+
+        yield* transport.send(email);
+      }).pipe(
+        Effect.provide(
+          EmailTransport.fromPromise(() => Promise.reject(new Error('Resend is down'))),
+        ),
+      );
+
+    const { lines, reported } = await withLayer(
+      failedDelivery,
+      { onBackgroundSend: (sent) => void sends.push(sent) },
+      async (handler) => {
+        const email = `failed-delivery-${crypto.randomUUID()}@example.com`;
+
+        expect((await handler(signUpRequest(email))).status).toBe(200);
+        await Promise.all(sends);
+      },
+    );
+
+    expect(sends).toHaveLength(1);
+    expect(lines.filter((line) => line.level >= 50)).toEqual([]);
+    expect(reported).toEqual([]);
+  });
+
+  it('finishes a send still running before it closes', async () => {
+    const delivered: Email[] = [];
+    const email = `closing-${crypto.randomUUID()}@example.com`;
+
+    const slowSend = (sent: Email) =>
+      Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 200))).pipe(
+        Effect.andThen(Effect.sync(() => void delivered.push(sent))),
+      );
+
+    await withLayer(slowSend, undefined, async (handler) => {
+      expect((await handler(signUpRequest(email))).status).toBe(200);
+      expect(delivered).toEqual([]);
+    });
+
+    expect(delivered.map(({ to }) => to)).toEqual([email]);
+  });
+
+  it('sends without anyone watching, as in production, and logs no error', async () => {
+    const email = `unwatched-${crypto.randomUUID()}@example.com`;
+    let delivered: (email: Email) => void = () => {};
+    const delivery = new Promise<Email>((resolve) => (delivered = resolve));
+
+    const { lines } = await withLayer(
+      (sent) => Effect.sync(() => delivered(sent)),
+      undefined,
+      async (handler) => {
+        expect((await handler(signUpRequest(email))).status).toBe(200);
+        expect(await delivery).toMatchObject({ to: email, kind: 'verification' });
+      },
+    );
+
+    expect(lines.filter((line) => line.level >= 50)).toEqual([]);
   });
 });
