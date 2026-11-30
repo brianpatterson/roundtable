@@ -41,7 +41,11 @@ its gates differently from how the Decision words them:
 Option 2:
 
 - **The batch merger alone reads `owner-paths`**, from `main`. `decide` doesn't. A `+` line wins
-  over a `-` line, which only lifts the default rule for unlisted files.
+  over a `-` line, which only lifts the default rule for unlisted files. Authentication is listed by
+  what it guards, not by one folder: the API's identity module, the identity contract both apps
+  share (`packages/contract/src/identity.ts`, the password rule), and the web app's identity
+  module. So is what runs on the Owner's machine: `.vscode/` (a task can run on opening the
+  folder) and `docker/` (the dev database's init script).
 - **Migrations are vouched for by CI and by their SQL**, not by a replay in the merger. CI's
   required `check` runs `check:migrations` on the Ticket's pull request, so the merger's
   every-check-passed gate includes it. That run uses the Batch branch's copy of `scripts/` and

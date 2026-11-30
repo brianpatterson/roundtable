@@ -193,7 +193,8 @@ for path in package.json apps/web/package.json pnpm-lock.yaml .github/workflows/
   scripts/check-adrs.sh tools/conductor/decide.ts tools/oxlint/x.js apps/web/vite.config.ts apps/web/index.html apps/api/src/server.ts \
   apps/api/src/platform/config/env.ts apps/api/src/modules/identity/auth.ts apps/api/Dockerfile apps/web/stryker.config.mjs \
   apps/web/playwright.config.ts apps/web/e2e/support.ts infra/main.tf deploy/deploy.sh compose.prod.yml .oxlintrc.json \
-  new.config.ts apps/web/new.config.ts packages/contract/tsconfig.json; do
+  new.config.ts apps/web/new.config.ts packages/contract/tsconfig.json packages/contract/src/identity.ts \
+  apps/web/src/modules/identity/SignInPage.tsx .vscode/tasks.json docker/postgres-init.sql; do
   good
   edit files.json ". + [{filename:\"$path\",status:\"modified\",patch:\"+x\"}]"
   hands_over "an Owner path: $path" "\`$path\`"

@@ -27,8 +27,16 @@
 + ^pnpm-workspace\.yaml$
 + (^|/)\.npmrc$
 
-# Authentication
+# Authentication, wherever its rules live: the API's identity module, the identity contract both
+# apps share (the password rule, its schemas), and the web app's sign-in.
 + ^apps/api/src/modules/identity/
++ ^packages/contract/src/identity\.ts$
++ ^apps/web/src/modules/identity/
+
+# What runs on the Owner's machine: editor tasks run on opening the folder, and the dev database's
+# init script.
++ ^\.vscode/
++ ^docker/
 
 # What runs in production
 + ^apps/api/src/(server|main|migrate)\.ts$
