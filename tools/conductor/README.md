@@ -95,7 +95,9 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
   - **On the pull request,** as `attempt.sh next` and `sweep-prs.sh` decide: a conflict goes to
     the resolver (the factory's own pull requests, two Attempts per commit of `main`) once CI
     has passed on `main`'s head, as the resolver merges only a green `main` (ADR-0058), and
-    mergeability `UNKNOWN` waits for GitHub; CI not started after 30 minutes or running after 90
+    mergeability `UNKNOWN` waits for GitHub; a conflict on a pull request with only Dependabot's
+    commits is left to Dependabot, which rebases it itself until anyone else pushes to it, and is
+    the Owner's turn only to comment `@dependabot rebase` if it doesn't; CI not started after 30 minutes or running after 90
     is handed over (only skipped checks, a label's workflow whose job didn't apply, aren't CI
     started); a failure goes to the CI fixer (labeled `factory` or `autofix`, two Attempts
     since the last human push); a cancelled check is rerun once; a pass goes to the reviewer,

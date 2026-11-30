@@ -20,7 +20,8 @@
     "check:adrs": "node scripts/check-adrs.ts",
     "check:format": "scripts/check-format.sh",
     "check:migrations": "scripts/check-migrations.sh",
-    "check": "pnpm lint && pnpm check:format && pnpm typecheck && pnpm check:effect && pnpm check:deps && pnpm check:adrs && pnpm check:boundaries && pnpm test && pnpm check:migrations"
+    "check:scripts": "scripts/check-scripts.sh",
+    "check": "pnpm lint && pnpm check:format && pnpm typecheck && pnpm check:effect && pnpm check:deps && pnpm check:adrs && pnpm check:boundaries && pnpm check:scripts && pnpm test && pnpm check:migrations"
   },
   "devDependencies": {
     "@effect/tsgo": "0.73.7",

@@ -957,6 +957,25 @@ describe("Dependabot's pull requests", () => {
     );
   });
 
+  test("a conflict: left to Dependabot's own rebase, never handed over or resolved, autofix or not", () => {
+    for (const labels of [[], ['autofix']]) {
+      const decision = one(
+        alone({ dependabotOnly: true, labels, mergeable: known('CONFLICTING') }),
+      );
+
+      assert.equal(outcome(decision), 'checking: nothing');
+      assert.equal(decision.ownersTurn, true);
+      assert.match(decision.reason, /`@dependabot rebase`/);
+    }
+  });
+
+  test('a conflict once anyone else pushed to it: handed over, as Dependabot no longer rebases it', () => {
+    expect(
+      alone({ labels: ['autofix'], mergeable: known('CONFLICTING') }),
+      'needs-human: hand-over',
+    );
+  });
+
   test('labeled neither factory nor autofix: reviewed, but never handed over or rerun, as the sweeper leaves it', () => {
     const unswept = (patch: Partial<PullRequestState>) => alone({ labels: [], ...patch });
 

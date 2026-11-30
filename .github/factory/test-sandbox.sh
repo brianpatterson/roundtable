@@ -2,15 +2,16 @@
 # Checks sandbox.sh (ADR-0084): what it runs can write /tmp and the paths it's given only, not
 # the rest of the working tree or anything outside; reaches no daemon's socket; sees no variable
 # it wasn't given; and leaves no process behind. Needs bubblewrap and unprivileged user
-# namespaces; where they're missing (macOS) it says so and skips, except in CI, where it fails:
-# CI's check job sets both up with isolate-agent, so this runs on every commit.
+# namespaces; where they're missing (macOS, or inside a factory agent's own sandbox, both of
+# which run it through `pnpm check`) it says so and skips, except where REQUIRE_BUBBLEWRAP=1:
+# CI's check job sets that after setting both up with isolate-agent, so this runs on every commit.
 # Run from anywhere: .github/factory/test-sandbox.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
 if ! command -v bwrap >/dev/null || ! bwrap --ro-bind / / --unshare-pid -- true 2>/dev/null; then
-  if [ "${CI:-}" = true ]; then
-    echo "::error::no working bubblewrap in CI, so sandbox.sh is unchecked; run isolate-agent first."
+  if [ "${REQUIRE_BUBBLEWRAP:-}" = 1 ]; then
+    echo "::error::no working bubblewrap, so sandbox.sh is unchecked; run isolate-agent first."
     exit 1
   fi
   echo "SKIP: no working bubblewrap here."
