@@ -2,7 +2,8 @@
 # `workflow_dispatch` (tools/conductor/act.ts): open a Spec's Batch branch from main (`batch-open`),
 # squash-merge a reviewed Ticket's pull request into it once every gate passes on its head
 # (`batch-merge`), merge main into it as main moves (`batch-update`), and open its Batch pull request
-# once every Ticket is closed (`batch-pr`). The steps and gates are main's batch-merge.sh.
+# once every Ticket is closed (`batch-pr`), which also starts Retro on the Batch. The steps and gates
+# are main's batch-merge.sh.
 #
 # No agent, and no code from a branch runs: a `workflow_dispatch` runs this file from main, the
 # checkout is main's `.github/factory`, and `batch-update` merges with git alone in a repository of
@@ -88,7 +89,8 @@ jobs:
       issues: write # the marked comment that closes a Ticket, the close, and a hand-over
       pull-requests: read # the Ticket's pull request, its files and the reviewer's comment
       checks: read # the check runs on the head
-      actions: read # dispatch.sh --state reads the latest deploy
+      # dispatch.sh --state reads the latest deploy; `batch-pr` starts retro.yml (workflow_dispatch)
+      actions: write
     steps:
       # main's copy, never a branch's.
       - uses: actions/checkout@v7

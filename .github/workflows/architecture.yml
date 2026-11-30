@@ -1,13 +1,15 @@
 # The factory's architecture review (ADR-0031, ADR-0067): an agent runs Matt Pocock's
 # improve-codebase-architecture skill (vendored in .github/factory/skills/) over the code that
 # changed recently, unattended, and writes the skill's HTML report. Retro starts it when a spec's
-# batch closes; the Monday run is a backstop that skips itself when main hasn't changed since the
-# last review. Each `Strong` candidate becomes
+# batch closes, with the Batch branch's ref when its Tickets merged into one (ADR-0082), so the
+# review reads the Batch before it reaches main; the Monday run is a backstop that skips itself
+# when main hasn't changed since the last review. Each `Strong` candidate becomes
 # an `architecture` issue in the ticket form's shape; the owner labels it `ready` to have the
 # implementer build it, or closes it with a reason so the next run doesn't suggest it again.
 #
 # Read-only like the reviewer: it runs from main, changes no code, and a deterministic step creates
-# the issues from its structured output.
+# the issues from its structured output. On a Batch, its instructions, guards and isolation still
+# come from main; only the code it reads is the Batch's.
 name: Architecture review
 
 on:
@@ -17,6 +19,10 @@ on:
     inputs:
       spec:
         description: The spec (parent issue) whose batch just closed, set by Retro. Empty runs the review even if main hasn't changed.
+        type: string
+        required: false
+      ref:
+        description: The spec's Batch branch (batch/<spec>), set by Retro when its Tickets merged there; empty reviews main
         type: string
         required: false
 
@@ -47,8 +53,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           SPEC: ${{ inputs.spec }}
+          REF: ${{ inputs.ref }}
           SHA: ${{ github.sha }}
-        run: .github/factory/select-architecture.sh "$EVENT" "$SHA" "$SPEC"
+        run: .github/factory/select-architecture.sh "$EVENT" "$SHA" "$SPEC" "$REF"
 
   review:
     needs: select
@@ -67,6 +74,16 @@ jobs:
       - name: Load the instructions, the secret guard, the denial report and the issue finder from main
         run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/find-architecture-issue.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
+      # A Batch's code, which main doesn't have yet (select-architecture.sh checked it's
+      # batch/<spec>). Only the batch merger and the Owner write a Batch branch, and its `.claude/`,
+      # `CLAUDE.md` and `.github/` are Owner paths, so Claude Code's settings there are main's or the
+      # Owner's.
+      - uses: actions/checkout@v7
+        if: inputs.ref != ''
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Review the architecture
         id: claude
@@ -82,7 +99,7 @@ jobs:
           # the action refuses bots it isn't told about (as in factory.yml's dispatched build).
           allowed_bots: github-actions[bot]
           prompt: |
-            Run an architecture review of ${{ github.repository }}${{ inputs.spec && format(', now that the batch of spec #{0} has landed', inputs.spec) || '' }},
+            Run an architecture review of ${{ github.repository }}${{ inputs.ref && format(' as it stands on {0}, the batch of spec #{1}, before it merges into main', inputs.ref, inputs.spec) || inputs.spec && format(', now that the batch of spec #{0} has landed', inputs.spec) || '' }},
             following your instructions, and return the structured output.
           claude_args: >-
             --model claude-opus-5-5
@@ -126,7 +143,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ steps.claude.outputs.structured_output }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ORIGIN: "${{ inputs.spec && format('after the batch of #{0} closed', inputs.spec) || github.event_name == 'schedule' && 'weekly' || 'started by hand' }}"
+          ORIGIN: "${{ inputs.ref && format('on {0}, before the batch of #{1} merged', inputs.ref, inputs.spec) || inputs.spec && format('after the batch of #{0} closed', inputs.spec) || github.event_name == 'schedule' && 'weekly' || 'started by hand' }}"
         run: |
           "$RUNNER_TEMP/guard-secrets.sh" <<<"$RESULT" || exit 1
 

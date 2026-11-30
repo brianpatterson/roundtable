@@ -15,7 +15,7 @@ chmod +x "$work/dispatch.sh"
 # Each write is recorded with the token it was made with: `merger` is the batch merger App's.
 fake_gh <<'ROUTES'
   "api -X PUT repos/o/r/pulls/"*"/merge"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls"; answer merge.json ;;
-  "api -X POST"* | "pr create"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls" ;;
+  "api -X POST"* | "pr create"* | "workflow run"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls" ;;
   "issue view 50 -R o/r --json state"*) answer spec-state.json ;;
   "issue view "*"--json labels"*) answer "labels-$3.json" ;;
   "api repos/o/r/git/ref/heads/batch/"*) answer "ref-${2##*/}.json" ;;
@@ -335,6 +335,9 @@ expect_in "closing the Spec" "$(calls)" "Closes #50"
 expect_in "listing each Ticket with what it merged as" "$(calls)" "| #10 | Merged into batch/50 as $MERGED, from #52. |"
 expect_in "and one closed by hand" "$(calls)" "| #11 | closed by hand |"
 expect_in "labeled" "$(calls)" "--label batch"
+expect_in "then starts Retro on the Batch, with the job's token (a dispatch is what it can start)" "$(calls)" \
+  "job workflow run retro.yml -R o/r --ref main -f parent=50 -f batch=true"
+expect_in "and says so" "$output" "#50: started its retrospective"
 jq '.data.repository.issue.subIssues.nodes[1].state = "OPEN"' "$work/sub-issues.json" >"$work/edit.json" && mv "$work/edit.json" "$work/sub-issues.json"
 expect_in "not while a Ticket is open" "$(run pr 50 "$SHA")" "#11 still open"
 expect "and writes nothing then" "" "$(calls)"

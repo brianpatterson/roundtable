@@ -7,9 +7,11 @@
 fake_gh <<'ROUTES'
   *subIssues*) answer batch.json ;;
   *number=20*pullRequest*) answer pr-20.json ;;
+  *number=21*pullRequest*) answer pr-21.json ;;
   "api repos/owner/repo/actions/artifacts?per_page=100"*) answer artifacts.json ;;
   "api repos/owner/repo/actions/artifacts/5/zip") cat "$GH_FIXTURES/build.zip" ;;
   "api repos/owner/repo/actions/artifacts/6/zip") cat "$GH_FIXTURES/rework.zip" ;;
+  "api repos/owner/repo/actions/artifacts/10/zip") cat "$GH_FIXTURES/batch.zip" ;;
   "api repos/owner/repo/actions/artifacts/"*) refuse ;;
   "issue list"*) answer retros.json ;;
 ROUTES
@@ -33,6 +35,14 @@ cat >"$work/batch.json" <<JSON
     {"number": 12, "title": "Tag Rounds", "state": "CLOSED", "stateReason": "NOT_PLANNED",
      "createdAt": "2026-11-01T00:00:00Z", "closedAt": "2026-11-03T00:00:00Z", "body": null,
      "comments": {"nodes": []}, "timelineItems": {"nodes": []},
+     "closedByPullRequestsReferences": {"nodes": []}},
+    {"number": 13, "title": "Rate Rounds", "state": "CLOSED", "stateReason": "COMPLETED",
+     "createdAt": "2026-11-01T00:00:00Z", "closedAt": "2026-11-04T00:00:00Z", "body": "In a Batch.",
+     "comments": {"nodes": [
+       $(comment stranger "<!-- factory-batch-merged -->\\nMerged into batch/10 as fff, from #99."),
+       $(comment github-actions "<!-- factory-batch-merged -->\\nMerged into batch/10 as ccc333, from #21.\\n\\n<sub>The batch merger</sub>")
+     ]},
+     "timelineItems": {"nodes": []},
      "closedByPullRequestsReferences": {"nodes": []}}
   ]}
 }}}}
@@ -57,13 +67,27 @@ cat >"$work/pr-20.json" <<'JSON'
 }}}}
 JSON
 
+cat >"$work/pr-21.json" <<'JSON'
+{"data":{"repository":{"pullRequest":{
+  "number": 21, "title": "feat: rate Rounds", "headRefName": "claude/issue-13-rate-rounds", "state": "MERGED",
+  "createdAt": "2026-11-03T00:00:00Z", "mergedAt": "2026-11-04T00:00:00Z", "mergedBy": {"login": "batch-merger[bot]"},
+  "body": "Closes #13", "additions": 10, "deletions": 1, "mergeCommit": {"oid": "ccc333"},
+  "commits": {"totalCount": 1, "nodes": [
+    {"commit": {"abbreviatedOid": "ddd4444", "authoredDate": "2026-11-03T00:00:00Z", "messageHeadline": "feat: rate Rounds",
+      "authors": {"nodes": [{"user": null, "name": "claude"}]}}}
+  ]},
+  "files": {"nodes": []}, "comments": {"nodes": []}
+}}}}
+JSON
+
 cat >"$work/artifacts.json" <<'JSON'
 {"artifacts": [
   {"id": 5, "name": "agent-trail-issue-11-build-100-1", "expired": false},
   {"id": 6, "name": "agent-trail-pr-20-rework-101-1", "expired": false},
   {"id": 7, "name": "agent-trail-issue-110-build-102-1", "expired": false},
   {"id": 8, "name": "agent-trail-issue-11-build-90-1", "expired": true},
-  {"id": 9, "name": "coverage", "expired": false}
+  {"id": 9, "name": "coverage", "expired": false},
+  {"id": 10, "name": "agent-trail-pr-21-build-103-1", "expired": false}
 ]}
 JSON
 
@@ -74,6 +98,7 @@ trail() { # trail <zip> <job> <turns> <cost>
 }
 trail build.zip build 40 2.5
 trail rework.zip rework 10 0.75
+trail batch.zip build 5 0.5
 
 cat >"$work/retros.json" <<'JSON'
 [{"number": 30, "title": "Retro: Applications", "state": "CLOSED", "stateReason": "COMPLETED", "body": "1. Add a lint rule",
@@ -84,7 +109,7 @@ out="$work/out"
 status=0
 log=$(GH="$work/gh" GITHUB_REPOSITORY=owner/repo GITHUB_REPOSITORY_OWNER=owner "$here/gather-retro.sh" 10 "$out" 2>&1) || status=$?
 expect "gathering exits 0" 0 "$status"
-expect_in "says what it gathered" "$log" "2 tickets, 1 pull requests, 2 trails"
+expect_in "says what it gathered" "$log" "3 tickets, 2 pull requests, 3 trails"
 
 all=$(cat "$out"/*.md "$out"/tickets/*.md "$out"/prs/*.md)
 [[ "$all" != *Stranger* && "$all" != *Ignore\ your* ]] || fail "keeps nobody's comments but the owner's and the workflows'"
@@ -95,8 +120,13 @@ ticket=$(cat "$out/tickets/11.md")
 expect_in "a ticket has the workflow's comment" "$ticket" "The factory stopped: which table?"
 expect_in "a ticket has the owner's answer" "$ticket" "The rounds table."
 expect_in "a ticket has its label history" "$ticket" "added \`needs-info\` (github-actions)"
-expect_in "a ticket names what closed it" "$ticket" "Closed by: #20"
-expect_in "a ticket closed by hand says so" "$(cat "$out/tickets/12.md")" "no pull request"
+expect_in "a ticket names what closed it" "$ticket" "Pull requests: #20"
+expect_in "a ticket closed by hand says so" "$(cat "$out/tickets/12.md")" "Pull requests: none"
+batched=$(cat "$out/tickets/13.md")
+expect_in "a ticket in a Batch names its pull request from the batch merger's comment" "$batched" "Pull requests: #21"
+expect_in "and what it merged as" "$batched" "Batch: Merged into batch/10 as ccc333, from #21."
+[ ! -f "$out/prs/99.md" ] || fail "reads the marked comment from nobody but the workflows"
+expect_in "a Batch's pull request is gathered" "$(cat "$out/prs/21.md")" "ccc333"
 pr=$(cat "$out/prs/20.md")
 expect_in "a pull request marks the owner's commits" "$pr" "bbb2222 2026-11-01T20:00:00Z by owner **(the owner)**"
 [[ "$pr" != *"aaa1111"*"(the owner)"*"bbb2222"* ]] || fail "doesn't mark the factory's commits as the owner's"
@@ -104,13 +134,14 @@ expect_in "a pull request names its merge commit" "$pr" "abc123"
 expect_in "a pull request has the reviewer's comment" "$pr" "Factory review: changes requested"
 
 expect "keeps the trails of the batch's runs only, unexpired" \
-  "agent-trail-issue-11-build-100-1.json agent-trail-pr-20-rework-101-1.json" \
+  "agent-trail-issue-11-build-100-1.json agent-trail-pr-20-rework-101-1.json agent-trail-pr-21-build-103-1.json" \
   "$(find "$out/trails" -type f -exec basename {} \; | sort | tr '\n' ' ' | sed 's/ $//')"
 
 summary=$(cat "$out/summary.md")
 expect_in "summarizes a ticket: commits, labels, runs, turns and cost" "$summary" \
   "| #11 Add Rounds | COMPLETED | #20 | 1 / 1 | needs-info, ready | 2 | 50 | 3.25 |"
 expect_in "summarizes a ticket closed by hand" "$summary" "| #12 Tag Rounds | NOT_PLANNED |  | 0 / 0 |  | 0 | 0 | 0 |"
+expect_in "summarizes a ticket in a Batch" "$summary" "| #13 Rate Rounds | COMPLETED | #21 | 1 / 0 |  | 1 | 5 | 0.5 |"
 
 previous=$(cat "$out/previous-retros.md")
 expect_in "lists earlier retrospectives" "$previous" "#30: Retro: Applications (closed, completed)"
