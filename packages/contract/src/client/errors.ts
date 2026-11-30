@@ -11,6 +11,7 @@ import {
   TooManyTags,
 } from '../applications.js';
 import {
+  DraftChanged,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
   MAX_SKILLS,
@@ -63,6 +64,8 @@ const isPersonaNameTaken = Schema.is(PersonaNameTaken);
 const isTooManyPersonas = Schema.is(TooManyPersonas);
 
 const isTooManyPersonaSkills = Schema.is(TooManyPersonaSkills);
+
+const isDraftChanged = Schema.is(DraftChanged);
 
 // Support
 const isReportRateLimited = Schema.is(ReportRateLimited);
@@ -129,6 +132,13 @@ export function toApiError(cause: unknown): ApiError {
 
   if (isTooManyPersonaSkills(cause)) {
     return new ApiError(`A persona can have at most ${MAX_PERSONA_SKILLS} skills.`, { cause });
+  }
+
+  if (isDraftChanged(cause)) {
+    return new ApiError(
+      'This document changed in another tab or device. Reload to see the latest.',
+      { cause },
+    );
   }
 
   if (isReportRateLimited(cause)) {

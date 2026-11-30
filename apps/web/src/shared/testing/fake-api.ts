@@ -22,6 +22,7 @@ import {
   ApplicationNotFound,
   Authorization,
   CurrentUser,
+  DraftChanged,
   MAX_PREP_TASKS,
   MAX_TAGS,
   OPEN_APPLICATION_STATUSES,
@@ -51,7 +52,10 @@ import {
   type CreateReport,
   type CreateRound,
   type CreateSkill,
+  type Document,
+  type DocumentKind,
   type Persona,
+  type PutDocument,
   type Round,
   type RoundOutcome,
   type RoundPrepNotes,
@@ -138,6 +142,8 @@ type PrepTaskParams = RoundParams & { readonly taskId: string };
 
 type PersonaSkillParams = Params & { readonly skillId: string };
 
+type DocumentParams = Params & { readonly kind: DocumentKind };
+
 /**
  * What each endpoint received, as the contract decoded it: the payload, or the query, or the
  * params when that's all it has. Better Auth's own routes (outside the contract) record nothing.
@@ -171,6 +177,8 @@ export interface Received {
   'personas.update': UpdatePersona;
   'personas.addSkill': AddPersonaSkill;
   'personas.removeSkill': PersonaSkillParams;
+  'documents.get': DocumentParams;
+  'documents.put': PutDocument;
   'support.createReport': CreateReport;
   'factoryReports.get': Params;
   'auth.getSession': object;
@@ -211,6 +219,7 @@ export function createFakeApi() {
   let rounds: Round[] = [];
   let skills: Skill[] = [];
   let personas: Persona[] = [];
+  let documents: Document[] = [];
   let user: FakeUser | null = ADA;
   let protectedCallsLeft = Number.POSITIVE_INFINITY;
   let sessionNumber = 1;
@@ -831,6 +840,56 @@ export function createFakeApi() {
     ),
   );
 
+  /** Persona `params.id`'s Document of `params.kind`: the empty draft if never saved, or not found. */
+  const findDocument = (params: DocumentParams) =>
+    Effect.suspend(() =>
+      personas.some((p) => p.id === params.id)
+        ? Effect.succeed(
+            documents.find((d) => d.personaId === params.id && d.kind === params.kind) ?? {
+              personaId: params.id,
+              kind: params.kind,
+              text: '',
+              revision: 0,
+              updatedAt: null,
+            },
+          )
+        : Effect.fail(new PersonaNotFound()),
+    );
+
+  // A Persona's Documents: saved as the next revision only from the one stored, like the API.
+  const DocumentsFake = HttpApiBuilder.group(RoundtableApi, 'documents', (handlers) =>
+    Effect.succeed(
+      handlers.handleAll({
+        get: ({ params }) => answer('documents.get', params, findDocument(params)),
+
+        put: ({ params, payload }) =>
+          answer(
+            'documents.put',
+            payload,
+            Effect.gen(function* () {
+              const stored = yield* findDocument(params);
+
+              if (stored.revision !== payload.revision) return yield* new DraftChanged();
+
+              const saved: Document = {
+                ...stored,
+                text: payload.text,
+                revision: stored.revision + 1,
+                updatedAt: new Date(),
+              };
+
+              documents = [
+                ...documents.filter((d) => d.personaId !== params.id || d.kind !== params.kind),
+                saved,
+              ];
+
+              return saved;
+            }),
+          ),
+      }),
+    ),
+  );
+
   const SupportFake = HttpApiBuilder.group(RoundtableApi, 'support', (handlers) =>
     Effect.succeed(
       handlers.handle('createReport', ({ payload }) =>
@@ -949,6 +1008,7 @@ export function createFakeApi() {
       AgendaFake,
       SkillsFake,
       PersonasFake,
+      DocumentsFake,
       SupportFake,
       FactoryReportsFake,
     ]),
@@ -1113,6 +1173,7 @@ export function createFakeApi() {
       rounds = [];
       skills = [];
       personas = [];
+      documents = [];
       user = ADA;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
       sessionNumber = 1;

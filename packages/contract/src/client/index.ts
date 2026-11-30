@@ -16,6 +16,8 @@ import {
   type CreateReport,
   type CreateRound,
   type CreateSkill,
+  type DocumentKind,
+  type PutDocument,
   type RoundOutcome,
   type RoundRating,
   type RoundSchedule,
@@ -132,6 +134,12 @@ export function makeApiClient(options: ApiClientOptions) {
       run((client) => client.personas.addSkill({ params: { id }, payload: { skillId } })),
     removePersonaSkill: (id: string, skillId: string) =>
       run((client) => client.personas.removeSkill({ params: { id, skillId } })),
+    /** A Persona's Document of `kind`: the empty draft at revision 0 if never saved. */
+    getDocument: (personaId: string, kind: DocumentKind) =>
+      run((client) => client.documents.get({ params: { id: personaId, kind } })),
+    /** Saves the draft from `payload.revision`; a save made since elsewhere is `DraftChanged`. */
+    putDocument: (personaId: string, kind: DocumentKind, payload: PutDocument) =>
+      run((client) => client.documents.put({ params: { id: personaId, kind }, payload })),
     createReport: (payload: CreateReport) =>
       run((client) => client.support.createReport({ payload })),
   };
