@@ -1,4 +1,4 @@
-// Pins the disable check on Mutation pull requests (ADR-0084). Run by
+// Pins the disable check on Mutation pull requests (ADR-0084, ADR-0087). Run by
 // scripts/test-stryker-disables.sh, which CI's script tests run.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -6,9 +6,19 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { check, neutralize, parse } from './disables.mjs';
+import {
+  check,
+  claims,
+  classify,
+  hidden,
+  loadInstrumenter,
+  maxSpan,
+  neutralize,
+  parse,
+} from './disables.mjs';
 
 const script = join(import.meta.dirname, 'disables.mjs');
+const api = join(import.meta.dirname, '../../apps/api');
 
 test('parse: added disable comments, with the line each sits on', () => {
   const diff = [
@@ -36,6 +46,50 @@ test('parse: added disable comments, with the line each sits on', () => {
   });
 });
 
+test('parse: a block disable and the restore that ends it are one entry', () => {
+  const diff = [
+    '@@ -331,0 +332 @@',
+    '+    // Stryker disable ConditionalExpression,StringLiteral: no kind falls through',
+    '@@ -334,0 +336,2 @@',
+    '+',
+    '+// Stryker restore StringLiteral,ConditionalExpression',
+    '+',
+  ].join('\n');
+
+  assert.deepEqual(parse(diff), {
+    disables: [
+      {
+        line: 332,
+        mutators: ['ConditionalExpression', 'StringLiteral'],
+        reason: 'no kind falls through',
+        end: 337,
+      },
+    ],
+    // Added blank lines change nothing, inside the span or out.
+    other: [],
+  });
+
+  const pair = (between, restore = '// Stryker restore StringLiteral') =>
+    parse(
+      [
+        '@@ -1,0 +2 @@',
+        '+// Stryker disable StringLiteral: why',
+        `@@ -1,0 +${3 + between} @@`,
+        `+${restore}`,
+      ].join('\n'),
+    );
+
+  assert.deepEqual(pair(maxSpan).disables, [
+    { line: 2, mutators: ['StringLiteral'], reason: 'why', end: 3 + maxSpan },
+  ]);
+  assert.deepEqual(pair(maxSpan + 1), { disables: [], other: [2, 4 + maxSpan] });
+  assert.deepEqual(pair(0), { disables: [], other: [2, 3] });
+  assert.deepEqual(pair(2, '// Stryker restore ConditionalExpression'), {
+    disables: [],
+    other: [2, 5],
+  });
+});
+
 test('parse: any other change, or another form of disable, is listed as other', () => {
   const diff = [
     '@@ -5 +5 @@',
@@ -43,52 +97,147 @@ test('parse: any other change, or another form of disable, is listed as other', 
     '+  return b;',
     '@@ -8,0 +9,4 @@',
     '+  // Stryker disable all: everything',
-    '+  // Stryker disable StringLiteral: a block',
+    '+  // Stryker disable StringLiteral: a block with no restore',
     '+  // Stryker disable next-line StringLiteral:',
     '+  x(); // Stryker disable next-line StringLiteral: after code',
     '@@ -20,2 +21,1 @@',
     '---i;',
     '+++count;',
     '+  // Stryker disable next-line UpdateOperator: count is never read',
+    '@@ -30,0 +31,4 @@',
+    '+  // Stryker disable StringLiteral: a change inside the span',
+    '+  f("x");',
+    '+  // Stryker restore StringLiteral',
+    '+  // Stryker restore StringLiteral',
+    '@@ -40,0 +45,3 @@',
+    '+  // Stryker disable All: a pair, but of everything',
+    '+  f("x");',
+    '+  // Stryker restore All',
   ].join('\n');
 
   assert.deepEqual(parse(diff), {
     disables: [{ line: 22, mutators: ['UpdateOperator'], reason: 'count is never read' }],
-    other: [5, 5, 9, 10, 11, 12, 21, 21],
+    other: [5, 5, 9, 10, 11, 12, 21, 21, 31, 32, 33, 34, 45, 46, 47],
   });
 });
 
+test('classify: the forms the check accepts, and never all', () => {
+  assert.equal(classify('  // Stryker disable next-line StringLiteral: why')?.form, 'next-line');
+  assert.equal(classify('  // Stryker disable StringLiteral,BooleanLiteral: why')?.form, 'disable');
+  assert.equal(classify('  // Stryker restore StringLiteral')?.form, 'restore');
+  assert.equal(classify('  // Stryker restore StringLiteral: why'), undefined);
+  assert.equal(classify('  // Stryker disable next-line StringLiteral,aLL: why'), undefined);
+  assert.equal(classify('  // Stryker restore all'), undefined);
+});
+
 test('neutralize: switches the comments off, keeping every line in place', () => {
-  const text = 'a\n  // Stryker disable next-line StringLiteral: why\n  f("x");\n';
-  const out = neutralize(text, [2]);
+  const text =
+    'a\n  // Stryker disable next-line StringLiteral: why\n  f("x");\n  // Stryker disable BooleanLiteral: why\n  g(true);\n  // Stryker restore BooleanLiteral\n';
+
+  const out = neutralize(text, [2, 4]);
 
   assert.equal(out.split('\n').length, text.split('\n').length);
   assert.equal(out.split('\n')[1], '  // Stryker check-disabled next-line StringLiteral: why');
+  assert.equal(out.split('\n')[3], '  // Stryker check-disabled BooleanLiteral: why');
+  assert.equal(out.split('\n')[5], '  // Stryker restore BooleanLiteral');
   assert.throws(() => neutralize(text, [3]), /line 3 isn't a disable comment/);
+  assert.throws(() => neutralize(text, [6]), /line 6 isn't a disable comment/);
 });
 
-/** A report for src/a.ts: [start line, mutator, replacement, status]. */
-function report(mutants) {
-  return {
-    files: {
-      'src/a.ts': {
-        mutants: mutants.map(([line, mutatorName, replacement, status]) => ({
-          mutatorName,
-          replacement,
-          status,
-          location: { start: { line, column: 3 }, end: { line, column: 9 } },
-        })),
+// #338, cut down: a restore at the end of a block is no node's leading comment, so Stryker never
+// applies it, and the disable runs on to the end of the file.
+const kinds = (restoreInside) =>
+  [
+    "export function judge(kind: 'a' | 'b' | 'c'): string | undefined {",
+    '  switch (kind) {',
+    "    case 'a':",
+    "      return 'A';",
+    '    // Stryker disable ConditionalExpression: an unmatched kind returns undefined too',
+    "    case 'b':",
+    "    case 'c':",
+    '      return undefined;',
+    ...(restoreInside
+      ? ['    // Stryker restore ConditionalExpression', '  }', '}']
+      : ['  }', '}']),
+    ...(restoreInside ? [] : ['', '// Stryker restore ConditionalExpression']),
+    'export function later(n: number) {',
+    '  // Stryker disable next-line StringLiteral: already in the file before the pull request',
+    "  return n > 1 ? 'many' : 'one';",
+    '}',
+  ].join('\n');
+
+test('hidden: what Stryker itself ignores because of the comments, and nothing else', async () => {
+  const instrumenter = await loadInstrumenter(api);
+  const lines = (mutants) => mutants.map((m) => `${m.location.start.line}:${m.mutatorName}`).sort();
+
+  // The restore after the function applies: only the case labels inside the span are hidden. The
+  // file's own next-line comment hides its StringLiterals either way, so they don't count.
+  const fixed = await hidden(instrumenter, 'a.ts', kinds(false), [5]);
+
+  assert.ok(fixed.length > 0);
+  assert.ok(fixed.every((m) => m.mutatorName === 'ConditionalExpression'));
+  assert.ok(fixed.every((m) => m.location.start.line > 5 && m.location.start.line < 12));
+
+  // Inside the switch it doesn't: the disable reaches `later`'s condition too.
+  const leaky = await hidden(instrumenter, 'a.ts', kinds(true), [5]);
+
+  assert.ok(lines(leaky).includes('14:ConditionalExpression'), lines(leaky).join());
+
+  const disable = { line: 5, mutators: ['ConditionalExpression'], reason: 'r', end: 9 };
+
+  const result = check(
+    {
+      files: {
+        'a.ts': { mutants: leaky.map((m) => ({ ...m, status: 'Survived' })) },
       },
     },
+    'a.ts',
+    [disable],
+    leaky,
+  );
+
+  assert.equal(result.passed, false);
+  assert.match(
+    result.lines.join('\n'),
+    /line 14: ConditionalExpression .* outside every comment's lines/,
+  );
+});
+
+/** A mutant in the report's coordinates: [start line, mutator, replacement, status]. */
+function mutant([line, mutatorName, replacement, status]) {
+  return {
+    mutatorName,
+    replacement,
+    status,
+    location: { start: { line, column: 3 }, end: { line, column: 9 } },
   };
 }
+
+const report = (mutants) => ({ files: { 'src/a.ts': { mutants: mutants.map(mutant) } } });
+
+/** What the comments hide, as `hidden` reports it: the mutants without a status. */
+const hides = (mutants) =>
+  mutants.map(([line, mutator, replacement]) => {
+    const { status: _status, ...rest } = mutant([line, mutator, replacement]);
+
+    return rest;
+  });
 
 const disables = [
   { line: 4, mutators: ['StringLiteral'], reason: 'r' },
   { line: 9, mutators: ['ArrayDeclaration', 'ConditionalExpression'], reason: 'r' },
+  { line: 20, mutators: ['BooleanLiteral'], reason: 'r', end: 24 },
 ];
 
-test('check: passes when every comment covers a mutant and all of them survive', () => {
+const hiddenMutants = hides([
+  [5, 'StringLiteral', '""'],
+  [10, 'ArrayDeclaration', '["Stryker was here"]'],
+  [10, 'ConditionalExpression', 'true'],
+  [21, 'BooleanLiteral', 'false'],
+  [23, 'BooleanLiteral', 'true'],
+]);
+
+test('check: passes when every hidden mutant is in its comment and all of them survive', () => {
   const result = check(
     report([
       [5, 'StringLiteral', '""', 'Survived'],
@@ -96,69 +245,117 @@ test('check: passes when every comment covers a mutant and all of them survive',
       [10, 'ConditionalExpression', 'true', 'NoCoverage'],
       [10, 'BooleanLiteral', 'false', 'Killed'],
       [4, 'StringLiteral', '""', 'Killed'],
+      [21, 'BooleanLiteral', 'false', 'Survived'],
+      [23, 'BooleanLiteral', 'true', 'Survived'],
+      [25, 'BooleanLiteral', 'true', 'Killed'],
     ]),
     'src/a.ts',
     disables,
+    hiddenMutants,
   );
 
   assert.equal(result.passed, true);
   assert.deepEqual(result.lines, [
     '- line 4: all 1 StringLiteral mutant(s) survive',
     '- line 9: all 2 ArrayDeclaration/ConditionalExpression mutant(s) survive',
+    '- lines 20-24: all 2 BooleanLiteral mutant(s) survive',
   ]);
 });
 
-test('check: a killed or timed-out mutant the comment hides fails it', () => {
+test('check: a killed, timed-out or missing mutant a comment hides fails it', () => {
   const result = check(
     report([
       [5, 'StringLiteral', '""', 'Survived'],
-      [10, 'ArrayDeclaration', '[]', 'Survived'],
-      [10, 'ConditionalExpression', 'false', 'Killed'],
+      [10, 'ArrayDeclaration', '["Stryker was here"]', 'Survived'],
+      [10, 'ConditionalExpression', 'true', 'Survived'],
+      [21, 'BooleanLiteral', 'false', 'Survived'],
+      [23, 'BooleanLiteral', 'true', 'Killed'],
     ]),
     'src/a.ts',
     disables,
+    hiddenMutants,
   );
 
   assert.equal(result.passed, false);
-  assert.match(result.lines.join('\n'), /line 9: ConditionalExpression `false` is Killed/);
-  assert.equal(
-    check(
-      report([
-        [5, 'StringLiteral', '""', 'Timeout'],
-        [10, 'ArrayDeclaration', '[]', 'Survived'],
-      ]),
-      'src/a.ts',
-      disables,
-    ).passed,
-    false,
+  assert.match(result.lines.join('\n'), /lines 20-24: BooleanLiteral `true` on line 23 is Killed/);
+
+  const timedOut = check(
+    report([
+      [5, 'StringLiteral', '""', 'Timeout'],
+      [10, 'ArrayDeclaration', '["Stryker was here"]', 'Survived'],
+      [10, 'ConditionalExpression', 'true', 'Survived'],
+      [21, 'BooleanLiteral', 'false', 'Survived'],
+    ]),
+    'src/a.ts',
+    disables,
+    hiddenMutants,
   );
+
+  assert.equal(timedOut.passed, false);
+  assert.match(timedOut.lines.join('\n'), /line 23 is missing from the report/);
 });
 
-test('check: a comment that hides nothing, a still-ignored mutant, or no comments at all fails', () => {
-  assert.equal(
-    check(report([[10, 'ArrayDeclaration', '[]', 'Survived']]), 'src/a.ts', disables).passed,
-    false,
+test('check: a hidden mutant outside every comment, a comment that hides nothing, a still-ignored mutant, or no comments fails', () => {
+  const all = [
+    [5, 'StringLiteral', '""', 'Survived'],
+    [10, 'ArrayDeclaration', '["Stryker was here"]', 'Survived'],
+    [10, 'ConditionalExpression', 'true', 'Survived'],
+    [21, 'BooleanLiteral', 'false', 'Survived'],
+    [23, 'BooleanLiteral', 'true', 'Survived'],
+    [40, 'BooleanLiteral', 'true', 'Survived'],
+  ];
+
+  assert.equal(check(report(all), 'src/a.ts', disables, hiddenMutants).passed, true);
+
+  const leaked = check(report(all), 'src/a.ts', disables, [
+    ...hiddenMutants,
+    ...hides([[40, 'BooleanLiteral', 'true']]),
+  ]);
+
+  assert.equal(leaked.passed, false);
+  assert.match(
+    leaked.lines.join('\n'),
+    /line 40: BooleanLiteral `true` is hidden, outside every comment's lines/,
   );
+
+  const nothing = check(report(all), 'src/a.ts', disables, hiddenMutants.slice(1));
+
+  assert.equal(nothing.passed, false);
+  assert.match(nothing.lines.join('\n'), /line 4: no StringLiteral mutant is hidden by it/);
+
   assert.equal(
     check(
-      report([
-        [5, 'StringLiteral', '""', 'Ignored'],
-        [10, 'ArrayDeclaration', '[]', 'Survived'],
-      ]),
+      report([[5, 'StringLiteral', '""', 'Ignored'], ...all.slice(1)]),
       'src/a.ts',
       disables,
+      hiddenMutants,
     ).passed,
     false,
   );
-  assert.equal(check(report([]), 'src/a.ts', []).passed, false);
-  assert.equal(check({ files: {} }, 'src/a.ts', disables).passed, false);
+  assert.equal(check(report([]), 'src/a.ts', [], []).passed, false);
+  assert.equal(check({ files: {} }, 'src/a.ts', disables, hiddenMutants).passed, false);
+});
+
+test('claims: each comment with the mutants it hides', () => {
+  assert.deepEqual(claims(disables.slice(2), hiddenMutants), [
+    {
+      line: 20,
+      mutators: ['BooleanLiteral'],
+      reason: 'r',
+      end: 24,
+      mutants: [
+        { line: 21, mutator: 'BooleanLiteral', replacement: 'false' },
+        { line: 23, mutator: 'BooleanLiteral', replacement: 'true' },
+      ],
+    },
+  ]);
 });
 
 const repo = mkdtempSync(join(tmpdir(), 'disables-'));
 
 after(() => rmSync(repo, { recursive: true, force: true }));
 
-test('the command line: find, neutralize and check on a real diff', () => {
+test('the command line: find, hidden, neutralize, claims and check on a real diff', () => {
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
       cwd: repo,
@@ -166,9 +363,16 @@ test('the command line: find, neutralize and check on a real diff', () => {
     });
 
   mkdirSync(join(repo, 'src'));
+  // The app's Stryker install, which `hidden` loads the instrumenter from.
+  mkdirSync(join(repo, 'node_modules/@stryker-mutator'), { recursive: true });
+  execFileSync('ln', [
+    '-s',
+    join(api, 'node_modules/@stryker-mutator/core'),
+    join(repo, 'node_modules/@stryker-mutator/core'),
+  ]);
   writeFileSync(join(repo, 'src/a.ts'), 'export function a() {\n  return f("x");\n}\n');
   git('init', '-q');
-  git('add', '.');
+  git('add', 'src');
   git('commit', '-qm', 'base');
   const base = git('rev-parse', 'HEAD').trim();
 
@@ -187,28 +391,57 @@ test('the command line: find, neutralize and check on a real diff', () => {
     other: [],
   });
 
+  const hiddenPath = join(repo, 'hidden.json');
+
+  writeFileSync(
+    hiddenPath,
+    execFileSync('node', [script, 'hidden', repo, 'src/a.ts', '2'], { encoding: 'utf8' }),
+  );
+
+  const hiddenFound = JSON.parse(readFileSync(hiddenPath, 'utf8'));
+
+  assert.deepEqual(
+    hiddenFound.map((m) => [m.location.start.line, m.mutatorName, m.replacement]),
+    [[3, 'StringLiteral', '""']],
+  );
+
   execFileSync('node', [script, 'neutralize', repo, 'src/a.ts', '2']);
   assert.match(readFileSync(join(repo, 'src/a.ts'), 'utf8'), /Stryker check-disabled next-line/);
 
-  writeFileSync(
-    join(repo, 'r.json'),
-    JSON.stringify(report([[3, 'StringLiteral', '""', 'Survived']])),
+  assert.deepEqual(
+    JSON.parse(
+      execFileSync('node', [script, 'claims', JSON.stringify(found.disables), hiddenPath], {
+        encoding: 'utf8',
+      }),
+    )[0].mutants,
+    [{ line: 3, mutator: 'StringLiteral', replacement: '""' }],
   );
+
+  const write = (status) =>
+    writeFileSync(
+      join(repo, 'r.json'),
+      JSON.stringify({
+        files: { 'src/a.ts': { mutants: hiddenFound.map((m) => ({ ...m, status })) } },
+      }),
+    );
 
   const ok = () =>
     execFileSync(
       'node',
-      [script, 'check', join(repo, 'r.json'), 'src/a.ts', JSON.stringify(found.disables)],
-      {
-        encoding: 'utf8',
-      },
+      [
+        script,
+        'check',
+        join(repo, 'r.json'),
+        'src/a.ts',
+        JSON.stringify(found.disables),
+        hiddenPath,
+      ],
+      { encoding: 'utf8' },
     );
 
+  write('Survived');
   assert.match(ok(), /Every disabled mutant survives/);
-  writeFileSync(
-    join(repo, 'r.json'),
-    JSON.stringify(report([[3, 'StringLiteral', '""', 'Killed']])),
-  );
+  write('Killed');
   assert.throws(
     ok,
     (error) => error.status === 1 && /is Killed, not equivalent/.test(error.stdout),
