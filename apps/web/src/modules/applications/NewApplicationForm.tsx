@@ -19,6 +19,7 @@ export function NewApplicationForm() {
   const canPickPersona = personas.data?.some((persona) => persona.archivedAt === null) ?? false;
   // Which button submitted the form. Enter in a field clicks the first one, Add, so it's set either
   // way; a ref, because the submit event follows the click before React re-renders.
+  // Stryker disable next-line StringLiteral: every submit sets it first, so its initial value is never sent
   const status = useRef<ApplicationStatus>('applied');
 
   const create = useMutation({
@@ -69,6 +70,7 @@ export function NewApplicationForm() {
       {canPickPersona && (
         <Select
           label="Persona"
+          // Stryker disable next-line ArrayDeclaration: the field shows only once Personas have loaded, so the fallback is never used
           options={personaOptions(personas.data ?? [])}
           value={personaChoice}
           onValueChange={setPersonaChoice}
