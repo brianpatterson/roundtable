@@ -111,13 +111,15 @@ current state as a whole.
   ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
 - One that removes a test or an assertion merges only when CI's killed-set check
   (`tools/stryker/killed-set.mjs`) shows its tests still detect every mutant the base's did
-  ([ADR-0083](../adr/0083-mutation-merge-checks-the-killed-set.md)).
+  ([ADR-0083](../adr/0083-mutation-merge-checks-the-killed-set.md)), in a CI job of its own
+  ([ADR-0089](../adr/0089-stryker-runs-finish-inside-their-steps.md)).
 - One that adds Stryker disable comments to the ticket's file (`next-line`, or a short `disable` …
   `restore` pair, [ADR-0087](../adr/0087-verify-disable-restore-pairs.md)) merges only with the
   `stryker-disables` status: Review's `verify` job switches them off, and every mutant they hide
   survives the PR's tests and those the verifier agent (`.github/factory/verifier.md`) writes to
   kill them, with every run of PR code sandboxed (`.github/factory/sandbox.sh`,
-  `tools/stryker/disables.mjs`, [ADR-0084](../adr/0084-verify-stryker-disables.md)).
+  `tools/stryker/disables.mjs`, [ADR-0084](../adr/0084-verify-stryker-disables.md)), mutating only
+  the lines of the mutants they hide ([ADR-0089](../adr/0089-stryker-runs-finish-inside-their-steps.md)).
 
 ## Security audit
 

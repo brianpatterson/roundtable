@@ -152,7 +152,9 @@ jobs:
 
   # Stryker on a mutation ticket's one file (ADR-0051), on the factory's pull request for it, so
   # the reviewer reads which mutants are left instead of taking the implementer's word (ADR-0069).
-  # Other pull requests skip it after one `gh` call. Advisory: a failure or a timeout leaves the
+  # Other pull requests skip it after `mutation-target`'s one `gh` call; `mutation` still starts a
+  # runner on every factory branch, so mutation-merge.sh always finds its check run succeeded,
+  # even when the ticket's title names no file it can read (then it has no report). Advisory: a failure or a timeout leaves the
   # reviewer a "not verified" report, never a red or cancelled CI, which would hold the review
   # back (it starts on a successful CI). So Stryker's own step has the time limit and may fail;
   # the job's limit is only a backstop. No secrets: the API's tests run on CI's Postgres.
