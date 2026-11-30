@@ -290,6 +290,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # the base's test files
+      # Before the next step, which runs killed-set.mjs: on the repository's Node, like every
+      # other run of it, not the runner image's.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
       - name: Find the test files that lose lines
         id: killed
         env:
@@ -312,13 +319,6 @@ jobs:
             echo "mutate=$mutate"
           } >> "$GITHUB_OUTPUT"
           echo "Mutating $mutate, for: $(tr '\n' ' ' <<<"$losing")"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.killed.outputs.mutate != ''
-      - uses: actions/setup-node@v7
-        if: steps.killed.outputs.mutate != ''
-        with:
-          node-version-file: .node-version
-          cache: pnpm
       - if: steps.killed.outputs.mutate != ''
         run: pnpm install --frozen-lockfile
       - name: Mutate with the base's tests
