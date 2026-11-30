@@ -412,15 +412,32 @@ describe("Better Auth's layer, sending in the background", () => {
     const delivered: Email[] = [];
     const email = `closing-${crypto.randomUUID()}@example.com`;
 
-    const slowSend = (sent: Email) =>
-      Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 200))).pipe(
-        Effect.andThen(Effect.sync(() => void delivered.push(sent))),
-      );
+    // The send waits for the test to let it through, so it's still running when the layer closes.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
 
-    await withLayer(slowSend, undefined, async (handler) => {
+    const heldSend = (sent: Email) =>
+      Effect.promise(() => gate).pipe(Effect.andThen(Effect.sync(() => void delivered.push(sent))));
+
+    let answered: () => void = () => {};
+    const answer = new Promise<void>((resolve) => (answered = resolve));
+    let closed = false;
+
+    const closing = withLayer(heldSend, undefined, async (handler) => {
       expect((await handler(signUpRequest(email))).status).toBe(200);
-      expect(delivered).toEqual([]);
+      answered();
+    }).then(() => {
+      closed = true;
     });
+
+    await Promise.race([answer, closing]);
+    // Long enough for a layer that doesn't wait to finish closing; one that waits stays open.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(closed).toBe(false);
+    expect(delivered).toEqual([]);
+
+    release();
+    await closing;
 
     expect(delivered.map(({ to }) => to)).toEqual([email]);
   });
