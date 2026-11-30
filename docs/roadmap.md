@@ -393,13 +393,20 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        fit). Leaving `saved`, on create or update, calls `Documents.freezeForSend(personaId)`
        from `personas/index.ts` first, which freezes each non-empty Document whose draft differs
        from its latest Version and returns the ids, then records them (ADR-0044 rule 4: a
-       failure leaves an unused Version). Back to `saved` clears them; changing the Persona
+       failure leaves an unused Version). `Documents.layer` joins personas' `PersonasServices`,
+       which `server.ts` provides to applications, so no Ticket changes `server.ts`, an Owner
+       path (prepared by hand, 2026-11-30). Back to `saved` clears them; changing the Persona
        later doesn't. No Persona, or sent before 5b: no documents recorded.
      - **Web:** `/personas/$id/documents/$kind`, linked from the Persona page: a `TextArea` and
        a preview side by side (stacked on a phone), autosaved after a pause, offering a reload
        on `DraftChanged`; Save version, the history, a read-only Version with Copy to draft
        behind a confirm, and Download PDF (the browser's print of the one template). The
-       application page lists its sent documents, each opened read-only with its PDF.
+       application page lists its sent documents, each opened read-only with its PDF. One
+       component renders a Document, for the preview and the print alike: `markdown-it` with
+       raw HTML, images and linkify off and links printed as their text, since the page's
+       `img-src` allows any `https:` image and a Document must load nothing from elsewhere
+       (ADR-0081). It sets its output with `dangerouslySetInnerHTML`, which is safe only
+       because of that configuration, kept in that one place.
    - **5c. Forks and comparing Versions**: an Application's tailored copy of a Version
      (ADR-0042), a diff between two Versions or a Fork and its Version, and what an unsent
      Application will send.
