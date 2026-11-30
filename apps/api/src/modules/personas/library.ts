@@ -148,12 +148,14 @@ const make = <A, NotFound, NameTaken, TooMany>(
     ) =>
       locked(userId, (tx) =>
         Effect.gen(function* () {
+          // Stryker disable ObjectLiteral: only whether a row comes back is read, and selecting no columns still returns the row
           const [owned] = yield* tx
             .select({ id: table.id })
             .from(table)
             .where(ownedBy(userId, id))
             .pipe(Effect.orDie);
 
+          // Stryker restore ObjectLiteral
           if (!owned) return yield* Effect.fail(errors.notFound());
 
           yield* change(tx);
@@ -188,6 +190,7 @@ const make = <A, NotFound, NameTaken, TooMany>(
               .pipe(Effect.orDie);
 
             // Archived entries count: they're never deleted, so they'd otherwise grow without bound.
+            // Stryker disable next-line OptionalChaining: count(*) without group by always returns one row
             if ((owned?.count ?? 0) >= config.max) return yield* Effect.fail(errors.tooMany());
 
             const [created] = yield* tx
