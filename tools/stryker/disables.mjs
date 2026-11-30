@@ -20,6 +20,8 @@
 //     on the file as it is and with them switched off. It parses the file; it runs none of it.
 //   node disables.mjs claims <disables JSON> <hidden.json>
 //     Prints JSON: each comment with the mutants it hides, for the verifier's prompt.
+//   node disables.mjs ranges <file> <hidden.json>
+//     Prints Stryker's `--mutate` value for the check's runs: the lines of each hidden mutant.
 //   node disables.mjs check <mutation.json> <file> <disables JSON> <hidden.json>
 //     Passes when every hidden mutant is within its comment's lines, every comment hides at least
 //     one, and all of them survive. Exits 1 if not.
@@ -217,6 +219,21 @@ export function claims(disables, hiddenMutants) {
   }));
 }
 
+/**
+ * What the check's Stryker runs mutate: the lines of each mutant the comments hide, which `check`
+ * reads, rather than the whole file. Stryker keeps a mutant only when it lies wholly within a range,
+ * so each range spans its mutant's lines. A file of static mutants reruns every test for each one:
+ * all of an API file's took longer than the step allows (#360). None hidden, the whole file.
+ * @returns {string} Stryker's `--mutate` value.
+ */
+export function ranges(file, hiddenMutants) {
+  const spans = new Set(
+    hiddenMutants.map((m) => `${file}:${m.location.start.line}-${m.location.end.line}`),
+  );
+
+  return spans.size > 0 ? [...spans].join(',') : file;
+}
+
 const describe = (d) => (d.end === undefined ? `line ${d.line}` : `lines ${d.line}-${d.end}`);
 
 /**
@@ -327,6 +344,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     console.log(
       JSON.stringify(claims(JSON.parse(disables), JSON.parse(readFileSync(hiddenPath, 'utf8')))),
     );
+  } else if (command === 'ranges' && args.length === 2) {
+    const [file, hiddenPath] = args;
+
+    console.log(ranges(file, JSON.parse(readFileSync(hiddenPath, 'utf8'))));
   } else if (command === 'check' && args.length === 4) {
     const [reportPath, file, disables, hiddenPath] = args;
 
@@ -343,7 +364,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     if (!passed) process.exitCode = 1;
   } else {
     console.error(
-      'usage: disables.mjs find <app> <file> <base> | neutralize <app> <file> <line>... | hidden <app> <file> <line>... | claims <json> <hidden> | check <report> <file> <json> <hidden>',
+      'usage: disables.mjs find <app> <file> <base> | neutralize <app> <file> <line>... | hidden <app> <file> <line>... | claims <json> <hidden> | ranges <file> <hidden> | check <report> <file> <json> <hidden>',
     );
     process.exitCode = 2;
   }
