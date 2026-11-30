@@ -6,6 +6,7 @@ import type { Policy } from './policy.ts';
 import type { RunKind } from './run-name.ts';
 import type {
   BatchState,
+  BlockerState,
   CheckState,
   Fact,
   FinishedRun,
@@ -370,8 +371,14 @@ function beforePullRequest(context: Context, ticket: TicketState): Pending {
     );
   }
 
+  // A Blocker merged into this Ticket's own Batch is done: they deploy together (ADR-0082).
+  const inBatch = (blocker: BlockerState): boolean =>
+    blocker.status === 'merged' && blocker.batch !== null && blocker.batch === ticket.batch?.spec;
+
   const waitingOn = blockers.filter(
-    (blocker) => blocker.status === 'open' || !blocker.deployed.known || !blocker.deployed.value,
+    (blocker) =>
+      !inBatch(blocker) &&
+      (blocker.status === 'open' || !blocker.deployed.known || !blocker.deployed.value),
   );
 
   if (waitingOn.length > 0) {
@@ -821,7 +828,8 @@ function review(
 
 /**
  * A reviewed Ticket's pull request into its Batch branch: the batch merger merges it there once its
- * gates pass on this head (ADR-0082), and hands it over itself when one doesn't.
+ * gates pass on this head (ADR-0082), and hands it over itself when one doesn't. Still open after
+ * a run, it gets one more, then the Ticket is handed over.
  */
 function mergeIntoBatch(
   context: Context,
@@ -831,9 +839,10 @@ function mergeIntoBatch(
 ): Decision {
   const { number, at } = context.state;
   const sha = short(head);
-  const ran = taken(context, 'batch-merge', head, reviewedAt).at(-1);
+  const ran = taken(context, 'batch-merge', head, reviewedAt);
+  const last = ran.at(-1);
 
-  if (ran === undefined) {
+  if (last === undefined) {
     return start(
       number,
       'reviewed',
@@ -842,12 +851,23 @@ function mergeIntoBatch(
     );
   }
 
-  const minutes = minutesBetween(ran.createdAt, at);
+  const minutes = minutesBetween(last.createdAt, at);
+
+  // A run that only waited (GitHub still working out mergeability, a run cancelled while queued)
+  // gets one more.
+  if (minutes > context.policy.stale.batchMerge && ran.length < 2) {
+    return start(
+      number,
+      'reviewed',
+      { executor: 'batch-merge', head, attempt: null },
+      `The batch merger ran on ${sha} and the pull request is still open ${minutes} minutes later, so the factory starts it once more to merge it into ${pr.base}.`,
+    );
+  }
 
   if (minutes > context.policy.stale.batchMerge) {
     return handOver(
       number,
-      `The batch merger ran on ${sha} and the pull request is still open ${minutes} minutes later, so it is yours: read its run, merge it into ${pr.base} or fix what stopped it, then remove \`needs-human\`.`,
+      `The batch merger ran twice on ${sha} and the pull request is still open ${minutes} minutes later, so it is yours: read its runs, merge it into ${pr.base} or fix what stopped it, then remove \`needs-human\`.`,
     );
   }
 
@@ -855,6 +875,43 @@ function mergeIntoBatch(
     number,
     'reviewed',
     `The batch merger has run on ${sha}, and the factory waits for it to merge into ${pr.base}.`,
+  );
+}
+
+/**
+ * A Ticket whose pull request merged into its Batch branch while it's still open: the Owner merged
+ * it after a hand-over. The batch merger records the merge (ADR-0088), and once more if a run left
+ * it open. Past that it waits for the Owner to run the batch merger by hand, which
+ * `needs-human` would stop, so it isn't handed over.
+ */
+function recordBatchMerge(context: Context, pr: PullRequestState, commit: string): Decision {
+  const { number, at } = context.state;
+  const sha = short(commit);
+  const ran = taken(context, 'batch-merge', commit, EVER);
+  const last = ran.at(-1);
+  const minutes = last === undefined ? null : minutesBetween(last.createdAt, at);
+
+  if (minutes === null || (minutes > context.policy.stale.batchMerge && ran.length < 2)) {
+    return start(
+      number,
+      'merged',
+      { executor: 'batch-merge', head: commit, attempt: null },
+      `Its pull request merged into ${pr.base} as ${sha} and it is still open, so the factory starts the batch merger to record the merge and close it.`,
+    );
+  }
+
+  if (minutes > context.policy.stale.batchMerge) {
+    return wait(
+      number,
+      'merged',
+      `The batch merger ran ${ran.length} times to record its merge into ${pr.base} as ${sha} and it is still open, so it is yours: read those runs, fix what stopped them, then run the batch merger yourself (Batch merger, Run workflow: name \`batch-merge #${number} ${sha}\`, kind \`batch-merge\`, item ${number}, sha ${commit}).`,
+    );
+  }
+
+  return wait(
+    number,
+    'merged',
+    `The batch merger has run to record its merge into ${pr.base} as ${sha}, and the factory waits for it to close it.`,
   );
 }
 
@@ -1184,6 +1241,12 @@ function core(context: Context, ticket: TicketState | null, pr: PullRequestState
     if (!intoBatch(pr)) return settled(merged(context, held, pr.merged));
 
     if (held) return settled(wait(number, 'needs-human', HELD));
+
+    // Merged by the Owner after a hand-over, so nothing has recorded it: the batch merger posts the
+    // marked comment naming its merge commit and closes the Ticket, as when it merges (ADR-0088).
+    if (ticket !== null && ticket.open) {
+      return settled({ ...recordBatchMerge(context, pr, pr.merged.commit), batched: true });
+    }
 
     // Its Batch carries it from here: no deploy to wait for, and no slot to hold (ADR-0082).
     return settled({

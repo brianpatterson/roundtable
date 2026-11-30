@@ -201,7 +201,7 @@ jobs:
 
       - name: Implement
         id: claude
-        uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         env:
           # Commands the agent runs get no Anthropic credentials and no OIDC or runtime tokens
           # (ADR-0029); `gh` keeps its token. Requires ./.github/actions/isolate-agent. It also
@@ -380,7 +380,8 @@ jobs:
             .github/factory/takedown-report-quotes.sh .github/factory/explain-failure.sh \
             .github/factory/flag-suspicious.sh .github/factory/takedown-credentials.sh \
             .github/factory/protected-changes.sh .github/factory/merge-main.sh \
-            .github/factory/claude-app-token.sh "$RUNNER_TEMP/"
+            .github/factory/claude-app-token.sh .github/factory/clean-merge.sh \
+            .github/factory/batch-merge.sh .github/factory/merge-gates.sh "$RUNNER_TEMP/"
           mkdir -p "$RUNNER_TEMP/user-report"
       # The ticket as the label path's agent sees it: the title, the description, and comments from
       # the owner and from github-actions[bot] (the reviewer, the dispatcher); nobody else's.
@@ -435,6 +436,24 @@ jobs:
           PROMPT: ${{ runner.temp }}/implementer.md
         run: '"$RUNNER_TEMP/fetch-report.sh"'
       - uses: ./.github/actions/isolate-agent
+      # A Ticket of a Spec whose Batch branch exists builds into it (ADR-0082): the agent starts
+      # there, merges it rather than main, and its pull request goes into it. Which Spec comes from
+      # GitHub's parent link, never from the ticket's text, read by main's batch merger so the two
+      # can't disagree; with no branch, it builds into main.
+      - name: Start from the Ticket's Batch branch, if it has one
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          spec=$("$RUNNER_TEMP/batch-merge.sh" spec "$ISSUE")
+          base=main
+          if [ -n "$spec" ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/batch/$spec" >/dev/null 2>&1; then
+            base=batch/$spec
+            git fetch -q --no-tags origin "+refs/heads/$base:refs/remotes/origin/$base"
+            git checkout -q --detach "origin/$base"
+          fi
+          echo "base=$base" >>"$GITHUB_OUTPUT"
+          echo "Building #$ISSUE into $base."
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # No dependency cache here (ADR-0030), as in implement.
       - uses: actions/setup-node@v7
@@ -449,7 +468,7 @@ jobs:
 
       - name: Implement
         id: claude
-        uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' # ADR-0029, as in implement
         with:
@@ -459,8 +478,8 @@ jobs:
           allowed_bots: github-actions[bot]
           prompt: |
             The dispatcher started you on issue #${{ env.ISSUE }} (ADR-0047). The ticket is in
-            .factory/ticket.md. Follow "Started by the dispatcher" in your instructions and return
-            the structured output.
+            .factory/ticket.md. Your base branch is `${{ steps.base.outputs.base }}`. Follow
+            "Started by the dispatcher" in your instructions and return the structured output.
           # As in implement: the timeout is the real limit.
           claude_args: >-
             --model claude-opus-5-5
@@ -541,6 +560,8 @@ jobs:
           HEADS: ${{ steps.published.outputs.heads }}
           REPORT: ${{ steps.report.outputs.fetched }}
           DESCRIPTION: ${{ runner.temp }}/report-guard/description.txt
+          # main, or the Batch branch it was built into (ADR-0082).
+          BASE: ${{ steps.base.outputs.base || 'main' }}
         run: |
           outcome=$(jq -r '.outcome // "failed"' <<<"${RESULT:-{\}}")
           summary=$(jq -r --arg why "${REASON:-}" '.summary // ("The implementer stopped without a summary" + (if $why == "" then "" else ": " + $why end) + ". See the run log.")' <<<"${RESULT:-{\}}")
@@ -555,7 +576,7 @@ jobs:
             if [[ "$head" != "claude/issue-$ISSUE-"* ]]; then
               reason="pushed \`$head\`, which isn't one of this ticket's branches"
             else
-              "$RUNNER_TEMP/protected-changes.sh" main "$head" >/dev/null || code=$?
+              "$RUNNER_TEMP/protected-changes.sh" "$BASE" "$head" >/dev/null || code=$?
               case "$code" in
                 0) ;;
                 1) reason="changed \`.github/\`, \`.claude/\` or \`CLAUDE.md\` on \`$head\`, which the implementer may not touch" ;;
@@ -570,7 +591,9 @@ jobs:
             fi
           done
 
-          # Never publish what looks like a credential (ADR-0029), or a user's report (ADR-0041).
+          # Never publish what looks like a credential (ADR-0029), or a user's report (ADR-0041). Every
+          # comment below opens with fixed text before the agent's, so none can open with a marker the
+          # factory reads as a step it took (a review, a merge into a Batch).
           if ! "$RUNNER_TEMP/guard-secrets.sh" <<<"$summary"; then
             summary="The implementer's answer was withheld because it matched a credential pattern. See the run, and rotate the credential."
           elif [ "$REPORT" = true ] && ! "$RUNNER_TEMP/guard-report-text.sh" "$DESCRIPTION" <<<"$summary" >/dev/null; then
@@ -581,18 +604,18 @@ jobs:
           # shellcheck disable=SC2016 # backticks are Markdown
           needs_info() {
             gh issue edit "$ISSUE" --remove-label ready --remove-label building --add-label needs-info
-            body=$(printf '%s\n\n<sub>[Run](%s). Answer, then label it `ready` again. ADR-0047.</sub>\n' \
+            body=$(printf '**The implementer stopped:**\n\n%s\n\n<sub>[Run](%s). Answer, then label it `ready` again. ADR-0047.</sub>\n' \
               "$summary" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
             gh issue comment "$ISSUE" --body "$body"
             exit 0
           }
           [ "$outcome" = built ] && [ -n "$branch" ] || needs_info
-          compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$branch" 2>/dev/null) || needs_info
+          compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$branch" 2>/dev/null) || needs_info
           [ "$(echo "$compare" | jq .ahead_by)" -gt 0 ] || needs_info
 
           if [ "$(gh pr list --head "$branch" --state all --json number --jq length)" = 0 ]; then
             body=$(printf 'Closes #%s\n\nThe implementer pushed this branch but did not open the pull request. **CI has not run: close and reopen this PR to start it.**' "$ISSUE")
-            gh pr create --base main --head "$branch" --title "$(gh issue view "$ISSUE" --json title --jq .title)" --body "$body" --label factory --draft
+            gh pr create --base "$BASE" --head "$branch" --title "$(gh issue view "$ISSUE" --json title --jq .title)" --body "$body" --label factory --draft
           fi
 
           # Built: what the agent would have said in its closing comment, after the same guards. On a
@@ -600,7 +623,7 @@ jobs:
           # and what was found belongs in the pull request.
           pr=$(gh pr list --head "$branch" --state all --json number --jq '.[0].number')
           [ "$REPORT" != true ] || summary="Opened the pull request: #$pr"
-          gh issue comment "$ISSUE" --body "$(printf '%s\n\n<sub>Pull request #%s, from [this run](%s). ADR-0047.</sub>\n' \
+          gh issue comment "$ISSUE" --body "$(printf '**The implementer:**\n\n%s\n\n<sub>Pull request #%s, from [this run](%s). ADR-0047.</sub>\n' \
             "$summary" "$pr" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
           echo "branch=$branch" >>"$GITHUB_OUTPUT"
 
@@ -612,7 +635,8 @@ jobs:
       # takes (ADR-0058). Pushed with a fresh Claude App token, so CI and the reviewer run on the
       # merge (ADR-0072). Nothing from the branch runs: no checkout action, only git's merge.
       - name: Merge main if only the factory's own files changed there
-        if: always() && steps.result.outputs.branch != ''
+        # Not into a Batch branch: the batch merger merges main into the Batch itself (ADR-0082).
+        if: always() && steps.result.outputs.branch != '' && (steps.base.outputs.base || 'main') == 'main'
         # A push that fails leaves a pull request behind main, which may merge (ADR-0035): the
         # error is annotated, and the steps below still run.
         continue-on-error: true
@@ -802,7 +826,7 @@ jobs:
       - name: Fix CI
         if: steps.current.outputs.stale != 'true'
         id: claude
-        uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' # ADR-0029, as in the implement job
         with:
@@ -947,7 +971,7 @@ jobs:
 
       - name: Answer
         id: claude
-        uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' # ADR-0029, as in implement
         with:
@@ -993,8 +1017,9 @@ jobs:
           NUMBER: ${{ env.PR }}
         run: '"$RUNNER_TEMP/flag-suspicious.sh"'
 
-      # Deterministic: the agent's reply, after the secret guard. Needing a human labels the pull
-      # request, so the Conductor hands it over rather than answering again.
+      # Deterministic: the agent's reply, after the secret guard, behind fixed text so it can't open
+      # with a marker the factory reads (a review). Needing a human labels the pull request, so the
+      # Conductor hands it over rather than answering again.
       - name: Post the reply
         if: always() && steps.denials.outputs.suspicious != 'true'
         env:
@@ -1008,7 +1033,7 @@ jobs:
             summary="The reply was withheld because it matched a credential pattern. See [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), and rotate the credential."
             outcome=needs-human
           fi
-          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "$summary"
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "$(printf '**Claude:**\n\n%s' "$summary")"
           [ "$outcome" = "done" ] || gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --add-label needs-human
 
       - name: Take down anything that looks like a credential

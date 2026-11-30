@@ -1,0 +1,7 @@
+# actionlint 1.7.12 (the newest) still knows create-github-app-token's inputs from before v3,
+# which added `client-id` and made `app-id` optional and deprecated. Drop this once it catches up.
+paths:
+  .github/workflows/batch-merge.yml:
+    ignore:
+      - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
+      - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'

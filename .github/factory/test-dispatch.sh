@@ -140,6 +140,21 @@ jq '.data.repository.issue.number = 53 | .data.repository.issue.closedByPullRequ
   "$work/issue-21.json" >"$work/issue-53.json"
 issue 52 CLOSED '["mutation","ready","building"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions),$(labeled $t building github-actions),$(jq -c '.nodes[0]' <<<"$(closed_by new)")]" '[]' '[]' github-actions
 issue 14 CLOSED '["building"]' "[$(labeled $t building github-actions),$(jq -c '.nodes[0]' <<<"$(closed_by new)")]" '[]'
+# Batches (ADR-0082): #60 is a sub-issue of Spec #70, blocked by #61, which the batch merger closed
+# merged into batch/70; #62, of the same Spec, by #63, merged into another Batch's branch, not yet
+# deployed; #64 by #65, closed by hand with no merger's comment, which still reads as unmerged.
+squash=cccccccccccccccccccccccccccccccccccccccc
+merged_into() { # merged_into <number> <spec>: a blocker the batch merger closed
+  jq -n --argjson n "$1" --arg b "$(printf '<!-- factory-batch-merged -->\nMerged into batch/%s as %s, from #9.' "$2" "$squash")" \
+    '{number:$n,state:"CLOSED",timelineItems:{nodes:[{__typename:"ClosedEvent",closer:null}]},
+      comments:{nodes:[{author:{login:"someone"},body:"<!-- factory-batch-merged -->\nMerged into batch/70 as x"},{author:{login:"github-actions"},body:$b}]}}'
+}
+issue 60 OPEN '["ready"]' "[$(labeled $t ready o)]" "[$(merged_into 61 70)]"
+issue 62 OPEN '["ready"]' "[$(labeled $t ready o)]" "[$(merged_into 63 80)]"
+issue 64 OPEN '["ready"]' "[$(labeled $t ready o)]" '[{"number":65,"state":"CLOSED","timelineItems":{"nodes":[{"__typename":"ClosedEvent","closer":null}]},"comments":{"nodes":[]}}]'
+for n in 60 62 64; do
+  jq '.data.repository.issue.parent = {number: 70}' "$work/issue-$n.json" >"$work/parent.json" && mv "$work/parent.json" "$work/issue-$n.json"
+done
 echo '[{"headSha":"dep"}]' >"$work/deploy.json"
 echo '[{"number":10},{"number":11},{"number":12},{"number":13},{"number":17}]' >"$work/ready.json"
 echo '[{"number":14}]' >"$work/building.json"
@@ -161,6 +176,10 @@ fake_gh <<'ROUTES'
   "api repos/o/r/compare/"*) echo behind ;;
 ROUTES
 run() { FAIL_COMMENT=${FAIL_COMMENT:-none} FAIL_READ=${FAIL_READ:-none} FAIL_DISPATCH=${FAIL_DISPATCH:-none} GH=$work/gh GITHUB_REPOSITORY=o/r "$here/dispatch.sh" "$@" 2>&1; }
+
+expect "a blocker merged into the ticket's own Batch is done" '[{"number":61,"open":false,"closed":"deployed","active":false,"held":null}]' "$(run --state 60 | jq -c .blockers)"
+expect "one merged into another Batch waits for its squash commit to deploy" '"merged"' "$(run --state 62 | jq -c '.blockers[0].closed')"
+expect "one closed by hand is still unmerged" '"unmerged"' "$(run --state 64 | jq -c '.blockers[0].closed')"
 
 # #14 is merged but not deployed, so it's in flight: #10 would start but queues behind it.
 output=$(DRY_RUN=true run)

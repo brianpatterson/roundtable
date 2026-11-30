@@ -93,10 +93,12 @@ if [ "${1:-}" = --one ]; then
       '{status, conclusion, attempt, age: $age}' <<<"$ci")
   fi
 
-  # The reviewer's one comment names the commit it reviewed (review.yml).
+  # The reviewer's one comment, the first the workflow opened with the marker (post-review.sh edits
+  # that one, and the mergers read it, merge-gates.sh), names the commit it reviewed (review.yml).
   review=$("$GH" api "repos/$repo/issues/$number/comments" --paginate \
-    --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"<!-- factory-review -->\")) and (.body | contains(\"$sha\")))
-          | {verdict: (if (.body | startswith(\"<!-- factory-review -->\\n### Factory review: ✅ Ready for you\")) then \"ready\" else \"changes\" end), updated: .updated_at}" | tail -1)
+    --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"<!-- factory-review -->\")))
+          | {verdict: (if (.body | startswith(\"<!-- factory-review -->\\n### Factory review: ✅ Ready for you\")) then \"ready\" else \"changes\" end), updated: .updated_at, sha: (.body | contains(\"$sha\"))}" |
+    jq -sc 'first // empty | select(.sha) | del(.sha)')
   review_state=null
   if [ -n "$review" ]; then
     review_state=$(jq -c --argjson age "$(minutes_since "$(jq -r .updated <<<"$review")")" \

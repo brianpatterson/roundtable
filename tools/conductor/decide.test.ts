@@ -66,6 +66,7 @@ const blocker = (number: number, patch: Partial<BlockerState> = {}): BlockerStat
   deployed: known(false),
   held: null,
   labels: ['ready'],
+  batch: null,
   ...patch,
 });
 
@@ -1300,6 +1301,22 @@ describe('a Batch (ADR-0082)', () => {
 });
 
 describe('a Ticket in a Batch (ADR-0082)', () => {
+  test('a Blocker merged into its own Batch is done; one merged into another waits for that Batch to deploy', () => {
+    const withBlocker = (patch: Partial<BlockerState>) =>
+      withTicket({
+        batch: { spec: 50, branch: HEAD },
+        blockers: known([blocker(3, { status: 'merged', deployed: known(false), ...patch })]),
+      });
+
+    expect(withBlocker({ batch: 50 }), 'building: start build');
+
+    const other = one(withBlocker({ batch: 60 }));
+
+    assert.equal(outcome(other), 'waiting: nothing');
+    assert.match(other.reason, /blocked by #3, until each is merged and Deployed/);
+    expect(withBlocker({ batch: 60, deployed: known(true) }), 'building: start build');
+  });
+
   const intoBatch = (patch: Partial<PullRequestState> = {}, rest: Partial<WorkItemState> = {}) =>
     onPr({ base: 'batch/50', ...patch }, rest);
 
@@ -1319,21 +1336,35 @@ describe('a Ticket in a Batch (ADR-0082)', () => {
     expect(intoBatch({ review: known({ ...ready, minor: 2 }) }), 'reworking: start rework');
   });
 
-  test('the batch merger runs once on a head, and the Ticket is handed over when its pull request stays open', () => {
+  test('the batch merger runs on a head once, once more if its pull request stays open, then the Ticket is handed over', () => {
     expect(
       intoBatch({}, { runs: known(runs({ finished: [finished('batch-merge', 3)] })) }),
       'reviewed: nothing',
     );
 
-    const stuck = one(
+    const again = one(
       intoBatch(
         { review: known({ ...ready, at: ago(60) }) },
         { runs: known(runs({ finished: [finished('batch-merge', 40)] })) },
       ),
     );
 
+    assert.equal(outcome(again), 'reviewed: start batch-merge');
+    assert.match(again.reason, /starts it once more/);
+
+    const stuck = one(
+      intoBatch(
+        { review: known({ ...ready, at: ago(100) }) },
+        {
+          runs: known(
+            runs({ finished: [finished('batch-merge', 80), finished('batch-merge', 40)] }),
+          ),
+        },
+      ),
+    );
+
     assert.equal(outcome(stuck), 'needs-human: hand-over');
-    assert.match(stuck.reason, /batch merger ran/);
+    assert.match(stuck.reason, /batch merger ran twice/);
   });
 
   test("a conflict with its Batch branch is the Owner's: the resolver merges only main", () => {
@@ -1344,10 +1375,21 @@ describe('a Ticket in a Batch (ADR-0082)', () => {
   });
 
   test("merged into its Batch branch, it frees the build slot and isn't handed over waiting for a deploy", () => {
-    const merged = intoBatch({
-      status: 'merged',
-      merged: { at: ago(500), commit: 'c0ffee1234567', deployed: known(false) },
-    });
+    const merged = intoBatch(
+      {
+        status: 'merged',
+        merged: { at: ago(500), commit: 'c0ffee1234567', deployed: known(false) },
+      },
+      {
+        ticket: known(
+          building({
+            open: false,
+            labels: ['ready'],
+            closed: { merged: true, commit: 'c0ffee1234567', at: ago(499), deployed: known(false) },
+          }),
+        ),
+      },
+    );
 
     const next = item({ number: 12, ticket: known(ticket({ number: 12 })) });
     const [mergedDecision, nextDecision] = all([merged, next]);
@@ -1356,5 +1398,54 @@ describe('a Ticket in a Batch (ADR-0082)', () => {
     assert.equal(mergedDecision?.batched, true);
     assert.match(mergedDecision?.reason ?? '', /Deployed when its Batch is/);
     assert.equal(nextDecision && outcome(nextDecision), 'building: start build');
+  });
+
+  test('merged into its Batch branch by the Owner, still open: the batch merger records the merge, once more if it stays open', () => {
+    // The Owner's merge after a hand-over: its merge commit is what the batch merger records.
+    const handMerged = (rest: Partial<WorkItemState> = {}) =>
+      intoBatch(
+        { status: 'merged', merged: { at: ago(90), commit: HEAD, deployed: known(false) } },
+        rest,
+      );
+
+    const decision = one(handMerged());
+
+    assert.equal(outcome(decision), 'merged: start batch-merge');
+    assert.deepEqual(decision.action, {
+      type: 'start',
+      executor: 'batch-merge',
+      item: 10,
+      head: HEAD,
+      attempt: null,
+      minor: false,
+    });
+    assert.equal(decision.batched, true);
+    assert.match(decision.reason, /record the merge and close it/);
+
+    expect(
+      handMerged({ runs: known(runs({ finished: [finished('batch-merge', 3)] })) }),
+      'merged: nothing',
+    );
+    expect(
+      handMerged({ runs: known(runs({ finished: [finished('batch-merge', 40)] })) }),
+      'merged: start batch-merge',
+    );
+
+    // Twice and still open: the Owner runs it by hand, which `needs-human` would stop.
+    const stuck = one(
+      handMerged({
+        runs: known(runs({ finished: [finished('batch-merge', 80), finished('batch-merge', 40)] })),
+      }),
+    );
+
+    assert.equal(outcome(stuck), 'merged: nothing');
+    assert.match(stuck.reason, /run the batch merger yourself/);
+    assert.match(stuck.reason, new RegExp(`name \`batch-merge #10 ${SHA7}\``));
+
+    // Still handed over: it waits for the Owner to remove `needs-human`.
+    expect(
+      handMerged({ ticket: known(building({ held: 'needs-human' })) }),
+      'needs-human: nothing',
+    );
   });
 });

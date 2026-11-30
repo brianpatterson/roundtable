@@ -117,10 +117,12 @@ query='query($owner: String!, $name: String!, $number: Int!) {
         }
       }
       closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number } }
+      parent { number }
       blockedBy(first: 50) {
         nodes {
           number
           state
+          comments(last: 100) { nodes { author { login } body } }
           labels(first: 50) { nodes { name } }
           closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { nodes { number } }
           timelineItems(itemTypes: [CLOSED_EVENT], last: 1) {
@@ -173,7 +175,14 @@ gather() {
        answered: (($labels | index("needs-info")) != null and $answered),
        building: (if ($labels | index("building")) != null
                   then {age: (if $building != null then age($building.createdAt) else 0 end), has_pr: ($i.closedByPullRequestsReferences.nodes | length > 0)} else null end),
+       spec: ($i.parent.number // null),
        blockers: [$i.blockedBy.nodes[] | {number, open: (.state == "OPEN"), sha: (.timelineItems | sha),
+         # The batch merger closed it, merged into its Batch branch (ADR-0082): its comment names the
+         # Batch and the squash commit.
+         merge: ([(.comments.nodes // [])[] | select((.author.login // "") == "github-actions")
+                  | .body | split("\n") | select(.[0] == "<!-- factory-batch-merged -->") | .[1]
+                  | capture("^Merged into batch/(?<spec>[1-9][0-9]*) as (?<commit>[0-9a-f]{40})\\b")
+                  | {spec: (.spec | tonumber), commit}] | last),
          active: (([(.labels.nodes // [])[].name] | any(. == "ready" or . == "building"))
                   or ((.closedByPullRequestsReferences.nodes // []) | length > 0)),
          held: ([(.labels.nodes // [])[].name] as $l
@@ -186,16 +195,24 @@ gather() {
   if [ "$(jq -r .open <<<"$state")" = false ]; then
     closed="\"$(closed_state "$(jq -r .sha <<<"$state")")\""
   fi
-  local blockers='[]' blocker
+  local blockers='[]' blocker spec
+  spec=$(jq -r '.spec // empty' <<<"$state")
   while read -r blocker; do
     [ -n "$blocker" ] || continue
     local b_closed=null
     if [ "$(jq -r .open <<<"$blocker")" = false ]; then
-      b_closed="\"$(closed_state "$(jq -r .sha <<<"$blocker")")\""
+      if [ -n "$(jq -r .sha <<<"$blocker")" ] || [ "$(jq -r .merge <<<"$blocker")" = null ]; then
+        b_closed="\"$(closed_state "$(jq -r .sha <<<"$blocker")")\""
+      elif [ "$(jq -r .merge.spec <<<"$blocker")" = "$spec" ]; then
+        # Merged into this ticket's own Batch: done, since they deploy together (ADR-0082).
+        b_closed='"deployed"'
+      else
+        b_closed="\"$(closed_state "$(jq -r .merge.commit <<<"$blocker")")\""
+      fi
     fi
     blockers=$(jq -c --argjson b "$blocker" --argjson c "$b_closed" '. + [{number: $b.number, open: $b.open, closed: $c, active: $b.active, held: $b.held}]' <<<"$blockers")
   done < <(jq -c '.blockers[]' <<<"$state")
-  jq -c --argjson closed "$closed" --argjson blockers "$blockers" '.closed = $closed | .blockers = $blockers | del(.sha)' <<<"$state"
+  jq -c --argjson closed "$closed" --argjson blockers "$blockers" '.closed = $closed | .blockers = $blockers | del(.sha, .spec)' <<<"$state"
 }
 
 # Posts a comment that starts with the marker, unless the dispatcher's latest comment on the issue

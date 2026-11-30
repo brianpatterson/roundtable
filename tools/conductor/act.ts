@@ -25,20 +25,18 @@ import type { PullRequestState, TicketState, WorkItemState } from './state.ts';
 /**
  * The workflow each kind of Executor is started through, by `workflow_dispatch` on `main`, with the
  * inputs `item`, `kind`, `sha`, `attempt` and `name` (README.md). The Owner's wiring must match it.
- * `null` for a kind whose workflow isn't wired yet: the batch merger's, until `batch-merge.yml`
- * exists (ADR-0082), so `act` refuses to start one.
  */
-export const WORKFLOWS: Readonly<Record<RunKind, string | null>> = {
+export const WORKFLOWS: Readonly<Record<RunKind, string>> = {
   build: 'factory.yml',
   'ci-fix': 'factory.yml',
   review: 'review.yml',
   rework: 'rework.yml',
   conflict: 'resolve-conflicts.yml',
   mention: 'factory.yml',
-  'batch-open': null,
-  'batch-merge': null,
-  'batch-update': null,
-  'batch-pr': null,
+  'batch-open': 'batch-merge.yml',
+  'batch-merge': 'batch-merge.yml',
+  'batch-update': 'batch-merge.yml',
+  'batch-pr': 'batch-merge.yml',
 };
 
 /** The states in which a Ticket is labeled `building`: from its build until it's Deployed. */
@@ -369,17 +367,6 @@ function actionWrites(plan: Plan, undo: Write | null): Write[] {
 
   if (action.type === 'start') {
     const workflow = WORKFLOWS[action.executor];
-
-    if (workflow === null) {
-      return [
-        {
-          item,
-          what: `start the ${action.executor} Executor for #${action.item}`,
-          request: { refused: `no workflow is wired for the ${action.executor} Executor yet` },
-          undo,
-        },
-      ];
-    }
 
     const inputs = {
       item: String(action.item),

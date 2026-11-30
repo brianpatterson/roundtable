@@ -301,11 +301,16 @@ Building blocks, in order:
       the switch `FACTORY_BATCHES`. Built by hand rather than as a factory Spec (2026-11-29): half
       of it is under `.github/`, which the factory can't write, and the checks that keep the
       Conductor and its wiring in step would have split the factory's tickets around the Owner's.
-      In order: ✅ the Conductor's batch states (behind the switch, no `batch-merge.yml` yet), the
-      Executor and its wiring (`batch-merge.yml`, the Owner's paths, the guard, `factory.yml`'s
-      base branch, `dispatch.sh --verify` and the Blockers in a Batch, `act`'s table), the
-      Owner's setup (the App, its environment, the ruleset), then Phase 4 step 5b as the first
-      Batch.
+      In order: ✅ the Conductor's batch states (behind the switch); ✅ the Executor and its
+      wiring (`batch-merge.yml`, the Owner's paths, the guard, `factory.yml`'s base branch,
+      `dispatch.sh --verify` and the Blockers in a Batch, `act`'s table); Retro and the
+      architecture review on the Batch branch (`select-retro.sh` counting batch-merged Tickets as
+      built, `batch-merge.sh`'s `pr` step starting `retro.yml` by `workflow_dispatch`, since a close
+      made with the job's token starts no workflow, Retro leaving a Batch's Spec for its pull
+      request to close, `gather-retro.sh` finding each Ticket's pull request from the batch
+      merger's comment, and `architecture.yml` taking the Batch branch's ref); the Owner's setup
+      (the App, its environment, the ruleset; the Conductor README's "Switching batches on"), then
+      Phase 4 step 5b as the first Batch.
 
 ## Phase 4: The job-search workflow
 

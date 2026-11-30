@@ -935,9 +935,18 @@ test('what gather reads, observe reads', async () => {
         deployed: { known: true, value: true },
         held: null,
         labels: [],
+        batch: null,
       },
     ],
   });
+  // A Blocker's own comments are read for the batch merger's, and only the factory's markers kept.
+  assert.deepEqual(
+    new Read(readable(await gather(fakeGitHub().github, options), 10).blockers, 'blockers')
+      .items()[0]
+      ?.field('comments')
+      .json(),
+    [],
+  );
   assert.ok(state.pullRequest.known && state.pullRequest.value?.checks.known);
   assert.deepEqual(state.pullRequest.known && state.pullRequest.value?.attempts, {
     known: true,

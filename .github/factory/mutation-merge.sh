@@ -45,6 +45,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
 # shellcheck source=.github/factory/claude-app-token.sh
 . "$here/claude-app-token.sh"
+# shellcheck source=.github/factory/merge-gates.sh
+. "$here/merge-gates.sh"
 repo=${GITHUB_REPOSITORY:?}
 marker='<!-- mutation-merge -->'
 # The files a Mutation pull request may change without the Owner: a module's own test files. Not
@@ -61,9 +63,6 @@ removed='\b(it|test|describe)(\.each)?\(|\bexpect\('
 # one or a block `disable`, each with a reason, and a `restore`. This reads lines one at a time; the
 # check decides whether each block `disable` has its `restore` (ADR-0084, ADR-0087). And blank lines.
 disable='^\+\s*$|^\+\s*// Stryker (disable (next-line )?(?!(?i:all)\b)[A-Za-z]+(,(?!(?i:all)\b)[A-Za-z]+)*: \S|restore (?!(?i:all)\b)[A-Za-z]+(,(?!(?i:all)\b)[A-Za-z]+)*$)'
-# The opening of a review that passed, as post-review.sh writes it.
-ready_review=$'<!-- factory-review -->\n### Factory review: ✅ Ready for you'
-passing='["success","skipped","neutral"]'
 
 trap revoke_claude_app_token EXIT
 
@@ -93,17 +92,6 @@ artifacts() {
   echo "$count"
 }
 
-# Whether the reviewer's latest comment on #$1 says ✅ Ready for commit $2. It edits one comment
-# in place (ADR-0046), so the latest is the one that counts. Fails when the read does.
-reviewed_ready() {
-  local review
-  review=$("$GH" api --paginate "repos/$repo/issues/$1/comments?per_page=100" \
-    --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- factory-review -->"))) | .body]' |
-    jq -sc 'add // [] | last // ""') || return 2
-  jq -e --arg ready "$ready_review" --arg sha "$2" 'startswith($ready) and contains("<sub>Commit " + $sha + ",")' \
-    <<<"$review" >/dev/null
-}
-
 # Tells the Owner, once per head commit, why the factory leaves this one to them.
 to_owner() {
   local number=$1 sha=$2 reason=$3 seen
@@ -119,7 +107,7 @@ The factory won't merge this Mutation pull request itself: $reason. It's yours t
 }
 
 decide() {
-  local number=$1 pr sha branch ticket state labels files outside flagged removes behind checks status review mergeable runs reports kept title source disables verified
+  local number=$1 pr sha branch ticket state labels files outside flagged removes behind checks failed status review mergeable runs reports kept title source disables verified
 
   pr=$("$GH" api "repos/$repo/pulls/$number")
   sha=$(jq -r .head.sha <<<"$pr")
@@ -197,15 +185,15 @@ decide() {
     return 0
   fi
 
-  checks=$("$GH" api --paginate "repos/$repo/commits/$sha/check-runs?per_page=100" \
-    --jq '.check_runs[] | {name, status, conclusion}' | jq -sc .)
+  checks=$(check_runs "$sha")
   if ! jq -e 'any(.name == "check") and any(.name == "mutation") and all(.status == "completed")' \
     <<<"$checks" >/dev/null; then
     say "$number" "wait (checks are still running, or CI's check and mutation haven't run)"
     return 0
   fi
-  if ! jq -e --argjson ok "$passing" 'all(.conclusion as $c | $ok | index($c) != null)' <<<"$checks" >/dev/null; then
-    say "$number" "wait (a check failed: $(jq -r --argjson ok "$passing" '[.[] | select(.conclusion as $c | $ok | index($c) == null) | .name] | join(", ")' <<<"$checks"))"
+  failed=$(failed_checks "$checks")
+  if [ -n "$failed" ]; then
+    say "$number" "wait (a check failed: $failed)"
     return 0
   fi
   if ! jq -e 'any(.name == "mutation" and .conclusion == "success")' <<<"$checks" >/dev/null; then

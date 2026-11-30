@@ -26,7 +26,22 @@ export const REVIEW_CHANGES = '<!-- factory-review-changes -->';
 /** The dispatcher's comments on a Ticket (`dispatch.sh`, ADR-0047). */
 export const DISPATCH = '<!-- factory-dispatch -->';
 
-export const MARKERS = [CI_FIX, REWORK, REWORK_MINOR, CONFLICT, REVIEW, REVIEW_CHANGES, DISPATCH];
+/**
+ * The batch merger's comment that closes a Ticket merged into its Batch branch (`batch-merge.sh`,
+ * ADR-0082); its next line is `Merged into batch/<spec> as <commit>, from #<pr>.`.
+ */
+export const BATCH_MERGED = '<!-- factory-batch-merged -->';
+
+export const MARKERS = [
+  CI_FIX,
+  REWORK,
+  REWORK_MINOR,
+  CONFLICT,
+  REVIEW,
+  REVIEW_CHANGES,
+  DISPATCH,
+  BATCH_MERGED,
+];
 
 // The Conductor's own comments (`act.ts`), which no script in `.github/factory/` writes, so they
 // aren't in `MARKERS`, and `observe` reads neither: they report, and decide nothing.
