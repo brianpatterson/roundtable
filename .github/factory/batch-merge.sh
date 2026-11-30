@@ -7,6 +7,8 @@
 #   batch-merge.sh merge <ticket> <sha>  squash-merge the Ticket's pull request into its Batch branch
 #   batch-merge.sh update <spec> <sha>   merge main into batch/<spec>, which is at <sha>
 #   batch-merge.sh pr <spec> <sha>       open the Batch pull request from batch/<spec>, at <sha>
+#   batch-merge.sh spec <ticket>         print the Spec whose Batch the Ticket is in (empty for none),
+#                                        for factory.yml to pick the build's base branch
 #
 # `merge` merges only when all of these hold on the head <sha>, read from GitHub, else the first that
 # doesn't is the reason:
@@ -16,8 +18,9 @@
 #     factory's: claude[bot]'s, from claude/issue-<ticket>-… in this repository, not a draft, not
 #     `needs-human`, still at <sha>;
 #   - it changes no Owner path (`owner-paths`, read from main beside this script);
-#   - each migration it adds is a new folder of what `drizzle-kit generate` writes, and its SQL
-#     neither changes data, grants, functions or triggers, nor touches identity's tables (ADR-0073).
+#   - each migration it adds is a new folder of what `drizzle-kit generate` writes, and no statement
+#     of its SQL changes data, grants, functions or triggers, or changes identity's tables (a foreign
+#     key to `users` only refers to one) (ADR-0073).
 #     CI's required `check` ran `check:migrations` on it, and the code of that check is an Owner
 #     path, so it was main's copy;
 #   - every check run on the head completed and passed, among them each check `main`'s rules
@@ -30,7 +33,9 @@
 # (`needs-human`, naming the files): the Owner merges it into the Batch by hand. A gate that may yet
 # pass (checks running, a moved head) leaves it for the Conductor to ask again.
 #
-# `update` hands the Batch over, naming the files, when merging main conflicts.
+# `update` hands the Batch over, naming the files, when merging main conflicts, and when main brings
+# in changes to `.github/workflows/`: GitHub refuses a push of those, even commits main already has,
+# from a token without the `workflows` permission, which the batch merger's lacks on purpose.
 #
 # Writes that must start workflows (the branch, the merges, the push, the Batch pull request) use
 # the batch merger App's token, BATCH_MERGER_TOKEN, the one token the `batch/**` ruleset lets write
@@ -42,6 +47,8 @@ set -euo pipefail
 
 GH=${GH:-gh}
 here=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=.github/factory/clean-merge.sh
+. "$here/clean-merge.sh"
 DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
 OWNER_PATHS=${OWNER_PATHS:-$here/owner-paths}
 repo=${GITHUB_REPOSITORY:?}
@@ -53,10 +60,18 @@ handed='<!-- factory-batch-merger -->'
 # The opening of a review that passed, as post-review.sh writes it.
 ready_review=$'<!-- factory-review -->\n### Factory review: ✅ Ready for you'
 passing='["success","skipped","neutral"]'
-# A migration's SQL that `drizzle-kit generate` doesn't write: data, grants, functions, triggers.
-not_generated='^\+.*\b(INSERT|UPDATE|DELETE|TRUNCATE|COPY|GRANT|REVOKE|FUNCTION|TRIGGER|PROCEDURE|EXTENSION|POLICY)\b|^\+\s*DO\b'
-# Identity's tables (apps/api/src/modules/identity/schema.ts): authentication is the Owner's.
-identity='"(users|sessions|accounts|verifications)"'
+# Read per statement of a migration's SQL (split at drizzle's `--> statement-breakpoint`), ignoring
+# case. What `drizzle-kit generate` doesn't write: data, grants, functions, triggers, dollar quoting.
+not_generated='\b(INSERT|UPDATE|DELETE|TRUNCATE|COPY|GRANT|REVOKE|FUNCTION|TRIGGER|PROCEDURE|EXTENSION|POLICY)\b|^\s*DO\b|\$\$'
+# The actions it writes on every foreign key (`ON DELETE cascade ON UPDATE no action`), taken out
+# before that scan.
+fk_actions='\bON\s+(DELETE|UPDATE)\s+(CASCADE|RESTRICT|NO\s+ACTION|SET\s+NULL|SET\s+DEFAULT)\b'
+# A statement that changes one of identity's tables (apps/api/src/modules/identity/schema.ts), or
+# indexes one: authentication is the Owner's. A foreign key that refers to one doesn't change it.
+tables='"(users|sessions|accounts|verifications)'
+identity='^\s*(CREATE|ALTER|DROP)\s+TABLE\s+(IF\s+(NOT\s+)?EXISTS\s+)?("public"\.)?'$tables'"'
+identity+='|\bON\s+(ONLY\s+)?("public"\.)?'$tables'"'
+identity+='|^\s*(ALTER|DROP)\s+INDEX\s+(IF\s+EXISTS\s+)?("public"\.)?'$tables'_'
 
 say() { echo "$1"; }
 
@@ -181,11 +196,12 @@ merge_ticket() {
     hand_over "$ticket" "Pull request #$pr changes Owner paths ($owner), which never merge into a Batch without you (ADR-0082): review and merge it into batch/$spec yourself, then remove \`needs-human\`."
   fi
   migrations=$(jq -c '[.[] | select(.filename | startswith("apps/api/drizzle/"))]' <<<"$files")
-  bad=$(jq -r --arg sql "$not_generated" --arg identity "$identity" '.[]
+  bad=$(jq -r --arg sql "$not_generated" --arg fk "$fk_actions" --arg identity "$identity" '.[]
     | select((.status != "added")
       or (.filename | test("^apps/api/drizzle/[0-9]{14}_[a-z0-9_]+/(migration\\.sql|snapshot\\.json)$") | not)
       or (.patch == null)
-      or ((.filename | endswith(".sql")) and ([.patch | split("\n")[] | select(startswith("+") and (test($sql; "i") or test($identity)))] | length > 0)))
+      or ((.filename | endswith(".sql")) and ([.patch | split("\n")[] | select(startswith("+")) | .[1:]] | join("\n")
+        | split("--> statement-breakpoint") | map(gsub($fk; ""; "i")) | any(test($sql; "i") or test($identity; "i")))))
     | "`\(.filename)`"' <<<"$migrations" | paste -sd, - | sed 's/,/, /g')
   if [ -n "$bad" ]; then
     hand_over "$ticket" "Pull request #$pr has a migration the batch merger can't vouch for ($bad): only a new folder of what \`drizzle-kit generate\` writes, touching none of identity's tables, merges without you (ADR-0073). Review it and merge it into batch/$spec yourself, then remove \`needs-human\`."
@@ -228,36 +244,33 @@ Merged into batch/$spec as $merged, from #$pr.
 }
 
 update_branch() {
-  local spec=$1 sha=$2 dir auth conflicts
+  local spec=$1 sha=$2 workflows conflicts
   ! held "$spec" || later "#$spec: skip (it's waiting for the Owner, \`needs-human\`)"
   [ "$(head_of "batch/$spec")" = "$sha" ] || later "#$spec: skip (batch/$spec has moved past ${sha:0:7})"
 
-  # No git config but this repository's, and a new directory: nothing but git's merge takes part.
-  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-  dir=${MERGE_DIR:-$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/batch-merge.XXXXXX")}
-  mkdir "$dir" 2>/dev/null || [ -z "$(ls -A "$dir")" ]
-  cd "$dir"
-  git init -q
-  git remote add origin "$REPO_URL"
-  git fetch -q origin "+refs/heads/main:refs/remotes/origin/main" "+refs/heads/batch/$spec:refs/remotes/origin/batch/$spec"
-  git checkout -q -b "batch/$spec" "origin/batch/$spec"
+  # A new repository of its own (clean-merge.sh): nothing but git's merge takes part.
+  clean_checkout "batch/$spec" batch-merge
   [ "$(git rev-parse HEAD)" = "$sha" ] || later "#$spec: skip (batch/$spec has moved past ${sha:0:7})"
   if git merge-base --is-ancestor origin/main HEAD; then
     later "#$spec: skip (batch/$spec already contains main)"
   fi
-  if ! git -c user.name="batch merger" -c user.email=factory@invalid -c core.hooksPath=/dev/null \
-    merge --no-edit -q origin/main; then
-    conflicts=$(git diff --name-only --diff-filter=U | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
-    git merge --abort
+  # Any commit main brings in that changes a workflow, renames by both names: GitHub would refuse
+  # the push (see the header), and the Conductor would retry it until its budget ran out.
+  workflows=$(git log --no-renames --name-only --format= HEAD..origin/main -- .github/workflows/ |
+    sed '/^$/d' | sort -u | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
+  if [ -n "$workflows" ]; then
+    hand_over "$spec" "Main changed workflows since batch/$spec last took it in ($workflows), and the batch merger's token can't push workflow changes (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
+  fi
+  if ! merge_main "batch merger"; then
+    conflicts=$(printf '%s\n' "$MERGE_CONFLICTS" | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
     hand_over "$spec" "Merging main into batch/$spec conflicts in $conflicts, and the factory resolves conflicts only on its own pull requests (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
   fi
   [ -n "${BATCH_MERGER_TOKEN:-}" ] || {
     echo "::error::No batch merger token."
     return 1
   }
-  # Not --force: if the branch moved while this ran, the push fails and the Conductor asks again.
-  auth=$(printf 'x-access-token:%s' "$BATCH_MERGER_TOKEN" | base64 | tr -d '\n')
-  git -c "http.extraheader=AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/batch/$spec"
+  # If the branch moved while this ran, the push fails and the Conductor asks again.
+  push_branch "$BATCH_MERGER_TOKEN" "batch/$spec"
   say "#$spec: merged main into batch/$spec"
 }
 
@@ -298,7 +311,7 @@ The Batch of #$spec ([ADR-0082](../blob/main/docs/adr/0082-batch-branches-throug
 
 step=${1:-} number=${2:-} sha=${3:-}
 [[ $number =~ ^[1-9][0-9]*$ ]] || {
-  echo "usage: batch-merge.sh open|merge|update|pr <number> [<sha>]" >&2
+  echo "usage: batch-merge.sh open|merge|update|pr|spec <number> [<sha>]" >&2
   exit 2
 }
 case "$step" in
@@ -306,8 +319,9 @@ case "$step" in
   merge) merge_ticket "$number" "${sha:?sha}" ;;
   update) update_branch "$number" "${sha:?sha}" ;;
   pr) open_pull_request "$number" "${sha:?sha}" ;;
+  spec) spec_of "$number" ;;
   *)
-    echo "usage: batch-merge.sh open|merge|update|pr <number> [<sha>]" >&2
+    echo "usage: batch-merge.sh open|merge|update|pr|spec <number> [<sha>]" >&2
     exit 2
     ;;
 esac

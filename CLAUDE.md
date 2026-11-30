@@ -64,7 +64,7 @@ each module is what a future service or microfrontend would become.
   `.github/factory/executor-guard.sh`; `test-conductor-wiring.sh` keeps the two in step ([ADR-0075](docs/adr/0075-factory-conductor.md), [ADR-0077](docs/adr/0077-wire-the-conductor.md)).
   `FACTORY_BATCHES=on` builds a spec's tickets into a `batch/<spec>` branch: `.github/workflows/batch-merge.yml` (no agent,
   `.github/factory/batch-merge.sh`, the batch merger App's token) opens it, merges each reviewed ticket into it once every gate
-  passes and it touches no path in `.github/factory/owner-paths`, merges main in, and opens the batch pull request the owner
+  passes and it touches no path in `.github/factory/owner-paths`, merges main in (the owner does when main changed a workflow), and opens the batch pull request the owner
   merges once ([ADR-0082](docs/adr/0082-batch-branches-through-the-conductor.md)).
   `.github/workflows/resolve-conflicts.yml` merges main into a factory PR that conflicts with it, after
   every merge and when the sweeper finds one, and has the implementer resolve it; `pnpm check:adrs`

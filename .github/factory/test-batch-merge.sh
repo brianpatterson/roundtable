@@ -143,11 +143,26 @@ good
 edit files.json '. + [{filename:"apps/web/src/x.ts",previous_filename:"apps/api/src/server.ts",status:"renamed",patch:"+x"}]'
 hands_over "a rename from an Owner path" "\`apps/api/src/server.ts\`"
 for sql in 'INSERT INTO "skills" VALUES (1);' 'UPDATE "personas" SET "name" = 1;' 'GRANT ALL ON "documents" TO x;' \
-  'CREATE FUNCTION f() RETURNS int AS $$ SELECT 1 $$ LANGUAGE sql;' 'ALTER TABLE "users" ADD COLUMN "x" text;' 'DO $$ BEGIN END $$;'; do
+  'CREATE FUNCTION f() RETURNS int AS $$ SELECT 1 $$ LANGUAGE sql;' 'ALTER TABLE "users" ADD COLUMN "x" text;' 'DO $$ BEGIN END $$;' \
+  'DROP TABLE "public"."accounts";' 'CREATE INDEX "sessions_x_idx" ON "sessions" USING btree ("x");' 'DROP INDEX "users_email_unique";' \
+  'ALTER TABLE "documents" ADD CONSTRAINT "d_fk" FOREIGN KEY ("x") REFERENCES "users"("id") ON DELETE cascade;--> statement-breakpoint
++DELETE FROM "documents";'; do
   good
   jq --arg sql "+$sql" '.[1].patch = $sql' "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
   hands_over "a migration that isn't only generated DDL: $sql" "drizzle-kit generate"
 done
+
+# What `drizzle-kit generate` writes for a user-data table: its foreign key to `users` (rule 8)
+# refers to identity's table and carries ON DELETE / ON UPDATE actions, and still merges.
+patch() { jq -Rs '"@@ -0,0 +1 @@\n" + (rtrimstr("\n") | split("\n") | map("+" + .) | join("\n"))' "$1"; }
+good
+jq --argjson patch "$(patch "$here/../../apps/api/drizzle/20261126162813_personas/migration.sql")" '.[1].patch = $patch' \
+  "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
+expect_in "a real generated migration with a foreign key to users merges" "$(run merge 10 "$SHA")" "#10: merged #52"
+good
+edit files.json '.[1].patch = "@@ -0,0 +1,2 @@\n+CREATE TABLE \"documents\" (\"user_id\" text NOT NULL);\n--> statement-breakpoint\n+ALTER TABLE \"documents\" ADD CONSTRAINT \"documents_user_id_users_id_fk\" FOREIGN KEY (\"user_id\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE cascade ON UPDATE no action;"'
+expect_in "and one in the public schema, with both actions" "$(run merge 10 "$SHA")" "#10: merged #52"
+
 good
 edit files.json '.[1].status = "modified"'
 hands_over "an existing migration edited" "migration.sql"
@@ -220,6 +235,15 @@ expect_in "not when it's open already" "$(run pr 50 "$SHA")" "already open"
 echo '[]' >"$work/pr-list.json"
 expect_in "not when the branch moved" "$(run pr 50 cccccccccccccccccccccccccccccccccccccccc)" "has moved past"
 
+# --- spec ---
+
+good
+expect "spec: the Ticket's parent Spec" "50" "$(run spec 10)"
+echo '{"data":{"repository":{"issue":{"parent":{"number":50,"labels":{"nodes":[{"name":"retro"}]}}}}}}' >"$work/parent.json"
+expect "spec: none for a Retro's finding" "" "$(run spec 10)"
+echo '{"data":{"repository":{"issue":{"parent":null}}}}' >"$work/parent.json"
+expect "spec: none without a parent" "" "$(run spec 10)"
+
 # --- update, against a local origin ---
 
 origin=$work/origin.git
@@ -252,6 +276,25 @@ git -C "$origin" cat-file -e batch/50:b.txt || fail "the Batch lost its Ticket's
 head=$(git -C "$origin" rev-parse batch/50)
 echo "{\"object\":{\"sha\":\"$head\"}}" >"$work/ref-50.json"
 expect_in "nothing to do when it contains main" "$(update 2 "$head")" "already contains main"
+
+# Main changes a workflow (renamed, so both names count): the merger's token couldn't push it.
+git -C "$seed" switch -q main
+mkdir -p "$seed/.github/workflows"
+commit .github/workflows/ci.yml "on: push" "main adds a workflow"
+git -C "$seed" mv .github/workflows/ci.yml .github/workflows/checks.yml
+git -C "$seed" -c user.name=t -c user.email=t@t commit -q -m "main renames it"
+git -C "$seed" push -q "$origin" main
+output=$(update 5 "$head")
+expect_in "main's workflow changes hand the Batch over" "$output" "#50: handed over ("
+expect_in "naming each workflow, by both names" "$(calls)" "(\`.github/workflows/checks.yml\`, \`.github/workflows/ci.yml\`)"
+expect "and pushes nothing" "$head" "$(git -C "$origin" rev-parse batch/50)"
+# The Owner takes main in by hand.
+git -C "$seed" fetch -q "$origin" batch/50
+git -C "$seed" switch -q batch/50
+git -C "$seed" reset -q --hard FETCH_HEAD
+git -C "$seed" -c user.name=t -c user.email=t@t merge -q --no-edit main
+git -C "$seed" push -q "$origin" batch/50
+git -C "$seed" switch -q main
 
 # The Batch as the update left it, then a change of its own that main's next commit conflicts with.
 git -C "$seed" fetch -q "$origin" batch/50

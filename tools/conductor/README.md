@@ -436,7 +436,10 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   request into it once every gate passes on its head (its checks, `main`'s required ones and the
   browser tests among them; a ✅ Ready Review of that head; the Owner's Approval; no `user-report`;
   no Owner path from `.github/factory/owner-paths`; only migrations `drizzle-kit generate`
-  writes), merges `main` into it when `main` is clean to merge, and opens the Batch pull request.
+  writes), merges `main` into it when `main` is clean to merge and changes no workflow, and opens
+  the Batch pull request. GitHub refuses a push of workflow changes from a token without the
+  `workflows` permission, and the App has none, so `main`'s workflow changes reach a Batch through
+  the Owner: `batch-update` hands it over, naming them.
   It closes a merged Ticket with the `<!-- factory-batch-merged -->` comment Evidence reads, and
   hands over what the Owner must settle. Its writes to a Batch branch use the batch merger App's
   token, from the `batch-merge` environment.
@@ -469,8 +472,8 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
 
 With the Conductor on (ADR-0082):
 
-1. Create the batch merger, a GitHub App of the Owner's with Contents and Pull requests write, and
-   install it on this repository only.
+1. Create the batch merger, a GitHub App of the Owner's with Contents and Pull requests write
+   (not Workflows: it never writes a workflow), and install it on this repository only.
 2. Create the `batch-merge` environment, admitting only `main`, with the App's private key as the
    secret `BATCH_MERGER_PRIVATE_KEY` and its client ID as the variable `BATCH_MERGER_CLIENT_ID`.
 3. Add a ruleset on `batch/**`: restrict creations, updates and deletions, and block force pushes,
