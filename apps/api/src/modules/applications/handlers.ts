@@ -374,6 +374,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
                 .where(eq(prepTasks.roundId, roundId))
                 .pipe(Effect.orDie);
 
+              // Stryker disable next-line OptionalChaining: an aggregate with no GROUP BY always answers one row
               if ((existing?.count ?? 0) >= MAX_PREP_TASKS) return yield* new TooManyPrepTasks();
 
               yield* tx
@@ -382,6 +383,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
                   roundId,
                   title: payload.title,
                   skillId: payload.skillId ?? null,
+                  // Stryker disable next-line OptionalChaining,UnaryOperator: the aggregate always answers one row, and positions only order a Round's tasks, so where they start doesn't show
                   position: (existing?.last ?? -1) + 1,
                 })
                 .pipe(Effect.orDie);

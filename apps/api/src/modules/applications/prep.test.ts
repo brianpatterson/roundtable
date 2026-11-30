@@ -156,6 +156,17 @@ describe('Prep notes', () => {
     }
   });
 
+  it('clears them with null', async () => {
+    const round = await createRound();
+    await request('PUT', `${round.url}/prep-notes`, { notes: 'Something' });
+
+    const res = await request('PUT', `${round.url}/prep-notes`, { notes: null });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<RoundJson>().prepNotes).toBeNull();
+    expect((await listed(round)).prepNotes).toBeNull();
+  });
+
   it(`accepts ${MAX_PREP_NOTES} characters and refuses one more`, async () => {
     const round = await createRound();
 
@@ -281,6 +292,31 @@ describe('prep tasks', () => {
     const undone = await request('PATCH', url, { done: false });
 
     expect(undone.json<RoundJson>().prepTasks?.[0]?.completedAt).toBeNull();
+  });
+
+  it('keeps a done task done, and when it was done, when it is renamed or its Skill changes', async () => {
+    const round = await createRound();
+    const task = await addTask(round, { title: 'Practice' });
+    const url = `${round.url}/prep-tasks/${task.id}`;
+    const skillId = await createSkill('Algorithms');
+
+    const done = await request('PATCH', url, { done: true });
+    const completedAt = done.json<RoundJson>().prepTasks?.[0]?.completedAt;
+
+    expect(completedAt).toEqual(expect.any(String));
+
+    const renamed = await request('PATCH', url, { title: 'Practice more' });
+    const reskilled = await request('PATCH', url, { skillId });
+
+    expect(renamed.json<RoundJson>().prepTasks?.[0]).toMatchObject({
+      title: 'Practice more',
+      completedAt,
+    });
+    expect(reskilled.json<RoundJson>().prepTasks?.[0]).toMatchObject({
+      title: 'Practice more',
+      skillId,
+      completedAt,
+    });
   });
 
   it('refuses a change with no fields', async () => {
