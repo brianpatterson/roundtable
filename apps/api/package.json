@@ -22,7 +22,7 @@
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "1.0.0-rc.5",
+    "drizzle-kit": "1.0.0-rc.6",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "vitest": "^5.1.2"
@@ -33,7 +33,7 @@
     "@roundtable/contract": "workspace:*",
     "@sentry/node": "^11.19.0",
     "better-auth": "^1.7.28",
-    "drizzle-orm": "1.0.0-rc.5",
+    "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.1.6",
     "pg": "^8.23.1",
     "pino": "^10.4.0"
