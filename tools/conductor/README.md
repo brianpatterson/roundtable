@@ -132,7 +132,8 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     while the Batch is handed over. Otherwise its Tickets build into `main`. A branch that doesn't contain `main`'s head gets `main` merged in (`batch-update`),
     once CI passed on it, once per branch head, handed over when it still doesn't
     `stale.batchMerge` minutes later. Once every Ticket is closed, the batch merger opens its Batch
-    pull request (`batch-pr`), once. That pull request is then checked and reviewed as one the
+    pull request (`batch-pr`), once, and starts the Batch's Retro, which reviews the architecture
+    of the Batch branch. That pull request is then checked and reviewed as one the
     factory doesn't look after (`gating`): never fixed, reworked or answered, and its ready Review
     is the Owner's turn. A Batch holds no build slot.
   - **The dispatch budget** (below): where a start would pass it, `decide` starts nothing and says

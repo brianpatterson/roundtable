@@ -303,7 +303,7 @@ Building blocks, in order:
       Conductor and its wiring in step would have split the factory's tickets around the Owner's.
       In order: ✅ the Conductor's batch states (behind the switch); ✅ the Executor and its
       wiring (`batch-merge.yml`, the Owner's paths, the guard, `factory.yml`'s base branch,
-      `dispatch.sh --verify` and the Blockers in a Batch, `act`'s table); Retro and the
+      `dispatch.sh --verify` and the Blockers in a Batch, `act`'s table); ✅ Retro and the
       architecture review on the Batch branch (`select-retro.sh` counting batch-merged Tickets as
       built, `batch-merge.sh`'s `pr` step starting `retro.yml` by `workflow_dispatch`, since a close
       made with the job's token starts no workflow, Retro leaving a Batch's Spec for its pull

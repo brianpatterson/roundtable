@@ -6,6 +6,11 @@
 # `ready`, and `close` closes it once the last of those sub-issues closes. The same moment starts
 # the architecture review (`architecture`, ADR-0067).
 #
+# A Spec built as a Batch (ADR-0082) is different: the batch merger closes its Tickets with its
+# job's token, which starts no workflow, so it starts this run itself (`batch: true`) when it opens
+# the Batch pull request. The architecture review then reads batch/<spec>, before it reaches main,
+# and the Spec stays open for the Batch pull request to close when the Owner merges it.
+#
 # Four jobs, so the agent holds nothing it doesn't need: `select` decides, `gather` collects the
 # evidence with read access to issues, pull requests and artifacts, `retro` runs the agent with
 # only `contents: read`, and `publish` writes the issue with no agent.
@@ -20,6 +25,10 @@ on:
         description: The spec (parent issue) whose batch to review, even if it is already closed
         type: number
         required: true
+      batch:
+        description: Set by the batch merger when it opens the Spec's Batch pull request; starts the architecture review on the Batch branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +43,7 @@ jobs:
     outputs:
       parent: ${{ steps.select.outputs.parent }}
       close: ${{ steps.select.outputs.close }}
+      batch: ${{ steps.select.outputs.batch }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,11 +61,12 @@ jobs:
             .github/factory/select-retro.sh --issue "$ISSUE"
           fi
 
-  # The batch has landed: review the architecture of the code as it now stands (ADR-0067). Not on a
-  # backfill by hand, which looks at a batch that landed long ago.
+  # The batch has landed: review the architecture of the code as it now stands (ADR-0067), or, for a
+  # Batch, as it stands on its branch. Not on a backfill by hand, which looks at a batch that landed
+  # long ago.
   architecture:
     needs: select
-    if: github.event_name == 'issues' && needs.select.outputs.parent != ''
+    if: needs.select.outputs.parent != '' && (github.event_name == 'issues' || inputs.batch)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -65,7 +76,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PARENT: ${{ needs.select.outputs.parent }}
-        run: gh workflow run architecture.yml -R "$GITHUB_REPOSITORY" --ref main -f spec="$PARENT"
+          BATCH: ${{ needs.select.outputs.batch }}
+        run: gh workflow run architecture.yml -R "$GITHUB_REPOSITORY" --ref main -f spec="$PARENT" ${BATCH:+-f ref="$BATCH"}
 
   # A retrospective whose findings are all done closes itself. No agent.
   close:
@@ -125,7 +137,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # it reads the pull requests' merge commits
+          fetch-depth: 0 # it reads the pull requests' merge commits (a Batch's are on its branch)
           persist-credentials: false
       - name: Load the instructions, the secret guard and the denial report from main
         run: cp .github/factory/retro.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh "$RUNNER_TEMP/"
@@ -144,9 +156,13 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # It only reads the checkout, so the job's own token is enough (as in the architecture review).
           github_token: ${{ github.token }}
+          # The batch merger dispatches a Batch's run with the workflow's token, so the actor is
+          # github-actions[bot], and the action refuses bots it isn't told about.
+          allowed_bots: github-actions[bot]
           prompt: |
             The factory finished the batch of spec #${{ needs.select.outputs.parent }}. Its evidence is
-            in .retro/. Run the retrospective, following your instructions, and return the structured output.
+            in .retro/.${{ needs.select.outputs.batch && format(' Its tickets were merged into {0}, not main: read their commits on origin/{0}.', needs.select.outputs.batch) || '' }}
+            Run the retrospective, following your instructions, and return the structured output.
           claude_args: >-
             --model claude-opus-5-5
             --max-turns 100
@@ -192,6 +208,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PARENT: ${{ needs.select.outputs.parent }}
+          BATCH: ${{ needs.select.outputs.batch }}
           RESULT: ${{ needs.retro.outputs.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -224,8 +241,11 @@ jobs:
             gh issue close "$url" -R "$GITHUB_REPOSITORY" --reason completed
           fi
 
-          # The batch is done: the spec closes with a pointer to what it taught.
-          if [ "$(jq -r .state <<<"$spec")" = OPEN ]; then
+          # The batch is done: the spec closes with a pointer to what it taught. A Batch's Spec is
+          # closed by its Batch pull request, when the Owner merges it (ADR-0082).
+          if [ -n "$BATCH" ]; then
+            gh issue comment "$PARENT" -R "$GITHUB_REPOSITORY" --body "Every ticket is merged into \`$BATCH\`. Retrospective: $url. Merging the Batch pull request closes this spec."
+          elif [ "$(jq -r .state <<<"$spec")" = OPEN ]; then
             gh issue close "$PARENT" -R "$GITHUB_REPOSITORY" --reason completed --comment "Every ticket is closed. Retrospective: $url"
           else
             gh issue comment "$PARENT" -R "$GITHUB_REPOSITORY" --body "Retrospective: $url"
