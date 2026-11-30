@@ -57,19 +57,31 @@ any of the pull request's code runs:
   base's report, which is hashed with the comparator before the head's tests run, as ADR-0083
   requires. The head's run, the comparison and the `killed-set-kept` artifact are unchanged.
 
-Anything that stops the nightly from standing in (no such run, an API error, a missing artifact)
-leaves every file to the base's run, which is ADR-0083's check as it was.
+`tools/stryker/killed-set-nightly.sh` does the first three, with a test against a stand-in `gh`
+(`scripts/test-stryker-killed-set-nightly.sh`). Anything that stops the nightly from standing in
+(no such run, an API error, a missing or unreadable artifact) leaves every file to the base's run,
+which is ADR-0083's check as it was.
 
 ## Consequences
 
 - On most Mutation pull requests the base's run disappears, and the check is one Stryker run: the
   head's. #360's three API files were all in that day's reports unchanged.
 - The base's side for those files is now what main's tests detected at the nightly's commit, not at
-  the merge base. They can differ in two ways. A test added in between that kills a mutant is in the
-  head too, so it can't hide a loss. A result the nightly reused incrementally can be stale: a
-  survivor a newer test already kills (ADR-0062). If the pull request removed that test, the loss
-  is missed and the pull request merges. The next nightly run reports the survivor, as a new
-  Mutation ticket, the backstop ADR-0083 already relies on. Sunday's full run clears stale results.
+  the merge base. They can differ in three ways. A test added in between that kills a mutant is in
+  the head too, so it can't hide a loss. The other two can, and the pull request then merges with
+  the loss missed:
+  - A result the nightly reused incrementally can be stale: a survivor a newer test already kills
+    (ADR-0062), which the pull request then removes. Sunday's full run clears these.
+  - A file that is neither mutated nor one of the pull request's tests can change in between: a
+    helper or a table the mutated file or its tests import. Neither check sees it (the byte check
+    covers the mutated files, the `git diff` the pull request's test files), so a mutant that
+    survived at the nightly's commit can be killed at the merge base by an unchanged test, which
+    the pull request then trims. This happens after a full run too.
+
+  The next nightly run reports such a survivor, as a new Mutation ticket, the backstop ADR-0083
+  already relies on. Requiring the whole app unchanged since the nightly would close both, at the
+  cost of most of the benefit, since main changes several times a day.
+
 - The opposite error, a mutant the nightly counts as detected that the merge base doesn't, makes a
   lost mutant that isn't one. That pull request goes to the Owner, which is safe.
 - The comparator itself and the run's choice come from the pull request's checkout, as ADR-0083's

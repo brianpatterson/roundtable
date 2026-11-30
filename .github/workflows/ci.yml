@@ -323,9 +323,9 @@ jobs:
             echo "mutate=$mutate"
           } >> "$GITHUB_OUTPUT"
           echo "Mutating $mutate, for: $(tr '\n' ' ' <<<"$losing")"
-      # From a run on main, which no pull request's code can write to. Anything that keeps the
-      # nightly from standing in for a file leaves that file to the base's run below; a failure
-      # here leaves it every file.
+      # From a run on main, which no pull request's code can write to (killed-set-nightly.sh).
+      # Anything that keeps the nightly from standing in for a file leaves that file to the base's
+      # run below; a failure here leaves it every file.
       - name: Take the base's side from the nightly run
         id: nightly
         if: steps.killed.outputs.mutate != ''
@@ -337,33 +337,8 @@ jobs:
           TESTS: ${{ steps.killed.outputs.tests }}
           MUTATE: ${{ steps.killed.outputs.mutate }}
         run: |
-          dir="$RUNNER_TEMP/nightly"
-          none() { echo "$1: the base's tests run on every file."; exit 0; }
-          # The newest finished run on main's own code, by schedule or by hand: never a pull
-          # request's run, whose branch could be named main in a fork.
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mutation.yml/runs?branch=main&status=completed&per_page=30" \
-            --jq ".workflow_runs[] | select((.event == \"schedule\" or .event == \"workflow_dispatch\") and .head_repository.full_name == \"$GITHUB_REPOSITORY\") | \"\(.id) \(.head_sha)\"")
-          run='' sha=''
-          while read -r id commit; do
-            if [ -n "$id" ] && git merge-base --is-ancestor "$commit" "$BASE" 2>/dev/null; then
-              run=$id sha=$commit
-              break
-            fi
-          done <<<"$runs"
-          [ -n "$run" ] || none "No nightly mutation run on main before the merge base"
-          # A kill by any other test is the head's too; only these tests can hide a lost one.
           # shellcheck disable=SC2086 # a checked list of paths
-          git diff --quiet "$sha" "$BASE" -- $TESTS ||
-            none "A test file this pull request touches changed after the nightly run on $sha"
-          gh run download "$run" -R "$GITHUB_REPOSITORY" -p "$APP-mutation-report-*" -D "$dir" ||
-            none "No report from nightly run $run"
-          remaining=$(cd "apps/$APP" && node ../../tools/stryker/killed-set.mjs nightly . "$BASE" "$MUTATE" "$dir/nightly.json" "$dir"/*/mutation.json)
-          {
-            echo "run=$run"
-            echo "remaining=$remaining"
-          } >> "$GITHUB_OUTPUT"
-          echo "Nightly run $run (on $sha) stands in for the base on: $(jq -r '.files | keys | join(" ")' "$dir/nightly.json")"
-          echo "Left for the base's tests: ${remaining:-none}"
+          tools/stryker/killed-set-nightly.sh "$APP" "$BASE" "$MUTATE" "$RUNNER_TEMP/nightly" $TESTS >> "$GITHUB_OUTPUT"
       - if: steps.killed.outputs.mutate != ''
         run: pnpm install --frozen-lockfile
       - name: Mutate with the base's tests
