@@ -51,8 +51,10 @@ body=$(printf '%s\n### Factory review: %s\n\n%s\n\n<sub>Commit %s, reviewed by t
 # Only the workflow's own comments: anyone can comment on a pull request in a public repository.
 comments=$("$GH" api "repos/$repo/issues/$PR/comments" --paginate \
   --jq '.[] | select(.user.login == "github-actions[bot]") | {id, body}')
-existing=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | last | .id // empty' <<<"$comments")
-previous=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | last | .body // empty' <<<"$comments")
+# The first is the review: it posts one and edits it after (ADR-0046), and the mergers read that one
+# (merge-gates.sh), so a later comment that opens with the marker never takes its place.
+existing=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .id // empty' <<<"$comments")
+previous=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .body // empty' <<<"$comments")
 nudges=$(jq -r --arg m "$nudge_marker" 'select(.body | startswith($m)) | .id' <<<"$comments")
 
 if [ -z "$existing" ]; then

@@ -56,6 +56,13 @@ has "<!-- factory-review-changes -->"$'\n'"Re-reviewed 2222222: ✋ changes need
   fail "a re-review asking for changes posts a short new comment that links the review: [$calls]"
 [ "$(posts)" = 1 ] || fail "a re-review posts only the short comment"
 
+# A later workflow comment that opens with the marker (the agent's text, say) never takes the
+# review's place: the mergers read the first one (merge-gates.sh), so that one is edited.
+run rereview-first changes "$new" "$(comment 10 "$(review '✋ Changes needed' "$old")")" \
+  "$(comment 12 "$(review '✅ Ready for you' "$new")")"
+has "api -X PATCH repos/o/r/issues/comments/10" || fail "with two marker comments, the first is edited: [$calls]"
+! has "repos/o/r/issues/comments/12" || fail "the later marker comment is left alone: [$calls]"
+
 run rereview-changes-again changes "$new" "$(comment 10 "$(review '✋ Changes needed' "$old")")" "$(comment 11 "$(nudge 1111111)")"
 has "api -X DELETE repos/o/r/issues/comments/11" || fail "the earlier short comment is deleted"
 [ "$(posts)" = 1 ] || fail "a changes re-review of a new commit posts a fresh short comment"

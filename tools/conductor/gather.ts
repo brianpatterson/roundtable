@@ -2,9 +2,16 @@
 // and returns GitHub's answers trimmed to the fields `observe` reads. The only code here that reads
 // GitHub (README.md); it decides nothing and reads no clock.
 
-import { closingCommit, includes, readDeployments, readTicket, readTimeline } from './evidence.ts';
+import {
+  closingCommit,
+  includes,
+  readBatchMergeComments,
+  readDeployments,
+  readTicket,
+  readTimeline,
+} from './evidence.ts';
 import { type Json, type JsonObject, Missing, Read, parseJson } from './json.ts';
-import { CONDUCTOR, DISPATCH, MINOR_FINDING, STATE, isMarked } from './markers.ts';
+import { BATCH_MERGED, CONDUCTOR, DISPATCH, MINOR_FINDING, STATE, isMarked } from './markers.ts';
 import {
   type GatheredOpenWorkItem,
   type GatheredWorkItem,
@@ -652,6 +659,37 @@ function trimBody(body: string): string {
     .join('\n');
 }
 
+/**
+ * The factory's own comments on an issue that `observe` reads, cut to the marker and the line after
+ * it: the dispatcher's, which say which Tickets were in flight when one waited, and the batch
+ * merger's closing one. Anyone can comment on an issue, and a User report's Ticket keeps none of
+ * its text.
+ */
+function issueComments(comments: readonly Read[]): Json[] {
+  return comments.flatMap((comment): Json[] => {
+    if (comment.field('user').field('login').optionalText() !== 'github-actions[bot]') return [];
+
+    const body = comment.field('body').text();
+
+    if (![DISPATCH, BATCH_MERGED].some((marker) => body.startsWith(marker))) return [];
+
+    return [
+      {
+        user: { login: 'github-actions[bot]' },
+        created_at: comment.field('created_at').text(),
+        body: body.split('\n').slice(0, 2).join('\n'),
+      },
+    ];
+  });
+}
+
+/** The commit a Batch merge put on its branch, and when, from `issueComments`: what a deploy must include. */
+function batchMergeOf(comments: Read): { commit: string; at: number } | null {
+  const merge = readBatchMergeComments(comments);
+
+  return merge === null ? null : { commit: merge.commit, at: merge.at };
+}
+
 /** The commit that closed an issue the last time, and when: what a deploy must include. */
 const closingOf = (issue: Read): { commit: string; at: number } | null =>
   closingCommit(readTimeline(issue.field('timeline')));
@@ -734,21 +772,7 @@ async function readWorkItem(
 
     targetComments = ticketComments;
 
-    // Only the dispatcher's own comments, which say which Tickets were in flight when one waited:
-    // anyone can comment on an issue, and a User report's Ticket keeps none of its text.
-    const comments = ticketComments
-      .filter(
-        (comment) =>
-          comment.field('user').field('login').optionalText() === 'github-actions[bot]' &&
-          comment.field('body').text().startsWith(DISPATCH),
-      )
-      .map((comment) => ({
-        user: { login: 'github-actions[bot]' },
-        created_at: comment.field('created_at').text(),
-        body: comment.field('body').text().split('\n').slice(0, 2).join('\n'),
-      }));
-
-    ticket = { ...issue, edits, comments };
+    ticket = { ...issue, edits, comments: issueComments(ticketComments) };
 
     const closing = closingOf(new Read(issue, 'ticket'));
 
@@ -758,12 +782,22 @@ async function readWorkItem(
       'issue',
       'blockedBy',
     ])) {
-      const blocker = await readIssue(github, new Read(node, 'blocker').field('number').number());
+      const blockerNumber = new Read(node, 'blocker').field('number').number();
+      const blocker = await readIssue(github, blockerNumber);
       const blockerClosing = closingOf(new Read(blocker, 'blocker'));
 
-      blockers.push(blocker);
+      // The batch merger's closing comment: a Blocker merged into a Batch (ADR-0082).
+      const blockerComments = issueComments(
+        await rest(github, `/repos/${repo}/issues/${blockerNumber}/comments?per_page=100`, null),
+      );
+
+      blockers.push({ ...blocker, comments: blockerComments });
 
       if (blockerClosing !== null) merges.push(blockerClosing);
+
+      const batchMerge = batchMergeOf(new Read(blockerComments, 'blocker comments'));
+
+      if (batchMerge !== null) merges.push(batchMerge);
     }
   }
 

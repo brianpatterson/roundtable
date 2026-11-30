@@ -156,14 +156,44 @@ function blockerAt(
   const number = blocker.number;
   const held = heldBy(labels, false);
 
-  if (openAfter(events))
-    return { number, status: 'open', deployed: { known: true, value: false }, held, labels };
+  if (openAfter(events)) {
+    return {
+      number,
+      status: 'open',
+      deployed: { known: true, value: false },
+      held,
+      labels,
+      batch: null,
+    };
+  }
 
   const closure = closureOf(events, deployments, when);
 
-  return closure.merged
-    ? { number, status: 'merged', deployed: closure.deployed, held, labels }
-    : { number, status: 'unmerged', deployed: { known: true, value: false }, held, labels };
+  if (closure.merged)
+    return { number, status: 'merged', deployed: closure.deployed, held, labels, batch: null };
+
+  // Closed by the batch merger, which names the squash commit it merged as (ADR-0082).
+  const merge = blocker.batchMerge;
+
+  if (merge !== null && merge.at <= when) {
+    return {
+      number,
+      status: 'merged',
+      deployed: deployedAt(deployments, merge.commit, when),
+      held,
+      labels,
+      batch: merge.spec,
+    };
+  }
+
+  return {
+    number,
+    status: 'unmerged',
+    deployed: { known: true, value: false },
+    held,
+    labels,
+    batch: null,
+  };
 }
 
 /** The Ticket's latest `ready` label at `when`, read by `dispatch.sh`'s rules. */

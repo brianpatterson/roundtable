@@ -130,6 +130,11 @@ export interface BlockerState {
   readonly status: 'open' | 'merged' | 'unmerged';
   /** Whether its merge commit is Deployed at `at`; `false` while it's open or closed unmerged. */
   readonly deployed: Fact<boolean>;
+  /**
+   * The Spec of the Batch it merged into, when the batch merger closed it (ADR-0082): its squash
+   * commit on the Batch branch is then its merge. `null` otherwise.
+   */
+  readonly batch: number | null;
   readonly held: Held | null;
   readonly labels: readonly string[];
 }

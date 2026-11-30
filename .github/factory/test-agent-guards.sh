@@ -117,4 +117,9 @@ protected '{"message":"Not Found"}'
 protected "$(jq -n '{files: [range(300) | {filename: "f\(.)"}]}')"
 [ "$code" = 2 ] || fail "300 files, the compare's limit: exit 2, since more may be unlisted ($code)"
 
+# An agent's text goes out as the workflow only behind fixed text of the step's own, so it never opens
+# with a marker the factory reads as a step it took (a review, a merge into a Batch).
+bad=$(grep -nE "gh (issue|pr) comment .*--body \"(\\\$summary|\\\$\(printf '%s)|body=\\\$\(printf '%s" "$here/../workflows/"*.yml || true)
+expect "agent text posted as the workflow opens with fixed text" "" "$bad"
+
 finish "All agent guard checks pass."
