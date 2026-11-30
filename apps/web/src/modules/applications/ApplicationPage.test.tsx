@@ -1,5 +1,5 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { PersonaPage } from '../personas';
 import { ApplicationPage } from './ApplicationPage';
+import { ApplicationsTable } from './ApplicationsTable';
 
 // The page calls the real typed client, answered by the in-memory API. Its Rounds have their
 // own tests (Rounds.test.tsx).
@@ -29,6 +30,17 @@ beforeEach(() => {
 
 /** The endpoints the page called, in order. */
 const called = () => fake.calls().map((call) => call.endpoint);
+
+/** A request the fake holds until `release` is called. */
+const hold = () => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return { held, release };
+};
 
 const renderPage = (
   applicationId: string,
@@ -252,6 +264,88 @@ describe('ApplicationPage: Persona', () => {
 
     expect(await personaOptions()).toEqual(['None']);
     expect(screen.queryByRole('link', { name: 'Add a persona' })).toBeNull();
+  });
+
+  it('reads Loading… in the Persona row until the Personas come', async () => {
+    const { held, release } = hold();
+
+    fake.on('personas.list', async () => {
+      await held;
+
+      return undefined;
+    });
+    renderPage(ACME_ID);
+
+    await screen.findByRole('heading', { name: 'Acme' });
+    expect(fields().Persona).toBe('Loading…');
+
+    release();
+    expect(await screen.findByRole('link', { name: 'Add a persona' })).toBeDefined();
+  });
+
+  it('keeps the picker when the Application has a Persona the list doesn’t have yet', async () => {
+    // Made in another tab after this one asked for the Personas.
+    fake.changeApplication(ACME_ID, { personaId: '00000000-0000-4000-8000-0000000000b1' });
+    renderPage(ACME_ID);
+
+    expect(await personaSelect()).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Add a persona' })).toBeNull();
+  });
+
+  it('refreshes the list’s Last updated, but not the Rounds, once a Persona is saved', async () => {
+    fake.seedPersona({ name: 'Backend engineer' });
+    fake.changeApplication(ACME_ID, { updatedAt: new Date('2020-01-01T12:00:00.000Z') });
+    renderPage(
+      ACME_ID,
+      <>
+        <ApplicationPage applicationId={ACME_ID} />
+        <ApplicationsTable />
+      </>,
+    );
+
+    const lastUpdated = async () => {
+      const row = await screen.findByRole('row', { name: /Acme/ });
+
+      return within(row).getAllByRole('cell')[4]?.textContent;
+    };
+
+    expect(await lastUpdated()).toBe(new Date('2020-01-01T12:00:00.000Z').toLocaleDateString());
+
+    await pickPersona('Backend engineer');
+
+    await waitFor(async () => expect(await lastUpdated()).toBe(new Date().toLocaleDateString()));
+    expect(await confirmation()).toContain('Persona set to Backend engineer.');
+    // A Persona doesn't change the Rounds: they were asked for once, when the page opened.
+    expect(called().filter((endpoint) => endpoint === 'applications.listRounds')).toHaveLength(1);
+    expect(called().filter((endpoint) => endpoint === 'personas.list')).toHaveLength(1);
+  });
+
+  it('shows the saved Persona as the Application’s at once, before the page is asked again', async () => {
+    fake.seedPersona({ name: 'Backend engineer' });
+    const designer = fake.seedPersona({ name: 'Designer', archivedAt: new Date() });
+
+    fake.changeApplication(ACME_ID, { personaId: designer.id });
+    renderPage(ACME_ID);
+    await waitFor(async () =>
+      expect((await personaSelect()).textContent).toContain('Designer (archived)'),
+    );
+
+    // The page's refresh after saving stays in flight.
+    const { held, release } = hold();
+
+    fake.on('applications.get', async () => {
+      await held;
+
+      return undefined;
+    });
+    await pickPersona('Backend engineer');
+    expect(await confirmation()).toContain('Persona set to Backend engineer.');
+
+    // The archived Persona is no longer the Application's, so it's no longer offered.
+    await waitFor(async () => expect(await personaOptions()).toEqual(['None', 'Backend engineer']));
+
+    release();
+    await waitFor(() => expect(fake.received('applications.get')).toHaveLength(2));
   });
 
   it('goes back to the stored Persona and shows why when saving fails', async () => {
