@@ -279,12 +279,19 @@ export type DocumentKind = typeof DocumentKind.Type;
 /** The most characters a Document's draft can have. */
 export const MAX_DOCUMENT_TEXT = 50_000;
 
+/** The largest revision a Document can be at: Postgres's largest `integer`. */
+export const MAX_REVISION = 2_147_483_647;
+
 /**
  * Which save of the draft a Document is at: 0 before it's first written, one more on each save. A
  * save sends the revision it was edited from, so a change made since in another tab or device is
- * never silently overwritten.
+ * never silently overwritten. It's at most `MAX_REVISION`, the largest the database's `integer`
+ * column holds, so a larger one is a 400 rather than a failed query.
  */
-const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const Revision = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(MAX_REVISION),
+);
 
 /**
  * Saves a Document's draft. `text` is kept exactly as sent, up to `MAX_DOCUMENT_TEXT` characters,

@@ -5,6 +5,7 @@ import {
   Document,
   DraftChanged,
   MAX_DOCUMENT_TEXT,
+  MAX_REVISION,
   PersonaNotFound,
   type DocumentKind,
 } from '@roundtable/contract';
@@ -189,10 +190,10 @@ describe('saving a draft', () => {
     expect((await get(id, 'resume')).json<DocumentJson>()).toMatchObject({ text: '', revision: 2 });
   });
 
-  it('refuses a revision that isn’t a non-negative integer: 400', async () => {
+  it('refuses a revision that isn’t a non-negative integer the database holds: 400', async () => {
     const id = await persona();
 
-    for (const revision of [-1, 0.5, '0', null]) {
+    for (const revision of [-1, 0.5, '0', null, MAX_REVISION + 1]) {
       expect((await put(id, 'resume', { text: 'x', revision })).statusCode).toBe(400);
     }
   });

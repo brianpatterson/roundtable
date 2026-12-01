@@ -398,6 +398,14 @@ describe('what the contract accepts', () => {
     'text too long': [{ text: 'a'.repeat(contract.MAX_DOCUMENT_TEXT + 1), revision: 1 }, false],
     'a negative revision': [{ text: '', revision: -1 }, false],
     'a fractional revision': [{ text: '', revision: 1.5 }, false],
+    'the largest revision': [
+      { text: '', revision: contract.MAX_REVISION },
+      { text: '', revision: contract.MAX_REVISION },
+    ],
+    'a revision past the database integer': [
+      { text: '', revision: contract.MAX_REVISION + 1 },
+      false,
+    ],
     'no revision': [{ text: '' }, false],
     'no text': [{ revision: 0 }, false],
   } satisfies Record<string, Case>;
