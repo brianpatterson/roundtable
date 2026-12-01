@@ -10,6 +10,8 @@
 fake_gh <<'ROUTES'
   "api repos/o/r/compare/"*) answer compare.json ;;
   "api repos/o/r/issues/7/comments"*) answer comments.json ;;
+  "api repos/o/r/actions/runs?head_sha=abc&event=pull_request"*) answer runs.json ;;
+  "run rerun "*) case " ${REFUSE_RERUN:-} " in *" $3 "*) refuse ;; esac; record ;;
   "pr comment"*) printf '%s\n' "$*" >>"$GH_FIXTURES/comments" ;;
   "pr view 7 -R o/r --json body"*) answer body.json ;;
   "pr edit 7 -R o/r --body-file "*) record; cp "${@: -1}" "$GH_FIXTURES/published" ;;
@@ -232,8 +234,39 @@ report ci-fix 1 '{"outcome":"fixed","summary":"Fixed the flaky test."}'
 [ "$status" -eq 0 ] && ! labeled && said "### CI fix, attempt 1 of 2: pushed a fix" || fail "a fix is reported, unlabeled"
 said "<!-- factory-ci-fix -->" && said "for commit abc. ADR-0028." || fail "the fix's comment carries its marker, commit and ADR"
 grep -qx "outcome=fixed" "$work/output" || fail "the outcome is written for the workflow"
-report ci-fix 2 '{"outcome":"reran","summary":"A runner died."}'
+# A rerun is the job's to make, not the agent's (whose token can't): every failed run on the commit,
+# failed jobs only.
+reran() { grep -c "^run rerun .* -R o/r --failed" "$work/calls" || true; }
+runs() { # runs <id:conclusion>...: the commit's runs, as GitHub lists them
+  printf '%s\n' "$@" | jq -R 'split(":") | {id: (.[0] | tonumber), conclusion: .[1]}' |
+    jq -s '{workflow_runs: .}' >"$work/runs.json"
+}
+rerun='{"outcome":"rerun","summary":"A runner died."}'
+runs 11:failure 12:success 13:failure
+report ci-fix 2 "$rerun"
 ! labeled && said "re-ran the failed jobs" || fail "a rerun is reported, unlabeled"
+expect "both failed runs are re-run, and only they" 2 "$(reran)"
+grep -q "^run rerun 11 " "$work/calls" && grep -q "^run rerun 13 " "$work/calls" || fail "the failed runs are the ones re-run"
+grep -qx "outcome=rerun" "$work/output" || fail "a rerun's outcome is written for the workflow"
+REFUSE_RERUN=13 report ci-fix 1 "$rerun"
+labeled && said "refused to re-run run(s) 13" || fail "a rerun GitHub refuses goes to a human, naming the run"
+grep -q "^run rerun 11 " "$work/calls" || fail "a refusal doesn't stop the other reruns"
+runs 12:success
+report ci-fix 1 "$rerun"
+labeled && said "nothing to re-run" && [ "$(reran)" -eq 0 ] || fail "a rerun with no failed run goes to a human"
+rm -f "$work/runs.json"
+report ci-fix 1 "$rerun"
+labeled && said "couldn't list the commit's runs" || fail "a rerun whose runs can't be listed goes to a human"
+runs 11:failure
+HEAD_NOW=def report ci-fix 1 "$rerun"
+! labeled && said "pushed a fix" && said "the new commit's checks decide" && [ "$(reran)" -eq 0 ] ||
+  fail "a fixer that asked for a rerun but pushed is judged on its new commit, re-running nothing"
+report ci-fix 1 '{"outcome":"reran","summary":"Trust me."}'
+labeled && [ "$(reran)" -eq 0 ] || fail "the old answer, reran, isn't one the fixer can give"
+compare 0 "$(file .github/workflows/ci.yml)"
+report ci-fix 1 "$rerun"
+[ "$status" -eq 1 ] && labeled && [ "$(reran)" -eq 0 ] || fail "a rerun asked for over a push to .github/ re-runs nothing"
+compare 0 "$(file apps/web/a.ts)"
 report ci-fix 1 '{"outcome":"needs-human","summary":"The test is right; the code is wrong."}'
 labeled && said "couldn't fix it" || fail "the fixer's needs-human goes to a human"
 report ci-fix 1 ''
@@ -324,7 +357,7 @@ for kind in ci-fix rework; do
   report "$kind" 1 '{"outcome":"resolved","summary":"Trust me."}'
   labeled || fail "$kind: another kind's outcome isn't a success"
 done
-report rework 1 '{"outcome":"reran","summary":"Trust me."}'
+report rework 1 '{"outcome":"rerun","summary":"Trust me."}'
 labeled || fail "rework: the fixer's outcome isn't a success for Rework"
 
 # Each kind's comment is what next counts: report, then next, sees one more attempt.

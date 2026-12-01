@@ -17,7 +17,9 @@
 #   attempt.sh report <kind>      after the agent, whether or not it finished: decides the outcome
 #                                 from what was pushed, whatever the agent reported, labels the pull
 #                                 request needs-human when a human must take over, and posts the
-#                                 attempt's marked comment. Writes `outcome` to GITHUB_OUTPUT, and
+#                                 attempt's marked comment. When the CI fixer answers `rerun`, it
+#                                 re-runs the commit's failed runs itself, with the job's token:
+#                                 the agent's can't. Writes `outcome` to GITHUB_OUTPUT, and
 #                                 exits 1 when the branch changes the factory's own files, so the
 #                                 run shows red.
 #
@@ -44,7 +46,7 @@ kind=${2:?ci-fix, rework or conflict}
 # agent is in a message, the ADR its comment cites, and the outcomes its agent may answer (its
 # --json-schema enum).
 case "$kind" in
-  ci-fix) marker='<!-- factory-ci-fix -->' labels='["factory","autofix"]' who=fixer adr=ADR-0028 answers='fixed|reran|needs-human' ;;
+  ci-fix) marker='<!-- factory-ci-fix -->' labels='["factory","autofix"]' who=fixer adr=ADR-0028 answers='fixed|rerun|needs-human' ;;
   rework) marker='<!-- factory-rework -->' labels='["factory"]' who='rework agent' adr='ADR-0037, ADR-0053' answers='fixed|needs-human' ;;
   conflict) marker='<!-- factory-conflict -->' labels='["factory"]' who=resolver adr=ADR-0058 answers='resolved|needs-human' ;;
   *)
@@ -180,11 +182,13 @@ report() {
     esac
   fi
 
+  [ "$kind:$outcome" != ci-fix:rerun ] || rerun_failed
+
   # The heading, and whether a human takes over.
   to_human=true
   case "$kind:$outcome" in
     ci-fix:fixed) head="pushed a fix" to_human=false ;;
-    ci-fix:reran) head="re-ran the failed jobs: the failure wasn't caused by this pull request" to_human=false ;;
+    ci-fix:rerun) head="re-ran the failed jobs: the failure wasn't caused by this pull request" to_human=false ;;
     ci-fix:unchecked) head="couldn't check what it pushed" ;;
     ci-fix:*) head="couldn't fix it" ;;
     rework:fixed) head="pushed changes; CI and the reviewer run again" to_human=false ;;
@@ -235,6 +239,40 @@ report() {
 }
 
 hand_to_human() { "$GH" pr edit "$PR" -R "$repo" --add-label needs-human; }
+
+# The CI fixer judged the failure not the pull request's (an outage, a runner that died) and asks
+# for the failed jobs to run again. The agent can't do it: its token (the Claude App's) may not
+# re-run workflows, and on #390 it said it had re-run them when GitHub had refused. So this does it,
+# with the job's `actions: write` token, for every run on the commit that failed, and a human takes
+# over when it can't: nothing else would run CI again. A fixer that pushed anyway has started new
+# runs on its new commit, which decide instead.
+rerun_failed() {
+  local head_now runs run refused=''
+  head_now=$("$GH" pr view "$PR" -R "$repo" --json headRefOid --jq .headRefOid 2>/dev/null) || head_now=
+  if [ -n "$head_now" ] && [ "$head_now" != "$SHA" ]; then
+    outcome=fixed
+    note "The fixer asked for a re-run but pushed commits, so the new commit's checks decide."
+    return
+  fi
+  if ! runs=$("$GH" api "repos/$repo/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
+    --jq '.workflow_runs[] | select(.conclusion == "failure") | .id' 2>/dev/null); then
+    outcome=needs-human
+    note "GitHub couldn't list the commit's runs, so nothing was re-run."
+    return
+  fi
+  if [ -z "$runs" ]; then
+    outcome=needs-human
+    note "No run on commit $SHA failed, so there was nothing to re-run."
+    return
+  fi
+  for run in $runs; do
+    "$GH" run rerun "$run" -R "$repo" --failed >/dev/null || refused+=" $run"
+  done
+  if [ -n "$refused" ]; then
+    outcome=needs-human
+    note "GitHub refused to re-run run(s)${refused}."
+  fi
+}
 
 # The description the CI fixer or Rework left at BODY, when its change made the old one wrong:
 # published in its place, after the secret guard, keeping the old `Closes #N` line, so the

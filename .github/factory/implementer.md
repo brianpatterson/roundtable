@@ -299,8 +299,8 @@ and which attempt this is (you get two). The pull request's branch is checked ou
    `error-context.md` under `apps/web/test-results/results/` for the failing test.
 2. **Decide whose fault it is.** If the failure isn't caused by the pull request's changes (a
    GitHub or registry outage, a provider download timing out, a test that fails on unrelated
-   code and passes on `main`), don't change code: re-run the failed jobs once with
-   `gh run rerun <run> --failed`, and return `reran` with what you saw.
+   code and passes on `main`), don't change code or push: return `rerun` with what you saw. The
+   workflow re-runs the commit's failed jobs after you finish; you can't.
 3. **Fix the cause, not the check.** Make the smallest change that makes the failing check pass
    for the right reason, in the pull request's own scope. Run `pnpm check`, commit with a
    conventional subject (`fix:`, `test:` …) and push to the same branch. Return `fixed`.
