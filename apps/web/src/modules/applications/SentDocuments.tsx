@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { Application } from '@roundtable/contract';
 import { Link } from '../../design-system';
-import { usePersonas, useVersion, versionName } from '../personas';
+import { usePersonas, useVersion, versionName, versionTitle } from '../personas';
 import styles from './ApplicationPage.module.css';
 
 /**
@@ -45,7 +45,8 @@ function SentDocument({ versionId }: { readonly versionId: string }) {
   const version = useVersion(versionId);
   const personas = usePersonas();
 
-  if (version.isPending) return 'Loading…';
+  // Waits for the Personas too, so the link's name doesn't change once they arrive.
+  if (version.isPending || personas.isPending) return 'Loading…';
 
   const sent = version.data;
 
@@ -53,11 +54,11 @@ function SentDocument({ versionId }: { readonly versionId: string }) {
   if (!sent) return "Couldn't load this document";
 
   const persona = personas.data?.find((p) => p.id === sent.personaId);
-  const name = versionName(sent);
 
+  // If the Personas failed to load, the Version is still worth linking to: by its own name.
   return (
     <Link to="/versions/$versionId" params={{ versionId }}>
-      {persona ? `${name} · ${persona.name}` : name}
+      {persona ? versionTitle(sent, persona) : versionName(sent)}
     </Link>
   );
 }

@@ -5,7 +5,7 @@ import { Alert, Button, Dialog, Link, MarkdownDocument } from '../../design-syst
 import { api } from '../../shared/api';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
-import { documentKindName, versionName } from './documents';
+import { documentKindName, versionTitle } from './documents';
 import { isDraftChanged } from './errors';
 import { documentQueryKey, usePersonas, useVersion } from './queries';
 
@@ -105,7 +105,7 @@ function VersionDetails({
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {versionName(version)} · {persona.name}
+        {versionTitle(version, persona)}
       </h2>
       <p className={styles.hint}>Saved {version.createdAt.toLocaleDateString()}</p>
       <div className={styles.toolbar}>

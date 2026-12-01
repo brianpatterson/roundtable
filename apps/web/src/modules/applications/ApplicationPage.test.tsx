@@ -288,6 +288,45 @@ describe('ApplicationPage: sent documents', () => {
     expect(await screen.findByRole('combobox', { name: 'Persona' })).toBeDefined();
   });
 
+  it('reads Loading… until the Personas come, so a link’s name never changes', async () => {
+    const { persona, resume } = seedSent();
+    const { held, release } = hold();
+
+    fake.changeApplication(ACME_ID, { personaId: persona.id, sentResumeId: resume.id });
+    fake.on('personas.list', async () => {
+      await held;
+
+      return undefined;
+    });
+    renderPage(ACME_ID);
+
+    await waitFor(() => expect(called()).toContain('versions.get'));
+    // Lets the Version's answer arrive.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The Version has come, but not its Persona: no link named without it yet.
+    expect(await sentLines()).toEqual(['Loading…']);
+    expect(within(await sentSection()).queryByRole('link')).toBeNull();
+
+    release();
+    await waitFor(async () =>
+      expect(await sentLines()).toEqual(['Resume v3 – Final · Backend focus']),
+    );
+  });
+
+  it('still links to a Version by its own name when the Personas fail to load', async () => {
+    const { persona, resume } = seedSent();
+
+    fake.changeApplication(ACME_ID, { personaId: persona.id, sentResumeId: resume.id });
+    fake.on('personas.list', serverError);
+    renderPage(ACME_ID);
+
+    const link = await within(await sentSection()).findByRole('link', {
+      name: 'Resume v3 – Final',
+    });
+
+    expect(link.getAttribute('href')).toBe(`/versions/${resume.id}`);
+  });
+
   it('shows the newly recorded Versions once it’s moved back to saved and sent again', async () => {
     const { persona, resume } = seedSent();
     const resent = fake.seedVersion(persona.id, 'resume', 'Fourth');
