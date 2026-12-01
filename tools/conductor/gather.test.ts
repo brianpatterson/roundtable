@@ -819,6 +819,7 @@ describe('a Batch (ADR-0082)', () => {
         spec: 50,
         specOpen: true,
         held: false,
+        handedBack: null,
         tickets: [
           { number: 10, open: true, labels: ['ready'] },
           { number: 51, open: false, labels: [] },

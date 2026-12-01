@@ -246,6 +246,15 @@ function readyAt(
   };
 }
 
+/** When `needs-human` was last removed, handing the Work item back to the factory; `null` if never. */
+function handedBackAt(events: readonly TimelineEvent[]): string | null {
+  const back = events
+    .filter((event) => event.kind === 'unlabeled' && event.label === 'needs-human')
+    .at(-1);
+
+  return back === undefined ? null : iso(back.at);
+}
+
 function ticketAt(
   raw: RawWorkItem,
   deployments: Fact<readonly Deployment[]>,
@@ -274,6 +283,7 @@ function ticketAt(
     labels,
     ready: readyAt(ticket, events, labels, raw.owner, when),
     held: heldBy(labels, answered),
+    handedBack: handedBackAt(events),
     answered: labels.includes('needs-info') && answered,
     building:
       labels.includes('building') && building !== undefined ? { since: iso(building.at) } : null,
@@ -324,6 +334,7 @@ function batchAt(raw: RawWorkItem, when: number): BatchState | null {
     spec: batch.field('spec').number(),
     specOpen: openAfter(events),
     held: labelsAfter(events).includes('needs-human'),
+    handedBack: handedBackAt(events),
     tickets: batch
       .field('subIssues')
       .items()
@@ -612,6 +623,7 @@ function pullRequestAt(
             deployed: merged.known ? deployedAt(deployments, merged.value, when) : merged,
           },
     labels: labelsAfter(events),
+    handedBack: handedBackAt(events),
     head,
     headAt: headTime,
     // As `review.yml` tells: Dependabot opened it, and nobody else wrote any of its commits. One whose

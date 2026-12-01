@@ -106,7 +106,10 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     labeled neither `factory` nor `autofix` is reviewed, but, as the sweeper leaves it, never
     handed over or rerun: its reason says what the Owner can do. Where an
     Executor has already answered the evidence (its run was asked for after it) and nothing
-    changed, `decide` waits, then hands over after the sweeper's threshold for it.
+    changed, `decide` waits, then hands over after the sweeper's threshold for it. When the Owner
+    removes `needs-human` from the Ticket or its pull request after a Review went stale (the
+    reviewer ran and left none, or the Executor guard refused it), only review runs since count:
+    the reviewer starts once more, and gets the threshold again from the hand-back.
   - **A Ticket in a Batch** (its parent issue a Spec, not a Retro, while `batch/<spec>` exists or
     batches are on): its pull request into the Batch branch is found by its branch's name
     (`claude/issue-<n>-…`), since GitHub links one to the issue it closes only on `main`. A ready
@@ -129,7 +132,9 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     on, every Ticket of an open Spec still open and none `building`, it opens the branch
     (`batch-open`) once one of its Tickets is next to build, once, handed over when no branch
     appears `stale.batchMerge` minutes later; that Ticket waits for the branch meanwhile, even
-    while the Batch is handed over. Otherwise its Tickets build into `main`. A branch that doesn't contain `main`'s head gets `main` merged in (`batch-update`),
+    while the Batch is handed over. When the Owner removes `needs-human` from the Spec after that
+    hand-over (say, once the batch merger is fixed), only runs since count: it opens the branch once more, handed over
+    again when that run's branch doesn't appear either. Otherwise its Tickets build into `main`. A branch that doesn't contain `main`'s head gets `main` merged in (`batch-update`),
     once CI passed on it, once per branch head, handed over when it still doesn't
     `stale.batchMerge` minutes later. Once every Ticket is closed, the batch merger opens its Batch
     pull request (`batch-pr`), once, and starts the Batch's Retro, which reviews the architecture
