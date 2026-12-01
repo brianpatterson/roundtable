@@ -375,7 +375,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        Round's prep task picker lists the Application's Persona's Skills first, under its name.
      - **Open for 5b:** once Versions freeze what was sent, should a sent Application's Persona
        still change freely? (Yes: 5b settled it.)
-   - **5b. Documents, Versions and PDFs** (designed 2026-11-28; terms in `GLOSSARY.md`; rendering
+   - ✅ **5b. Documents, Versions and PDFs** (built 2026-12-01, [#367](https://github.com/brianpatterson/roundtable/issues/367), merged as Batch [#393](https://github.com/brianpatterson/roundtable/pull/393); designed 2026-11-28; terms in `GLOSSARY.md`; rendering
      in [ADR-0081](adr/0081-render-documents-in-the-browser-and-print-to-pdf.md)). Waits for
      batch branches (Phase 3), so it's the first batch merged into `main` once:
      - **Documents, in personas:** exactly one resume and one cover letter per Persona, a
@@ -407,9 +407,43 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        `img-src` allows any `https:` image and a Document must load nothing from elsewhere
        (ADR-0081). It sets its output with `dangerouslySetInnerHTML`, which is safe only
        because of that configuration, kept in that one place.
-   - **5c. Forks and comparing Versions**: an Application's tailored copy of a Version
-     (ADR-0042), a diff between two Versions or a Fork and its Version, and what an unsent
-     Application will send.
+   - **5c. Forks and Comparisons** (designed 2026-12-01; terms in `GLOSSARY.md`; storage and
+     sending in [ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)):
+     - **Forks, in personas** (ADR-0044 rule 4): a table of Forks filed under an opaque
+       application id, at most one per Application for each kind, each holding its whole text (up
+       to 50,000 characters), a `revision`, the Version it came from and when it was sent. Each
+       Fork references its Persona (cascading), so personas scopes every Fork query to the user
+       through it, as it does a Version, and Forks go with the account (ADR-0044 rule 2). Tailoring
+       freezes the Persona's draft as sending does (`freezeDraft`) and copies that Version; an
+       empty Document is `DocumentEmpty`, and tailoring a kind that has a Fork answers that Fork.
+       Every endpoint is in applications' group, which checks the Application is the user's
+       first: `GET`, `POST`, `PUT` (`{ text, revision }`, a stale one `DraftChanged`) and `DELETE
+/api/applications/:id/documents/:kind/fork`; a Fork is never read by its own id. Tailoring,
+       editing and discarding need a saved Application (`ApplicationSent`, checked by applications
+       before it calls personas, which keeps a sent Application's Forks read-only even if they
+       were unmarked, ADR-0092), and tailoring needs a Persona (`ApplicationHasNoPersona`). Its
+       Persona can't change while it has Forks (`ApplicationHasForks`). Every Fork lookup passes
+       the Application's Persona, and a Fork of another Persona (a stray, left by a Persona change
+       racing a tailoring) is ignored, replaced by the next tailoring of its kind, and deleted
+       with the Application (ADR-0092). Deleting an Application deletes its Forks second.
+     - **Sending with Forks:** `Documents.freezeForSend` takes the application id, marks its
+       Forks sent and freezes the draft for each kind without one, in one transaction, before
+       applications records the ids in `sent_resume_id` and `sent_cover_letter_id`, which now hold
+       a Version's id or a Fork's. Editing or discarding a Fork marked sent is `ForkSent`, even on a saved Application (a send that failed after marking it: sending again records it); back to saved unmarks the
+       Forks first, then clears the record. `GET /api/applications/:id/documents` answers, for each
+       kind, the `fork`, the sent `version`, the `draft` (with the Version number sending would
+       give it, and no text) or `none`.
+     - **Comparisons, in the web app:** `diff` (jsdiff) in the browser, the raw Markdown line by
+       line with changed words marked, side by side and stacked on a phone: two Versions of one
+       Document (`/versions/$versionId/compare/$otherId`, from a Version's Compare with…), a
+       Version and the draft as last saved (`/personas/$personaId/documents/$kind/compare/$versionId`,
+       from the Document page's Compare with its latest Version), and a Fork with its Version.
+     - **Web:** the Fork's page `/applications/$id/documents/$kind`, an editor and preview like a
+       Document's, autosaved, read-only once sent, with Download PDF, Compare and Discard. The
+       application page's Documents section replaces Sent documents: Will send (each kind's Fork,
+       or its Persona's draft with Tailor) while saved, and what was sent after.
+     - **Later:** forking an older Version, updating a Fork onto a newer Version, and grouping by
+       Version or Fork in analytics.
 6. **Analytics v1**: pass rate and average self-rating per interview type, with the count of
    rounds behind each.
 7. **Calendar**: an ICS feed to subscribe to from Google or Apple Calendar (its secret URL and
