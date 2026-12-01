@@ -693,6 +693,26 @@ function checks(
   return review(context, pr, { head, sha, factory, fixable, checks: list });
 }
 
+/**
+ * Since when a run of the reviewer counts for the head. Once the Owner hands the Work item back
+ * (removes `needs-human`) after the review went stale, only the runs since count: the reviewer gets
+ * one more run, and the stale limit again. A run the Executor guard refused leaves no Review and
+ * hands the Work item over, so without this the hand-back would only hand it over again.
+ */
+function reviewSince(context: Context, pr: PullRequestState, passedAt: string): string {
+  const ticket = context.state.ticket;
+
+  const backs = [pr.handedBack, ticket.known ? (ticket.value?.handedBack ?? null) : null].filter(
+    (back): back is string => back !== null,
+  );
+
+  if (backs.length === 0) return passedAt;
+
+  const back = latest(backs);
+
+  return minutesBetween(passedAt, back) > context.policy.stale.review ? back : passedAt;
+}
+
 function review(
   context: Context,
   pr: PullRequestState,
@@ -723,11 +743,12 @@ function review(
 
   if (current === null) {
     const passedAt = latest(list.map((check) => check.completedAt ?? check.startedAt));
+    const since = reviewSince(context, pr, passedAt);
 
-    if (taken(context, 'review', head, passedAt).length > 0) {
+    if (taken(context, 'review', head, since).length > 0) {
       const minutes = minutesBetween(passedAt, at);
 
-      if (minutes > policy.stale.review) {
+      if (minutesBetween(since, at) > policy.stale.review) {
         if (!fixable) {
           return yours(
             number,

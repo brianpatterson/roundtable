@@ -49,6 +49,7 @@ const ticket = (patch: Partial<TicketState> = {}): TicketState => ({
   labels: ['ready'],
   ready: approval,
   held: null,
+  handedBack: null,
   answered: false,
   building: null,
   blockers: known([]),
@@ -112,6 +113,7 @@ const pullRequest = (patch: Partial<PullRequestState> = {}): PullRequestState =>
   base: 'main',
   merged: null,
   labels: ['factory'],
+  handedBack: null,
   head: known(HEAD),
   headAt: known(ago(30)),
   dependabotOnly: false,
@@ -843,6 +845,30 @@ describe("a pull request: attempt.sh's and sweep-prs.sh's cases", () => {
     expect(reviewed(30), 'reviewing: nothing');
     expect(reviewed(61), 'reviewing: nothing');
     expect(reviewed(91), 'needs-human: hand-over');
+  });
+
+  test("handed back after the review went stale, a review run from before doesn't count: start the reviewer once more", () => {
+    // CI passed 200 minutes ago; the reviewer was asked 199 minutes ago (the guard refused it).
+    const back = (handedBackAgo: number, ranAgo: number[], where: 'ticket' | 'pr' = 'ticket') =>
+      onPr(
+        {
+          review: known(null),
+          checks: known([passed({ completedAt: ago(200) })]),
+          handedBack: where === 'pr' ? ago(handedBackAgo) : null,
+        },
+        {
+          ticket: known(building({ handedBack: where === 'ticket' ? ago(handedBackAgo) : null })),
+          runs: known(runs({ finished: ranAgo.map((minutes) => finished('review', minutes)) })),
+        },
+      );
+
+    expect(back(5, [199]), 'reviewing: start review');
+    expect(back(5, [199], 'pr'), 'reviewing: start review');
+    // The new run gets the stale limit again, counted from the hand-back.
+    expect(back(30, [199, 29]), 'reviewing: nothing');
+    expect(back(95, [199, 94]), 'needs-human: hand-over');
+    // A hand-back before the review went stale changes nothing.
+    expect(back(150, [199]), 'needs-human: hand-over');
   });
 
   test("a pull request whose head can't be read waits", () => {

@@ -103,6 +103,8 @@ export interface TicketState {
   readonly ready: Ready | null;
   /** The label it waits on the Owner under: `needs-info` stops holding it once `answered`. */
   readonly held: Held | null;
+  /** When `needs-human` was last removed from it by `at`, handing it back; `null` when it never was. */
+  readonly handedBack: string | null;
   /** Labeled `needs-info`, and since then labeled `ready` again. */
   readonly answered: boolean;
   /** Labeled `building`, and when that label was last added. */
@@ -158,6 +160,8 @@ export interface PullRequestState {
   } | null;
   /** Its labels at `at`. */
   readonly labels: readonly string[];
+  /** When `needs-human` was last removed from it by `at`, handing it back; `null` when it never was. */
+  readonly handedBack: string | null;
   /** The head commit at `at`: the latest commit committed by then. */
   readonly head: Fact<string>;
   /** When the head was committed: CI that hasn't started long after it never will. */
