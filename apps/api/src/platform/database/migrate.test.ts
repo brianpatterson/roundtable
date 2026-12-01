@@ -7,12 +7,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Redacted } from 'effect';
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { getTableName, is } from 'drizzle-orm';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
+import { PgTable } from 'drizzle-orm/pg-core';
 import {
   isPostDeploy,
   MigrationFailed,
@@ -40,6 +42,29 @@ afterAll(async () => {
   await admin.end();
   rmSync(fixtureRoot, { recursive: true, force: true });
 });
+
+/**
+ * Every table the modules' Drizzle schemas declare, sorted: the same `schema.ts` files drizzle-kit
+ * generates the migrations from. Read here, not listed, so a module adding a table doesn't edit
+ * this platform file. It imports each `schema.ts` directly, not the module's `index.ts`, on
+ * purpose: those files are what `drizzle.config.ts` reads, and an index needn't export every
+ * table. `check:boundaries` can't see this computed import, so this is the one exception to rule 1.
+ */
+async function schemaTables(): Promise<string[]> {
+  const modules = fileURLToPath(new URL('../../modules/', import.meta.url));
+  const names: string[] = [];
+
+  for (const module of readdirSync(modules)) {
+    const file = join(modules, module, 'schema.ts');
+
+    if (!existsSync(file)) continue;
+
+    for (const value of Object.values(await import(file)))
+      if (is(value, PgTable)) names.push(getTableName(value));
+  }
+
+  return names.sort();
+}
 
 /** A new empty database, dropped after the file's tests. */
 async function emptyDatabase(label: string) {
@@ -123,20 +148,7 @@ describe('runMigrations', () => {
         `select tablename as name from pg_tables where schemaname = 'public' order by tablename`,
       );
 
-      expect(rows.map((row) => row.name)).toEqual([
-        'accounts',
-        'applications',
-        'email_sends',
-        'persona_skills',
-        'personas',
-        'prep_tasks',
-        'rounds',
-        'sessions',
-        'skills',
-        'user_reports',
-        'users',
-        'verifications',
-      ]);
+      expect(rows.map((row) => row.name).sort()).toEqual(await schemaTables());
     });
   });
 
