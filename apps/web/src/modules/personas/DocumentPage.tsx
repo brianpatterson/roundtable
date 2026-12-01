@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
   DraftChanged,
@@ -51,6 +51,15 @@ export function DocumentPage({
   const persona = personas.data?.find((p) => p.id === personaId);
   const draft = useDocument(personaId, known ? kind : 'resume', known && isPersonaId(personaId));
 
+  // A save sent as the last editor closed still lands in the cache: until then, the cached draft
+  // is at an older revision, and an editor opened from it would take its own save for another tab's.
+  const saving = useIsMutating({
+    mutationKey: documentQueryKey(personaId, known ? kind : 'resume'),
+  });
+
+  const editorKey = `${personaId}/${kind}`;
+  const [opened, setOpened] = useState<string>();
+
   if (
     !known ||
     !isPersonaId(personaId) ||
@@ -80,17 +89,13 @@ export function DocumentPage({
     );
   }
 
-  if (!persona || !draft.data) return <p>Loading…</p>;
+  // Only before the editor opens: once it has, the saves are its own.
+  if (!persona || !draft.data || (opened !== editorKey && saving > 0)) return <p>Loading…</p>;
+
+  if (opened !== editorKey) setOpened(editorKey);
 
   // A new editor for another Document, so the last one saves what it holds as it goes.
-  return (
-    <DocumentEditor
-      key={`${persona.id}/${kind}`}
-      persona={persona}
-      kind={kind}
-      initial={draft.data}
-    />
-  );
+  return <DocumentEditor key={editorKey} persona={persona} kind={kind} initial={draft.data} />;
 }
 
 type SaveStatus = 'saving' | 'saved' | 'failed';
@@ -135,6 +140,8 @@ function DocumentEditor({
   const stopped = useRef(false);
 
   const put = useMutation({
+    // The page waits on this key, so a new editor opens from the revision this save returns.
+    mutationKey: queryKey,
     mutationFn: (payload: { text: string; revision: number }) =>
       api.putDocument(persona.id, kind, payload),
     // Here rather than in `mutate`'s options, so a save sent as the page closes still lands.

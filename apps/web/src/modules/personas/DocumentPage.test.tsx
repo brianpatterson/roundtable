@@ -18,11 +18,9 @@ const MISSING_ID = '00000000-0000-4000-8000-000000000009';
 // Autosave waits a real second after the last keystroke, so a save is waited for a little longer.
 const SAVED = { timeout: 3000 };
 
-const renderPage = (personaId: string, kind: string) => {
-  const appSnackbars = createSnackbars();
-
-  // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
-  const queryClient = new QueryClient({
+// The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
+const newQueryClient = (appSnackbars: ReturnType<typeof createSnackbars>) =>
+  new QueryClient({
     mutationCache: new MutationCache({
       onError: (error, _variables, _context, mutation) => {
         if (mutation.meta?.errorSnackbar) appSnackbars.show(error.message);
@@ -30,6 +28,11 @@ const renderPage = (personaId: string, kind: string) => {
     }),
     defaultOptions: { queries: { retry: false } },
   });
+
+// Pass the last render's client to open the page again in the same app, with the same cache.
+const renderPage = (personaId: string, kind: string, reused?: QueryClient) => {
+  const appSnackbars = createSnackbars();
+  const queryClient = reused ?? newQueryClient(appSnackbars);
 
   const router = createTestRouter(<DocumentPage personaId={personaId} kind={kind} />, '/here');
 
@@ -292,6 +295,41 @@ describe('DocumentPage: leaving', () => {
     unmount();
 
     await waitFor(() => expect(fake.document(persona.id, 'resume')?.text).toBe('Ada'));
+  });
+
+  it('opens the Document again from the save sent as it closed, once that save lands', async () => {
+    const persona = fake.seedPersona();
+    let release = () => {};
+
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const { unmount, queryClient } = renderPage(persona.id, 'resume');
+
+    await userEvent.type(await editor(), 'Ada');
+    fake.on('documents.put', async () => {
+      await held;
+    });
+    unmount();
+    await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+
+    renderPage(persona.id, 'resume', queryClient);
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    release();
+
+    const field = await editor();
+
+    expect(field).toHaveProperty('value', 'Ada');
+    await userEvent.type(field, '!');
+    await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fake.received('documents.put')).toEqual([
+      { text: 'Ada', revision: 0 },
+      { text: 'Ada!', revision: 1 },
+    ]);
   });
 
   it('saves an unsaved change at once when the tab is hidden', async () => {
