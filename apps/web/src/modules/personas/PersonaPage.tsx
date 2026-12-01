@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
+  DOCUMENT_KINDS,
   MAX_PERSONA_NAME,
   MAX_PERSONA_SKILLS,
   isPersonaId,
@@ -10,6 +11,7 @@ import {
 import { Alert, Button, Checkbox, Dialog, Link, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { personaNameProblem } from './AddPersonaForm';
+import { documentKindName } from './documents';
 import styles from './Personas.module.css';
 import { personaListQueryKey, usePersonas, useSkills } from './queries';
 
@@ -142,6 +144,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
           {archived ? 'Restore' : 'Archive'}
         </Button>
       </div>
+      <PersonaDocuments persona={persona} />
       <PersonaSkills persona={persona} />
       <Dialog
         open={renaming}
@@ -174,6 +177,29 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
           error={renameProblem ?? rename.error?.message}
         />
       </Dialog>
+    </section>
+  );
+}
+
+/** Links to the Persona's Documents, each to its own page, archived Personas' included. */
+function PersonaDocuments({ persona }: { readonly persona: Persona }) {
+  const headingId = useId();
+
+  return (
+    <section className={styles.skills} aria-labelledby={headingId}>
+      <h3 id={headingId}>Documents</h3>
+      <ul className={styles.documents} aria-labelledby={headingId}>
+        {DOCUMENT_KINDS.map((kind) => (
+          <li key={kind}>
+            <Link
+              to="/personas/$personaId/documents/$kind"
+              params={{ personaId: persona.id, kind }}
+            >
+              {documentKindName[kind]}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

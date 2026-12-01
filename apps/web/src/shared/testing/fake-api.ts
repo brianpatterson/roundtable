@@ -1171,6 +1171,33 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /**
+     * Saves Persona `personaId`'s Document of `kind` as `text`, one revision past what's stored, as
+     * a save from another tab would, and returns it.
+     */
+    seedDocument(personaId: string, kind: DocumentKind, text: string) {
+      const stored = documents.find((d) => d.personaId === personaId && d.kind === kind);
+
+      const seeded: Document = {
+        personaId,
+        kind,
+        text,
+        revision: (stored?.revision ?? 0) + 1,
+        updatedAt: new Date(),
+      };
+
+      documents = [
+        ...documents.filter((d) => d.personaId !== personaId || d.kind !== kind),
+        seeded,
+      ];
+
+      return seeded;
+    },
+
+    /** Persona `personaId`'s Document of `kind` as the fake holds it, if it was ever saved. */
+    document: (personaId: string, kind: DocumentKind) =>
+      documents.find((d) => d.personaId === personaId && d.kind === kind),
+
     /** The Application `id` as the fake holds it now. */
     application: (id: string) => findApplication(id),
 

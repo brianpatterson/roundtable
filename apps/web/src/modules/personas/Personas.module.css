@@ -80,6 +80,16 @@
   }
 }
 
+/* The links to the Persona's Documents, one per line. */
+.documents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* The Skill checkboxes, one per line. */
 .checkboxes {
   display: flex;

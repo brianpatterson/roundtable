@@ -1,0 +1,297 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import {
+  DraftChanged,
+  MAX_DOCUMENT_TEXT,
+  PersonaNotFound,
+  Unauthorized,
+  isDocumentKind,
+  isPersonaId,
+  type Document,
+  type DocumentKind,
+  type Persona,
+} from '@roundtable/contract';
+import { ApiError } from '@roundtable/contract/client';
+import { Alert, Button, Link, MarkdownDocument, TextArea, useSnackbar } from '../../design-system';
+import { api } from '../../shared/api';
+import styles from './DocumentPage.module.css';
+import { documentKindName } from './documents';
+import { documentQueryKey, useDocument, usePersonas } from './queries';
+
+/** How long after the last keystroke the draft is saved. */
+export const SAVE_DELAY_MS = 1000;
+
+const causedBy =
+  <T,>(cause: new (...args: never[]) => T) =>
+  (error: Error) =>
+    error instanceof ApiError && error.cause instanceof cause;
+
+const isPersonaNotFound = causedBy(PersonaNotFound);
+
+const isDraftChanged = causedBy(DraftChanged);
+
+// The shell signs the user out on Unauthorized: it's never the page's to report.
+const isUnauthorized = causedBy(Unauthorized);
+
+/**
+ * A Persona's Document (GLOSSARY.md): its draft in Markdown beside a preview, saved a second after
+ * the user stops typing, and printed to a PDF by the browser. The shell passes the URL's id and
+ * kind; an unknown kind, a malformed id, a missing Persona and another user's all show "not found".
+ * An archived Persona's Documents open and save as usual.
+ */
+export function DocumentPage({
+  personaId,
+  kind,
+}: {
+  readonly personaId: string;
+  readonly kind: string;
+}) {
+  const known = isDocumentKind(kind);
+  const personas = usePersonas();
+  const persona = personas.data?.find((p) => p.id === personaId);
+  const draft = useDocument(personaId, known ? kind : 'resume', known && isPersonaId(personaId));
+
+  if (
+    !known ||
+    !isPersonaId(personaId) ||
+    (personas.data && !persona) ||
+    (draft.isError && isPersonaNotFound(draft.error))
+  ) {
+    return (
+      <section className={styles.page}>
+        <h2>Document not found</h2>
+        <p>The link may be wrong, or the persona may belong to another account.</p>
+        <p>
+          <Link to="/personas" activeOptions={{ exact: true }}>
+            Back to my personas
+          </Link>
+        </p>
+      </section>
+    );
+  }
+
+  const error = personas.error ?? draft.error;
+
+  if (error) {
+    return (
+      <section className={styles.page}>
+        <Alert tone="error">{error.message}</Alert>
+      </section>
+    );
+  }
+
+  if (!persona || !draft.data) return <p>Loading…</p>;
+
+  // A new editor for another Document, so the last one saves what it holds as it goes.
+  return (
+    <DocumentEditor
+      key={`${persona.id}/${kind}`}
+      persona={persona}
+      kind={kind}
+      initial={draft.data}
+    />
+  );
+}
+
+type SaveStatus = 'saving' | 'saved' | 'failed';
+
+const statusText: Record<SaveStatus, string> = {
+  saving: 'Saving…',
+  saved: 'Saved',
+  failed: 'Not saved',
+};
+
+function DocumentEditor({
+  persona,
+  kind,
+  initial,
+}: {
+  readonly persona: Persona;
+  readonly kind: DocumentKind;
+  readonly initial: Document;
+}) {
+  const queryClient = useQueryClient();
+  const showSnackbar = useSnackbar();
+  const headingId = useId();
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const name = documentKindName[kind];
+  const queryKey = documentQueryKey(persona.id, kind);
+
+  const [text, setText] = useState(initial.text);
+  const [status, setStatus] = useState<SaveStatus>();
+  const [changedElsewhere, setChangedElsewhere] = useState(false);
+
+  // Read from timers, listeners and answers, so they're refs rather than state:
+  // the draft as the server holds it, as far as this page knows,
+  const saved = useRef({ text: initial.text, revision: initial.revision });
+  // what the editor holds now,
+  const latest = useRef(initial.text);
+  // the save waiting for the user to pause,
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // whether a save is being sent, and whether another was asked for meanwhile,
+  const sending = useRef(false);
+  const again = useRef(false);
+  // and whether autosave stopped because the draft changed elsewhere.
+  const stopped = useRef(false);
+
+  const put = useMutation({
+    mutationFn: (payload: { text: string; revision: number }) =>
+      api.putDocument(persona.id, kind, payload),
+    // Here rather than in `mutate`'s options, so a save sent as the page closes still lands.
+    onSuccess: (document) => {
+      saved.current = { text: document.text, revision: document.revision };
+      queryClient.setQueryData(queryKey, document);
+    },
+    onError: (error) => {
+      if (isDraftChanged(error)) {
+        stopped.current = true;
+        setChangedElsewhere(true);
+      } else if (!isUnauthorized(error)) {
+        showSnackbar(error.message);
+      }
+    },
+  });
+
+  /** Sends the editor's text, unless the server has it already or autosave has stopped. */
+  const save = () => {
+    clearTimeout(timer.current);
+
+    if (stopped.current || latest.current === saved.current.text) return;
+
+    // One save at a time, each from the revision the last one returned.
+    if (sending.current) {
+      again.current = true;
+
+      return;
+    }
+
+    const sent = latest.current;
+
+    sending.current = true;
+    setStatus('saving');
+
+    put
+      .mutateAsync({ text: sent, revision: saved.current.revision })
+      .then(
+        () => setStatus(latest.current === sent ? 'saved' : undefined),
+        () => setStatus(stopped.current ? undefined : 'failed'),
+      )
+      .finally(() => {
+        sending.current = false;
+
+        if (again.current) {
+          again.current = false;
+          save();
+        }
+      });
+  };
+
+  const edit = (value: string) => {
+    setText(value);
+    latest.current = value;
+    setStatus(undefined);
+    clearTimeout(timer.current);
+
+    if (!stopped.current) timer.current = setTimeout(save, SAVE_DELAY_MS);
+  };
+
+  const flush = useEffectEvent(save);
+
+  const unsaved = useEffectEvent(() => sending.current || latest.current !== saved.current.text);
+
+  // Leaving: another page of the app saves first (as the editor unmounts), and so does hiding the
+  // tab. Closing or reloading it can't wait for a request, so the browser asks instead.
+  useEffect(() => {
+    const onHide = () => {
+      if (window.document.visibilityState === 'hidden') flush();
+    };
+
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (unsaved()) event.preventDefault();
+    };
+
+    window.document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onBeforeUnload);
+
+    return () => {
+      window.document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      flush();
+    };
+  }, []);
+
+  // Reload: the latest draft replaces the edit here, and autosave starts again from it.
+  const reload = useMutation({
+    mutationFn: () => api.getDocument(persona.id, kind),
+    onSuccess: (document) => {
+      clearTimeout(timer.current);
+      saved.current = { text: document.text, revision: document.revision };
+      latest.current = document.text;
+      again.current = false;
+      stopped.current = false;
+      queryClient.setQueryData(queryKey, document);
+      setText(document.text);
+      setStatus(undefined);
+      setChangedElsewhere(false);
+      // The Reload button goes with the alert: the editor takes focus instead.
+      editorRef.current?.focus();
+    },
+    meta: { errorSnackbar: true },
+  });
+
+  return (
+    <section className={styles.page} aria-labelledby={headingId}>
+      <p>
+        <Link to="/personas/$personaId" params={{ personaId: persona.id }}>
+          Back to {persona.name}
+        </Link>
+      </p>
+      <h2 id={headingId} className={styles.heading}>
+        {name} · {persona.name}
+      </h2>
+      {changedElsewhere && (
+        <Alert tone="error">
+          This {name.toLowerCase()} changed in another tab or device, so it isn't saved here. Reload
+          to see the latest: your edit here will be discarded.{' '}
+          <Button
+            variant="outlined"
+            onClick={() => {
+              if (!reload.isPending) reload.mutate();
+            }}
+          >
+            Reload
+          </Button>
+        </Alert>
+      )}
+      <div className={styles.toolbar}>
+        <Button variant="outlined" onClick={() => window.print()}>
+          Download PDF
+        </Button>
+        <p className={styles.hint}>In the print dialog, choose “Save as PDF”.</p>
+        <p role="status" className={styles.status}>
+          {status && statusText[status]}
+        </p>
+      </div>
+      <div className={styles.columns}>
+        <TextArea
+          ref={editorRef}
+          label={name}
+          value={text}
+          onChange={(event) => edit(event.target.value)}
+          maxLength={MAX_DOCUMENT_TEXT}
+          rows={20}
+        />
+        <section aria-label="Preview" className={styles.preview}>
+          {text === '' ? (
+            <p className={styles.placeholder}>
+              Nothing here yet. Write in Markdown <span className={styles.wide}>on the left</span>
+              <span className={styles.narrow}>above</span>.
+            </p>
+          ) : (
+            <MarkdownDocument text={text} />
+          )}
+        </section>
+      </div>
+    </section>
+  );
+}

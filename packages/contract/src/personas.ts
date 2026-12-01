@@ -276,6 +276,9 @@ export const DocumentKind = Schema.Literals(DOCUMENT_KINDS);
 
 export type DocumentKind = typeof DocumentKind.Type;
 
+/** Whether `value` is a kind of Document, as a URL's `:kind` must be. */
+export const isDocumentKind = Schema.is(DocumentKind);
+
 /** The most characters a Document's draft can have. */
 export const MAX_DOCUMENT_TEXT = 50_000;
 
