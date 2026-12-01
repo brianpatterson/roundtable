@@ -1194,6 +1194,34 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /**
+     * Freezes `text` as Persona `personaId`'s Document of `kind`'s next Version, every other field
+     * defaulted, and returns it. The draft is left as it is.
+     */
+    seedVersion(
+      personaId: string,
+      kind: DocumentKind,
+      text: string,
+      fields: Partial<Version> = {},
+    ) {
+      const [latest] = versionsOf({ id: personaId, kind });
+
+      const seeded: Version = {
+        id: crypto.randomUUID(),
+        personaId,
+        kind,
+        number: (latest?.number ?? 0) + 1,
+        label: null,
+        text,
+        createdAt: CREATED,
+        ...fields,
+      };
+
+      versions = [...versions, seeded];
+
+      return seeded;
+    },
+
     /** Persona `personaId`'s Document of `kind` as the fake holds it, if it was ever saved. */
     document: (personaId: string, kind: DocumentKind) =>
       documents.find((d) => d.personaId === personaId && d.kind === kind),

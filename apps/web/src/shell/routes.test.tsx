@@ -292,6 +292,46 @@ describe('App: a Persona’s page', () => {
   });
 });
 
+describe('App: a Version’s page', () => {
+  const PERSONA_ID = '00000000-0000-4000-8000-000000000003';
+
+  it('opens from the Document’s history, and Copy to draft goes back to the Document with its text', async () => {
+    fake.seedPersona({ id: PERSONA_ID, name: 'Backend engineer' });
+    fake.seedDocument(PERSONA_ID, 'resume', 'Today’s draft');
+
+    const version = fake.seedVersion(PERSONA_ID, 'resume', 'The wording that worked', {
+      label: 'Sent to Acme',
+    });
+
+    await openApp(`/personas/${PERSONA_ID}/documents/resume`);
+
+    await userEvent.click(await screen.findByRole('link', { name: /^v1 · Sent to Acme · / }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Resume v1 – Sent to Acme · Backend engineer' }),
+    ).toBeDefined();
+    expect(window.location.pathname).toBe(`/versions/${version.id}`);
+    expect(currentPages()).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy to draft' }));
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Copy to draft' }),
+    );
+
+    expect(await screen.findByRole('textbox', { name: 'Resume' })).toHaveProperty(
+      'value',
+      'The wording that worked',
+    );
+    expect(window.location.pathname).toBe(`/personas/${PERSONA_ID}/documents/resume`);
+  });
+
+  it('says a Version that isn’t the user’s is not found', async () => {
+    await openApp(`/versions/${MISSING_ID}`);
+
+    expect(await screen.findByRole('heading', { name: 'Version not found' })).toBeDefined();
+  });
+});
+
 describe('App: an unknown path', () => {
   it('shows a not-found page, with the header, and a link back to the Agenda', async () => {
     await openApp('/no-such-page');

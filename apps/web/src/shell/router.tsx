@@ -7,7 +7,13 @@ import {
 } from '@tanstack/react-router';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { AgendaPage, ApplicationPage, ApplicationsPage } from '../modules/applications';
-import { DocumentPage, PersonaPage, PersonasPage, SkillsPage } from '../modules/personas';
+import {
+  DocumentPage,
+  PersonaPage,
+  PersonasPage,
+  SkillsPage,
+  VersionPage,
+} from '../modules/personas';
 import { NotFoundPage } from './NotFoundPage';
 
 // The web app's routes (ADR-0049). The shell owns them: each path maps to a module's root
@@ -84,6 +90,16 @@ const documentRoute = createRoute({
   },
 });
 
+const versionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/versions/$versionId',
+  component: function VersionRoute() {
+    const { versionId } = versionRoute.useParams();
+
+    return <VersionPage versionId={versionId} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   agendaRoute,
   applicationsRoute,
@@ -91,6 +107,7 @@ const routeTree = rootRoute.addChildren([
   personasRoute,
   personaRoute,
   documentRoute,
+  versionRoute,
   skillsRoute,
 ]);
 

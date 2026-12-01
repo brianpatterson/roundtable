@@ -386,6 +386,9 @@ export type Version = typeof Version.Type;
 /** A Version's id: a UUID. A malformed one fails the params schema: 400. */
 const VersionId = Schema.String.check(Schema.isUUID());
 
+/** Whether `value` could be a Version's id, as a URL's `:versionId` must be. */
+export const isVersionId = Schema.is(VersionId);
+
 /** The draft is empty, so there's nothing to freeze as a Version: a 409, and none is created. */
 export class DocumentEmpty extends Schema.TaggedError<
   DocumentEmpty,

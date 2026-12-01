@@ -377,6 +377,159 @@ describe('DocumentPage: PDF', () => {
   });
 });
 
+describe('DocumentPage: Versions', () => {
+  const history = () => screen.findByRole('list', { name: 'Versions' });
+
+  const historyLinks = async () =>
+    within(await history())
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+
+  const saveVersion = () => screen.getByRole('button', { name: 'Save version' });
+
+  it('lists the Versions newest first, each as “v3 · label · date”, linking to its page', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'Third');
+    fake.seedVersion(persona.id, 'resume', 'First', { label: 'Sent to Acme' });
+
+    const second = fake.seedVersion(persona.id, 'resume', 'Second');
+    const date = second.createdAt.toLocaleDateString();
+
+    renderPage(persona.id, 'resume');
+
+    expect(await historyLinks()).toEqual([`v2 · ${date}`, `v1 · Sent to Acme · ${date}`]);
+    expect(
+      within(await history())
+        .getByRole('link', { name: `v2 · ${date}` })
+        .getAttribute('href'),
+    ).toBe(`/versions/${second.id}`);
+  });
+
+  it('says there are none yet', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+
+    expect(await screen.findByText('No versions yet.')).toBeDefined();
+    expect(screen.queryByRole('list', { name: 'Versions' })).toBeNull();
+  });
+
+  it('disables Save version while the draft is empty', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    expect(saveVersion()).toHaveProperty('disabled', true);
+    await userEvent.type(field, 'A');
+    expect(saveVersion()).toHaveProperty('disabled', false);
+    await userEvent.clear(field);
+    expect(saveVersion()).toHaveProperty('disabled', true);
+  });
+
+  it('saves the pending change first, then the labeled Version, shown at the top', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'First');
+    fake.seedVersion(persona.id, 'resume', 'First');
+    renderPage(persona.id, 'resume');
+    await screen.findByRole('list', { name: 'Versions' });
+
+    await userEvent.type(await editor(), ' and more');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Label (optional)' }), '  Final  ');
+    await userEvent.click(saveVersion());
+
+    expect(await screen.findByText('Saved as v2')).toBeDefined();
+    await waitFor(async () => expect((await historyLinks())[0]).toMatch(/^v2 · Final · /));
+    expect(fake.received('documents.put')).toEqual([{ text: 'First and more', revision: 1 }]);
+    expect(fake.received('documents.createVersion')).toEqual([{ label: 'Final' }]);
+    // The save was sent before the Version, without waiting for the pause, so it froze what the
+    // editor held.
+    expect(
+      fake
+        .calls()
+        .map((c) => c.endpoint)
+        .filter((e) => e === 'documents.put' || e === 'documents.createVersion'),
+    ).toEqual(['documents.put', 'documents.createVersion']);
+    expect(screen.getByRole('textbox', { name: 'Label (optional)' })).toHaveProperty('value', '');
+  });
+
+  it('sends no label when it’s left blank', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'First');
+    renderPage(persona.id, 'resume');
+    await screen.findByText('No versions yet.');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Label (optional)' }), '   ');
+    await userEvent.click(saveVersion());
+
+    expect(await screen.findByText('Saved as v1')).toBeDefined();
+    expect(fake.received('documents.createVersion')).toEqual([{ label: null }]);
+    expect(await historyLinks()).toEqual([expect.stringMatching(/^v1 · [^·]+$/)]);
+  });
+
+  it('says when the latest Version already has this text', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'Same');
+    fake.seedVersion(persona.id, 'resume', 'Old');
+    fake.seedVersion(persona.id, 'resume', 'Same');
+    renderPage(persona.id, 'resume');
+    await history();
+    await userEvent.click(saveVersion());
+
+    expect(await screen.findByText('v2 is already this text')).toBeDefined();
+    expect(await historyLinks()).toHaveLength(2);
+  });
+
+  it('saves no Version when the pending change couldn’t be saved', async () => {
+    const persona = fake.seedPersona();
+
+    fake.on('documents.put', serverError);
+    renderPage(persona.id, 'resume');
+    await userEvent.type(await editor(), 'Ada');
+    await userEvent.click(saveVersion());
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Something went wrong. Please try again.',
+    );
+    expect(fake.received('documents.createVersion')).toEqual([]);
+  });
+
+  it('saves no Version when the draft changed elsewhere', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    fake.seedDocument(persona.id, 'resume', 'From the other tab');
+    await userEvent.type(field, 'Mine');
+    await userEvent.click(saveVersion());
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'changed in another tab or device',
+    );
+    expect(fake.received('documents.createVersion')).toEqual([]);
+  });
+
+  it('shows a failed save of the Version in a snackbar', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'First');
+    fake.on('documents.createVersion', serverError);
+    renderPage(persona.id, 'resume');
+    await screen.findByText('No versions yet.');
+    await userEvent.click(saveVersion());
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Something went wrong. Please try again.',
+    );
+  });
+});
+
 describe('documentKindName', () => {
   it('names each kind of Document', () => {
     expect(documentKindName).toEqual({ resume: 'Resume', 'cover-letter': 'Cover letter' });

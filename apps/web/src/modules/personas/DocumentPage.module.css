@@ -60,6 +60,37 @@
   color: var(--ds-color-on-surface-variant);
 }
 
+/* The Versions below: Save version (the label field beside its button, wrapping on a phone),
+   then the history. */
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+
+  & > p {
+    margin: 0;
+  }
+}
+
+.subheading {
+  margin: 0;
+}
+
+.saveVersion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--ds-space-2) var(--ds-space-3);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding-inline-start: var(--ds-space-6);
+}
+
 /* The placeholder points at the editor: to the left beside it, above it on a phone. */
 .narrow {
   display: none;
