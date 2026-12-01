@@ -64,8 +64,9 @@ included:
 - **The same step three times.** A run whose name already appears twice in the last 24 hours (same
   kind, Work item and commit) is refused, and the Work item is handed over. A repair (CI fix,
   Rework, conflict) gets two Attempts of a kind since the last human push, and one that succeeds
-  pushes a commit, so the next is named for a new one; the reviewer runs again on a commit only
-  when the Owner hands back a stale Review. So a third is a loop, or something the Owner should
+  pushes a commit, so the next is named for a new one. The reviewer and the batch merger (two runs
+  per Review, ADR-0082) run again on the same commit only after the Owner hands the Work item
+  back, which starts the count again (below). So a third is a loop, or something the Owner should
   see. This catches the failure the budget exists for, a misread marker, after two wasted runs,
   whatever kind of day it is. Two kinds of name repeat in normal work, so this limit leaves them
   out, and only the other two count them:
@@ -84,6 +85,14 @@ included:
   The Owner closes the issue to start the factory again. Both numbers are about 2.5 times the most
   real work has used, so a heavy day doesn't reach them. They catch a loop spread over many Work
   items, each under its own limit: the hourly one within an hour, the daily one a slow loop.
+
+**The Owner's answer starts the count again.** Otherwise the runs that tripped a limit would still
+be in its window when the Owner answers it, and the next run would trip it again at once. So a Work
+item's two limits count only runs started after the Owner last handed it back (removed
+`needs-human`), and the factory's two count only runs started after the last `factory-stopped`
+issue was closed, both within their usual windows. Runs the guard refused during a stop are then
+behind the line too. If the guard can't read either time, or whether a `factory-stopped` issue is
+open, it refuses, as it does today when it can't list the runs: nothing fails open.
 
 The Conductor no longer stops asking at these limits: it asks, and the guard refuses and hands the
 Work item over. A limit the Conductor stops short of can't latch, because the guard never sees the
@@ -108,9 +117,12 @@ The numbers stay in `.github/factory/budget.sh`, read by the guard; `policy.ts` 
 - **What a loop can cost before it stops:** about 2 runs for a misread marker, 20 for a loop on one
   Work item that moves the commit, and up to 25 in an hour or 150 in a day for a loop across many.
   Today's worst case is 60 a day, every day, unnoticed.
-- **Harder:** the guard counts two windows and a repeat, and reads whether a `factory-stopped`
-  issue is open: one more API call per run. Runs the guard refuses while the factory is stopped are
-  cheap (no agent) but still named, so they count; the Conductor reading the issue keeps them few.
+- **Harder:** the guard counts two windows and a repeat, and reads the `factory-stopped` issues and
+  when the Work item was last handed back: two more API calls per run. Runs the guard refuses while
+  the factory is stopped are cheap (no agent); the Conductor reading the issue keeps them few.
+- **Check before accepting:** that a mention posted with `GITHUB_TOKEN` (as `github-actions[bot]`)
+  emails the Owner. Try it once on a scratch issue from a one-off workflow run. If it doesn't, the
+  mention must come from the Claude App token instead.
 - **Mentions are louder.** Every Hand-over now notifies the Owner. Hand-overs are rare by design;
   if they stop being rare, that is the problem to fix.
 - **The numbers rest on three days of history.** Revisit them on 2026-12-08, after
