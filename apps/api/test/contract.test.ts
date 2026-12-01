@@ -786,9 +786,13 @@ describe('expected errors stay out of Sentry', () => {
       .map(([name]) => name);
 
     expect(errorClassNames.sort()).toEqual([
+      'ApplicationHasForks',
+      'ApplicationHasNoPersona',
       'ApplicationNotFound',
+      'ApplicationSent',
       'DocumentEmpty',
       'DraftChanged',
+      'ForkNotFound',
       'PersonaArchived',
       'PersonaNameTaken',
       'PersonaNotFound',
@@ -807,6 +811,13 @@ describe('expected errors stay out of Sentry', () => {
       'Unauthorized',
       'VersionNotFound',
     ]);
+  });
+
+  it('ForkNotFound (404), ApplicationSent, ApplicationHasNoPersona and ApplicationHasForks (409) set ErrorReporter.ignore', () => {
+    expect(new contract.ForkNotFound()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.ApplicationSent()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.ApplicationHasNoPersona()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.ApplicationHasForks()[ErrorReporter.ignore]).toBe(true);
   });
 
   it('DocumentEmpty (409) and VersionNotFound (404) set ErrorReporter.ignore', () => {

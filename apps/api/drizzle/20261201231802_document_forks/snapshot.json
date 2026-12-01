@@ -1,0 +1,458 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "35bb86e7-ac62-498b-82a8-0862f539797a",
+  "prevIds": [
+    "c82342a3-edef-4032-9e6e-a42318a2b42d"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "document_forks"
+      ],
+      "writes": [
+        "s|tbl|public.document_forks",
+        "n|tbl|public.document_forks",
+        "e|tbl|public.document_forks",
+        "n|rel|public.document_forks",
+        "n|type|public.document_forks",
+        "n|rel|public.document_forks_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.document_kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "document_forks",
+        "document_forks_application_id_kind_key"
+      ],
+      "writes": [
+        "s|idx|public.document_forks_application_id_kind_key",
+        "n|idx|public.document_forks_application_id_kind_key",
+        "e|idx|public.document_forks_application_id_kind_key",
+        "n|rel|public.document_forks_application_id_kind_key"
+      ],
+      "reads": [
+        "n|tbl|public.document_forks",
+        "n|sch|public",
+        "n|col|public.document_forks.application_id",
+        "n|col|public.document_forks.kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "document_forks",
+        "document_forks_persona_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.document_forks_persona_id_idx",
+        "n|idx|public.document_forks_persona_id_idx",
+        "e|idx|public.document_forks_persona_id_idx",
+        "n|rel|public.document_forks_persona_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.document_forks",
+        "n|sch|public",
+        "n|col|public.document_forks.persona_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "document_forks",
+        "document_forks_version_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.document_forks_version_id_idx",
+        "n|idx|public.document_forks_version_id_idx",
+        "e|idx|public.document_forks_version_id_idx",
+        "n|rel|public.document_forks_version_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.document_forks",
+        "n|sch|public",
+        "n|col|public.document_forks.version_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "document_forks"
+      ],
+      "writes": [
+        "s|fk|public.document_forks.document_forks_persona_id_personas_id_fkey",
+        "n|fk|public.document_forks.document_forks_persona_id_personas_id_fkey",
+        "e|fk|public.document_forks.document_forks_persona_id_personas_id_fkey",
+        "n|con|public.document_forks.document_forks_persona_id_personas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.document_forks",
+        "n|sch|public",
+        "n|tbl|public.personas",
+        "n|sch|public",
+        "n|col|public.document_forks.persona_id",
+        "n|col|public.personas.id",
+        "e|uniqueness|public.personas.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "document_forks"
+      ],
+      "writes": [
+        "s|fk|public.document_forks.document_forks_version_id_document_versions_id_fkey",
+        "n|fk|public.document_forks.document_forks_version_id_document_versions_id_fkey",
+        "e|fk|public.document_forks.document_forks_version_id_document_versions_id_fkey",
+        "n|con|public.document_forks.document_forks_version_id_document_versions_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.document_forks",
+        "n|sch|public",
+        "n|tbl|public.document_versions",
+        "n|sch|public",
+        "n|col|public.document_forks.version_id",
+        "n|col|public.document_versions.id",
+        "e|uniqueness|public.document_versions.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "document_forks",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "application_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "persona_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "version_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "kind",
+        "type": "document_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "text",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "sent_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "document_forks_application_id_kind_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "application_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "document_forks_persona_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "persona_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "document_forks_version_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "version_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "document_forks_persona_id_personas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "persona_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "personas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "document_forks_version_id_document_versions_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "version_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "document_versions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "document_forks_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "document_forks_text_check",
+        "value": "char_length(\"text\") <= 50000",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_forks",
+        "name": "document_forks_revision_check",
+        "value": "\"revision\" >= 1",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -3,7 +3,17 @@
 import { Effect, ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Authorization } from './identity.js';
-import { PersonaArchived, PersonaNotFound, SkillNotFound } from './personas.js';
+import {
+  DocumentEmpty,
+  DocumentKind,
+  DraftChanged,
+  Fork,
+  ForkNotFound,
+  PersonaArchived,
+  PersonaNotFound,
+  PutDocument,
+  SkillNotFound,
+} from './personas.js';
 
 /**
  * The stages an application can be in, in display order (ADR-0045). `saved` is a posting not yet
@@ -181,6 +191,36 @@ export class ApplicationNotFound extends Schema.TaggedError<
   readonly [ErrorReporter.ignore] = true;
 }
 
+/**
+ * The Application isn't saved (it was sent), so its Forks (GLOSSARY.md) can't be tailored, edited
+ * or discarded: a 409.
+ */
+export class ApplicationSent extends Schema.TaggedError<
+  ApplicationSent,
+  { readonly brand: unique symbol }
+>()('ApplicationSent', {}, { httpApiStatus: 409 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/** The Application has no Persona, so it has no Documents to tailor a Fork from: a 409. */
+export class ApplicationHasNoPersona extends Schema.TaggedError<
+  ApplicationHasNoPersona,
+  { readonly brand: unique symbol }
+>()('ApplicationHasNoPersona', {}, { httpApiStatus: 409 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/**
+ * The Application has Forks of its Persona's Documents, so its Persona can't be changed or cleared
+ * until they're discarded: a 409, and nothing changes.
+ */
+export class ApplicationHasForks extends Schema.TaggedError<
+  ApplicationHasForks,
+  { readonly brand: unique symbol }
+>()('ApplicationHasForks', {}, { httpApiStatus: 409 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
 /** An application's id: a UUID. */
 const ApplicationId = Schema.String.check(Schema.isUUID());
 
@@ -192,6 +232,9 @@ export const isApplicationId = Schema.is(ApplicationId);
 
 /** A malformed id fails the params schema: 400 (ADR-0022), before any handler runs. */
 const IdParams = { id: ApplicationId };
+
+/** A Fork's path: its Application's id and the kind of Document it is. */
+const ForkParams = { id: ApplicationId, kind: DocumentKind };
 
 /**
  * What a Round tests (GLOSSARY.md), in display order. Fixed, so analytics can compare like with
@@ -705,17 +748,45 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     }),
     // A change to rejected fails the latest pending Rounds whose Outcome the user hasn't set. A
     // Persona other than the one it has must be the user's and active; the one it has stays even
-    // if it was archived since.
+    // if it was archived since. One with Forks keeps its Persona (ApplicationHasForks).
     HttpApiEndpoint.patch('update', '/:id', {
       params: IdParams,
       payload: UpdateApplication,
       success: Application,
-      error: [ApplicationNotFound, PersonaNotFound, PersonaArchived],
+      error: [ApplicationNotFound, PersonaNotFound, PersonaArchived, ApplicationHasForks],
     }),
+    // Deletes the Application, and then its Forks.
     HttpApiEndpoint.delete('delete', '/:id', {
       params: IdParams,
       success: HttpApiSchema.NoContent,
       error: ApplicationNotFound,
+    }),
+    // Forks (GLOSSARY.md, ADR-0092): a saved Application's own copy of its Persona's resume or
+    // cover letter. A missing or another user's Application is ApplicationNotFound on each.
+    // Tailors one: freezes the Persona's draft as a Version, as sending does, and copies it. One
+    // the Application has already is answered as it is, and nothing is frozen.
+    HttpApiEndpoint.post('tailorFork', '/:id/documents/:kind/fork', {
+      params: ForkParams,
+      success: Fork.pipe(HttpApiSchema.status(201)),
+      error: [ApplicationNotFound, ApplicationSent, ApplicationHasNoPersona, DocumentEmpty],
+    }),
+    HttpApiEndpoint.get('getFork', '/:id/documents/:kind/fork', {
+      params: ForkParams,
+      success: Fork,
+      error: [ApplicationNotFound, ForkNotFound],
+    }),
+    // Saves the Fork as the next revision, if it's still at the one sent, as a Document's draft.
+    HttpApiEndpoint.put('putFork', '/:id/documents/:kind/fork', {
+      params: ForkParams,
+      payload: PutDocument,
+      success: Fork,
+      error: [ApplicationNotFound, ApplicationSent, ForkNotFound, DraftChanged],
+    }),
+    // Discards the Fork; the Version it came from stays.
+    HttpApiEndpoint.delete('discardFork', '/:id/documents/:kind/fork', {
+      params: ForkParams,
+      success: HttpApiSchema.NoContent,
+      error: [ApplicationNotFound, ApplicationSent, ForkNotFound],
     }),
     // An application's Rounds: dated ones first, in date order, then the rest in the order they
     // were added.
