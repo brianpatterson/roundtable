@@ -37,15 +37,19 @@ export async function expectAccessible(page: Page) {
 
 async function expectAccessibleNow(page: Page) {
   // Mid fade-in, text is translucent and axe reports it as low contrast (a dialog opening).
-  // An endless animation (a spinner) never finishes, so it doesn't count.
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (animation) =>
-          animation.playState !== 'running' ||
-          animation.effect?.getTiming().iterations === Infinity,
-      ),
+  // An endless animation (a spinner) never finishes, so it doesn't count. Before the fade-in
+  // starts, Base UI holds the popup at opacity 0 with `data-starting-style` and nothing is
+  // running yet, so wait for that to go too.
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-starting-style]') === null &&
+      document
+        .getAnimations()
+        .every(
+          (animation) =>
+            animation.playState !== 'running' ||
+            animation.effect?.getTiming().iterations === Infinity,
+        ),
   );
 
   const results = await new AxeBuilder({ page })
