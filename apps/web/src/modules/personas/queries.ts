@@ -14,9 +14,9 @@ export const skillsQueryKey = [...personasQueryKey, 'skills'] as const;
 export const personaListQueryKey = [...personasQueryKey, 'list'] as const;
 
 /**
- * A Persona's Document of `kind`: its draft. Saving it updates this entry; something that changes
- * the draft another way (Copy to draft) sets it to the draft the API answers with, so the editor
- * opens from the new text rather than the old.
+ * A Persona's Document of `kind`: its draft. Only `draft.ts` writes it: every save, Reload and
+ * Copy to draft set it to the draft the API answers with, so an editor opens from the latest text
+ * rather than the old.
  */
 export const documentQueryKey = (personaId: string, kind: DocumentKind) =>
   [...personasQueryKey, 'documents', personaId, kind] as const;

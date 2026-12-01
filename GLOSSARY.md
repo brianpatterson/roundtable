@@ -17,6 +17,9 @@ mark, the code is what's true.
   Uses at most one Persona, or none. Its **status** is a coarse stage set by the user: saved, applied,
   interviewing, offer, accepted, rejected or withdrawn; Rounds carry the detail within
   interviewing. Adding the first Round moves an applied Application to interviewing.
+- **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
+  time, each from the revision the last one returned; it stops when the draft changed elsewhere
+  (DraftChanged) until the user reloads.
 - **Document** _(planned)_: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only

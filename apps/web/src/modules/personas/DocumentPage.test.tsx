@@ -153,24 +153,29 @@ describe('DocumentPage: the Document', () => {
   });
 });
 
+// The Draft's own tests (draft.test.ts) cover its races on a controlled clock; these check that the
+// page shows its state and hands it the user's edits, on the real timer.
 describe('DocumentPage: autosave', () => {
-  it('previews each keystroke and saves once, a second after typing stops, from the revision read', async () => {
+  it('previews each keystroke, then saves it and says so', async () => {
     const persona = fake.seedPersona();
 
     fake.seedDocument(persona.id, 'resume', 'Hi');
-    renderPage(persona.id, 'resume');
 
+    const { queryClient } = renderPage(persona.id, 'resume');
     const field = await editor();
 
     await userEvent.type(field, ' A');
     expect(within(preview()).getByText('Hi A')).toBeDefined();
     await userEvent.type(field, 'da');
     expect(within(preview()).getByText('Hi Ada')).toBeDefined();
-    expect(fake.received('documents.put')).toEqual([]);
+    expect(saveStatus().textContent).toBe('');
 
     await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
     expect(fake.received('documents.put')).toEqual([{ text: 'Hi Ada', revision: 1 }]);
-    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'Hi Ada', revision: 2 });
+    expect(queryClient.getQueryData(documentQueryKey(persona.id, 'resume'))).toMatchObject({
+      text: 'Hi Ada',
+      revision: 2,
+    });
   });
 
   it('says “Saving…” while the save is sent', async () => {
@@ -192,39 +197,7 @@ describe('DocumentPage: autosave', () => {
     await waitFor(() => expect(saveStatus().textContent).toBe('Saved'));
   });
 
-  it('saves the next edit from the revision the last save returned', async () => {
-    const persona = fake.seedPersona();
-
-    renderPage(persona.id, 'resume');
-
-    const field = await editor();
-
-    await userEvent.type(field, 'A');
-    await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
-    await userEvent.type(field, 'B');
-    expect(saveStatus().textContent).toBe('');
-    await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
-
-    expect(fake.received('documents.put')).toEqual([
-      { text: 'A', revision: 0 },
-      { text: 'AB', revision: 1 },
-    ]);
-  });
-
-  it('keeps the cached draft up to date with each save', async () => {
-    const persona = fake.seedPersona();
-    const { queryClient } = renderPage(persona.id, 'resume');
-
-    await userEvent.type(await editor(), 'Ada');
-    await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
-
-    expect(queryClient.getQueryData(documentQueryKey(persona.id, 'resume'))).toMatchObject({
-      text: 'Ada',
-      revision: 1,
-    });
-  });
-
-  it('shows a failed save in a snackbar, keeps the text, and tries again on the next pause', async () => {
+  it('shows a failed save in a snackbar and keeps the text', async () => {
     const persona = fake.seedPersona();
 
     fake.on('documents.put', serverError);
@@ -239,17 +212,11 @@ describe('DocumentPage: autosave', () => {
     );
     expect(field).toHaveProperty('value', 'Ada');
     expect(saveStatus().textContent).toBe('Not saved');
-
-    fake.off('documents.put');
-    await userEvent.type(field, '!');
-
-    await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
-    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'Ada!', revision: 1 });
   });
 });
 
 describe('DocumentPage: changed elsewhere', () => {
-  it('stops autosave and says so, and Reload loads the latest draft and saves again', async () => {
+  it('says autosave stopped, and Reload shows the latest draft and focuses the editor', async () => {
     const persona = fake.seedPersona();
 
     renderPage(persona.id, 'resume');
@@ -264,25 +231,37 @@ describe('DocumentPage: changed elsewhere', () => {
 
     expect(alert.textContent).toContain('changed in another tab or device');
     expect(screen.queryByText('Something went wrong. Please try again.')).toBeNull();
-    expect(fake.received('documents.put')).toHaveLength(1);
-
-    // No more saves while it's stopped.
-    await userEvent.type(field, ' more');
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    expect(fake.received('documents.put')).toHaveLength(1);
 
     await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
 
     await waitFor(() => expect(field).toHaveProperty('value', 'From the other tab'));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(document.activeElement).toBe(field);
+  });
 
-    await userEvent.type(field, '!');
-    await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
-    expect(fake.document(persona.id, 'resume')).toMatchObject({
-      text: 'From the other tab!',
-      revision: 2,
-    });
+  it('shows a failed Reload in a snackbar and keeps the alert', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    fake.seedDocument(persona.id, 'resume', 'From the other tab');
+    await userEvent.type(field, 'Mine');
+
+    const alert = await screen.findByRole('alert', {}, SAVED);
+
+    fake.on('documents.get', serverError);
+    await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
+
+    // The snackbar announces itself as a second alert, beside the page's.
+    await waitFor(() =>
+      expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain(
+        'Something went wrong. Please try again.',
+      ),
+    );
+    expect(alert.textContent).toContain('changed in another tab or device');
+    expect(field).toHaveProperty('value', 'Mine');
   });
 });
 
@@ -499,37 +478,6 @@ describe('DocumentPage: Versions', () => {
       'value',
       'Final',
     );
-  });
-
-  it('saves what was typed while Save version waited on the pending save', async () => {
-    const persona = fake.seedPersona();
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('documents.put', async () => {
-      await held;
-    });
-    renderPage(persona.id, 'resume');
-    await screen.findByText('No versions yet.');
-
-    const field = await editor();
-
-    await userEvent.type(field, 'Ada');
-    await userEvent.click(saveVersion());
-    await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
-    await userEvent.type(field, '!');
-    release();
-
-    expect(await screen.findByText('Saved as v1')).toBeDefined();
-    expect(fake.received('documents.put')).toEqual([
-      { text: 'Ada', revision: 0 },
-      { text: 'Ada!', revision: 1 },
-    ]);
-    expect(fake.received('documents.createVersion')).toHaveLength(1);
-    expect(fake.document(persona.id, 'resume')?.text).toBe('Ada!');
   });
 
   it('saves no Version when the pending change couldn’t be saved', async () => {
