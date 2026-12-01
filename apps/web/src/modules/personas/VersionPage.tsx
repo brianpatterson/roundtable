@@ -1,13 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { isVersionId, type Persona, type Version } from '@roundtable/contract';
 import { Alert, Button, Dialog, Link, MarkdownDocument } from '../../design-system';
-import { api } from '../../shared/api';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
 import { documentKindName, versionTitle } from './documents';
-import { isDraftChanged } from './errors';
-import { documentQueryKey, usePersonas, useVersion } from './queries';
+import { usePersonas, useVersion } from './queries';
+import { useDrafts } from './useDraft';
 
 /**
  * A Version of a Document (GLOSSARY.md), read-only: its name, its Persona's and when it was saved,
@@ -56,31 +55,17 @@ function VersionDetails({
   readonly version: Version;
   readonly persona: Persona;
 }) {
-  const queryClient = useQueryClient();
+  const drafts = useDrafts();
   const navigate = useNavigate();
   const headingId = useId();
   const documentName = documentKindName[version.kind];
   const [confirming, setConfirming] = useState(false);
 
-  // Replaces the draft with this Version's text, from the revision the draft is at now. A save
-  // from another tab in between is `DraftChanged`: read the draft again and try once more.
+  // Replaces the draft with this Version's text through the Drafts (`draft.ts`), which retry once
+  // on `DraftChanged` and cache the answer: the Document page opens its editor on the copied text.
   const copy = useMutation({
-    mutationFn: async () => {
-      const replace = async () => {
-        const { revision } = await api.getDocument(persona.id, version.kind);
-
-        return api.putDocument(persona.id, version.kind, { text: version.text, revision });
-      };
-
-      return replace().catch((error: Error) => {
-        if (isDraftChanged(error)) return replace();
-
-        throw error;
-      });
-    },
-    onSuccess: async (draft) => {
-      // The Document page opens its editor from this entry: it now holds the copied text.
-      queryClient.setQueryData(documentQueryKey(persona.id, version.kind), draft);
+    mutationFn: () => drafts.replace(persona.id, version.kind, version.text),
+    onSuccess: async () => {
       setConfirming(false);
       await navigate({
         to: '/personas/$personaId/documents/$kind',

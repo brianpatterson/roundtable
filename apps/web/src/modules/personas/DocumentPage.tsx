@@ -1,4 +1,4 @@
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
   MAX_DOCUMENT_TEXT,
@@ -21,21 +21,14 @@ import {
 import { api } from '../../shared/api';
 import styles from './DocumentPage.module.css';
 import { documentKindName } from './documents';
-import { isDraftChanged, isPersonaNotFound, isUnauthorized } from './errors';
-import {
-  documentQueryKey,
-  useDocument,
-  usePersonas,
-  useVersions,
-  versionsQueryKey,
-} from './queries';
-
-/** How long after the last keystroke the draft is saved. */
-export const SAVE_DELAY_MS = 1000;
+import type { SaveStatus } from './draft';
+import { isPersonaNotFound, isUnauthorized } from './errors';
+import { useDocument, usePersonas, useVersions, versionsQueryKey } from './queries';
+import { useDraft, useDraftSaving } from './useDraft';
 
 /**
- * A Persona's Document (GLOSSARY.md): its draft in Markdown beside a preview, saved a second after
- * the user stops typing, and printed to a PDF by the browser. The shell passes the URL's id and
+ * A Persona's Document (GLOSSARY.md): its draft in Markdown beside a preview, autosaved a second
+ * after the user stops typing (`draft.ts`), and printed to a PDF by the browser. The shell passes the URL's id and
  * kind; an unknown kind, a malformed id, a missing Persona and another user's all show "not found".
  * An archived Persona's Documents open and save as usual.
  */
@@ -53,9 +46,7 @@ export function DocumentPage({
 
   // A save sent as the last editor closed still lands in the cache: until then, the cached draft
   // is at an older revision, and an editor opened from it would take its own save for another tab's.
-  const saving = useIsMutating({
-    mutationKey: documentQueryKey(personaId, known ? kind : 'resume'),
-  });
+  const saving = useDraftSaving(personaId, known ? kind : 'resume');
 
   const editorKey = `${personaId}/${kind}`;
   const [opened, setOpened] = useState<string>();
@@ -90,15 +81,13 @@ export function DocumentPage({
   }
 
   // Only before the editor opens: once it has, the saves are its own.
-  if (!persona || !draft.data || (opened !== editorKey && saving > 0)) return <p>Loading…</p>;
+  if (!persona || !draft.data || (opened !== editorKey && saving)) return <p>Loading…</p>;
 
   if (opened !== editorKey) setOpened(editorKey);
 
   // A new editor for another Document, so the last one saves what it holds as it goes.
   return <DocumentEditor key={editorKey} persona={persona} kind={kind} initial={draft.data} />;
 }
-
-type SaveStatus = 'saving' | 'saved' | 'failed';
 
 const statusText: Record<SaveStatus, string> = {
   saving: 'Saving…',
@@ -115,122 +104,23 @@ function DocumentEditor({
   readonly kind: DocumentKind;
   readonly initial: Document;
 }) {
-  const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
   const headingId = useId();
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const name = documentKindName[kind];
-  const queryKey = documentQueryKey(persona.id, kind);
 
-  const [text, setText] = useState(initial.text);
-  const [status, setStatus] = useState<SaveStatus>();
-  const [changedElsewhere, setChangedElsewhere] = useState(false);
-
-  // Read from timers, listeners and answers, so they're refs rather than state:
-  // the draft as the server holds it, as far as this page knows,
-  const saved = useRef({ text: initial.text, revision: initial.revision });
-  // what the editor holds now,
-  const latest = useRef(initial.text);
-  // the save waiting for the user to pause,
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // whether a save is being sent, and whether another was asked for meanwhile,
-  const sending = useRef(false);
-  const again = useRef(false);
-  // the save being sent, which settles (never rejects) once it's answered,
-  const inFlight = useRef<Promise<void>>(Promise.resolve());
-  // and whether autosave stopped because the draft changed elsewhere.
-  const stopped = useRef(false);
-
-  const put = useMutation({
-    // The page waits on this key, so a new editor opens from the revision this save returns.
-    mutationKey: queryKey,
-    mutationFn: (payload: { text: string; revision: number }) =>
-      api.putDocument(persona.id, kind, payload),
-    // Here rather than in `mutate`'s options, so a save sent as the page closes still lands.
-    onSuccess: (document) => {
-      saved.current = { text: document.text, revision: document.revision };
-      queryClient.setQueryData(queryKey, document);
-    },
-    onError: (error) => {
-      if (isDraftChanged(error)) {
-        stopped.current = true;
-        setChangedElsewhere(true);
-      } else if (!isUnauthorized(error)) {
-        showSnackbar(error.message);
-      }
+  // Every save is the Draft's (`draft.ts`); the editor shows its state and tells it what changed.
+  const { draft, state } = useDraft(initial, {
+    onSaveFailed: (error) => {
+      if (!isUnauthorized(error)) showSnackbar(error.message);
     },
   });
 
-  /** Sends the editor's text, unless the server has it already or autosave has stopped. */
-  const save = () => {
-    clearTimeout(timer.current);
+  const { text, status, changedElsewhere } = state;
 
-    if (stopped.current || latest.current === saved.current.text) return;
+  const flush = useEffectEvent(draft.flush);
 
-    // One save at a time, each from the revision the last one returned.
-    if (sending.current) {
-      again.current = true;
-
-      return;
-    }
-
-    const sent = latest.current;
-
-    sending.current = true;
-    setStatus('saving');
-
-    inFlight.current = put
-      .mutateAsync({ text: sent, revision: saved.current.revision })
-      .then(
-        () => setStatus(latest.current === sent ? 'saved' : undefined),
-        () => setStatus(stopped.current ? undefined : 'failed'),
-      )
-      .finally(() => {
-        sending.current = false;
-
-        if (again.current) {
-          again.current = false;
-          save();
-        }
-      });
-  };
-
-  /**
-   * Saves the editor's text now, rather than after the pause, and waits for every save that
-   * follows from it, including the edits typed while it waits. True once the server holds what the
-   * editor does; false if a save failed (its snackbar says why) or autosave has stopped (its alert
-   * does).
-   */
-  const saveNow = async () => {
-    let revision: number;
-
-    // Each round sends what the editor holds; a round that saved nothing means a save failed.
-    do {
-      revision = saved.current.revision;
-      save();
-
-      while (sending.current) await inFlight.current;
-    } while (
-      !stopped.current &&
-      latest.current !== saved.current.text &&
-      saved.current.revision !== revision
-    );
-
-    return !stopped.current && latest.current === saved.current.text;
-  };
-
-  const edit = (value: string) => {
-    setText(value);
-    latest.current = value;
-    setStatus(undefined);
-    clearTimeout(timer.current);
-
-    if (!stopped.current) timer.current = setTimeout(save, SAVE_DELAY_MS);
-  };
-
-  const flush = useEffectEvent(save);
-
-  const unsaved = useEffectEvent(() => sending.current || latest.current !== saved.current.text);
+  const unsaved = useEffectEvent(draft.hasUnsavedChanges);
 
   // Leaving: another page of the app saves first (as the editor unmounts), and so does hiding the
   // tab. Closing or reloading it can't wait for a request, so the browser asks instead.
@@ -255,17 +145,8 @@ function DocumentEditor({
 
   // Reload: the latest draft replaces the edit here, and autosave starts again from it.
   const reload = useMutation({
-    mutationFn: () => api.getDocument(persona.id, kind),
-    onSuccess: (document) => {
-      clearTimeout(timer.current);
-      saved.current = { text: document.text, revision: document.revision };
-      latest.current = document.text;
-      again.current = false;
-      stopped.current = false;
-      queryClient.setQueryData(queryKey, document);
-      setText(document.text);
-      setStatus(undefined);
-      setChangedElsewhere(false);
+    mutationFn: draft.reload,
+    onSuccess: () => {
       // The Reload button goes with the alert: the editor takes focus instead.
       editorRef.current?.focus();
     },
@@ -310,7 +191,7 @@ function DocumentEditor({
           ref={editorRef}
           label={name}
           value={text}
-          onChange={(event) => edit(event.target.value)}
+          onChange={(event) => draft.edit(event.target.value)}
           maxLength={MAX_DOCUMENT_TEXT}
           rows={20}
         />
@@ -325,7 +206,7 @@ function DocumentEditor({
           )}
         </section>
       </div>
-      <DocumentVersions persona={persona} kind={kind} empty={text === ''} saveNow={saveNow} />
+      <DocumentVersions persona={persona} kind={kind} empty={text === ''} saveNow={draft.saveNow} />
     </section>
   );
 }

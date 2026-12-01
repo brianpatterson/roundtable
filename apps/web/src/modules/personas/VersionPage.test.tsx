@@ -181,34 +181,7 @@ describe('VersionPage: Copy to draft', () => {
     });
   });
 
-  it('tries once more from the fresh revision when the draft changed meanwhile', async () => {
-    const { persona, version } = seed();
-    let saves = 0;
-
-    // The first save finds the draft saved from another tab since it was read.
-    fake.on('documents.put', () => {
-      saves += 1;
-
-      if (saves === 1) fake.seedDocument(persona.id, 'resume', 'From the other tab');
-
-      return undefined;
-    });
-
-    const { router } = renderPage(version.id);
-
-    await screen.findByRole('heading', { name: heading });
-    await confirm();
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/personas/${persona.id}/documents/resume`),
-    );
-    expect(fake.received('documents.put')).toEqual([
-      { text: version.text, revision: 1 },
-      { text: version.text, revision: 2 },
-    ]);
-    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: version.text, revision: 3 });
-  });
-
+  // How Copy to draft retries is the Draft's (draft.test.ts): here, that its failure shows.
   it('shows the error when the draft changed again on the retry, and stays', async () => {
     const { persona, version } = seed();
 

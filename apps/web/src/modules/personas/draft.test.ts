@@ -1,0 +1,424 @@
+import { QueryClient } from '@tanstack/react-query';
+import type { Document } from '@roundtable/contract';
+import { makeApiClient } from '@roundtable/contract/client';
+import { describe, expect, it, vi } from 'vitest';
+import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { SAVE_DELAY_MS, createDrafts, type Clock, type Draft, type OpenOptions } from './draft';
+import { documentQueryKey } from './queries';
+
+// The Draft through its interface, against the in-memory API (ADR-0071), which keeps Documents'
+// revisions like the API: a save from an old revision is `DraftChanged`. Time passes only when a
+// test moves the clock, so no test waits for the save delay.
+const fake = setUpFakeApi();
+
+const api = makeApiClient({ baseUrl: 'http://localhost', fetch: fake.fetch });
+
+/** A clock that moves only when told to. */
+function testClock() {
+  let now = 0;
+  let timers: { at: number; callback: () => void }[] = [];
+
+  const clock: Clock = {
+    after: (ms, callback) => {
+      const timer = { at: now + ms, callback };
+
+      timers.push(timer);
+
+      return () => {
+        timers = timers.filter((t) => t !== timer);
+      };
+    },
+  };
+
+  /** Moves the clock `ms` on, running every timer that comes due. */
+  const advance = (ms: number) => {
+    now += ms;
+
+    const due = timers.filter((t) => t.at <= now);
+
+    timers = timers.filter((t) => t.at > now);
+
+    for (const timer of due) timer.callback();
+  };
+
+  return { clock, advance };
+}
+
+/** A request the fake API holds unanswered until `release` is called. */
+function hold() {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return {
+    override: async () => {
+      await held;
+
+      return undefined;
+    },
+    release: () => release(),
+  };
+}
+
+/** A Persona whose resume draft is `text` (unsaved when empty), and the app's Drafts. */
+function setUp(text = '') {
+  const persona = fake.seedPersona();
+
+  if (text !== '') fake.seedDocument(persona.id, 'resume', text);
+
+  const queryClient = new QueryClient();
+  const { clock, advance } = testClock();
+  const drafts = createDrafts({ api, queryClient, clock });
+
+  /** A Draft opened on the resume as the API holds it now, as an editor opens on it. */
+  const open = async (options?: OpenOptions) =>
+    drafts.open(await api.getDocument(persona.id, 'resume'), options);
+
+  const cached = () => queryClient.getQueryData<Document>(documentQueryKey(persona.id, 'resume'));
+
+  return { persona, drafts, open, advance, cached };
+}
+
+const settled = (draft: Draft) =>
+  vi.waitFor(() => expect(draft.getState().status).not.toBe('saving'));
+
+describe('Draft: autosave', () => {
+  it('saves once, a delay after the last edit, from the revision it opened on', async () => {
+    const { persona, open, advance, cached } = setUp('Hi');
+    const draft = await open();
+
+    draft.edit('Hi A');
+    advance(SAVE_DELAY_MS - 1);
+    draft.edit('Hi Ada');
+    advance(SAVE_DELAY_MS - 1);
+
+    expect(draft.getState()).toEqual({
+      text: 'Hi Ada',
+      status: undefined,
+      changedElsewhere: false,
+    });
+    expect(fake.received('documents.put')).toEqual([]);
+
+    advance(1);
+
+    expect(draft.getState().status).toBe('saving');
+    await settled(draft);
+    expect(draft.getState().status).toBe('saved');
+    expect(fake.received('documents.put')).toEqual([{ text: 'Hi Ada', revision: 1 }]);
+    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'Hi Ada', revision: 2 });
+    expect(cached()).toMatchObject({ text: 'Hi Ada', revision: 2 });
+  });
+
+  it('tells its subscribers each change of state', async () => {
+    const { open, advance } = setUp();
+    const draft = await open();
+    const seen: unknown[] = [];
+
+    draft.subscribe(() => seen.push(draft.getState().status));
+    draft.edit('A');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(seen).toEqual([undefined, 'saving', 'saved']);
+  });
+
+  it('saves nothing when the text is back to what the server holds', async () => {
+    const { open, advance } = setUp('Hi');
+    const draft = await open();
+
+    draft.edit('Hi!');
+    draft.edit('Hi');
+    advance(SAVE_DELAY_MS);
+
+    expect(fake.received('documents.put')).toEqual([]);
+    expect(draft.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('sends an edit made during a save after it, from the revision it returned', async () => {
+    const { persona, open, advance } = setUp();
+    const draft = await open();
+    const held = hold();
+
+    fake.on('documents.put', held.override);
+    draft.edit('A');
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+
+    draft.edit('AB');
+    advance(SAVE_DELAY_MS);
+    // One save at a time: the second waits for the first's answer.
+    expect(fake.received('documents.put')).toHaveLength(1);
+
+    held.release();
+    await vi.waitFor(() => expect(draft.getState().status).toBe('saved'));
+
+    expect(fake.received('documents.put')).toEqual([
+      { text: 'A', revision: 0 },
+      { text: 'AB', revision: 1 },
+    ]);
+    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'AB', revision: 2 });
+  });
+
+  it('reports a failed save, says so, keeps the text and tries again on the next pause', async () => {
+    const { persona, open, advance } = setUp();
+    const onSaveFailed = vi.fn();
+    const draft = await open({ onSaveFailed });
+
+    fake.on('documents.put', serverError);
+    draft.edit('Ada');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(draft.getState()).toEqual({ text: 'Ada', status: 'failed', changedElsewhere: false });
+    expect(onSaveFailed).toHaveBeenCalledOnce();
+    expect(onSaveFailed.mock.calls[0]?.[0]).toHaveProperty(
+      'message',
+      'Something went wrong. Please try again.',
+    );
+
+    fake.off('documents.put');
+    draft.edit('Ada!');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(draft.getState().status).toBe('saved');
+    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'Ada!', revision: 1 });
+  });
+});
+
+describe('Draft: changed elsewhere', () => {
+  it('stops on DraftChanged and saves nothing more until reload, then saves from the latest', async () => {
+    const { persona, open, advance, cached } = setUp();
+    const onSaveFailed = vi.fn();
+    const draft = await open({ onSaveFailed });
+
+    // Another tab saves first, so this Draft's save is from an old revision.
+    fake.seedDocument(persona.id, 'resume', 'From the other tab');
+    draft.edit('Mine');
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(draft.getState().changedElsewhere).toBe(true));
+
+    expect(draft.getState()).toEqual({ text: 'Mine', status: undefined, changedElsewhere: true });
+    expect(onSaveFailed).not.toHaveBeenCalled();
+
+    draft.edit('Mine, more');
+    advance(SAVE_DELAY_MS * 5);
+    draft.flush();
+
+    expect(fake.received('documents.put')).toHaveLength(1);
+    expect(draft.hasUnsavedChanges()).toBe(true);
+
+    await draft.reload();
+
+    expect(draft.getState()).toEqual({
+      text: 'From the other tab',
+      status: undefined,
+      changedElsewhere: false,
+    });
+    expect(cached()).toMatchObject({ text: 'From the other tab', revision: 1 });
+
+    draft.edit('From the other tab!');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(draft.getState().status).toBe('saved');
+    expect(fake.document(persona.id, 'resume')).toMatchObject({
+      text: 'From the other tab!',
+      revision: 2,
+    });
+  });
+
+  it('keeps the edit when reloading fails', async () => {
+    const { open } = setUp();
+    const draft = await open();
+
+    draft.edit('Mine');
+    fake.on('documents.get', serverError);
+
+    await expect(draft.reload()).rejects.toThrow('Something went wrong. Please try again.');
+    expect(draft.getState().text).toBe('Mine');
+  });
+});
+
+describe('Draft: saveNow', () => {
+  it('saves the pending edit at once, without waiting for the pause', async () => {
+    const { persona, open } = setUp();
+    const draft = await open();
+
+    draft.edit('Ada');
+
+    expect(await draft.saveNow()).toBe(true);
+    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'Ada', revision: 1 });
+  });
+
+  it('answers true at once when there is nothing to save', async () => {
+    const { open } = setUp('Hi');
+    const draft = await open();
+
+    expect(await draft.saveNow()).toBe(true);
+    expect(fake.received('documents.put')).toEqual([]);
+  });
+
+  it('waits for the save in flight, and then for the edits made while it waited', async () => {
+    const { persona, open } = setUp();
+    const draft = await open();
+    const held = hold();
+
+    fake.on('documents.put', held.override);
+    draft.edit('Ada');
+
+    const saving = draft.saveNow();
+
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+    draft.edit('Ada!');
+    held.release();
+
+    expect(await saving).toBe(true);
+    expect(fake.received('documents.put')).toEqual([
+      { text: 'Ada', revision: 0 },
+      { text: 'Ada!', revision: 1 },
+    ]);
+    expect(fake.document(persona.id, 'resume')?.text).toBe('Ada!');
+  });
+
+  it('answers false when the save failed', async () => {
+    const { open } = setUp();
+    const onSaveFailed = vi.fn();
+    const draft = await open({ onSaveFailed });
+
+    fake.on('documents.put', serverError);
+    draft.edit('Ada');
+
+    expect(await draft.saveNow()).toBe(false);
+    expect(onSaveFailed).toHaveBeenCalledOnce();
+    expect(fake.received('documents.put')).toHaveLength(1);
+  });
+
+  it('answers false when the draft changed elsewhere', async () => {
+    const { persona, open } = setUp();
+    const draft = await open();
+
+    fake.seedDocument(persona.id, 'resume', 'From the other tab');
+    draft.edit('Mine');
+
+    expect(await draft.saveNow()).toBe(false);
+    expect(draft.getState().changedElsewhere).toBe(true);
+  });
+});
+
+describe('Draft: leaving', () => {
+  it('saves at once on flush, and has unsaved changes until the save lands', async () => {
+    const { persona, open } = setUp();
+    const draft = await open();
+    const held = hold();
+
+    expect(draft.hasUnsavedChanges()).toBe(false);
+
+    fake.on('documents.put', held.override);
+    draft.edit('Ada');
+
+    expect(draft.hasUnsavedChanges()).toBe(true);
+
+    draft.flush();
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+
+    expect(draft.hasUnsavedChanges()).toBe(true);
+
+    held.release();
+    await settled(draft);
+
+    expect(draft.hasUnsavedChanges()).toBe(false);
+    expect(fake.document(persona.id, 'resume')?.text).toBe('Ada');
+  });
+});
+
+describe('Drafts: isSaving', () => {
+  it('is true while a save of that draft is sent, and false once it has landed in the cache', async () => {
+    const { persona, drafts, open, cached } = setUp();
+    const draft = await open();
+    const held = hold();
+    const seen: [boolean, number | undefined][] = [];
+
+    drafts.subscribe(() => seen.push([drafts.isSaving(persona.id, 'resume'), cached()?.revision]));
+    fake.on('documents.put', held.override);
+    draft.edit('Ada');
+    draft.flush();
+
+    expect(drafts.isSaving(persona.id, 'resume')).toBe(true);
+    expect(drafts.isSaving(persona.id, 'cover-letter')).toBe(false);
+
+    held.release();
+    await vi.waitFor(() => expect(drafts.isSaving(persona.id, 'resume')).toBe(false));
+
+    // The cache held the saved draft by the time it stopped saving.
+    expect(seen).toEqual([
+      [true, undefined],
+      [false, 1],
+    ]);
+  });
+});
+
+describe('Drafts: replace', () => {
+  it('replaces the draft from the revision it is at, and caches the answer', async () => {
+    const { persona, drafts, cached } = setUp('Today’s draft');
+
+    expect(await drafts.replace(persona.id, 'resume', 'From v1')).toMatchObject({
+      text: 'From v1',
+      revision: 2,
+    });
+    expect(fake.received('documents.put')).toEqual([{ text: 'From v1', revision: 1 }]);
+    expect(cached()).toMatchObject({ text: 'From v1', revision: 2 });
+  });
+
+  it('tries once more from a fresh revision when the draft changed meanwhile', async () => {
+    const { persona, drafts } = setUp('Today’s draft');
+    let saves = 0;
+
+    // The first save finds the draft saved from another tab since it was read.
+    fake.on('documents.put', () => {
+      saves += 1;
+
+      if (saves === 1) fake.seedDocument(persona.id, 'resume', 'From the other tab');
+
+      return undefined;
+    });
+
+    await drafts.replace(persona.id, 'resume', 'From v1');
+
+    expect(fake.received('documents.put')).toEqual([
+      { text: 'From v1', revision: 1 },
+      { text: 'From v1', revision: 2 },
+    ]);
+    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'From v1', revision: 3 });
+  });
+
+  it('fails when the draft changed again on the retry', async () => {
+    const { persona, drafts, cached } = setUp('Today’s draft');
+
+    // Every save finds the draft saved from another tab since it was read.
+    fake.on('documents.put', () => {
+      fake.seedDocument(persona.id, 'resume', 'From the other tab');
+
+      return undefined;
+    });
+
+    await expect(drafts.replace(persona.id, 'resume', 'From v1')).rejects.toThrow(
+      'This document changed in another tab or device. Reload to see the latest.',
+    );
+    expect(fake.received('documents.put')).toHaveLength(2);
+    expect(cached()).toBeUndefined();
+  });
+
+  it('fails on any other error without trying again', async () => {
+    const { persona, drafts } = setUp('Today’s draft');
+
+    fake.on('documents.put', serverError);
+
+    await expect(drafts.replace(persona.id, 'resume', 'From v1')).rejects.toThrow(
+      'Something went wrong. Please try again.',
+    );
+    expect(fake.received('documents.put')).toHaveLength(1);
+  });
+});
