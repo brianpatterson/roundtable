@@ -46,7 +46,9 @@ afterAll(async () => {
 /**
  * Every table the modules' Drizzle schemas declare, sorted: the same `schema.ts` files drizzle-kit
  * generates the migrations from. Read here, not listed, so a module adding a table doesn't edit
- * this platform file.
+ * this platform file. It imports each `schema.ts` directly, not the module's `index.ts`, on
+ * purpose: those files are what `drizzle.config.ts` reads, and an index needn't export every
+ * table. `check:boundaries` can't see this computed import, so this is the one exception to rule 1.
  */
 async function schemaTables(): Promise<string[]> {
   const modules = fileURLToPath(new URL('../../modules/', import.meta.url));
