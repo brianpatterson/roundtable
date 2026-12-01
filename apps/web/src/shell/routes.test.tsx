@@ -268,6 +268,28 @@ describe('App: a Persona’s page', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Back to my personas' }));
     expect(await screen.findByRole('heading', { name: 'Personas' })).toBeDefined();
   });
+
+  it('opens a Document from the Persona’s page, and links back to it', async () => {
+    fake.seedPersona({ id: PERSONA_ID, name: 'Backend engineer' });
+    await openApp(`/personas/${PERSONA_ID}`);
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Cover letter' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Cover letter · Backend engineer' }),
+    ).toBeDefined();
+    expect(window.location.pathname).toBe(`/personas/${PERSONA_ID}/documents/cover-letter`);
+
+    await userEvent.click(screen.getByRole('link', { name: 'Back to Backend engineer' }));
+    expect(await screen.findByRole('heading', { name: 'Backend engineer' })).toBeDefined();
+  });
+
+  it('says a Document of an unknown kind is not found', async () => {
+    fake.seedPersona({ id: PERSONA_ID, name: 'Backend engineer' });
+    await openApp(`/personas/${PERSONA_ID}/documents/portfolio`);
+
+    expect(await screen.findByRole('heading', { name: 'Document not found' })).toBeDefined();
+  });
 });
 
 describe('App: an unknown path', () => {

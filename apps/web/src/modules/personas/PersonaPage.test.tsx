@@ -213,6 +213,28 @@ describe('PersonaPage: the Persona', () => {
   });
 });
 
+describe('PersonaPage: Documents', () => {
+  it.each([
+    ['an active', null],
+    ['an archived', new Date()],
+  ])('links %s Persona to its Resume and Cover letter', async (_, archivedAt) => {
+    const persona = fake.seedPersona({ name: 'Backend engineer', archivedAt });
+
+    renderPage(persona.id);
+
+    const documents = await screen.findByRole('list', { name: 'Documents' });
+
+    expect(
+      within(documents)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Resume', `/personas/${persona.id}/documents/resume`],
+      ['Cover letter', `/personas/${persona.id}/documents/cover-letter`],
+    ]);
+  });
+});
+
 describe('PersonaPage: renaming', () => {
   const openRename = async () => {
     const button = await screen.findByRole('button', { name: 'Rename' });
