@@ -405,6 +405,33 @@ export class VersionNotFound extends Schema.TaggedError<
   readonly [ErrorReporter.ignore] = true;
 }
 
+/**
+ * A Fork (GLOSSARY.md, ADR-0092): an Application's own copy of a Version of its Persona's resume or
+ * cover letter, tailored for that company. `versionId` is the Version it came from; `revision`
+ * starts at 1 and counts saves as a Document's does, and a save takes the same `PutDocument`.
+ * `sentAt` is null until it's sent with its Application.
+ */
+export const Fork = Schema.Struct({
+  id: Schema.String,
+  applicationId: Schema.String,
+  kind: DocumentKind,
+  versionId: Schema.String,
+  text: Schema.String,
+  revision: Revision,
+  sentAt: Schema.NullOr(Schema.DateFromString),
+  updatedAt: Schema.DateFromString,
+});
+
+export type Fork = typeof Fork.Type;
+
+/** The Application has no Fork of that kind: always 404. Another user's is ApplicationNotFound. */
+export class ForkNotFound extends Schema.TaggedError<
+  ForkNotFound,
+  { readonly brand: unique symbol }
+>()('ForkNotFound', {}, { httpApiStatus: 404 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
 /** A Persona's Documents: its resume and cover letter, archived Personas' included. */
 export class DocumentsApi extends HttpApiGroup.make('documents')
   .add(
