@@ -15,6 +15,7 @@
 #      GITHUB_STEP_SUMMARY and GITHUB_ENV (read-only there; here a test would write into CI's own
 #      outputs) and with git's safe.bareRepository=explicit (a bare repository is addressed with
 #      --git-dir, never found by `git -C`). So CI fails a test the sandbox would (retro #394).
+#      scripts/test-hermetic.sh fails if this environment stops being set.
 # On GitHub Actions each failure is an error annotation and each test a collapsed group.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
