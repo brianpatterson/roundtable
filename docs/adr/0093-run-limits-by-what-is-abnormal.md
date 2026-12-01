@@ -62,10 +62,17 @@ Option 4. The Executors' guards enforce three limits, counted from the same run 
 included:
 
 - **The same step three times.** A run whose name already appears twice in the last 24 hours (same
-  kind, Work item and commit) is refused, and the Work item is handed over. The Attempt limits
-  allow two of a kind per commit, and the reviewer runs again on a commit only when the Owner
-  hands back a stale Review, so a third is a loop, or something the Owner should see. This catches the failure the
-  budget exists for, a misread marker, after two wasted runs, whatever kind of day it is.
+  kind, Work item and commit) is refused, and the Work item is handed over. A repair (CI fix,
+  Rework, conflict) gets two Attempts of a kind since the last human push, and one that succeeds
+  pushes a commit, so the next is named for a new one; the reviewer runs again on a commit only
+  when the Owner hands back a stale Review. So a third is a loop, or something the Owner should
+  see. This catches the failure the budget exists for, a misread marker, after two wasted runs,
+  whatever kind of day it is. Two kinds of name repeat in normal work, so this limit leaves them
+  out, and only the other two count them:
+  - `mention`, started at the pull request's head for each `@claude` the Owner writes. Answering
+    pushes nothing, so three questions on one commit are three runs of the same name.
+  - A run named before there is a commit (`-`: `build`, `batch-open`). Every build of a Ticket is
+    `build #<n> -`; the guard already allows a Ticket two builds.
 - **Too many for one Work item.** More than 20 runs for one Work item in 24 hours is refused, and
   the Work item is handed over, as today. It is the backstop for a loop that does move the commit
   (a fix that keeps pushing). Real work peaks at about 9.
@@ -109,9 +116,11 @@ The numbers stay in `.github/factory/budget.sh`, read by the guard; `policy.ts` 
 - **The numbers rest on three days of history.** Revisit them on 2026-12-08, after
   a week of named runs, or the first time a limit stops legitimate work, whichever comes first.
 - **Supersedes** the dispatch budget's limits and the Conductor's quiet refusal in ADR-0076, and
-  the Mutation lane's share of the budget in ADR-0080. The rest of both stands.
+  the Mutation lane's share of the budget in ADR-0080. The rest of both stands. The pull request
+  that accepts this one marks both as amended by it, in their status lines and the index.
 - **To build it** (one Owner pull request; `.github/` and `tools/conductor/` are Owner paths):
-  `budget.sh` and `executor-guard.sh` with `test-executor-guard.sh`; the `factory-stopped` label
+  `budget.sh` and `executor-guard.sh` with `test-executor-guard.sh` (and the guard's header, which
+  still says a refused run emails the Owner); the `factory-stopped` label
   and the Conductor reading it in `gather.ts`; `refusal()` in `decide.ts` reduced to the stop and
   unreadable runs; `policy.ts`, `why.ts` and their tests; mentions in the guard's `refuse()` and in
   `act.ts`'s Hand-over comment; the Conductor's README, `docs/factory/README.md`, and the glossary
