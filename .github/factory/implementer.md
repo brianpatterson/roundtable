@@ -145,6 +145,10 @@ in the run's report.
   command with them. You see the full output anyway; read files with your Read and Grep tools.
   Don't chain `cd <dir> && cat …` (or `grep`, `ls`) either: that's refused too. Use Read, Grep or
   Glob with a path instead. To search or list tracked files from the shell, `git grep` and `git ls-files` are allowed.
+  `rg` and `wc` are refused, and so is a `;` chain of several searches (`git grep -c … ; ls`): every
+  part of a chain must be allowed on its own. Run one `git grep` per call, or use the Grep tool,
+  which counts matches with `output_mode: count`. Run git from the repository root, never with
+  `git -C <dir>`, which matches none of the allowed git commands.
 - **Exit status:** don't append `; echo $?`, `|| true` or `&& …` to see whether a command passed:
   you're told its exit status, and the extra part gets the whole call refused. If an allowlisted
   command is refused, run it once more on its own before giving up on it (the Stryker check in

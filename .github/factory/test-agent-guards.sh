@@ -5,6 +5,9 @@
 # and explain-failure.sh on a canned output file. Run from anywhere: .github/factory/test-agent-guards.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
+# A job's own output files: explain-failure.sh writes to them when set, and in a factory agent's
+# sandbox they're read-only. Each call below names its own (retro #394).
+unset GITHUB_OUTPUT GITHUB_STEP_SUMMARY GITHUB_ENV
 
 token="ghp_$(printf 'a%.0s' {1..36})"
 # Issue 5 has a clean comment of the agent's (1), one with a token (2) and one by someone else with

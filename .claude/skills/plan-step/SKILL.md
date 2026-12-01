@@ -111,6 +111,12 @@ in build order. Each draft starts with `# Title`.
   and add what's missing to the blocker (the consumer's exact shape, as "Writing a ticket" in
   `docs/agents/issue-tracker.md` asks). Show the owner the pairs you checked. Skipping this cost
   the Conductor batch its most expensive build and left a rule that can't fire (retro #300).
+  A matching name isn't enough: when a consumer's criterion quotes example output from a shared
+  function (a display name, a format), compare it with the example in the producer's Shared
+  rules. If they differ, change the producer to give the consumer's shape, or name a second
+  shared function in the producer for it, and show the owner both examples side by side.
+  `versionName` gave "Resume v3 – label" where its consumer expected "Resume v3 · Persona",
+  which cost a Rework round (retro #394).
 
 Run `scripts/file-batch.sh --dry-run <dir>`. Show the owner its output and the draft paths, with a
 short summary of each ticket's acceptance criteria. Done when they approve the drafts.
