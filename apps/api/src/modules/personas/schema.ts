@@ -2,6 +2,8 @@ import { sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import {
   check,
   index,
+  integer,
+  pgEnum,
   pgTable,
   primaryKey,
   text,
@@ -9,7 +11,12 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { MAX_PERSONA_NAME, MAX_SKILL_NAME } from '@roundtable/contract';
+import {
+  DOCUMENT_KINDS,
+  MAX_DOCUMENT_TEXT,
+  MAX_PERSONA_NAME,
+  MAX_SKILL_NAME,
+} from '@roundtable/contract';
 import { timestamps } from '../../platform/database/columns.js';
 import { users } from '../identity/index.js';
 
@@ -88,5 +95,32 @@ export const personaSkills = pgTable(
     primaryKey({ columns: [t.personaId, t.skillId] }),
     // For the foreign key from skills: Postgres doesn't index the referencing side itself.
     index('persona_skills_skill_id_idx').on(t.skillId),
+  ],
+);
+
+export const documentKind = pgEnum('document_kind', DOCUMENT_KINDS);
+
+// A Persona's Documents (GLOSSARY.md): one draft of each kind. A row exists only once the draft is
+// first saved, at revision 1; before that it reads as the empty draft at revision 0. It goes with
+// its Persona, and so with the account.
+export const documents = pgTable(
+  'documents',
+  {
+    personaId: uuid('persona_id')
+      .notNull()
+      .references(() => personas.id, { onDelete: 'cascade' }),
+    kind: documentKind().notNull(),
+    text: text().notNull(),
+    // One more on each save: a save names the one it was edited from, or it's refused.
+    revision: integer().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.personaId, t.kind] }),
+    check(
+      'documents_text_check',
+      sql`char_length(${t.text}) <= ${sql.raw(String(MAX_DOCUMENT_TEXT))}`,
+    ),
+    check('documents_revision_check', sql`${t.revision} >= 1`),
   ],
 );

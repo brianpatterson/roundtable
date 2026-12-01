@@ -295,6 +295,28 @@ describe('the web client', () => {
     ).rejects.toThrow('That persona no longer exists.');
   });
 
+  it('reads and saves a Persona’s Document, and says when another tab changed it', async () => {
+    const persona = await api.createPersona({ name: 'Backend engineer' });
+
+    expect(await api.getDocument(persona.id, 'resume')).toEqual({
+      personaId: persona.id,
+      kind: 'resume',
+      text: '',
+      revision: 0,
+      updatedAt: null,
+    });
+
+    const saved = await api.putDocument(persona.id, 'resume', { text: 'Ada', revision: 0 });
+
+    expect(saved).toMatchObject({ text: 'Ada', revision: 1 });
+    expect(saved.updatedAt).toBeInstanceOf(Date);
+    expect(await api.getDocument(persona.id, 'resume')).toEqual(saved);
+
+    await expect(
+      api.putDocument(persona.id, 'resume', { text: 'Stale', revision: 0 }),
+    ).rejects.toThrow('This document changed in another tab or device. Reload to see the latest.');
+  });
+
   it('says when the user has too many Personas', async () => {
     for (let i = 0; i < MAX_PERSONAS; i++) await api.createPersona({ name: `Persona ${i}` });
 

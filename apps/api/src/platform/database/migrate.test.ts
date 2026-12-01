@@ -126,6 +126,7 @@ describe('runMigrations', () => {
       expect(rows.map((row) => row.name)).toEqual([
         'accounts',
         'applications',
+        'documents',
         'email_sends',
         'persona_skills',
         'personas',

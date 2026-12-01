@@ -265,3 +265,87 @@ export class PersonasApi extends HttpApiGroup.make('personas')
   )
   .middleware(Authorization)
   .prefix('/api/personas') {}
+
+/**
+ * The kinds of Document (GLOSSARY.md) a Persona holds, one of each: the one spelling of them, in
+ * URLs, the database's `document_kind` enum and the web app.
+ */
+export const DOCUMENT_KINDS = ['resume', 'cover-letter'] as const;
+
+export const DocumentKind = Schema.Literals(DOCUMENT_KINDS);
+
+export type DocumentKind = typeof DocumentKind.Type;
+
+/** The most characters a Document's draft can have. */
+export const MAX_DOCUMENT_TEXT = 50_000;
+
+/** The largest revision a Document can be at: Postgres's largest `integer`. */
+export const MAX_REVISION = 2_147_483_647;
+
+/**
+ * Which save of the draft a Document is at: 0 before it's first written, one more on each save. A
+ * save sends the revision it was edited from, so a change made since in another tab or device is
+ * never silently overwritten. It's at most `MAX_REVISION`, the largest the database's `integer`
+ * column holds, so a larger one is a 400 rather than a failed query.
+ */
+const Revision = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(MAX_REVISION),
+);
+
+/**
+ * Saves a Document's draft. `text` is kept exactly as sent, up to `MAX_DOCUMENT_TEXT` characters,
+ * and may be empty; `revision` is the one the draft was edited from.
+ */
+export const PutDocument = Schema.Struct({
+  text: Schema.String.check(Schema.isMaxLength(MAX_DOCUMENT_TEXT)),
+  revision: Revision,
+});
+
+export type PutDocument = typeof PutDocument.Type;
+
+/**
+ * A Persona's Document as the API returns it: its draft (GLOSSARY.md). One never written is the
+ * empty draft at revision 0, with no `updatedAt`.
+ */
+export const Document = Schema.Struct({
+  personaId: Schema.String,
+  kind: DocumentKind,
+  text: Schema.String,
+  revision: Revision,
+  /** When the draft was last saved: null before it's first written. */
+  updatedAt: Schema.NullOr(Schema.DateFromString),
+});
+
+export type Document = typeof Document.Type;
+
+/**
+ * The draft was saved from another tab or device since the revision a save sent: a 409, and the
+ * stored draft is unchanged. Reloading shows the latest.
+ */
+export class DraftChanged extends Schema.TaggedError<
+  DraftChanged,
+  { readonly brand: unique symbol }
+>()('DraftChanged', {}, { httpApiStatus: 409 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/** A Persona's Documents: its resume and cover letter, archived Personas' included. */
+export class DocumentsApi extends HttpApiGroup.make('documents')
+  .add(
+    // The draft; one never written is the empty draft at revision 0, and reading creates nothing.
+    HttpApiEndpoint.get('get', '/:id/documents/:kind', {
+      params: { id: PersonaId, kind: DocumentKind },
+      success: Document,
+      error: [PersonaNotFound],
+    }),
+    // Saves the draft as the next revision, if it's still at the one sent.
+    HttpApiEndpoint.put('put', '/:id/documents/:kind', {
+      params: { id: PersonaId, kind: DocumentKind },
+      payload: PutDocument,
+      success: Document,
+      error: [PersonaNotFound, DraftChanged],
+    }),
+  )
+  .middleware(Authorization)
+  .prefix('/api/personas') {}

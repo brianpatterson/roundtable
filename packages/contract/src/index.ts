@@ -5,7 +5,7 @@
 import { HttpApi, HttpApiMiddleware } from 'effect/http-api';
 import { AgendaApi, ApplicationsApi } from './applications.js';
 import { IdentityApi } from './identity.js';
-import { PersonasApi, SkillsApi } from './personas.js';
+import { DocumentsApi, PersonasApi, SkillsApi } from './personas.js';
 import { FactoryReportsApi, SupportApi } from './support.js';
 import { SystemApi } from './system.js';
 
@@ -30,6 +30,7 @@ export class RoundtableApi extends HttpApi.make('roundtable')
   .add(AgendaApi)
   .add(SkillsApi)
   .add(PersonasApi)
+  .add(DocumentsApi)
   .add(SupportApi)
   .add(FactoryReportsApi)
   .middleware(HttpApiMiddleware.ProblemDetails) {}

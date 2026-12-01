@@ -381,6 +381,48 @@ describe('what the contract accepts', () => {
     );
   });
 
+  // A Document's draft: kept exactly as sent, empty included, up to MAX_DOCUMENT_TEXT characters.
+  const documentCases = {
+    'empty text': [
+      { text: '', revision: 0 },
+      { text: '', revision: 0 },
+    ],
+    'spaces kept': [
+      { text: '  Ada \n', revision: 3 },
+      { text: '  Ada \n', revision: 3 },
+    ],
+    'the longest text': [
+      { text: 'a'.repeat(contract.MAX_DOCUMENT_TEXT), revision: 1 },
+      { text: 'a'.repeat(contract.MAX_DOCUMENT_TEXT), revision: 1 },
+    ],
+    'text too long': [{ text: 'a'.repeat(contract.MAX_DOCUMENT_TEXT + 1), revision: 1 }, false],
+    'a negative revision': [{ text: '', revision: -1 }, false],
+    'a fractional revision': [{ text: '', revision: 1.5 }, false],
+    'the largest revision': [
+      { text: '', revision: contract.MAX_REVISION },
+      { text: '', revision: contract.MAX_REVISION },
+    ],
+    'a revision past the database integer': [
+      { text: '', revision: contract.MAX_REVISION + 1 },
+      false,
+    ],
+    'no revision': [{ text: '' }, false],
+    'no text': [{ revision: 0 }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(documentCases))('document: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.PutDocument)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  it('knows the two kinds of Document, and no other', () => {
+    expect(Schema.is(contract.DocumentKind)('resume')).toBe(true);
+    expect(Schema.is(contract.DocumentKind)('cover-letter')).toBe(true);
+    expect(Schema.is(contract.DocumentKind)('portfolio')).toBe(false);
+  });
+
   it('reads a Round from a server before Tags as having none', () => {
     const round = Schema.decodeSync(contract.Round)({
       id: 'r',
@@ -718,6 +760,7 @@ describe('expected errors stay out of Sentry', () => {
 
     expect(errorClassNames.sort()).toEqual([
       'ApplicationNotFound',
+      'DraftChanged',
       'PersonaArchived',
       'PersonaNameTaken',
       'PersonaNotFound',
@@ -737,7 +780,8 @@ describe('expected errors stay out of Sentry', () => {
     ]);
   });
 
-  it('PersonaNotFound (404), TooManyPersonas and TooManyPersonaSkills (400), PersonaNameTaken, PersonaArchived and SkillArchived (409) set ErrorReporter.ignore', () => {
+  it('PersonaNotFound (404), TooManyPersonas and TooManyPersonaSkills (400), PersonaNameTaken, PersonaArchived, SkillArchived and DraftChanged (409) set ErrorReporter.ignore', () => {
+    expect(new contract.DraftChanged()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.PersonaNotFound()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.TooManyPersonas()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.TooManyPersonaSkills()[ErrorReporter.ignore]).toBe(true);
