@@ -417,6 +417,33 @@ describe('what the contract accepts', () => {
     else expect(exit).toEqual(Exit.succeed(decoded));
   });
 
+  // A Version's label: trimmed, at most MAX_VERSION_LABEL characters; blank is no label.
+  const versionCases = {
+    'no label': [{}, {}],
+    'null label': [{ label: null }, { label: null }],
+    'trims the label': [{ label: '  Sent to Acme ' }, { label: 'Sent to Acme' }],
+    'a blank label is empty': [{ label: '   ' }, { label: '' }],
+    'the longest label once trimmed': [
+      { label: ` ${long(contract.MAX_VERSION_LABEL)} ` },
+      { label: long(contract.MAX_VERSION_LABEL) },
+    ],
+    'label too long': [{ label: long(contract.MAX_VERSION_LABEL + 1) }, false],
+    'a number label': [{ label: 5 }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(versionCases))('version: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.CreateVersion)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  it('encodes a Version’s label trimmed, as the typed client sends it', () => {
+    expect(Schema.encodeUnknownExit(contract.CreateVersion)({ label: ' Acme ' })).toEqual(
+      Exit.succeed({ label: 'Acme' }),
+    );
+  });
+
   it('knows the two kinds of Document, and no other', () => {
     expect(Schema.is(contract.DocumentKind)('resume')).toBe(true);
     expect(Schema.is(contract.DocumentKind)('cover-letter')).toBe(true);
@@ -760,6 +787,7 @@ describe('expected errors stay out of Sentry', () => {
 
     expect(errorClassNames.sort()).toEqual([
       'ApplicationNotFound',
+      'DocumentEmpty',
       'DraftChanged',
       'PersonaArchived',
       'PersonaNameTaken',
@@ -777,7 +805,13 @@ describe('expected errors stay out of Sentry', () => {
       'TooManySkills',
       'TooManyTags',
       'Unauthorized',
+      'VersionNotFound',
     ]);
+  });
+
+  it('DocumentEmpty (409) and VersionNotFound (404) set ErrorReporter.ignore', () => {
+    expect(new contract.DocumentEmpty()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.VersionNotFound()[ErrorReporter.ignore]).toBe(true);
   });
 
   it('PersonaNotFound (404), TooManyPersonas and TooManyPersonaSkills (400), PersonaNameTaken, PersonaArchived, SkillArchived and DraftChanged (409) set ErrorReporter.ignore', () => {

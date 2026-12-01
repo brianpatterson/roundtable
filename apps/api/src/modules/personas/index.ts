@@ -5,7 +5,7 @@
 // personas.
 import { Layer } from 'effect';
 import { Documents } from './documents.js';
-import { DocumentsApiLive, PersonasApiLive, SkillsApiLive } from './handlers.js';
+import { DocumentsApiLive, PersonasApiLive, SkillsApiLive, VersionsApiLive } from './handlers.js';
 import { Personas } from './personas.js';
 import { Skills } from './skills.js';
 
@@ -33,4 +33,5 @@ export const PersonasLive = Layer.mergeAll(
   SkillsApiLive.pipe(Layer.provide(Skills.layer)),
   PersonasApiLive.pipe(Layer.provide(Personas.layer)),
   DocumentsApiLive.pipe(Layer.provide(DocumentsLayer)),
+  VersionsApiLive.pipe(Layer.provide(DocumentsLayer)),
 );

@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-11-30_
+_Last updated: 2026-12-01_
 
 ## 1. What the system does
 
@@ -77,7 +77,7 @@ flowchart TB
     server[server.ts: the App<br/>assembles modules, owns pools,<br/>Sentry, observability] --> applications & personas & identity & email & support
     applications[modules/applications<br/>CRUD, Prep, Agenda,<br/>applications, rounds, prep_tasks] --> identity
     applications -- "Skills.findOwned,<br/>Personas.findOwned" --> personas
-    personas[modules/personas<br/>skill library, Personas and<br/>their Documents,<br/>exports Skills.findOwned,<br/>Personas.findOwned, Documents and<br/>PersonasServices,<br/>skills, personas, persona_skills,<br/>documents tables] --> identity
+    personas[modules/personas<br/>skill library, Personas and<br/>their Documents,<br/>exports Skills.findOwned,<br/>Personas.findOwned, Documents and<br/>PersonasServices,<br/>skills, personas, persona_skills,<br/>documents, document_versions tables] --> identity
     personas --> platform
     support[modules/support<br/>problem reports, GitHub issues,<br/>user_reports] --> email
     support --> platform
@@ -98,14 +98,14 @@ flowchart TB
   end
 ```
 
-| Module       | API                                                                                                                                                                                                                                                                                                                                                                        | Web                                                                                                                                                                                                                                                                                                                     | Contract          |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| applications | CRUD handlers for applications and their Rounds with their Prep, the Agenda, `applications`, `rounds` and `prep_tasks` tables                                                                                                                                                                                                                                              | `AgendaPage`, `ApplicationsPage` (form + table), `ApplicationPage` (with its `Rounds` and each Round's `RoundPrep`, which names Skills from personas' `useSkills()` and lists the Persona's first in its Skill picker), a Persona picker in the form and on the page (names from personas' `usePersonas()`), query keys | `applications.ts` |
-| personas     | One `PersonasLive` layer: `/api/skills` (the skill library), `/api/personas` and a Persona's Documents (`/api/personas/:id/documents/:kind`), the `Skills` and `Personas` services other modules check ids with (`findOwned`) and the `Documents` service, provided to them as one `PersonasServices` layer, `skills`, `personas`, `persona_skills` and `documents` tables | `SkillsPage` (add, rename, archive, restore), `PersonasPage` (list + add), `PersonaPage` (rename, archive, restore, tick Skills), `useSkills()` and `usePersonas()` (for other modules)                                                                                                                                 | `personas.ts`     |
-| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, auth tables                                                                                                                                                                                                                                               | `AuthGate`, `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                          | `identity.ts`     |
-| email        | One `EmailLive` layer: `Mailer` (sending limits), `EmailTransport` (Resend or the log), `email_sends`                                                                                                                                                                                                                                                                      | none                                                                                                                                                                                                                                                                                                                    | none              |
-| support      | One `SupportLive` layer: `POST /api/reports`, `GET /api/factory/reports/:id`, `GitHubIssues` (GitHub's REST API or skipped), `user_reports`                                                                                                                                                                                                                                | `ReportProblem` (link-style button + dialog)                                                                                                                                                                                                                                                                            | `support.ts`      |
-| (system)     | `/api/health`, in `server.ts`                                                                                                                                                                                                                                                                                                                                              | none                                                                                                                                                                                                                                                                                                                    | `system.ts`       |
+| Module       | API                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Web                                                                                                                                                                                                                                                                                                                     | Contract          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| applications | CRUD handlers for applications and their Rounds with their Prep, the Agenda, `applications`, `rounds` and `prep_tasks` tables                                                                                                                                                                                                                                                                                                                          | `AgendaPage`, `ApplicationsPage` (form + table), `ApplicationPage` (with its `Rounds` and each Round's `RoundPrep`, which names Skills from personas' `useSkills()` and lists the Persona's first in its Skill picker), a Persona picker in the form and on the page (names from personas' `usePersonas()`), query keys | `applications.ts` |
+| personas     | One `PersonasLive` layer: `/api/skills` (the skill library), `/api/personas` and a Persona's Documents (`/api/personas/:id/documents/:kind`) and their Versions (`…/versions`, `/api/versions/:id`), the `Skills` and `Personas` services other modules check ids with (`findOwned`) and the `Documents` service, provided to them as one `PersonasServices` layer, `skills`, `personas`, `persona_skills`, `documents` and `document_versions` tables | `SkillsPage` (add, rename, archive, restore), `PersonasPage` (list + add), `PersonaPage` (rename, archive, restore, tick Skills), `useSkills()` and `usePersonas()` (for other modules)                                                                                                                                 | `personas.ts`     |
+| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, auth tables                                                                                                                                                                                                                                                                                                                           | `AuthGate`, `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                          | `identity.ts`     |
+| email        | One `EmailLive` layer: `Mailer` (sending limits), `EmailTransport` (Resend or the log), `email_sends`                                                                                                                                                                                                                                                                                                                                                  | none                                                                                                                                                                                                                                                                                                                    | none              |
+| support      | One `SupportLive` layer: `POST /api/reports`, `GET /api/factory/reports/:id`, `GitHubIssues` (GitHub's REST API or skipped), `user_reports`                                                                                                                                                                                                                                                                                                            | `ReportProblem` (link-style button + dialog)                                                                                                                                                                                                                                                                            | `support.ts`      |
+| (system)     | `/api/health`, in `server.ts`                                                                                                                                                                                                                                                                                                                                                                                                                          | none                                                                                                                                                                                                                                                                                                                    | `system.ts`       |
 
 **Routes** ([ADR-0049](adr/0049-tanstack-router.md)): the shell owns the web app's pages, in
 `shell/router.tsx` (TanStack Router, code-based routes), and maps each to a module's root
@@ -245,8 +245,10 @@ Skills and Personas are archived and restored, never deleted (rule 3). Both are 
 (`GLOSSARY.md`), built by `Library.make` in `library.ts` from a table, its lock key, its limit and
 its errors: it holds the name, limit, archiving and 404 rules and the per-user lock once, and
 `Personas` adds only its Skills. A Persona's Documents, its resume and cover letter, go through
-the `Documents` service (`documents.ts`), which checks the Persona through `Personas.findOwned`;
-their Versions come later (`docs/roadmap.md`).
+the `Documents` service (`documents.ts`), which checks the Persona through `Personas.findOwned`,
+and so do their Versions. Freezing a draft is one function there, `freezeDraft(tx, personaId,
+kind, label)`, which takes a transaction and answers `null` for an empty draft, so a caller that
+freezes several Documents at once can skip the empty ones.
 
 **Identity** gives the App one layer, `IdentityLive`: its endpoint (`/api/auth-config`), the
 `Authorization` middleware every protected group relies on, and Better Auth's `/api/auth/*`
@@ -331,6 +333,7 @@ erDiagram
   personas ||--o{ persona_skills : needs
   skills ||--o{ persona_skills : "needed by"
   personas ||--o{ documents : holds
+  personas ||--o{ document_versions : "frozen as"
   users ||--o{ sessions : has
   users ||--o{ accounts : "signs in with"
   users {
@@ -422,6 +425,15 @@ erDiagram
     integer revision "NOT NULL, from 1"
     timestamptz created_at
     timestamptz updated_at "when the draft was last saved"
+  }
+  document_versions {
+    uuid id PK "gen_random_uuid()"
+    uuid persona_id FK "NOT NULL, ON DELETE CASCADE"
+    document_kind kind "NOT NULL"
+    integer number "NOT NULL, from 1; UNIQUE (persona_id, kind, number)"
+    text label "nullable, 1-80 characters"
+    text text "NOT NULL, 1-50000 characters"
+    timestamptz created_at
   }
   user_reports {
     uuid id PK "gen_random_uuid()"
@@ -523,13 +535,21 @@ erDiagram
   then the Document reads as the empty draft at revision 0. `documents_text_check` holds the
   contract's 50,000-character limit (`MAX_DOCUMENT_TEXT`). `persona_id` is a real foreign key to
   personas' own `personas`, cascading, so Documents go with the account.
+- `document_versions` are a Document's Versions (`GLOSSARY.md`), in the personas module: its draft
+  frozen, numbered from 1 per Persona and kind. The unique index
+  `document_versions_persona_id_kind_number_key` keeps one Version per number, and serves the list
+  (newest first) and finding the latest. A new one is numbered while the Document's row is held
+  `for update`, so two at once get consecutive numbers. Never changed or deleted while the Persona
+  exists; `persona_id` is a real foreign key to `personas`, cascading, so they go with the account.
+  Check constraints hold the label (1–80 characters, null for none) and the text (never empty, at
+  most 50,000 characters).
 - `user_reports` holds problem reports ([ADR-0038](adr/0038-user-problem-reports.md)). Its
   `user_id` has no foreign key (a module queries only its own tables, and a report outlives the
   account). The description and reply email never leave the database except in the owner's
   email. Indexes on `(client_key, created_at)` and `issue_requested_at` serve the hourly and daily
   limits.
 - Source of truth: each module's `schema.ts` (`apps/api/src/modules/*/schema.ts`): identity owns
-  the auth tables, applications `applications`, `rounds` and `prep_tasks`, personas `skills`, `personas`, `persona_skills` and `documents`, email `email_sends`, support `user_reports`. One database and one migrations
+  the auth tables, applications `applications`, `rounds` and `prep_tasks`, personas `skills`, `personas`, `persona_skills`, `documents` and `document_versions`, email `email_sends`, support `user_reports`. One database and one migrations
   folder. Migrations are generated into `apps/api/drizzle/`,
   one folder each (`<timestamp>_<name>/migration.sql` + `snapshot.json`, Drizzle 1.0's layout)
   ([ADR-0004](adr/0004-drizzle-orm-and-migrations.md), [ADR-0022](adr/0022-effect-for-the-api.md)).
@@ -583,6 +603,9 @@ are rejected at the API rather than left to React and the CSP.
 | DELETE   | `/api/personas/:id/skills/:skillId`                        | session                   | 200 (the Persona) | 400 (malformed id), 401, 404 (`PersonaNotFound`, `SkillNotFound`)                                                                         |
 | GET      | `/api/personas/:id/documents/:kind`                        | session                   | 200 (the draft)   | 400 (malformed id, or a kind other than `resume`, `cover-letter`), 401, 404 (`PersonaNotFound`)                                           |
 | PUT      | `/api/personas/:id/documents/:kind`                        | session                   | 200 (the draft)   | 400 (body: text over 50,000 characters, a revision not a whole number ≥ 0; or params), 401, 404 (`PersonaNotFound`), 409 (`DraftChanged`) |
+| POST     | `/api/personas/:id/documents/:kind/versions`               | session                   | 201 (the Version) | 400 (body: a label over 80 characters; or params), 401, 404 (`PersonaNotFound`), 409 (`DocumentEmpty`)                                    |
+| GET      | `/api/personas/:id/documents/:kind/versions`               | session                   | 200               | 400 (params), 401, 404 (`PersonaNotFound`) (newest first, without `text`)                                                                 |
+| GET      | `/api/versions/:id`                                        | session                   | 200 (the Version) | 400 (malformed id), 401, 404 (`VersionNotFound`: unknown or not yours)                                                                    |
 | POST     | `/api/reports`                                             | public (session optional) | 201               | 400, 429 (5 per client address per hour)                                                                                                  |
 | GET      | `/api/factory/reports/:id`                                 | factory token             | 200               | 400 (malformed id), 401, 404 (unknown or over 30 days old)                                                                                |
 
@@ -623,6 +646,16 @@ is unchanged, so an edit from another tab or device is never silently overwritte
 the write itself, one statement: revision 0 is an insert that a stored row refuses, any other an
 update conditioned on the revision, so of two saves from the same revision exactly one succeeds.
 An archived Persona's Documents are read and written all the same.
+
+A Version (`GLOSSARY.md`) the API answers is `{ id, personaId, kind, number, label, text,
+createdAt }`; the list answers each without `text` (`VersionSummary`). `POST …/versions` takes
+`{ label? }`, trimmed, at most 80 characters, blank or null for none, and freezes the draft: if its
+text equals the latest Version's, it answers that Version, unchanged (its label too), and creates
+none; otherwise it creates the next, one more than the latest. An empty draft, never written or
+saved as `""`, is a 409 `DocumentEmpty`. No endpoint changes or deletes a Version, and later saves
+of the draft never change one. `GET /api/versions/:id` reads one by its own id, and the same query checks
+that its Persona is the user's, so another user's is a 404 `VersionNotFound`. An archived
+Persona's Versions are frozen, listed and read all the same.
 
 An Application the API answers carries its `personaId`: the Persona it's made as, archived or not,
 or null for none (and for a response from a server before the column, which the contract decodes

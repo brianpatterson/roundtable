@@ -317,6 +317,33 @@ describe('the web client', () => {
     ).rejects.toThrow('This document changed in another tab or device. Reload to see the latest.');
   });
 
+  it('freezes, lists and reads a Document’s Versions, and says when there’s nothing to freeze', async () => {
+    const persona = await api.createPersona({ name: 'Backend engineer' });
+
+    await expect(api.createVersion(persona.id, 'resume', {})).rejects.toThrow(
+      "There's nothing to save yet: this document is empty.",
+    );
+
+    await api.putDocument(persona.id, 'resume', { text: 'Ada', revision: 0 });
+
+    const version = await api.createVersion(persona.id, 'resume', { label: ' Acme ' });
+
+    expect(version).toMatchObject({ number: 1, label: 'Acme', text: 'Ada' });
+    expect(version.createdAt).toBeInstanceOf(Date);
+    expect(await api.listVersions(persona.id, 'resume')).toEqual([
+      {
+        id: version.id,
+        personaId: persona.id,
+        kind: 'resume',
+        number: 1,
+        label: 'Acme',
+        createdAt: version.createdAt,
+      },
+    ]);
+    expect(await api.getVersion(version.id)).toEqual(version);
+    await expect(api.getVersion(crypto.randomUUID())).rejects.toThrow('Version not found.');
+  });
+
   it('says when the user has too many Personas', async () => {
     for (let i = 0; i < MAX_PERSONAS; i++) await api.createPersona({ name: `Persona ${i}` });
 
