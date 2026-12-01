@@ -370,6 +370,8 @@ function answerRest(path: string, search: URLSearchParams, world: BatchWorld | n
   if (world?.branch !== null && path === `/repos/o/r/compare/main2...${world?.branch ?? ''}`)
     return { body: { status: world?.compare ?? 'ahead' } };
 
+  if (path === '/repos/o/r/issues') return { body: [] };
+
   if (path === '/repos/o/r/actions/workflows/ci.yml/runs') {
     return {
       body: {
@@ -958,7 +960,7 @@ test('what gather reads, observe reads', async () => {
     value: {
       active: [],
       finished: [{ name: 'build #10 -', kind: 'build', sha: null, createdAt: time(-60) }],
-      startedLastDay: { item: 1, all: 1 },
+      started: { item: 1, hour: 0, day: 1 },
     },
   });
   assert.deepEqual(state.main, { known: true, value: 'main2' });

@@ -151,7 +151,7 @@ jobs:
       contents: read
       issues: write # hands a refused Work item over
       pull-requests: write # attempt.sh hands over a pull request at its limit
-      actions: read # counts the dispatch budget
+      actions: read # counts the run limits
     outputs:
       pr: ${{ steps.guard.outputs.pr }}
       sha: ${{ steps.guard.outputs.sha }}

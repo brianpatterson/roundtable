@@ -479,9 +479,13 @@ export function plan(input: Plan): Write[] {
   writes.push(...actionWrites(input, undo));
 
   if (action.type === 'hand-over' || action.type === 'withdraw') {
-    const body = `${CONDUCTOR}\n${action.reason}`;
+    // A Hand-over mentions the Owner: GitHub sends nothing for the label, so the mention is what
+    // tells them (ADR-0093). One said before the mention was added isn't said again.
+    const owner = repository.split('/')[0] ?? '';
+    const plain = `${CONDUCTOR}\n${action.reason}`;
+    const body = action.type === 'hand-over' ? `${CONDUCTOR}\n@${owner} ${action.reason}` : plain;
 
-    if (surface.said !== body) {
+    if (surface.said !== body && surface.said !== plain) {
       writes.push({
         item,
         what: `comment on #${surface.target}: ${action.reason}`,

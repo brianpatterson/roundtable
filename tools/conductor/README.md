@@ -87,8 +87,7 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
   - **Before the pull request,** as `dispatch.sh` decides, except that `needs-human` and
     `needs-info` hold no slot: one Ticket builds at a time in each of two lanes (ADR-0080), the
     Owner's (from its build until its merge is Deployed) and the nightly run's Mutation tickets
-    (from its build until it's merged, and only while the factory has made fewer than
-    `nightlyBudget` Executor starts in 24 hours), each oldest Approval first. A Work item that
+    (from its build until it's merged), each oldest Approval first. A Work item that
     couldn't be read holds both slots until it can be. A build
     that ended without a pull request is started again, and handed over after two. A Ticket
     `building` with no build run and no pull request after 90 minutes is handed over.
@@ -141,15 +140,16 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     of the Batch branch. That pull request is then checked and reviewed as one the
     factory doesn't look after (`gating`): never fixed, reworked or answered, and its ready Review
     is the Owner's turn. A Batch holds no build slot.
-  - **The dispatch budget** (below): where a start would pass it, `decide` starts nothing and says
-    so, without handing over.
+  - **The stop** (below): while a `factory-stopped` issue is open, or whether one is can't be
+    read, `decide` starts nothing and says why. It doesn't stop at the run limits: it asks, so
+    the guard refuses the run past one and the loop stays stopped.
 
 - **`policy.ts`** holds every number: two Attempts per kind, one Minor pass, two builds, a build
   stale after 90 minutes, a merge not Deployed after 3 hours, the sweeper's thresholds (30 minutes
   for CI to start, 90 to run, 90 for a Review after CI passes, 120 for a fix or a rework to land,
-  30 for the batch merger to land its step), one rerun, and the budget's limits. It also holds the
-  one switch, `batches` (off), which `main.ts` sets from the `FACTORY_BATCHES` environment variable. `decide` has no number of its own. It starts nothing for a
-  Work item past the dispatch budget (below), and says so, but it isn't what enforces it.
+  30 for the batch merger to land its step), one rerun, and the run limits, which only `why`
+  reads. It also holds the
+  one switch, `batches` (off), which `main.ts` sets from the `FACTORY_BATCHES` environment variable. `decide` has no number of its own.
 - **`act`** (`act.ts`) carries the decisions out (below). With `--dry-run` it prints each write
   instead.
 
@@ -253,7 +253,8 @@ each, so it still can't show another Ticket's deploy freeing the slot (`known-fa
 | `deploys`     | the latest 100 successful Deploy runs' `head_sha` and `updated_at`                                                                                                                                                                                                | when a deploy completed                                                                                |
 | `inclusions`  | GitHub's compare of each merge commit with the deploys after it, oldest first, until one includes it                                                                                                                                                              | Deployed                                                                                               |
 | `batch`       | for a Batch: its Spec with its timeline, its sub-issues' numbers, states and labels, its branch's head, and GitHub's compare of `main`'s head with it; for a Ticket in one, its Spec and the branch's head. Absent outside a Batch, and from every fixture so far | the Batch's state, and a Ticket's Batch, both as they are now                                          |
-| `runs`        | every Executor run (named as below, started by `workflow_dispatch`) created in the 24 hours before `at`: `display_title`, `event`, `status`, `created_at`, `run_started_at`, `updated_at`                                                                         | runs queued, running and finished, and the budget's counts                                             |
+| `runs`        | every Executor run (named as below, started by `workflow_dispatch`) created in the 24 hours before `at`: `display_title`, `event`, `status`, `created_at`, `run_started_at`, `updated_at`                                                                         | runs queued, running and finished, and the counts `why` shows beside the run limits                    |
+| `stops`       | the `factory-stopped` issues, open and closed: `number`, `created_at`, `closed_at` (a history fixture holds none)                                                                                                                                                 | whether the factory is stopped at `at`                                                                 |
 
 **What a past `at` can't know exactly**, because GitHub doesn't keep it:
 
@@ -284,22 +285,35 @@ collaborator can start: a pull request's CI runs carry its title, which anyone c
 an Executor run's name. The run's name exists from the moment it's queued, so two decisions
 can't both start one. `run-name.ts` makes and parses them, one function each.
 
-## The dispatch budget
+## The run limits and the stop
 
-At most **20 Executor starts per Work item, and 60 in all, in any 24 hours**, counted from
-GitHub's list of runs by their names. A busy Ticket uses about 15. The budget is there for one
-failure: a Conductor that misreads the evidence of a step (a marker comment, a run name) starts
-it again every time it wakes, and every Executor that finishes wakes it, so a loop would run an
-agent every few minutes until someone noticed. The Attempt limits can't stop that, because they
-are counted from the same evidence.
+The limits are there for one failure: a Conductor that misreads the evidence of a step (a marker
+comment, a run name) starts it again every time it wakes, and every Executor that finishes wakes
+it, so a loop would run an agent every few minutes until someone noticed. The Attempt limits can't
+stop that, because they are counted from the same evidence. So the limits are set by what a loop
+looks like, not by how much work a day holds ([ADR-0093](../../docs/adr/0093-run-limits-by-what-is-abnormal.md)),
+counted from GitHub's list of runs by their names, the run being started included:
 
-It is a refusal, so the Executors enforce it, in their guards under `.github/` (the Owner's
-wiring), not this package: the factory writes the Conductor, and an agent may change what
-decides but not what refuses harm (ADR-0075, ADR-0076). Before it acts, each Executor counts the runs
-named for its Work item, and all Executor runs, in the last 24 hours; past either limit it does
-nothing, hands the Work item over with the reason, and fails, so the Owner is emailed. The
-numbers live in one file there. `decide` reads the same count to stop asking, and to show how
-close a Work item is in `why`.
+- **The same step on the same commit** (one name) at most **2** times, since the Owner last
+  handed the Work item back. `mention` runs, which answer each `@claude` without pushing, and runs
+  named before there is a commit (`build #<n> -`) aren't counted here. Past it, the Work item is
+  handed over.
+- **One Work item** at most **20** runs in 24 hours, since the Owner last handed it back. A busy
+  Ticket uses about 10. Past it, the Work item is handed over.
+- **The factory** at most **25** runs in any 60 minutes and **150** in 24 hours, since the last
+  stop ended. Past either, the guard **stops the factory**: it opens a `factory-stopped` issue
+  that says why and lists the hour's runs, and nothing starts until the Owner closes it.
+
+They are refusals, so the Executors enforce them, in their guards under `.github/` (the Owner's
+wiring), not this package: the factory writes the Conductor, and an agent may change what decides
+but not what refuses harm (ADR-0075, ADR-0076). The numbers live in `.github/factory/limits.sh`.
+`decide` doesn't stop short of them: a limit it stopped at would never see the run past it, so it
+would only wait for the oldest runs to age out and start the loop again. `policy.ts` holds the same
+numbers so `why` can show each count beside its limit.
+
+Every Hand-over, the guard's and `act`'s, and every stop mention the Owner. GitHub sends nothing
+for a label, and emails a failed run only to whoever started it, which for every Executor is
+`github-actions[bot]`: the mention is what tells the Owner.
 
 ## The history test
 
@@ -417,7 +431,8 @@ time once, at its start.
   `GITHUB_TOKEN` posts the comments `act` keeps.
 - `node tools/conductor/main.ts why <n>`: one Work item (by its number, or its pull request's):
   its state, action and reason, the facts they came from (Approval, Blockers, head, checks,
-  Review, Attempts, Executor runs), its dispatch budget count, and the writes `run` would make. It
+  Review, Attempts, Executor runs), its run counts beside the run limits, whether the factory is
+  stopped, and the writes `run` would make. It
   writes nothing. `scripts/factory-why.sh <n>` runs it for this repository with `gh auth token`.
 - `node tools/conductor/main.ts record <n>…`: records Work items as history fixtures (above).
 
@@ -433,7 +448,7 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   inputs and `run-name: ${{ inputs.name }}`: `factory.yml` (build, CI fix, and `@claude` as the
   `mention` job), `review.yml`, `rework.yml` and `resolve-conflicts.yml`. Each first runs
   `.github/factory/executor-guard.sh`, its own guards:
-  - the dispatch budget, from `budget.sh`;
+  - the stop and the run limits, from `limits.sh` (above);
   - for a build, the dispatcher's `--verify` (the Owner's Approval, no edit since, Blockers
     deployed) and at most two builds;
   - on a pull request, open and at the head it was started for, not `needs-human`, and under the
@@ -474,7 +489,7 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
 - **The `FACTORY_BATCHES` repository variable:** `conductor.yml` passes it to the Conductor; `on`
   opens a Spec's Batch branch before its first build.
 - **`test-conductor-wiring.sh`** fails if `WORKFLOWS`, `act`'s inputs, the run names the guard
-  counts, the budget or the switches drift from the workflows.
+  counts, the run limits or the switches drift from the workflows.
 
 ### Switching it on
 

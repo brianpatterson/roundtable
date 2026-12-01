@@ -98,6 +98,11 @@ export interface RawWorkItem {
    * `[{number, state, labels: [name]}]`.
    */
   readonly batch?: Json;
+  /**
+   * The `factory-stopped` issues (ADR-0093), open and closed: `[{number, created_at, closed_at}]`.
+   * Absent from fixtures recorded before they were read, which `observe` reads as none.
+   */
+  readonly stops?: Json;
 }
 
 /**

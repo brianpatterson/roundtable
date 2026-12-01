@@ -302,9 +302,10 @@ jobs:
         run: .github/factory/dispatch.sh --verify "$ISSUE"
 
   # An Executor the Conductor started (ADR-0075): its own guards, before anything else runs, in a
-  # job with no secrets. executor-guard.sh checks the dispatch budget, and the Ticket's Approval
-  # (through the dispatcher's `--verify`) or the pull request's head, `needs-human` and Attempts.
-  # Refusing what they forbid hands the Work item over and fails the run, so the Owner is emailed.
+  # job with no secrets. executor-guard.sh checks the stop and the run limits (ADR-0093), and the
+  # Ticket's Approval (through the dispatcher's `--verify`) or the pull request's head,
+  # `needs-human` and Attempts. Refusing what they forbid hands the Work item over, in a comment
+  # that mentions the Owner, and fails the run.
   guard:
     if: github.event_name == 'workflow_dispatch' && inputs.kind != '' && vars.FACTORY_CONDUCTOR == 'on'
     runs-on: ubuntu-latest
@@ -313,7 +314,7 @@ jobs:
       contents: read # compares commits with what's deployed
       issues: write # hands a refused Work item over; dispatch.sh releases a refused build
       pull-requests: write # attempt.sh hands over a pull request at its limit
-      actions: read # counts the dispatch budget, and finds the latest successful Deploy
+      actions: read # counts the run limits, and finds the latest successful Deploy
     outputs:
       ok: ${{ steps.guard.outputs.ok }}
       pr: ${{ steps.guard.outputs.pr }}

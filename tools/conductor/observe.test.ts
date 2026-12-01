@@ -823,9 +823,9 @@ describe('Executor runs', () => {
     ]);
   });
 
-  test('the runs started in the 24 hours before `at`, for this Work item and in all', () => {
-    assert.deepEqual(runsAt(45).startedLastDay, { item: 2, all: 3 });
-    assert.deepEqual(runsAt(-5).startedLastDay, { item: 1, all: 1 });
+  test("the runs started before `at`: this Work item's in 24 hours, and all in 60 minutes and 24 hours", () => {
+    assert.deepEqual(runsAt(45).started, { item: 2, hour: 3, day: 3 });
+    assert.deepEqual(runsAt(-5).started, { item: 1, hour: 0, day: 1 });
   });
 
   test("those finished by `at` are this Work item's, of the last 24 hours, with when each was asked for", () => {
@@ -857,6 +857,26 @@ describe('Executor runs', () => {
       ['rework', 'in_progress'],
       ['review', 'queued'],
     ]);
+  });
+});
+
+describe('the stop (ADR-0093)', () => {
+  test('a `factory-stopped` issue stops the factory from when it opened until it closed', () => {
+    const raw = with_({
+      stops: [
+        { number: 77, created_at: time(10), closed_at: time(20) },
+        { number: 78, created_at: time(30), closed_at: null },
+      ],
+    });
+
+    assert.deepEqual(observe(raw, at(5)).stopped, { known: true, value: null });
+    assert.deepEqual(observe(raw, at(15)).stopped, { known: true, value: 77 });
+    assert.deepEqual(observe(raw, at(25)).stopped, { known: true, value: null });
+    assert.deepEqual(observe(raw, at(35)).stopped, { known: true, value: 78 });
+  });
+
+  test('a fixture recorded before stops were read has none', () => {
+    assert.deepEqual(observe(with_({}), at(5)).stopped, { known: true, value: null });
   });
 });
 

@@ -320,6 +320,8 @@ function answerRest(path: string, reverse: boolean, runsTotal: number): Answer {
 
   if (path === '/repos/o/r/actions/workflows/ci.yml/runs') return { body: { workflow_runs: [] } };
 
+  if (path === '/repos/o/r/issues') return { body: [] };
+
   if (path === '/repos/o/r/actions/runs') {
     return {
       body: {

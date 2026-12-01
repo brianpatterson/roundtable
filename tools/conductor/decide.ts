@@ -1342,24 +1342,23 @@ function core(context: Context, ticket: TicketState | null, pr: PullRequestState
   );
 }
 
-/** Why a start can't be asked for now: the runs can't be read, or the dispatch budget is spent. */
-function refusal(state: WorkItemState, policy: Policy, executor: RunKind): string | null {
+/**
+ * Why a start can't be asked for now: the runs or the stop can't be read, or the factory is stopped
+ * (ADR-0093). The run limits aren't here: the guard refuses the run past one and hands the Work
+ * item over, or stops the factory, so a loop stays stopped. Stopping short of the limit would only
+ * wait for it to age out.
+ */
+function refusal(state: WorkItemState, executor: RunKind): string | null {
   if (!state.runs.known) {
     return `It would start the ${executor} Executor, but its Executor runs couldn't be read (${state.runs.missing}), so the factory starts nothing until it can tell what is running.`;
   }
 
-  const { item, all } = state.runs.value.startedLastDay;
-
-  if (item >= policy.budget.item) {
-    return `It would start the ${executor} Executor, but it has had ${item} Executor starts in 24 hours, the dispatch budget's limit, so the factory starts nothing more for it.`;
+  if (!state.stopped.known) {
+    return `It would start the ${executor} Executor, but whether the factory is stopped couldn't be read (${state.stopped.missing}), so it starts nothing until it can tell.`;
   }
 
-  if (all >= policy.budget.all) {
-    return `It would start the ${executor} Executor, but the factory has made ${all} Executor starts in 24 hours, the dispatch budget's limit for all Work items, so it starts nothing more.`;
-  }
-
-  if (nightly(state) && all >= policy.nightlyBudget) {
-    return `It would start the ${executor} Executor, but the factory has made ${all} Executor starts in 24 hours, and Mutation tickets get only the first ${policy.nightlyBudget}, so the rest are left for the Owner's (ADR-0080).`;
+  if (state.stopped.value !== null) {
+    return `It would start the ${executor} Executor, but the factory is stopped (#${state.stopped.value}): it started too many Executor runs, and nothing starts until the Owner closes that issue (ADR-0093).`;
   }
 
   return null;
@@ -1372,11 +1371,11 @@ function refusal(state: WorkItemState, policy: Policy, executor: RunKind): strin
 const nightly = (state: WorkItemState): boolean =>
   state.ticket.known && state.ticket.value?.ready?.nightly === true;
 
-/** The decision, with a start the budget or unreadable runs refuse turned into a wait. */
-function guarded(state: WorkItemState, policy: Policy, decided: Decision): Decision {
+/** The decision, with a start a stop or unreadable runs refuse turned into a wait. */
+function guarded(state: WorkItemState, decided: Decision): Decision {
   if (decided.action.type !== 'start') return decided;
 
-  const refused = refusal(state, policy, decided.action.executor);
+  const refused = refusal(state, decided.action.executor);
 
   return refused === null ? decided : wait(decided.number, decided.state, refused);
 }
@@ -1414,7 +1413,7 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
         (item) =>
           item.wantsSlot !== null &&
           item.wantsSlot.nightly === isNightly &&
-          refusal(item.state, policy, 'build') === null,
+          refusal(item.state, 'build') === null,
       )
       .sort(
         (a, b) =>
@@ -1450,12 +1449,12 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
 
   return pending.map((item) => {
     if (item.opens !== undefined && opening.has(item.opens.spec))
-      return guarded(item.state, policy, item.opens.decision);
+      return guarded(item.state, item.opens.decision);
 
-    if (item.wantsSlot === null) return guarded(item.state, policy, item.decision);
+    if (item.wantsSlot === null) return guarded(item.state, item.decision);
 
-    // Not built yet, so it waits, whether for the budget or for the slot.
-    const refused = refusal(item.state, policy, 'build');
+    // Not built yet, so it waits, whether for a stop or for the slot.
+    const refused = refusal(item.state, 'build');
 
     if (refused !== null) return wait(item.state.number, 'waiting', refused);
 

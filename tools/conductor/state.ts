@@ -35,6 +35,11 @@ export interface WorkItemState {
    * Batch branch show now. `null` for a Ticket or a pull request.
    */
   readonly batch: Fact<BatchState | null>;
+  /**
+   * The open `factory-stopped` issue at `at` (ADR-0093), or `null` while the factory isn't
+   * stopped. Nothing starts while it's open.
+   */
+  readonly stopped: Fact<number | null>;
 }
 
 /**
@@ -231,8 +236,12 @@ export interface RunsState {
   readonly active: readonly ActiveRun[];
   /** This Work item's Executor runs that had finished by `at`, of those created in the 24 hours before it. */
   readonly finished: readonly FinishedRun[];
-  /** Executor runs started in the 24 hours before `at`: this Work item's, and all of them. */
-  readonly startedLastDay: { readonly item: number; readonly all: number };
+  /**
+   * Executor runs started before `at`: this Work item's in the last 24 hours, and all of them in
+   * the last 60 minutes and 24 hours. What `why` shows beside the run limits (ADR-0093); the guard
+   * counts the same windows from the Owner's last hand-back and the last stop's end.
+   */
+  readonly started: { readonly item: number; readonly hour: number; readonly day: number };
 }
 
 export interface ActiveRun {

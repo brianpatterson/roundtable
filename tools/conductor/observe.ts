@@ -56,7 +56,8 @@ import type {
   WorkItemState,
 } from './state.ts';
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 const iso = (time: number): string => new Date(time).toISOString();
 
@@ -657,7 +658,8 @@ function runsAt(raw: RawWorkItem, when: number): RunsState {
   const active: ActiveRun[] = [];
   const finishedRuns: FinishedRun[] = [];
   let item = 0;
-  let all = 0;
+  let hour = 0;
+  let day = 0;
 
   for (const run of readRuns(raw)) {
     if (run.at > when) continue;
@@ -666,10 +668,12 @@ function runsAt(raw: RawWorkItem, when: number): RunsState {
     const lastDay = run.at > when - DAY;
 
     if (lastDay) {
-      all += 1;
+      day += 1;
 
       if (mine) item += 1;
     }
+
+    if (run.at > when - HOUR) hour += 1;
 
     const finished = run.finishedAt !== null && run.finishedAt <= when;
 
@@ -690,7 +694,23 @@ function runsAt(raw: RawWorkItem, when: number): RunsState {
     }
   }
 
-  return { active, finished: finishedRuns, startedLastDay: { item, all } };
+  return { active, finished: finishedRuns, started: { item, hour, day } };
+}
+
+/**
+ * The `factory-stopped` issue open at `when` (ADR-0093), or `null`. A fixture recorded before stops
+ * were read has none: there were none then.
+ */
+function stoppedAt(raw: RawWorkItem, when: number): number | null {
+  if (raw.stops === undefined) return null;
+
+  const open = new Read(raw.stops, 'stops').items().find((issue) => {
+    const closedAt = issue.field('closed_at').optionalTime();
+
+    return issue.field('created_at').time() <= when && (closedAt === null || closedAt > when);
+  });
+
+  return open === undefined ? null : open.field('number').number();
 }
 
 /** The Work item's state as it was at `at`, from events at or before it only. */
@@ -709,6 +729,7 @@ export function observe(raw: RawWorkItem, at: Date): WorkItemState {
       main: missing,
       mainCi: missing,
       batch: missing,
+      stopped: missing,
     };
   }
 
@@ -724,5 +745,6 @@ export function observe(raw: RawWorkItem, at: Date): WorkItemState {
     main: fact(() => mainAt(raw, when)),
     mainCi: fact(() => mainCiAt(raw, when)),
     batch: fact(() => batchAt(raw, when)),
+    stopped: fact(() => stoppedAt(raw, when)),
   };
 }
