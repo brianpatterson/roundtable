@@ -20,14 +20,23 @@ mark, the code is what's true.
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
-- **Document** _(planned)_: a Persona's resume or its cover letter, written in Markdown. Each
+- **Comparison** _(planned)_: two texts of one Document side by side (stacked on a phone), its
+  Markdown as written, line by line, with the changed words marked: any two of its Versions, a
+  Version and the draft as last saved, or a Fork and the Version it came from.
+- **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
   through a Persona: an Application with no Persona is sent with none. It downloads as a PDF
   that looks the same as its preview.
 - **Fork** _(planned)_: an Application's own copy of a Version, tailored for that company (a cover letter
   addressed to them, two reworded bullets). It remembers the Version it came from and never
-  changes the Persona's draft.
+  changes the Persona's draft. Made by **tailoring** a Document of an unsent Application's
+  Persona: its draft is frozen first, as sending does, and the Fork copies that Version (an empty
+  Document can't be tailored). At most one per Application for each kind of Document. Edited like
+  a draft while the Application is saved, and sent in place of the Persona's Document; read-only
+  once sent, and editable again if the Application goes back to saved. Discarded only while
+  unsent, and with the Application when it's deleted. An Application's Persona can't change while
+  it has Forks.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
   compare like with like; finer detail goes in Tags.
@@ -85,7 +94,7 @@ mark, the code is what's true.
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.
-- **Version** _(planned)_: a frozen copy of a Document's draft, numbered per Document (v1, v2, …)
+- **Version**: a frozen copy of a Document's draft, numbered per Document (v1, v2, …)
   with an optional label of up to 80 characters. One is made automatically when an Application is
   sent with a draft whose text differs from the latest Version's (an unchanged draft reuses that
   Version, and an empty Document sends nothing), and the user can save one by hand. A Version is
