@@ -121,24 +121,28 @@ describe('Select with groups', () => {
     render(
       <Select label="Skill" groups={groups} value="system-design" onValueChange={onValueChange} />,
     );
+
+    // Base UI moves the highlight after the key press, not during it, so on a loaded machine it
+    // can land after the press returns (#379): wait for it after every key.
+    const expectHighlighted = (name: string) =>
+      waitFor(() => {
+        expect(screen.getByRole('option', { name }).hasAttribute('data-highlighted')).toBe(true);
+      });
+
     screen.getByRole('combobox', { name: 'Skill' }).focus();
     await userEvent.keyboard('{ArrowDown}');
     await screen.findByRole('listbox');
-    await waitFor(() => {
-      expect(
-        screen.getByRole('option', { name: 'System design' }).hasAttribute('data-highlighted'),
-      ).toBe(true);
-    });
+    await expectHighlighted('System design');
     await userEvent.keyboard('{ArrowDown}');
+    await expectHighlighted('SQL');
     await userEvent.keyboard('{ArrowDown}');
-
-    expect(
-      screen.getByRole('option', { name: 'Negotiation' }).hasAttribute('data-highlighted'),
-    ).toBe(true);
+    await expectHighlighted('Negotiation');
 
     await userEvent.keyboard('{Enter}');
 
-    expect(onValueChange).toHaveBeenCalledWith('negotiation');
+    await waitFor(() => {
+      expect(onValueChange).toHaveBeenCalledWith('negotiation');
+    });
   });
 
   it('takes options or groups, never both', () => {
