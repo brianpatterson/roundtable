@@ -149,6 +149,7 @@ const batch = (patch: Partial<BatchState> = {}): BatchState => ({
   spec: 50,
   specOpen: true,
   held: false,
+  handedBack: null,
   tickets: [{ number: 10, open: true, labels: ['ready'] }],
   branch: { head: HEAD, containsMain: known(true) },
   ...patch,
@@ -1160,6 +1161,66 @@ describe('a Batch (ADR-0082)', () => {
     const [still] = all([member(10, null), inBatch({ branch: null, held: true })], batches);
 
     assert.equal(still && outcome(still), 'waiting: nothing');
+  });
+
+  test('once you remove needs-human after the hand-over, the batch merger opens it once more, and hands it over again when that run fails too', () => {
+    const opened = (minutes: number): FinishedRun => ({
+      name: 'batch-open #50 -',
+      kind: 'batch-open',
+      sha: null,
+      createdAt: ago(minutes),
+    });
+
+    const at = (patch: Partial<BatchState>, finished: FinishedRun[]) =>
+      all([member(10, null), inBatch(patch, { runs: known(runs({ finished })) })], batches)[1];
+
+    const steps: [string, Partial<BatchState>, FinishedRun[], string][] = [
+      ['open', { branch: null }, [], 'collecting: start batch-open'],
+      ['waiting on its run', { branch: null }, [opened(10)], 'collecting: nothing'],
+      ['stale', { branch: null }, [opened(80)], 'needs-human: hand-over'],
+      ['handed over', { branch: null, held: true }, [opened(80)], 'needs-human: nothing'],
+      [
+        'needs-human removed',
+        { branch: null, handedBack: ago(5) },
+        [opened(80)],
+        'collecting: start batch-open',
+      ],
+      [
+        'waiting on the second run',
+        { branch: null, handedBack: ago(5) },
+        [opened(80), opened(3)],
+        'collecting: nothing',
+      ],
+      ['its branch exists', { handedBack: ago(5) }, [opened(80), opened(3)], 'collecting: nothing'],
+      [
+        'the second run failed too',
+        { branch: null, handedBack: ago(45) },
+        [opened(80), opened(40)],
+        'needs-human: hand-over',
+      ],
+    ];
+
+    for (const [step, patch, finished, expected] of steps) {
+      const decision = at(patch, finished);
+
+      assert.equal(decision && outcome(decision), expected, step);
+    }
+
+    // A removal that followed no hand-over (the label was on for another reason) changes nothing:
+    // a first open is a first open, and a run still in its stale window isn't rerun.
+    const first = at({ branch: null, handedBack: ago(5) }, []);
+
+    assert.equal(first && outcome(first), 'collecting: start batch-open');
+    assert.match(first?.reason ?? '', /One of its Tickets is next to build/);
+
+    const early = at({ branch: null, handedBack: ago(5) }, [opened(10)]);
+
+    assert.equal(early && outcome(early), 'collecting: nothing');
+
+    const again = at({ branch: null, handedBack: ago(5) }, [opened(80)]);
+
+    assert.match(again?.reason ?? '', /You removed `needs-human` from #50/);
+    assert.match(at({ handedBack: ago(5) }, [])?.reason ?? '', /batch\/50/);
   });
 
   test('while the batch merger opens it, nothing more starts and the Ticket still waits', () => {

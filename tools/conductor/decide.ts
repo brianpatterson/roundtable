@@ -984,7 +984,24 @@ function onBatch(context: Context, batch: BatchState, pr: PullRequestState | nul
       );
     }
 
-    const tried = taken(context, 'batch-open', null, EVER).at(-1);
+    // Once the Owner hands the Batch back after a hand-over (removes `needs-human` from its Spec
+    // once a run went stale), only the runs since count: a batch merger fixed meanwhile gets one
+    // more run, and the stale limit again. Any other removal of the label changes nothing.
+    const back = batch.handedBack;
+
+    const before =
+      back === null
+        ? undefined
+        : taken(context, 'batch-open', null, EVER)
+            .filter((run) => Date.parse(run.createdAt) < Date.parse(back))
+            .at(-1);
+
+    const retry =
+      back !== null &&
+      before !== undefined &&
+      minutesBetween(before.createdAt, back) > policy.stale.batchMerge;
+
+    const tried = taken(context, 'batch-open', null, retry ? back : EVER).at(-1);
 
     if (tried === undefined) {
       return opening(
@@ -997,7 +1014,9 @@ function onBatch(context: Context, batch: BatchState, pr: PullRequestState | nul
           number,
           'collecting',
           { executor: 'batch-open', head: null, attempt: null },
-          `One of its Tickets is next to build, so the factory starts the batch merger to open ${branch} from main.`,
+          !retry
+            ? `One of its Tickets is next to build, so the factory starts the batch merger to open ${branch} from main.`
+            : `You removed \`needs-human\` from #${batch.spec} and ${branch} still doesn't exist, so the factory starts the batch merger once more to open it from main.`,
         ),
       );
     }
@@ -1008,7 +1027,7 @@ function onBatch(context: Context, batch: BatchState, pr: PullRequestState | nul
       return opening(
         handOver(
           number,
-          `The batch merger ran to open ${branch} and it doesn't exist ${minutes} minutes later, so it is yours: read its run or create it from main yourself, then remove \`needs-human\` from #${batch.spec}.`,
+          `The batch merger ran to open ${branch} and it doesn't exist ${minutes} minutes later, so it is yours: read its run, fix the batch merger or create the branch from main yourself, then remove \`needs-human\` from #${batch.spec} for one more run.`,
         ),
       );
     }

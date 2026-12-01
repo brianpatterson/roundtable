@@ -320,10 +320,15 @@ function batchAt(raw: RawWorkItem, when: number): BatchState | null {
   const branch = batch.field('branch');
   const compare = branch.absent() ? null : branch.field('compare').optionalText();
 
+  const handedBack = events
+    .filter((event) => event.kind === 'unlabeled' && event.label === 'needs-human')
+    .at(-1);
+
   return {
     spec: batch.field('spec').number(),
     specOpen: openAfter(events),
     held: labelsAfter(events).includes('needs-human'),
+    handedBack: handedBack === undefined ? null : iso(handedBack.at),
     tickets: batch
       .field('subIssues')
       .items()

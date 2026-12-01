@@ -1026,6 +1026,41 @@ describe('time', () => {
   });
 });
 
+describe('a Batch (ADR-0082)', () => {
+  test('it is handed back when needs-human was last removed from its Spec, as of `at`', () => {
+    const batchItem = with_({
+      number: 50,
+      ticket: null,
+      batch: {
+        kind: 'batch',
+        spec: 50,
+        branch: null,
+        issue: {
+          number: 50,
+          createdAt: time(-120),
+          author: { login: 'o' },
+          timeline: [
+            labeled(10, 'needs-human', 'github-actions'),
+            unlabeled(20, 'needs-human', 'o'),
+            labeled(30, 'needs-human', 'github-actions'),
+            unlabeled(40, 'needs-human', 'o'),
+          ],
+        },
+        subIssues: [],
+      },
+    });
+
+    const batchAt = (minutes: number) => known(observe(batchItem, at(minutes)).batch);
+
+    assert.equal(batchAt(5)?.handedBack, null);
+    assert.equal(batchAt(15)?.held, true);
+    assert.equal(batchAt(25)?.handedBack, time(20));
+    assert.equal(batchAt(35)?.held, true);
+    assert.equal(batchAt(45)?.handedBack, time(40));
+    assert.equal(batchAt(45)?.held, false);
+  });
+});
+
 describe('observe never throws', () => {
   test("a field it can't read makes that part unknown, with what was missing", () => {
     const state = observe(
