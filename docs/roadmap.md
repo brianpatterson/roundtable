@@ -422,12 +422,14 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        editing and discarding need a saved Application (`ApplicationSent`, checked by applications
        before it calls personas, which keeps a sent Application's Forks read-only even if they
        were unmarked, ADR-0092), and tailoring needs a Persona (`ApplicationHasNoPersona`). Its
-       Persona can't change while it has Forks (`ApplicationHasForks`). Deleting an Application
-       deletes its Forks second.
+       Persona can't change while it has Forks (`ApplicationHasForks`). Every Fork lookup passes
+       the Application's Persona, and a Fork of another Persona (a stray, left by a Persona change
+       racing a tailoring) is ignored, replaced by the next tailoring of its kind, and deleted
+       with the Application (ADR-0092). Deleting an Application deletes its Forks second.
      - **Sending with Forks:** `Documents.freezeForSend` takes the application id, marks its
        Forks sent and freezes the draft for each kind without one, in one transaction, before
        applications records the ids in `sent_resume_id` and `sent_cover_letter_id`, which now hold
-       a Version's id or a Fork's. Editing a sent Fork is `ForkSent`; back to saved unmarks the
+       a Version's id or a Fork's. Editing or discarding a Fork marked sent is `ForkSent`, even on a saved Application (a send that failed after marking it: sending again records it); back to saved unmarks the
        Forks first, then clears the record. `GET /api/applications/:id/documents` answers, for each
        kind, the `fork`, the sent `version`, the `draft` (with the Version number sending would
        give it, and no text) or `none`.

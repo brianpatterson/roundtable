@@ -75,13 +75,21 @@ sent Fork (option 1). Each Fork stores its whole text, compressed by Postgres (o
 - ADR-0044 rule 4 holds: both directions write personas first and applications second, and
   retrying either finishes it.
   - A send that fails between them leaves Forks marked sent on an Application that's still saved:
-    they can't be edited, and sending again (the step the user was taking) reuses them and records
-    them.
+    they can't be edited or discarded (`ForkSent`), and sending again (the step the user was taking)
+    reuses them and records them. The lock is accepted: allowing a discard here would let a discard
+    racing a send delete the Fork the send then records, losing what the company got
+    (ADR-0042).
   - Going back to saved that fails between them leaves unmarked Forks on an Application that's
     still sent. Applications refuses edits to a sent Application's Forks (`ApplicationSent`), so
     they stay read-only, and going back to saved again unmarks nothing new and clears the record.
   - Unmarking last, after the record was cleared, would instead strand Forks marked sent on a saved
     Application, with no step left to retry (a saved Application can't go back to saved).
+- A Persona change and a tailoring can race the same way: applications checks there are no Forks,
+  then changes the Persona, while a tailoring checked the old Persona and personas creates its Fork.
+  The race is accepted, and its leftover defined: a Fork whose Persona isn't the Application's is a
+  **stray**. Applications passes the Application's Persona to every Fork lookup, and personas
+  ignores strays (they're never edited, sent or listed); tailoring replaces a stray of that kind in
+  its own transaction, and deleting the Application deletes strays with its other Forks.
 - A Fork's storage is plain and inspectable, and a heavy user costs megabytes. Revisit with deltas
   when the Forks table passes 1 GB or the data volume passes half full: an in-place rewrite of one
   personas table behind the same contract.
