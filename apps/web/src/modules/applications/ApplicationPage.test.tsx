@@ -173,6 +173,161 @@ describe('ApplicationPage', () => {
   });
 });
 
+describe('ApplicationPage: sent documents', () => {
+  const sentSection = () => screen.findByRole('region', { name: 'Sent documents' });
+
+  /** The section's lines, as the user reads them. */
+  const sentLines = async () =>
+    within(await sentSection())
+      .queryAllByRole('listitem')
+      .map((item) => item.textContent);
+
+  const seedSent = () => {
+    const persona = fake.seedPersona({ name: 'Backend focus' });
+
+    fake.seedVersion(persona.id, 'resume', 'First');
+    fake.seedVersion(persona.id, 'resume', 'Second');
+    const resume = fake.seedVersion(persona.id, 'resume', '# Ada', { label: 'Final' });
+    const coverLetter = fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,');
+
+    return { persona, resume, coverLetter };
+  };
+
+  it('lists the resume and cover letter it was sent with, each linking to its Version', async () => {
+    const { persona, resume, coverLetter } = seedSent();
+
+    fake.changeApplication(ACME_ID, {
+      personaId: persona.id,
+      sentResumeId: resume.id,
+      sentCoverLetterId: coverLetter.id,
+    });
+    const router = renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect(await sentLines()).toEqual([
+        'Resume v3 – Final · Backend focus',
+        'Cover letter v1 · Backend focus',
+      ]),
+    );
+
+    const link = within(await sentSection()).getByRole('link', {
+      name: 'Resume v3 – Final · Backend focus',
+    });
+
+    expect(link.getAttribute('href')).toBe(`/versions/${resume.id}`);
+    await userEvent.click(link);
+    expect(router.state.location.pathname).toBe(`/versions/${resume.id}`);
+  });
+
+  it('lists only the cover letter when the resume was empty when sent', async () => {
+    const { persona, coverLetter } = seedSent();
+
+    fake.changeApplication(ACME_ID, {
+      personaId: persona.id,
+      sentResumeId: null,
+      sentCoverLetterId: coverLetter.id,
+    });
+    renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect(await sentLines()).toEqual(['Cover letter v1 · Backend focus']),
+    );
+  });
+
+  it('lists only the resume when the cover letter was empty when sent', async () => {
+    const { persona, resume } = seedSent();
+
+    fake.changeApplication(ACME_ID, { personaId: persona.id, sentResumeId: resume.id });
+    renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect(await sentLines()).toEqual(['Resume v3 – Final · Backend focus']),
+    );
+  });
+
+  it('says no documents were recorded when it was sent with neither', async () => {
+    renderPage(ACME_ID);
+
+    const section = await sentSection();
+
+    expect(section.textContent).toContain('No documents were recorded when this was sent.');
+    expect(within(section).queryAllByRole('listitem')).toEqual([]);
+    expect(called()).not.toContain('versions.get');
+  });
+
+  it('has no section for a saved application', async () => {
+    fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null });
+    renderPage(ACME_ID);
+
+    await screen.findByRole('heading', { name: 'Acme' });
+    expect(screen.queryByRole('region', { name: 'Sent documents' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Sent documents' })).toBeNull();
+  });
+
+  it('says a Version that fails to load couldn’t be loaded, and the rest of the page works', async () => {
+    const { persona, resume, coverLetter } = seedSent();
+
+    fake.changeApplication(ACME_ID, {
+      personaId: persona.id,
+      sentResumeId: resume.id,
+      sentCoverLetterId: coverLetter.id,
+    });
+    fake.on('versions.get', (request) =>
+      request.url.endsWith(resume.id) ? serverError() : undefined,
+    );
+    renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect(await sentLines()).toEqual([
+        "Couldn't load this document",
+        'Cover letter v1 · Backend focus',
+      ]),
+    );
+    expect(screen.getByRole('heading', { name: 'Acme' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Rounds' })).toBeDefined();
+    expect(await screen.findByRole('combobox', { name: 'Persona' })).toBeDefined();
+  });
+
+  it('shows the newly recorded Versions once it’s moved back to saved and sent again', async () => {
+    const { persona, resume } = seedSent();
+    const resent = fake.seedVersion(persona.id, 'resume', 'Fourth');
+
+    fake.changeApplication(ACME_ID, { personaId: persona.id, sentResumeId: resume.id });
+    // The API records the Versions when the Application leaves `saved`; the fake infers nothing.
+    fake.on('applications.update', async (request) => {
+      const body = await request.clone().text();
+
+      if (body.includes('"status":"applied"'))
+        fake.changeApplication(ACME_ID, { sentResumeId: resent.id });
+
+      return undefined;
+    });
+    renderPage(
+      ACME_ID,
+      <>
+        <ApplicationPage applicationId={ACME_ID} />
+        <ApplicationsTable />
+      </>,
+    );
+    await waitFor(async () =>
+      expect(await sentLines()).toEqual(['Resume v3 – Final · Backend focus']),
+    );
+
+    const changeStatus = async (status: string) => {
+      await userEvent.click(await screen.findByRole('combobox', { name: 'Status for Acme' }));
+      await userEvent.click(await screen.findByRole('option', { name: status }));
+    };
+
+    await changeStatus('Saved');
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Sent documents' })).toBeNull(),
+    );
+
+    await changeStatus('Applied');
+    await waitFor(async () => expect(await sentLines()).toEqual(['Resume v4 · Backend focus']));
+  });
+});
+
 describe('ApplicationPage: Persona', () => {
   const personaSelect = () => screen.findByRole('combobox', { name: 'Persona' });
 
