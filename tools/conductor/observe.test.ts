@@ -230,6 +230,21 @@ describe('Approval follows dispatch.sh', () => {
     assert.deepEqual(ticketAt(raw, 10).labels, ['ready', 'building', 'needs-human']);
   });
 
+  test('it is handed back when needs-human was last removed from it, as of `at`', () => {
+    const raw = with_({
+      ticket: ticket({
+        timeline: [
+          labeled(0, 'ready', 'o'),
+          labeled(10, 'needs-human', 'github-actions'),
+          unlabeled(20, 'needs-human', 'o'),
+        ],
+      }),
+    });
+
+    assert.equal(ticketAt(raw, 15).handedBack, null);
+    assert.equal(ticketAt(raw, 25).handedBack, time(20));
+  });
+
   test('a Ticket opened after `at` is not there yet', () => {
     assert.equal(known(observe(base, at(-200)).ticket), null);
   });
@@ -750,6 +765,19 @@ describe('the pull request', () => {
 
     assert.deepEqual(pullRequestAt(relabeled, 45).labels, ['factory']);
     assert.deepEqual(pullRequestAt(relabeled, 55).labels, ['factory', 'needs-human']);
+  });
+
+  test('it is handed back when needs-human was last removed from it, as of `at`', () => {
+    const handed = {
+      ...raw,
+      pullRequest: pullRequest([
+        labeled(50, 'needs-human', 'github-actions'),
+        unlabeled(60, 'needs-human', 'o'),
+      ]),
+    };
+
+    assert.equal(pullRequestAt(handed, 55).handedBack, null);
+    assert.equal(pullRequestAt(handed, 65).handedBack, time(60));
   });
 });
 

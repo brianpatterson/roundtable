@@ -106,7 +106,10 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     labeled neither `factory` nor `autofix` is reviewed, but, as the sweeper leaves it, never
     handed over or rerun: its reason says what the Owner can do. Where an
     Executor has already answered the evidence (its run was asked for after it) and nothing
-    changed, `decide` waits, then hands over after the sweeper's threshold for it.
+    changed, `decide` waits, then hands over after the sweeper's threshold for it. When the Owner
+    removes `needs-human` from the Ticket or its pull request after a Review went stale (the
+    reviewer ran and left none, or the Executor guard refused it), only review runs since count:
+    the reviewer starts once more, and gets the threshold again from the hand-back.
   - **A Ticket in a Batch** (its parent issue a Spec, not a Retro, while `batch/<spec>` exists or
     batches are on): its pull request into the Batch branch is found by its branch's name
     (`claude/issue-<n>-…`), since GitHub links one to the issue it closes only on `main`. A ready
