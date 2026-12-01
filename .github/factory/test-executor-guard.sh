@@ -170,9 +170,20 @@ expect_in "a pull request into a Batch branch is found by its claude/issue-<n>- 
 expect "and goes ahead" 0 "$(status)"
 reset
 echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}' >"$work/closing.json"
-open 9 fork/r claude/issue-5-x 12 o/r claude/issue-50-y
+open 9 fork/r claude/issue-5-x
 guard review 5 "$head" '' >/dev/null
-expect "neither a fork's branch nor another Ticket's is taken for it" 1 "$(status)"
+expect "a fork's claude/issue-<n>- branch isn't taken for it" 1 "$(status)"
+reset
+echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}' >"$work/closing.json"
+open 9 o/r claude/issue-50-y
+guard review 5 "$head" '' >/dev/null
+expect "nor another Ticket's whose number starts the same" 1 "$(status)"
+reset
+echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}' >"$work/closing.json"
+rm "$work/open.json"
+guard review 5 "$head" '' >/dev/null
+expect "if GitHub can't list the open pull requests, it's refused" 1 "$(status)"
+expect_in "saying so" "$(cat "$work/log")" "couldn't list the open pull requests"
 reset
 COUNTED=limit guard ci-fix 5 "$head" 2 >/dev/null
 expect "a third CI fix is refused" 1 "$(status)"
