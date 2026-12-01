@@ -133,9 +133,13 @@ Persona's page finds its Persona there (there's no `GET /api/personas/:id`) and 
 from `useSkills()`, in the library's order; other modules read Personas through the same hook.
 Ticking a Skill shows at once and is undone, with the error in a snackbar, if the request fails.
 A Document's page reads its draft under `['personas', 'documents', personaId, kind]`
-(`documentQueryKey`), and only once: the editor holds the text being written. It `PUT`s the draft
-a second after the user stops typing, from the revision it last read, one save at a time, and
-puts each saved draft back in that key. Leaving the page or hiding the tab saves at once; closing
+(`documentQueryKey`), and only once: the editor holds the text being written. Every write of a
+draft goes through personas' `draft.ts`, a module free of React (the editor holds it through
+`useDraft.ts`): its Draft `PUT`s the draft a second after the user stops typing (the delay runs
+on a clock it's given, so its tests control time), from the revision it last read, one save at a
+time, and puts each saved draft back in that key. It also counts the saves in flight per
+Document, so a page opened while a save sent as the last editor closed is still out waits for it
+rather than opening from an older revision. Leaving the page or hiding the tab saves at once; closing
 or reloading the tab with an unsaved change gets the browser's leave prompt. A `DraftChanged`
 answer stops autosave until "Reload" reads the latest draft into the editor; any other failure
 shows a snackbar, and the next pause tries again.
@@ -148,7 +152,8 @@ change), and null when it isn't the user's; other modules read Versions through 
 and name them with `versionName`: an application's page lists the Versions it was sent with
 (`sentResumeId`, `sentCoverLetterId`) that way, each as "Resume v3 · Persona" linking to its page,
 "Couldn't load this document" for one that fails, and the new ones after it's sent again, since
-changing an application's status refreshes its page. Copy to draft reads the draft's revision, `PUT`s the Version's
+changing an application's status refreshes its page. Copy to draft goes through the same
+`draft.ts` (`replace`): it reads the draft's revision, `PUT`s the Version's
 text from it (once more from a fresh revision on `DraftChanged`), puts the answer in
 `documentQueryKey` so the Document page opens its editor on the copied text, and goes there.
 Modules navigate like this through `shared/navigate.ts`, since only the shell, `shared/` and the
