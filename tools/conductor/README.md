@@ -134,10 +134,10 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     appears `stale.batchMerge` minutes later; that Ticket waits for the branch meanwhile, even
     while the Batch is handed over. When the Owner removes `needs-human` from the Spec after that
     hand-over (say, once the batch merger is fixed), only runs since count: it opens the branch once more, handed over
-    again when that run's branch doesn't appear either. Otherwise its Tickets build into `main`. A branch that doesn't contain `main`'s head gets `main` merged in (`batch-update`),
+    again when that run's branch doesn't appear either. Otherwise its Tickets build into `main`. While one of its Tickets is open, a branch that doesn't contain `main`'s head gets `main` merged in (`batch-update`),
     once CI passed on it, once per branch head, handed over when it still doesn't
     `stale.batchMerge` minutes later. Once every Ticket is closed, the batch merger opens its Batch
-    pull request (`batch-pr`), once, and starts the Batch's Retro, which reviews the architecture
+    pull request (`batch-pr`), once, whether or not the branch contains `main` (ADR-0091), and starts the Batch's Retro, which reviews the architecture
     of the Batch branch. That pull request is then checked and reviewed as one the
     factory doesn't look after (`gating`): never fixed, reworked or answered, and its ready Review
     is the Owner's turn. A Batch holds no build slot.
@@ -449,10 +449,12 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
   request into it once every gate passes on its head (its checks, `main`'s required ones and the
   browser tests among them; a ✅ Ready Review of that head; the Owner's Approval; no `user-report`;
   no Owner path from `.github/factory/owner-paths`; only migrations `drizzle-kit generate`
-  writes, read statement by statement, ADR-0088), merges `main` into it when `main` is clean to merge and changes no workflow, and opens
+  writes, read statement by statement, ADR-0088), merges `main` into it while its Tickets build, when `main` is clean to merge and changes no workflow, and opens
   the Batch pull request. GitHub refuses a push of workflow changes from a token without the
   `workflows` permission, and the App has none, so `main`'s workflow changes reach a Batch through
-  the Owner: `batch-update` hands it over, naming them.
+  the Owner: `batch-update` hands it over, naming them. Once every Ticket is closed, `main` isn't
+  merged in at all: the Batch pull request opens without it, and taking it in is the Owner's call
+  there (ADR-0091).
   It closes a merged Ticket with the `<!-- factory-batch-merged -->` comment Evidence reads, and
   hands over what the Owner must settle. Its runs queue per Work item, so GitHub never cancels a
   queued one for another's. A Ticket the Owner merges into its Batch after a

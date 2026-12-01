@@ -48,6 +48,9 @@
 # in changes to `.github/workflows/`: GitHub refuses a push of those, even commits main already has,
 # from a token without the `workflows` permission, which the batch merger's lacks on purpose.
 #
+# Once every Ticket is closed, the Conductor no longer asks for `update`: `pr` opens the Batch pull
+# request whether or not the branch contains main (ADR-0091), and taking main in is the Owner's.
+#
 # `pr` then starts Retro (retro.yml, ADR-0064) on the Spec, which runs the architecture review on
 # batch/<spec> (ADR-0067) and leaves the Spec for the Batch pull request to close: the batch merger
 # closes Tickets with the job's token, and a close made with it starts no workflow.
