@@ -21,6 +21,25 @@
   }
 }
 
+/* Sent documents: a heading, then one Version per line. */
+.sent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+
+  & h3 {
+    margin: 0;
+  }
+}
+
+.documents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding-left: var(--ds-space-6);
+}
+
 /* The Persona picker is as wide as its value, like the other values, not the whole row. */
 .persona {
   justify-self: start;

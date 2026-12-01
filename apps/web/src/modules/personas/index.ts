@@ -3,7 +3,7 @@
 // modules read Skills, Personas and Versions through rather than asking the API again.
 export { DocumentPage } from './DocumentPage';
 
-export { documentKindName, versionName } from './documents';
+export { documentKindName, versionName, versionTitle } from './documents';
 
 export { PersonaPage } from './PersonaPage';
 

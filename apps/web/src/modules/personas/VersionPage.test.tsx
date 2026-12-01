@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { VersionPage, useVersion, versionName } from './index';
+import { VersionPage, useVersion, versionName, versionTitle } from './index';
 import { documentQueryKey } from './queries';
 
 // The page calls the real typed client, answered by the in-memory API (ADR-0071).
@@ -293,5 +293,13 @@ describe('versionName', () => {
     expect(versionName({ kind: 'cover-letter', number: 1, label: 'Final' })).toBe(
       'Cover letter v1 – Final',
     );
+  });
+});
+
+describe('versionTitle', () => {
+  it('names a Version, then its Persona after a dot', () => {
+    expect(
+      versionTitle({ kind: 'resume', number: 3, label: 'Final' }, { name: 'Backend focus' }),
+    ).toBe('Resume v3 – Final · Backend focus');
   });
 });
