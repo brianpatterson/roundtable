@@ -12,6 +12,7 @@ moved=fedcba9876543210fedcba9876543210fedcba98
 fake_gh <<'ROUTES'
   "api repos/o/r/actions/runs"*) answer runs.json ;;
   "api repos/o/r/pulls/9 "*) answer pull.json ;;
+  "api repos/o/r/pulls?"*) answer open.json ;;
   "api repos/o/r/pulls/"*) refuse ;;
   "api graphql"*) answer closing.json ;;
   "api repos/o/r/commits/main"*) answer main.json ;;
@@ -50,6 +51,7 @@ reset() {
   pr
   echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[{"number":8},{"number":9}]}}}}}' >"$work/closing.json"
   echo '{"number": 9}' >"$work/pull.json"
+  echo '[]' >"$work/open.json"
   echo "{\"sha\": \"$moved\"}" >"$work/main.json"
   rm -f "$work/pull.json"
   for f in calls attempt-calls dispatch-calls out; do : >"$work/$f"; done
@@ -150,6 +152,27 @@ reset
 echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}' >"$work/closing.json"
 guard review 5 "$head" '' >/dev/null
 expect "a Ticket no open pull request closes is refused" 1 "$(status)"
+# open <number> <repo> <branch>...: the open pull requests, for one into a Batch branch, which
+# GitHub doesn't link to the Ticket it closes (ADR-0082).
+open() {
+  local prs='[]'
+  while [ $# -gt 0 ]; do
+    prs=$(jq --argjson n "$1" --arg r "$2" --arg b "$3" '. + [{number: $n, head: {ref: $b, repo: {full_name: $r}}}]' <<<"$prs")
+    shift 3
+  done
+  echo "$prs" >"$work/open.json"
+}
+reset
+echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}' >"$work/closing.json"
+open 4 o/r claude/issue-5-old 9 o/r claude/issue-5-x 12 o/r claude/issue-50-y 13 o/r feature/issue-5
+out=$(guard review 5 "$head" '')
+expect_in "a pull request into a Batch branch is found by its claude/issue-<n>- branch, the latest" "$out" pr=9
+expect "and goes ahead" 0 "$(status)"
+reset
+echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}' >"$work/closing.json"
+open 9 fork/r claude/issue-5-x 12 o/r claude/issue-50-y
+guard review 5 "$head" '' >/dev/null
+expect "neither a fork's branch nor another Ticket's is taken for it" 1 "$(status)"
 reset
 COUNTED=limit guard ci-fix 5 "$head" 2 >/dev/null
 expect "a third CI fix is refused" 1 "$(status)"

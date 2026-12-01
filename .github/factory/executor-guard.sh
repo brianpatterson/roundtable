@@ -104,6 +104,9 @@ if [ "$kind" = build ]; then
 fi
 
 # The pull request: the Work item's own number, or the open one that closes its Ticket (the latest).
+# GitHub links a pull request to the issue it closes only on the default branch, so one into a
+# Batch branch is found as the Conductor finds it: by the branch the factory named for the Ticket,
+# `claude/issue-<n>-…`, in this repository (tools/conductor/gather.ts, ADR-0082).
 if "$GH" api "repos/$repo/pulls/$item" --jq .number >/dev/null 2>&1; then
   pr=$item
 else
@@ -114,7 +117,12 @@ else
       }
     }' --jq '[.data.repository.issue.closedByPullRequestsReferences.nodes[].number] | max // empty') ||
     refuse "GitHub couldn't say which pull request closes it"
-  [ -n "$pr" ] || refuse "no open pull request closes it"
+  if [ -z "$pr" ]; then
+    pr=$("$GH" api "repos/$repo/pulls?state=open&per_page=100" --paginate \
+      --jq ".[] | select(.head.repo.full_name == \"$repo\" and (.head.ref | startswith(\"claude/issue-$item-\"))) | .number" |
+      sort -n | tail -1) || refuse "GitHub couldn't list the open pull requests"
+  fi
+  [ -n "$pr" ] || refuse "no open pull request closes it, and none is on a \`claude/issue-$item-\` branch"
 fi
 
 info=$("$GH" pr view "$pr" -R "$repo" --json state,headRefOid,headRefName,isCrossRepository,labels) ||
