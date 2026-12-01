@@ -51,3 +51,76 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
 });
+
+test('saves Versions of a resume, opens the first and copies it back to the draft', async ({
+  page,
+}, testInfo) => {
+  const personaName = `Versioner ${testInfo.project.name} ${testInfo.retry}`;
+
+  await page.goto('/personas');
+
+  const field = page.getByRole('textbox', { name: 'Persona name' });
+
+  await field.fill(personaName);
+  await field.press('Enter');
+  await page
+    .getByRole('list', { name: 'Personas' })
+    .getByRole('link', { name: personaName })
+    .click();
+  await page.getByRole('list', { name: 'Documents' }).getByRole('link', { name: 'Resume' }).click();
+
+  const editor = page.getByRole('textbox', { name: 'Resume' });
+  const label = page.getByRole('textbox', { name: 'Label (optional)' });
+  const saveVersion = page.getByRole('button', { name: 'Save version' });
+  const history = page.getByRole('list', { name: 'Versions' });
+
+  // Nothing to freeze yet.
+  await expect(page.getByText('No versions yet.')).toBeVisible();
+  await expect(saveVersion).toBeDisabled();
+
+  // The first Version, labeled, saved straight after typing: the pending change goes first.
+  await editor.fill('# Ada Lovelace\n\nThe wording that worked.');
+  await label.fill('Sent to Acme');
+  await saveVersion.click();
+  await expect(page.getByText('Saved as v1')).toBeVisible();
+  await expect(history.getByRole('link')).toHaveText([/^v1 · Sent to Acme · /]);
+
+  // The second, unlabeled, at the top.
+  await editor.fill('# Ada Lovelace\n\nA wording to try.');
+  await saveVersion.click();
+  await expect(page.getByText('Saved as v2')).toBeVisible();
+  await expect(history.getByRole('link')).toHaveText([/^v2 · [^·]+$/, /^v1 · Sent to Acme · /]);
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'document-versions');
+
+  // The first, read-only.
+  await history.getByRole('link', { name: /^v1 · / }).click();
+  await expect(
+    page.getByRole('heading', { name: `Resume v1 – Sent to Acme · ${personaName}` }),
+  ).toBeVisible();
+
+  const text = page.getByRole('region', { name: 'Text' });
+
+  await expect(text.getByText('The wording that worked.')).toBeVisible();
+  await expect(page.getByText('In the print dialog, choose “Save as PDF”.')).toBeVisible();
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'version');
+
+  // Copy to draft asks first.
+  await page.getByRole('button', { name: 'Copy to draft' }).click();
+
+  const dialog = page.getByRole('alertdialog', { name: 'Copy v1 to the draft?' });
+
+  await expect(dialog).toBeVisible();
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'version-copy-dialog');
+  await dialog.getByRole('button', { name: 'Copy to draft' }).click();
+
+  // Back on the Document, with the first Version's text in the editor.
+  await expect(page.getByRole('heading', { name: `Resume · ${personaName}` })).toBeVisible();
+  await expect(editor).toHaveValue('# Ada Lovelace\n\nThe wording that worked.');
+
+  // It stuck on the server too.
+  await page.reload();
+  await expect(editor).toHaveValue('# Ada Lovelace\n\nThe wording that worked.');
+});

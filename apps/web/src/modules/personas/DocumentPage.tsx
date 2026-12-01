@@ -1,37 +1,37 @@
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
-  DraftChanged,
   MAX_DOCUMENT_TEXT,
-  PersonaNotFound,
-  Unauthorized,
+  MAX_VERSION_LABEL,
   isDocumentKind,
   isPersonaId,
   type Document,
   type DocumentKind,
   type Persona,
 } from '@roundtable/contract';
-import { ApiError } from '@roundtable/contract/client';
-import { Alert, Button, Link, MarkdownDocument, TextArea, useSnackbar } from '../../design-system';
+import {
+  Alert,
+  Button,
+  Link,
+  MarkdownDocument,
+  TextArea,
+  TextField,
+  useSnackbar,
+} from '../../design-system';
 import { api } from '../../shared/api';
 import styles from './DocumentPage.module.css';
 import { documentKindName } from './documents';
-import { documentQueryKey, useDocument, usePersonas } from './queries';
+import { isDraftChanged, isPersonaNotFound, isUnauthorized } from './errors';
+import {
+  documentQueryKey,
+  useDocument,
+  usePersonas,
+  useVersions,
+  versionsQueryKey,
+} from './queries';
 
 /** How long after the last keystroke the draft is saved. */
 export const SAVE_DELAY_MS = 1000;
-
-const causedBy =
-  <T,>(cause: new (...args: never[]) => T) =>
-  (error: Error) =>
-    error instanceof ApiError && error.cause instanceof cause;
-
-const isPersonaNotFound = causedBy(PersonaNotFound);
-
-const isDraftChanged = causedBy(DraftChanged);
-
-// The shell signs the user out on Unauthorized: it's never the page's to report.
-const isUnauthorized = causedBy(Unauthorized);
 
 /**
  * A Persona's Document (GLOSSARY.md): its draft in Markdown beside a preview, saved a second after
@@ -136,6 +136,8 @@ function DocumentEditor({
   // whether a save is being sent, and whether another was asked for meanwhile,
   const sending = useRef(false);
   const again = useRef(false);
+  // the save being sent, which settles (never rejects) once it's answered,
+  const inFlight = useRef<Promise<void>>(Promise.resolve());
   // and whether autosave stopped because the draft changed elsewhere.
   const stopped = useRef(false);
 
@@ -177,7 +179,7 @@ function DocumentEditor({
     sending.current = true;
     setStatus('saving');
 
-    put
+    inFlight.current = put
       .mutateAsync({ text: sent, revision: saved.current.revision })
       .then(
         () => setStatus(latest.current === sent ? 'saved' : undefined),
@@ -191,6 +193,30 @@ function DocumentEditor({
           save();
         }
       });
+  };
+
+  /**
+   * Saves the editor's text now, rather than after the pause, and waits for every save that
+   * follows from it, including the edits typed while it waits. True once the server holds what the
+   * editor does; false if a save failed (its snackbar says why) or autosave has stopped (its alert
+   * does).
+   */
+  const saveNow = async () => {
+    let revision: number;
+
+    // Each round sends what the editor holds; a round that saved nothing means a save failed.
+    do {
+      revision = saved.current.revision;
+      save();
+
+      while (sending.current) await inFlight.current;
+    } while (
+      !stopped.current &&
+      latest.current !== saved.current.text &&
+      saved.current.revision !== revision
+    );
+
+    return !stopped.current && latest.current === saved.current.text;
   };
 
   const edit = (value: string) => {
@@ -299,6 +325,112 @@ function DocumentEditor({
           )}
         </section>
       </div>
+      <DocumentVersions persona={persona} kind={kind} empty={text === ''} saveNow={saveNow} />
+    </section>
+  );
+}
+
+/**
+ * The Document's Versions: Save version, with an optional label, and the history, newest first,
+ * each linking to its own page. Saving sends the editor's pending change first (`saveNow`), so the
+ * Version freezes what the user sees; an empty draft has nothing to freeze.
+ */
+function DocumentVersions({
+  persona,
+  kind,
+  empty,
+  saveNow,
+}: {
+  readonly persona: Persona;
+  readonly kind: DocumentKind;
+  readonly empty: boolean;
+  readonly saveNow: () => Promise<boolean>;
+}) {
+  const queryClient = useQueryClient();
+  const showSnackbar = useSnackbar();
+  const headingId = useId();
+  const versions = useVersions(persona.id, kind);
+  const queryKey = versionsQueryKey(persona.id, kind);
+  const [label, setLabel] = useState('');
+
+  const create = useMutation({
+    mutationFn: async (trimmed: string) => {
+      // A failed save has said why already, and so has autosave stopping.
+      if (!(await saveNow())) return undefined;
+
+      // The history before this one, to tell a new Version from the latest the API answers with
+      // when the draft hasn't changed since. Fetched afresh: another tab may have saved one.
+      const before = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => api.listVersions(persona.id, kind),
+        staleTime: 0,
+      });
+
+      const version = await api.createVersion(persona.id, kind, {
+        label: trimmed === '' ? null : trimmed,
+      });
+
+      return { version, existing: before.some((v) => v.id === version.id) };
+    },
+    onSuccess: async (created) => {
+      if (!created) return;
+
+      const { version, existing } = created;
+
+      await queryClient.invalidateQueries({ queryKey });
+
+      if (existing) {
+        showSnackbar(`v${version.number} is already this text`, 'status');
+      } else {
+        setLabel('');
+        showSnackbar(`Saved as v${version.number}`, 'status');
+      }
+    },
+    meta: { errorSnackbar: true },
+  });
+
+  return (
+    <section className={styles.versions} aria-labelledby={headingId}>
+      <h3 id={headingId} className={styles.subheading}>
+        Versions
+      </h3>
+      <form
+        className={styles.saveVersion}
+        onSubmit={(event) => {
+          event.preventDefault();
+
+          if (!empty && !create.isPending) create.mutate(label.trim());
+        }}
+      >
+        <TextField
+          label="Label (optional)"
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          maxLength={MAX_VERSION_LABEL}
+        />
+        <Button type="submit" variant="outlined" disabled={empty}>
+          Save version
+        </Button>
+      </form>
+      {versions.isPending ? (
+        <p>Loading…</p>
+      ) : versions.isError ? (
+        <Alert tone="error">{versions.error.message}</Alert>
+      ) : versions.data.length === 0 ? (
+        <p>No versions yet.</p>
+      ) : (
+        <ul className={styles.history} aria-labelledby={headingId}>
+          {versions.data.map((version) => (
+            <li key={version.id}>
+              <Link to="/versions/$versionId" params={{ versionId: version.id }}>
+                {[`v${version.number}`, version.label, version.createdAt.toLocaleDateString()]
+                  .filter((part) => part !== null)
+                  .join(' · ')}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
