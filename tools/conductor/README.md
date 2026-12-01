@@ -129,8 +129,8 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
     on, every Ticket of an open Spec still open and none `building`, it opens the branch
     (`batch-open`) once one of its Tickets is next to build, once, handed over when no branch
     appears `stale.batchMerge` minutes later; that Ticket waits for the branch meanwhile, even
-    while the Batch is handed over. When the Owner removes `needs-human` from the Spec (say, once
-    the batch merger is fixed), only runs since count: it opens the branch once more, handed over
+    while the Batch is handed over. When the Owner removes `needs-human` from the Spec after that
+    hand-over (say, once the batch merger is fixed), only runs since count: it opens the branch once more, handed over
     again when that run's branch doesn't appear either. Otherwise its Tickets build into `main`. A branch that doesn't contain `main`'s head gets `main` merged in (`batch-update`),
     once CI passed on it, once per branch head, handed over when it still doesn't
     `stale.batchMerge` minutes later. Once every Ticket is closed, the batch merger opens its Batch

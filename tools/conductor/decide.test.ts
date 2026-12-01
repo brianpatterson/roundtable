@@ -1206,6 +1206,17 @@ describe('a Batch (ADR-0082)', () => {
       assert.equal(decision && outcome(decision), expected, step);
     }
 
+    // A removal that followed no hand-over (the label was on for another reason) changes nothing:
+    // a first open is a first open, and a run still in its stale window isn't rerun.
+    const first = at({ branch: null, handedBack: ago(5) }, []);
+
+    assert.equal(first && outcome(first), 'collecting: start batch-open');
+    assert.match(first?.reason ?? '', /One of its Tickets is next to build/);
+
+    const early = at({ branch: null, handedBack: ago(5) }, [opened(10)]);
+
+    assert.equal(early && outcome(early), 'collecting: nothing');
+
     const again = at({ branch: null, handedBack: ago(5) }, [opened(80)]);
 
     assert.match(again?.reason ?? '', /You removed `needs-human` from #50/);
