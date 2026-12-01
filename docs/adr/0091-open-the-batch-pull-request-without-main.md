@@ -21,7 +21,8 @@ Merging `main` in before the pull request opens adds nothing at that point:
 
 - A pull request needn't be up to date with `main` to merge ([ADR-0035](0035-merge-without-updating-branches.md)).
 - CI on a pull request runs on its merge ref, the Batch merged with the current `main`, so the
-  Batch pull request's checks and Review already cover `main` as it is.
+  Batch pull request's checks cover `main` as it is. Its Review doesn't: the reviewer reads the
+  Batch's head and its diff against `main`, which is what the Owner merges.
 - Merging `main` in while Tickets still build does still matter: each Ticket then builds and is
   reviewed against the `main` it will meet.
 
