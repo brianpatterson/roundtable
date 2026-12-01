@@ -411,15 +411,19 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      sending in [ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)):
      - **Forks, in personas** (ADR-0044 rule 4): a table of Forks filed under an opaque
        application id, at most one per Application for each kind, each holding its whole text (up
-       to 50,000 characters), a `revision`, the Version it came from and when it was sent.
-       Tailoring freezes the Persona's draft as sending does (`freezeDraft`) and copies that
-       Version; an empty Document is `DocumentEmpty`, and tailoring a kind that has a Fork answers
-       that Fork. Every endpoint is in applications' group, which checks the Application is the
-       user's first: `POST`, `PUT` (`{ text, revision }`, a stale one `DraftChanged`) and `DELETE
-/api/applications/:id/documents/:kind/fork`, and `GET /api/forks/:id`. Tailoring or
-       discarding needs a saved Application (`ApplicationSent`) with a Persona
-       (`ApplicationHasNoPersona`). Its Persona can't change while it has Forks
-       (`ApplicationHasForks`). Deleting an Application deletes its Forks second.
+       to 50,000 characters), a `revision`, the Version it came from and when it was sent. Each
+       Fork references its Persona (cascading), so personas scopes every Fork query to the user
+       through it, as it does a Version, and Forks go with the account (ADR-0044 rule 2). Tailoring
+       freezes the Persona's draft as sending does (`freezeDraft`) and copies that Version; an
+       empty Document is `DocumentEmpty`, and tailoring a kind that has a Fork answers that Fork.
+       Every endpoint is in applications' group, which checks the Application is the user's
+       first: `GET`, `POST`, `PUT` (`{ text, revision }`, a stale one `DraftChanged`) and `DELETE
+/api/applications/:id/documents/:kind/fork`; a Fork is never read by its own id. Tailoring,
+       editing and discarding need a saved Application (`ApplicationSent`, checked by applications
+       before it calls personas, which keeps a sent Application's Forks read-only even if they
+       were unmarked, ADR-0092), and tailoring needs a Persona (`ApplicationHasNoPersona`). Its
+       Persona can't change while it has Forks (`ApplicationHasForks`). Deleting an Application
+       deletes its Forks second.
      - **Sending with Forks:** `Documents.freezeForSend` takes the application id, marks its
        Forks sent and freezes the draft for each kind without one, in one transaction, before
        applications records the ids in `sent_resume_id` and `sent_cover_letter_id`, which now hold
