@@ -119,9 +119,10 @@ export const ApplicationsLive = HttpApiBuilder.group(
      * For an update that sends the Application `id` (a status other than `saved`): the Versions it's
      * sent with, if it's still saved when read here, frozen from the Persona it will have: `picked`
      * when the request names one (`personaId` isn't undefined), otherwise the one it has. Undefined
-     * if it's missing or sent already: nothing is frozen. The update's transaction records them only
-     * if the row is still saved when it reads it; Versions frozen for a send that lost the race
-     * stay, unused (ADR-0044 rule 4).
+     * if it's missing or sent already: nothing is frozen. Answers the Persona it froze for with
+     * them, so the update's transaction records them only if the row is still saved, with that
+     * Persona, when it reads it; Versions frozen for a send that lost a race stay, unused
+     * (ADR-0044 rule 4).
      */
     const freezeOnSend = (
       id: string,
@@ -143,7 +144,9 @@ export const ApplicationsLive = HttpApiBuilder.group(
         // again against the row it holds.
         yield* checkPicked(picked, current.personaId);
 
-        return yield* freezeFor(personaId === undefined ? current.personaId : (picked?.id ?? null));
+        const frozenFor = personaId === undefined ? current.personaId : (picked?.id ?? null);
+
+        return { personaId: frozenFor, versions: yield* freezeFor(frozenFor) };
       });
 
     /** Fails with `PrepTaskNotFound` unless the Round `roundId` has the task `taskId`. */
@@ -269,6 +272,17 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
                 yield* checkPicked(persona, before.personaId);
 
+                const keeps =
+                  changes.personaId === undefined ? before.personaId : changes.personaId;
+
+                // The Versions frozen before the transaction, if this send moves the row out of
+                // `saved` and they're the Persona's it keeps: one changed in between (another
+                // request picking another) froze the wrong Documents, so it records none.
+                const recorded =
+                  before.status === 'saved' && sent?.personaId === keeps
+                    ? sent.versions
+                    : undefined;
+
                 const [updated] = yield* tx
                   .update(applications)
                   .set({
@@ -277,7 +291,8 @@ export const ApplicationsLive = HttpApiBuilder.group(
                     // sent: one moving out of `saved` gets its applied date now, from Postgres's
                     // clock, and the Versions frozen for it; one already sent keeps both. (One read
                     // as sent before the transaction but saved again in it froze nothing, so it
-                    // keeps the none its move back to saved left.)
+                    // keeps the none its move back to saved left, and so does one whose Persona
+                    // changed after its Versions were frozen.)
                     ...(changes.status === 'saved' && {
                       appliedAt: null,
                       sentResumeId: null,
@@ -285,7 +300,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
                     }),
                     ...(sending && {
                       appliedAt: sql`coalesce(${applications.appliedAt}, now())`,
-                      ...(before.status === 'saved' && sent),
+                      ...recorded,
                     }),
                   })
                   .where(ownedBy(user.id, params.id))
