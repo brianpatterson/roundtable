@@ -16,6 +16,7 @@ import {
   MAX_DOCUMENT_TEXT,
   MAX_PERSONA_NAME,
   MAX_SKILL_NAME,
+  MAX_VERSION_LABEL,
 } from '@roundtable/contract';
 import { timestamps } from '../../platform/database/columns.js';
 import { users } from '../identity/index.js';
@@ -122,5 +123,36 @@ export const documents = pgTable(
       sql`char_length(${t.text}) <= ${sql.raw(String(MAX_DOCUMENT_TEXT))}`,
     ),
     check('documents_revision_check', sql`${t.revision} >= 1`),
+  ],
+);
+
+// A Document's Versions (GLOSSARY.md): its draft frozen, numbered from 1 for each Document. Never
+// changed or deleted while the Persona exists; they go with it, and so with the account.
+export const documentVersions = pgTable(
+  'document_versions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    personaId: uuid('persona_id')
+      .notNull()
+      .references(() => personas.id, { onDelete: 'cascade' }),
+    kind: documentKind().notNull(),
+    number: integer().notNull(),
+    // Null when it has none; the contract trims it, and a blank one is none.
+    label: text(),
+    text: text().notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    // One Version per number per Document. It serves the list, newest first, and the latest too.
+    uniqueIndex('document_versions_persona_id_kind_number_key').on(t.personaId, t.kind, t.number),
+    check('document_versions_number_check', sql`${t.number} >= 1`),
+    check(
+      'document_versions_label_check',
+      sql`char_length(${t.label}) between 1 and ${sql.raw(String(MAX_VERSION_LABEL))}`,
+    ),
+    check(
+      'document_versions_text_check',
+      sql`char_length(${t.text}) between 1 and ${sql.raw(String(MAX_DOCUMENT_TEXT))}`,
+    ),
   ],
 );

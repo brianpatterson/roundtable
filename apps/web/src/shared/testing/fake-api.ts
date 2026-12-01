@@ -22,6 +22,7 @@ import {
   ApplicationNotFound,
   Authorization,
   CurrentUser,
+  DocumentEmpty,
   DraftChanged,
   MAX_PREP_TASKS,
   MAX_TAGS,
@@ -36,6 +37,7 @@ import {
   TooManyPrepTasks,
   TooManyTags,
   Unauthorized,
+  VersionNotFound,
   Viewer,
   inAgendaOrder,
   inRoundOrder,
@@ -52,6 +54,7 @@ import {
   type CreateReport,
   type CreateRound,
   type CreateSkill,
+  type CreateVersion,
   type Document,
   type DocumentKind,
   type Persona,
@@ -67,6 +70,7 @@ import {
   type UpdatePersona,
   type UpdatePrepTask,
   type UpdateSkill,
+  type Version,
 } from '@roundtable/contract';
 
 /** When factory-made Applications and Rounds were created, unless a test says otherwise. */
@@ -179,6 +183,9 @@ export interface Received {
   'personas.removeSkill': PersonaSkillParams;
   'documents.get': DocumentParams;
   'documents.put': PutDocument;
+  'documents.createVersion': CreateVersion;
+  'documents.listVersions': DocumentParams;
+  'versions.get': Params;
   'support.createReport': CreateReport;
   'factoryReports.get': Params;
   'auth.getSession': object;
@@ -220,6 +227,7 @@ export function createFakeApi() {
   let skills: Skill[] = [];
   let personas: Persona[] = [];
   let documents: Document[] = [];
+  let versions: Version[] = [];
   let user: FakeUser | null = ADA;
   let protectedCallsLeft = Number.POSITIVE_INFINITY;
   let sessionNumber = 1;
@@ -856,6 +864,12 @@ export function createFakeApi() {
         : Effect.fail(new PersonaNotFound()),
     );
 
+  /** The Versions of Persona `params.id`'s Document of `params.kind`, newest first. */
+  const versionsOf = (params: DocumentParams) =>
+    versions
+      .filter((v) => v.personaId === params.id && v.kind === params.kind)
+      .sort((a, b) => b.number - a.number);
+
   // A Persona's Documents: saved as the next revision only from the one stored, like the API.
   const DocumentsFake = HttpApiBuilder.group(RoundtableApi, 'documents', (handlers) =>
     Effect.succeed(
@@ -886,7 +900,62 @@ export function createFakeApi() {
               return saved;
             }),
           ),
+
+        // Like the API: the latest Version if the draft hasn't changed, else the next one.
+        createVersion: ({ params, payload }) =>
+          answer(
+            'documents.createVersion',
+            payload,
+            Effect.gen(function* () {
+              const draft = yield* findDocument(params);
+
+              if (draft.text === '') return yield* new DocumentEmpty();
+
+              const [latest] = versionsOf(params);
+
+              if (latest?.text === draft.text) return latest;
+
+              const created: Version = {
+                id: crypto.randomUUID(),
+                personaId: params.id,
+                kind: params.kind,
+                number: (latest?.number ?? 0) + 1,
+                label: payload.label ? payload.label : null,
+                text: draft.text,
+                createdAt: new Date(),
+              };
+
+              versions = [...versions, created];
+
+              return created;
+            }),
+          ),
+
+        listVersions: ({ params }) =>
+          answer(
+            'documents.listVersions',
+            params,
+            findDocument(params).pipe(
+              Effect.map(() => versionsOf(params).map(({ text: _text, ...summary }) => summary)),
+            ),
+          ),
       }),
+    ),
+  );
+
+  const VersionsFake = HttpApiBuilder.group(RoundtableApi, 'versions', (handlers) =>
+    Effect.succeed(
+      handlers.handle('get', ({ params }) =>
+        answer(
+          'versions.get',
+          params,
+          Effect.suspend(() => {
+            const found = versions.find((v) => v.id === params.id);
+
+            return found ? Effect.succeed(found) : Effect.fail(new VersionNotFound());
+          }),
+        ),
+      ),
     ),
   );
 
@@ -1009,6 +1078,7 @@ export function createFakeApi() {
       SkillsFake,
       PersonasFake,
       DocumentsFake,
+      VersionsFake,
       SupportFake,
       FactoryReportsFake,
     ]),
@@ -1174,6 +1244,7 @@ export function createFakeApi() {
       skills = [];
       personas = [];
       documents = [];
+      versions = [];
       user = ADA;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
       sessionNumber = 1;

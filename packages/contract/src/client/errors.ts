@@ -11,6 +11,7 @@ import {
   TooManyTags,
 } from '../applications.js';
 import {
+  DocumentEmpty,
   DraftChanged,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
@@ -24,6 +25,7 @@ import {
   TooManyPersonaSkills,
   TooManyPersonas,
   TooManySkills,
+  VersionNotFound,
 } from '../personas.js';
 import { ReportNotFound, ReportRateLimited } from '../support.js';
 
@@ -66,6 +68,10 @@ const isTooManyPersonas = Schema.is(TooManyPersonas);
 const isTooManyPersonaSkills = Schema.is(TooManyPersonaSkills);
 
 const isDraftChanged = Schema.is(DraftChanged);
+
+const isDocumentEmpty = Schema.is(DocumentEmpty);
+
+const isVersionNotFound = Schema.is(VersionNotFound);
 
 // Support
 const isReportRateLimited = Schema.is(ReportRateLimited);
@@ -140,6 +146,12 @@ export function toApiError(cause: unknown): ApiError {
       { cause },
     );
   }
+
+  if (isDocumentEmpty(cause)) {
+    return new ApiError("There's nothing to save yet: this document is empty.", { cause });
+  }
+
+  if (isVersionNotFound(cause)) return new ApiError('Version not found.', { cause });
 
   if (isReportRateLimited(cause)) {
     return new ApiError(

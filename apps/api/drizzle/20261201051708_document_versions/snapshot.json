@@ -1,0 +1,299 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e8f2a08c-2cef-41e7-af99-2140d5f2abc5",
+  "prevIds": [
+    "311bfda3-3de7-43b1-bd3e-a124f95f4d7e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "document_versions"
+      ],
+      "writes": [
+        "s|tbl|public.document_versions",
+        "n|tbl|public.document_versions",
+        "e|tbl|public.document_versions",
+        "n|rel|public.document_versions",
+        "n|type|public.document_versions",
+        "n|rel|public.document_versions_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.document_kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "document_versions",
+        "document_versions_persona_id_kind_number_key"
+      ],
+      "writes": [
+        "s|idx|public.document_versions_persona_id_kind_number_key",
+        "n|idx|public.document_versions_persona_id_kind_number_key",
+        "e|idx|public.document_versions_persona_id_kind_number_key",
+        "n|rel|public.document_versions_persona_id_kind_number_key"
+      ],
+      "reads": [
+        "n|tbl|public.document_versions",
+        "n|sch|public",
+        "n|col|public.document_versions.persona_id",
+        "n|col|public.document_versions.kind",
+        "n|col|public.document_versions.number"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "document_versions"
+      ],
+      "writes": [
+        "s|fk|public.document_versions.document_versions_persona_id_personas_id_fkey",
+        "n|fk|public.document_versions.document_versions_persona_id_personas_id_fkey",
+        "e|fk|public.document_versions.document_versions_persona_id_personas_id_fkey",
+        "n|con|public.document_versions.document_versions_persona_id_personas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.document_versions",
+        "n|sch|public",
+        "n|tbl|public.personas",
+        "n|sch|public",
+        "n|col|public.document_versions.persona_id",
+        "n|col|public.personas.id",
+        "e|uniqueness|public.personas.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "document_versions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "persona_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "kind",
+        "type": "document_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "number",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "label",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "text",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "document_versions_persona_id_kind_number_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "persona_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "number",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "document_versions_persona_id_personas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "persona_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "personas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "document_versions_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "document_versions_number_check",
+        "value": "\"number\" >= 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "document_versions_label_check",
+        "value": "char_length(\"label\") between 1 and 80",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "document_versions",
+        "name": "document_versions_text_check",
+        "value": "char_length(\"text\") between 1 and 50000",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
