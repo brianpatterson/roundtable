@@ -152,6 +152,18 @@ export const Application = Schema.Struct({
    * none: a plain id (ADR-0044). A server from before the column leaves it out, which reads as null.
    */
   personaId: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /**
+   * The Version (GLOSSARY.md) of its Persona's resume it was sent with: frozen when it left
+   * `saved`, a plain id (ADR-0044). Null while saved, with no Persona or an empty resume, or sent
+   * before Versions were recorded. A server from before the field leaves it out, which reads as null.
+   */
+  sentResumeId: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
+  /** The Version of its Persona's cover letter it was sent with, as `sentResumeId`. */
+  sentCoverLetterId: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
   createdAt: Schema.DateFromString,
   updatedAt: Schema.DateFromString,
 });

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { Effect, Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import {
   DocumentEmpty,
   MAX_VERSION_LABEL,
@@ -13,7 +13,8 @@ import {
 import { Database } from '../../platform/database/effect.js';
 import { env, setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
 import { users } from '../identity/index.js';
-import { freezeDraft } from './documents.js';
+import { Documents, freezeDraft } from './documents.js';
+import { Personas } from './personas.js';
 import { documentVersions } from './schema.js';
 
 const t = setupTestApp();
@@ -323,6 +324,62 @@ describe('freezeDraft', () => {
     );
 
     expect(result).toBeNull();
+  });
+});
+
+describe('freezeForSend', () => {
+  const freezing = (owner: string, personaId: string) =>
+    Documents.use((documents) => documents.freezeForSend(owner, personaId)).pipe(
+      Effect.provide(
+        Documents.layer.pipe(Layer.provide(Personas.layer), Layer.provideMerge(database)),
+      ),
+    );
+
+  const freezeOk = (personaId: string) => Effect.runPromise(freezing(userId, personaId));
+
+  /** The error freezing fails with; rejects if it succeeds. */
+  const freezeError = (owner: string, personaId: string) =>
+    Effect.runPromise(freezing(owner, personaId).pipe(Effect.flip));
+
+  it('freezes both Documents, unlabeled, and answers their Versions’ ids', async () => {
+    const id = await persona();
+
+    await write(id, 'resume', 'Resume');
+    await write(id, 'cover-letter', 'Letter');
+
+    const sent = await freezeOk(id);
+    const stored = await storedVersions(id);
+
+    expect(stored).toHaveLength(2);
+    expect(sent).toEqual({
+      resume: stored.find((v) => v.kind === 'resume')?.id,
+      coverLetter: stored.find((v) => v.kind === 'cover-letter')?.id,
+    });
+    expect(stored.map((v) => v.label)).toEqual([null, null]);
+    expect(await freezeOk(id)).toEqual(sent);
+  });
+
+  it('answers null for an empty Document and freezes nothing for it', async () => {
+    const id = await persona();
+
+    await write(id, 'cover-letter', 'Letter');
+
+    const sent = await freezeOk(id);
+
+    expect(sent.resume).toBeNull();
+    expect(sent.coverLetter).toEqual(expect.any(String));
+    expect(await storedVersions(id)).toHaveLength(1);
+  });
+
+  it('is PersonaNotFound for another user’s Persona, freezing nothing', async () => {
+    const id = await persona();
+
+    await write(id, 'resume', 'Mine');
+
+    const other = await signUp(t);
+    expect(Schema.is(PersonaNotFound)(await freezeError(other.user.id, id))).toBe(true);
+    expect(Schema.is(PersonaNotFound)(await freezeError(userId, crypto.randomUUID()))).toBe(true);
+    expect(await storedVersions(id)).toEqual([]);
   });
 });
 

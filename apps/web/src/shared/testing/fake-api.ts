@@ -85,6 +85,9 @@ export const application = (fields: Partial<Application> = {}): Application => (
   status: 'applied',
   appliedAt: CREATED,
   personaId: null,
+  // The fake freezes no Versions: a test that needs them names them.
+  sentResumeId: null,
+  sentCoverLetterId: null,
   createdAt: CREATED,
   updatedAt: CREATED,
   ...fields,

@@ -49,6 +49,13 @@ export const applications = pgTable(
     // before it's stored. Personas are archived, never deleted. Nullable, so the release before it
     // still inserts.
     personaId: uuid('persona_id'),
+    // The Versions (GLOSSARY.md) of its Persona's resume and cover letter it was sent with: frozen
+    // through personas' `Documents.freezeForSend` when it leaves `saved`, cleared when it goes back.
+    // Null for an empty Document, no Persona, not sent yet, or sent before these columns. Plain ids
+    // with no foreign key (ADR-0044 rule 1); Versions are never deleted. Nullable, so the release
+    // before them still inserts.
+    sentResumeId: uuid('sent_resume_id'),
+    sentCoverLetterId: uuid('sent_cover_letter_id'),
     ...timestamps,
   },
   // Every query filters by user and sorts by most recently updated.

@@ -93,6 +93,12 @@ export const freezeDraft = (
     return created;
   });
 
+/** The Versions an Application is sent with: their ids, `null` for an empty Document. */
+export interface SentVersions {
+  readonly resume: string | null;
+  readonly coverLetter: string | null;
+}
+
 /**
  * A Persona's Documents (GLOSSARY.md): its resume and cover letter, each a draft saved as the next
  * revision only if it's still at the one the save was edited from, and the Versions it's frozen
@@ -140,6 +146,15 @@ export class Documents extends Context.Service<
     ) => Effect.Effect<readonly VersionSummary[], PersonaNotFound>;
     /** The user's Version `id`, with its text; another user's, or a missing one, is not found. */
     readonly getVersion: (userId: string, id: string) => Effect.Effect<Version, VersionNotFound>;
+    /**
+     * Freezes the resume and the cover letter of the user's Persona `personaId` (archived or not)
+     * for an Application being sent, in one transaction: each `freezeDraft`, unlabeled. Answers the
+     * two Versions' ids, `null` for an empty draft, which freezes nothing.
+     */
+    readonly freezeForSend: (
+      userId: string,
+      personaId: string,
+    ) => Effect.Effect<SentVersions, PersonaNotFound>;
   }
 >()('roundtable/Documents') {
   static readonly layer = Layer.effect(
@@ -253,6 +268,24 @@ export class Documents extends Context.Service<
           if (!version) return yield* new VersionNotFound();
 
           return version;
+        }),
+
+        freezeForSend: Effect.fn('Documents.freezeForSend')(function* (
+          userId: string,
+          personaId: string,
+        ) {
+          yield* owned.findOwned(userId, personaId);
+
+          return yield* db
+            .transaction((tx) =>
+              Effect.gen(function* () {
+                const resume = yield* freezeDraft(tx, personaId, 'resume', null);
+                const coverLetter = yield* freezeDraft(tx, personaId, 'cover-letter', null);
+
+                return { resume: resume?.id ?? null, coverLetter: coverLetter?.id ?? null };
+              }),
+            )
+            .pipe(Effect.catchTag('SqlError', Effect.die));
         }),
       });
     }),

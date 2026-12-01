@@ -17,7 +17,7 @@ import {
   type RoundSchedule,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import { Personas, Skills } from '../personas/index.js';
+import { Documents, Personas, Skills } from '../personas/index.js';
 import { roundAdded, statusChanged, type Transaction } from './round-lifecycle.js';
 import { changeRound, deleteRound, withPrepTasks, type RoundPath } from './rounds.js';
 import { applications, prepTasks, rounds } from './schema.js';
@@ -55,6 +55,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
     const db = yield* Database;
     const skills = yield* Skills;
     const personas = yield* Personas;
+    const documents = yield* Documents;
 
     const ownedBy = (userId: string, id: string) =>
       and(eq(applications.id, id), eq(applications.userId, userId));
@@ -98,6 +99,52 @@ export const ApplicationsLive = HttpApiBuilder.group(
       persona === undefined || persona.archivedAt === null || persona.id === current
         ? Effect.void
         : Effect.fail(new PersonaArchived());
+
+    /**
+     * The Versions an Application is sent with (GLOSSARY.md): its Persona's Documents, frozen
+     * through personas' `Documents.freezeForSend`, or none without a Persona. Run it before the
+     * write's transaction, not inside it: no transaction spans two modules (ADR-0044).
+     */
+    const freezeFor = (personaId: string | null) =>
+      Effect.gen(function* () {
+        if (personaId === null) return { sentResumeId: null, sentCoverLetterId: null };
+
+        const user = yield* CurrentUser;
+        const frozen = yield* documents.freezeForSend(user.id, personaId);
+
+        return { sentResumeId: frozen.resume, sentCoverLetterId: frozen.coverLetter };
+      });
+
+    /**
+     * For an update that sends the Application `id` (a status other than `saved`): the Versions it's
+     * sent with, if it's still saved when read here, frozen from the Persona it will have: `picked`
+     * when the request names one (`personaId` isn't undefined), otherwise the one it has. Undefined
+     * if it's missing or sent already: nothing is frozen. The update's transaction records them only
+     * if the row is still saved when it reads it; Versions frozen for a send that lost the race
+     * stay, unused (ADR-0044 rule 4).
+     */
+    const freezeOnSend = (
+      id: string,
+      personaId: string | null | undefined,
+      picked: Persona | undefined,
+    ) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+
+        const [current] = yield* db
+          .select({ status: applications.status, personaId: applications.personaId })
+          .from(applications)
+          .where(ownedBy(user.id, id))
+          .pipe(Effect.orDie);
+
+        if (!current || current.status !== 'saved') return undefined;
+
+        // Refused before freezing, so a refused Persona freezes nothing. The transaction checks
+        // again against the row it holds.
+        yield* checkPicked(picked, current.personaId);
+
+        return yield* freezeFor(personaId === undefined ? current.personaId : (picked?.id ?? null));
+      });
 
     /** Fails with `PrepTaskNotFound` unless the Round `roundId` has the task `taskId`. */
     const findTask = (tx: Transaction, roundId: string, taskId: string) =>
@@ -169,17 +216,21 @@ export const ApplicationsLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const user = yield* CurrentUser;
 
+          const persona = yield* findPersona(payload.personaId);
+
           // A new Application has no Persona yet, so an archived one is never the one it keeps.
-          yield* checkPicked(yield* findPersona(payload.personaId), null);
+          yield* checkPicked(persona, null);
 
           const [row] = yield* db
             .insert(applications)
             .values({
               ...payload,
               userId: user.id,
-              // A saved application isn't sent yet. Any other status was sent now: applied_at's
-              // default.
-              ...(payload.status === 'saved' && { appliedAt: null }),
+              // A saved application isn't sent yet. Any other status (none is applied) was sent
+              // now: applied_at's default, and its Persona's Documents frozen as it's sent with.
+              ...(payload.status === 'saved'
+                ? { appliedAt: null }
+                : yield* freezeFor(persona?.id ?? null)),
             })
             .returning()
             .pipe(Effect.orDie);
@@ -194,10 +245,16 @@ export const ApplicationsLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           const persona = yield* findPersona(changes.personaId);
+          const sending = changes.status !== undefined && changes.status !== 'saved';
+
+          const sent = sending
+            ? yield* freezeOnSend(params.id, changes.personaId, persona)
+            : undefined;
 
           // One transaction holding the application's row, so the status it changes from is the
-          // one it had, the Persona it keeps is the one it has, and the Rounds a rejection fails
-          // fail with it.
+          // one it had, the Persona it keeps is the one it has, the Versions it's sent with are
+          // recorded only by the send that moves it out of `saved`, and the Rounds a rejection
+          // fails fail with it.
           const row = yield* db
             .transaction((tx) =>
               Effect.gen(function* () {
@@ -216,14 +273,19 @@ export const ApplicationsLive = HttpApiBuilder.group(
                   .update(applications)
                   .set({
                     ...changes,
-                    // Back to saved means not sent. Any other status was sent: one moving out of
-                    // `saved` gets its applied date now, from Postgres's clock; one already sent
-                    // keeps its date.
-                    ...(changes.status && {
-                      appliedAt:
-                        changes.status === 'saved'
-                          ? null
-                          : sql`coalesce(${applications.appliedAt}, now())`,
+                    // Back to saved means not sent: no date, no Versions. Any other status was
+                    // sent: one moving out of `saved` gets its applied date now, from Postgres's
+                    // clock, and the Versions frozen for it; one already sent keeps both. (One read
+                    // as sent before the transaction but saved again in it froze nothing, so it
+                    // keeps the none its move back to saved left.)
+                    ...(changes.status === 'saved' && {
+                      appliedAt: null,
+                      sentResumeId: null,
+                      sentCoverLetterId: null,
+                    }),
+                    ...(sending && {
+                      appliedAt: sql`coalesce(${applications.appliedAt}, now())`,
+                      ...(before.status === 'saved' && sent),
                     }),
                   })
                   .where(ownedBy(user.id, params.id))

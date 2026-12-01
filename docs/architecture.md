@@ -76,7 +76,7 @@ flowchart TB
   subgraph api[apps/api/src]
     server[server.ts: the App<br/>assembles modules, owns pools,<br/>Sentry, observability] --> applications & personas & identity & email & support
     applications[modules/applications<br/>CRUD, Prep, Agenda,<br/>applications, rounds, prep_tasks] --> identity
-    applications -- "Skills.findOwned,<br/>Personas.findOwned" --> personas
+    applications -- "Skills.findOwned,<br/>Personas.findOwned,<br/>Documents.freezeForSend" --> personas
     personas[modules/personas<br/>skill library, Personas and<br/>their Documents,<br/>exports Skills.findOwned,<br/>Personas.findOwned, Documents and<br/>PersonasServices,<br/>skills, personas, persona_skills,<br/>documents, document_versions tables] --> identity
     personas --> platform
     support[modules/support<br/>problem reports, GitHub issues,<br/>user_reports] --> email
@@ -248,7 +248,10 @@ its errors: it holds the name, limit, archiving and 404 rules and the per-user l
 the `Documents` service (`documents.ts`), which checks the Persona through `Personas.findOwned`,
 and so do their Versions. Freezing a draft is one function there, `freezeDraft(tx, personaId,
 kind, label)`, which takes a transaction and answers `null` for an empty draft, so a caller that
-freezes several Documents at once can skip the empty ones.
+freezes several Documents at once can skip the empty ones. `Documents.freezeForSend(userId,
+personaId)` is that caller: applications runs it when an Application is sent, before its own
+transaction (no transaction spans two modules), and it freezes the resume and the cover letter in
+one personas transaction, answering `{ resume, coverLetter }` Version ids, `null` for an empty one.
 
 **Identity** gives the App one layer, `IdentityLive`: its endpoint (`/api/auth-config`), the
 `Authorization` middleware every protected group relies on, and Better Auth's `/api/auth/*`
@@ -368,6 +371,8 @@ erDiagram
     application_status status "NOT NULL DEFAULT 'applied'"
     timestamptz applied_at "when it was sent; null while saved; DEFAULT now()"
     uuid persona_id "nullable, a Persona's id, no FK"
+    uuid sent_resume_id "nullable, a Version's id, no FK"
+    uuid sent_cover_letter_id "nullable, a Version's id, no FK"
     timestamptz created_at
     timestamptz updated_at "bumped on every update"
   }
@@ -470,6 +475,13 @@ erDiagram
 - `persona_id` names the Persona an Application is made as, one of personas' `personas`, by a plain
   id with no foreign key ([ADR-0044](adr/0044-links-between-modules.md)), checked through
   `Personas.findOwned` before it's stored. Nullable: none, and every Application from before it.
+- `sent_resume_id` and `sent_cover_letter_id` name the Versions of its Persona's resume and cover
+  letter an Application was sent with, personas' `document_versions`, by plain ids with no foreign
+  key (ADR-0044). Set through `Documents.freezeForSend` by the create or update that sends it
+  (any status but `saved`, where `applied_at` is set), only if the row is still `saved` when the
+  update's transaction reads it; kept while it moves between sent statuses or changes Persona;
+  cleared when it moves back to `saved`. Null for an empty Document, no Persona, and every
+  Application sent before them (not backfilled).
 - Index `applications_user_id_updated_at_idx (user_id, updated_at DESC)` serves the only list
   query: one user's applications, newest first.
 - `rounds` are an application's interviews (`GLOSSARY.md`), in the applications module: an
@@ -665,6 +677,13 @@ the signed-in user before the write's transaction: another user's, or a missing 
 `PersonaNotFound`. Whether it's archived is applications' check, made only when the id differs
 from the one stored: newly picking an archived Persona is a 409 `PersonaArchived`, while an
 Application keeps one archived since, updated without `personaId` or with the same one.
+
+It also carries `sentResumeId` and `sentCoverLetterId`: the Versions of its Persona's Documents it
+was sent with (null while saved, for an empty Document, with no Persona, and from a server before
+the fields). The request that sends it, a create or a `PATCH` out of `saved`, freezes the Persona's
+Documents (the one it picks, or the one it has) through personas' `Documents.freezeForSend` before
+its own transaction, which records them only if the row is still `saved`: of two sends at once,
+the first records its Versions and the other's stay, unused. Moving back to `saved` clears both.
 
 ## 6. Request flows
 
