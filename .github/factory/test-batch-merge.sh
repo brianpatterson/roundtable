@@ -359,6 +359,8 @@ expect "spec: none without a parent" "" "$(run spec 10)"
 
 # --- update, against a local origin ---
 
+# The bare origin is read with --git-dir: a factory agent's sandbox sets safe.bareRepository=explicit,
+# which refuses `git -C` into a bare repository (retro #394).
 origin=$work/origin.git
 seed=$work/seed
 git init -q --bare -b main "$origin"
@@ -376,17 +378,17 @@ git -C "$seed" push -q "$origin" batch/50
 git -C "$seed" switch -q main
 commit c.txt three "main moves on"
 git -C "$seed" push -q "$origin" main
-head=$(git -C "$origin" rev-parse batch/50)
+head=$(git --git-dir="$origin" rev-parse batch/50)
 good
 echo "{\"object\":{\"sha\":\"$head\"}}" >"$work/ref-50.json"
 
 update() { REPO_URL=$origin MERGE_DIR=$work/merge-$1 run update 50 "$2"; }
 output=$(update 1 "$head")
 expect_in "a clean merge of main is pushed" "$output" "#50: merged main into batch/50"
-git -C "$origin" merge-base --is-ancestor main batch/50 || fail "batch/50 doesn't contain main after the update"
-git -C "$origin" cat-file -e batch/50:b.txt || fail "the Batch lost its Ticket's change"
+git --git-dir="$origin" merge-base --is-ancestor main batch/50 || fail "batch/50 doesn't contain main after the update"
+git --git-dir="$origin" cat-file -e batch/50:b.txt || fail "the Batch lost its Ticket's change"
 
-head=$(git -C "$origin" rev-parse batch/50)
+head=$(git --git-dir="$origin" rev-parse batch/50)
 echo "{\"object\":{\"sha\":\"$head\"}}" >"$work/ref-50.json"
 expect_in "nothing to do when it contains main" "$(update 2 "$head")" "already contains main"
 
@@ -400,7 +402,7 @@ git -C "$seed" push -q "$origin" main
 output=$(update 5 "$head")
 expect_in "main's workflow changes hand the Batch over" "$output" "#50: handed over ("
 expect_in "naming each workflow, by both names" "$(calls)" "(\`.github/workflows/checks.yml\`, \`.github/workflows/ci.yml\`)"
-expect "and pushes nothing" "$head" "$(git -C "$origin" rev-parse batch/50)"
+expect "and pushes nothing" "$head" "$(git --git-dir="$origin" rev-parse batch/50)"
 # The Owner takes main in by hand.
 git -C "$seed" fetch -q "$origin" batch/50
 git -C "$seed" switch -q batch/50
@@ -418,13 +420,13 @@ git -C "$seed" push -q "$origin" batch/50
 git -C "$seed" switch -q main
 commit a.txt main "main changes a.txt too"
 git -C "$seed" push -q "$origin" main
-head=$(git -C "$origin" rev-parse batch/50)
+head=$(git --git-dir="$origin" rev-parse batch/50)
 echo "{\"object\":{\"sha\":\"$head\"}}" >"$work/ref-50.json"
 output=$(update 3 "$head")
 expect_in "a conflict hands the Batch over" "$output" "#50: handed over ("
 expect_in "naming the files" "$(calls)" "conflicts in \`a.txt\`"
 expect_in "on the Spec" "$(calls)" "issue edit 50 -R o/r --add-label needs-human"
-expect "and pushes nothing" "$head" "$(git -C "$origin" rev-parse batch/50)"
+expect "and pushes nothing" "$head" "$(git --git-dir="$origin" rev-parse batch/50)"
 expect_in "not when the branch moved" "$(update 4 cccccccccccccccccccccccccccccccccccccccc)" "has moved past"
 
 # A merge that fails with no conflicted file (here, git told to fast-forward only) says so.
@@ -434,6 +436,6 @@ git -C "$seed" push -q "$origin" main
 output=$(GIT_CONFIG_PARAMETERS="'merge.ff'='only'" update 6 "$head")
 expect_in "a merge failing without conflicts hands the Batch over" "$output" "#50: handed over ("
 expect_in "saying the merge failed, with no empty list of files" "$(calls)" "failed with no conflicted files"
-expect "and pushes nothing" "$head" "$(git -C "$origin" rev-parse batch/50)"
+expect "and pushes nothing" "$head" "$(git --git-dir="$origin" rev-parse batch/50)"
 
 finish "The batch merger merges, opens, updates and hands over as ADR-0082 says"

@@ -52,7 +52,8 @@ run() { # run <case>: prints the script's output; sets $code
     "$here/merge-main.sh" claude/issue-1-x 2>&1) || code=$?
 }
 
-remote_head() { git -C "$work/$1/origin.git" rev-parse claude/issue-1-x; }
+# A bare origin is read with --git-dir, as safe.bareRepository=explicit requires (retro #394).
+remote_head() { git --git-dir="$work/$1/origin.git" rev-parse claude/issue-1-x; }
 pushed_head() { git -C "$work/$1/work" rev-parse HEAD; }
 
 # Main changed only what the agent can't write: merged, pushed, the token revoked.
@@ -63,8 +64,8 @@ expect "a protected-only main is merged" 0 "$code"
 expect_in "it says so" "$out" "Merged main"
 [ "$(remote_head protected)" != "$before" ] || fail "the merge is pushed"
 expect "the pushed commit is the merge" "$(pushed_head protected)" "$(remote_head protected)"
-git -C "$work/protected/origin.git" merge-base --is-ancestor main claude/issue-1-x || fail "the branch now has main"
-expect "the merge has two parents" 2 "$(git -C "$work/protected/origin.git" rev-list --parents -n1 claude/issue-1-x | wc -w | awk '{print $1 - 1}')"
+git --git-dir="$work/protected/origin.git" merge-base --is-ancestor main claude/issue-1-x || fail "the branch now has main"
+expect "the merge has two parents" 2 "$(git --git-dir="$work/protected/origin.git" rev-list --parents -n1 claude/issue-1-x | wc -w | awk '{print $1 - 1}')"
 calls=$(cat "$work/protected/calls")
 expect_in "the OIDC token is asked for with the action's audience" "$calls" "audience=claude-code-github-action"
 expect_in "it is exchanged for an App token" "$calls" "-X POST -H Authorization: Bearer oidc-1 https://x/exchange"

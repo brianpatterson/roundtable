@@ -11,6 +11,10 @@
 #      listed anywhere: a factory ticket can add one, and its sandbox can't edit the workflows
 #      (retro #281). Each script's header names what it pins and the ADR behind it. Run through
 #      bash: a factory agent's new test has its executable bit only in git, not on disk.
+#      Each runs hermetic, as in a factory agent's sandbox: without the job's GITHUB_OUTPUT,
+#      GITHUB_STEP_SUMMARY and GITHUB_ENV (read-only there; here a test would write into CI's own
+#      outputs) and with git's safe.bareRepository=explicit (a bare repository is addressed with
+#      --git-dir, never found by `git -C`). So CI fails a test the sandbox would (retro #394).
 # On GitHub Actions each failure is an error annotation and each test a collapsed group.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -44,13 +48,19 @@ else
 fi
 endgroup
 
+hermetic() { # hermetic <test>
+  env -u GITHUB_OUTPUT -u GITHUB_STEP_SUMMARY -u GITHUB_ENV \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit \
+    bash "$1"
+}
+
 for test in .github/factory/test-*.sh scripts/test-*.sh deploy/test-*.sh; do
   group "$test"
   if [ -n "$ci" ]; then
-    bash "$test" || fail "$test" "$test failed"
+    hermetic "$test" || fail "$test" "$test failed"
   else
     # Locally only a failure's output is shown: the passing ones would bury it.
-    out=$(bash "$test" 2>&1) || {
+    out=$(hermetic "$test" 2>&1) || {
       printf '%s\n' "$out" >&2
       fail "$test" "$test failed"
     }
