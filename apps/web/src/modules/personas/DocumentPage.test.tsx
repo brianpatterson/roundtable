@@ -484,6 +484,54 @@ describe('DocumentPage: Versions', () => {
     expect(await historyLinks()).toHaveLength(2);
   });
 
+  it('says so when another tab saved this text as a Version since the history loaded', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'Same');
+    renderPage(persona.id, 'resume');
+    await screen.findByText('No versions yet.');
+    fake.seedVersion(persona.id, 'resume', 'Same');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Label (optional)' }), 'Final');
+    await userEvent.click(saveVersion());
+
+    expect(await screen.findByText('v1 is already this text')).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Label (optional)' })).toHaveProperty(
+      'value',
+      'Final',
+    );
+  });
+
+  it('saves what was typed while Save version waited on the pending save', async () => {
+    const persona = fake.seedPersona();
+    let release = () => {};
+
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    fake.on('documents.put', async () => {
+      await held;
+    });
+    renderPage(persona.id, 'resume');
+    await screen.findByText('No versions yet.');
+
+    const field = await editor();
+
+    await userEvent.type(field, 'Ada');
+    await userEvent.click(saveVersion());
+    await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+    await userEvent.type(field, '!');
+    release();
+
+    expect(await screen.findByText('Saved as v1')).toBeDefined();
+    expect(fake.received('documents.put')).toEqual([
+      { text: 'Ada', revision: 0 },
+      { text: 'Ada!', revision: 1 },
+    ]);
+    expect(fake.received('documents.createVersion')).toHaveLength(1);
+    expect(fake.document(persona.id, 'resume')?.text).toBe('Ada!');
+  });
+
   it('saves no Version when the pending change couldn’t be saved', async () => {
     const persona = fake.seedPersona();
 

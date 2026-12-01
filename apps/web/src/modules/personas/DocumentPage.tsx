@@ -197,13 +197,24 @@ function DocumentEditor({
 
   /**
    * Saves the editor's text now, rather than after the pause, and waits for every save that
-   * follows from it. True once the server holds what the editor does; false if a save failed (its
-   * snackbar says why) or autosave has stopped (its alert does).
+   * follows from it, including the edits typed while it waits. True once the server holds what the
+   * editor does; false if a save failed (its snackbar says why) or autosave has stopped (its alert
+   * does).
    */
   const saveNow = async () => {
-    save();
+    let revision: number;
 
-    while (sending.current) await inFlight.current;
+    // Each round sends what the editor holds; a round that saved nothing means a save failed.
+    do {
+      revision = saved.current.revision;
+      save();
+
+      while (sending.current) await inFlight.current;
+    } while (
+      !stopped.current &&
+      latest.current !== saved.current.text &&
+      saved.current.revision !== revision
+    );
 
     return !stopped.current && latest.current === saved.current.text;
   };
@@ -348,10 +359,11 @@ function DocumentVersions({
       if (!(await saveNow())) return undefined;
 
       // The history before this one, to tell a new Version from the latest the API answers with
-      // when the draft hasn't changed since.
-      const before = await queryClient.ensureQueryData({
+      // when the draft hasn't changed since. Fetched afresh: another tab may have saved one.
+      const before = await queryClient.fetchQuery({
         queryKey,
         queryFn: () => api.listVersions(persona.id, kind),
+        staleTime: 0,
       });
 
       const version = await api.createVersion(persona.id, kind, {
