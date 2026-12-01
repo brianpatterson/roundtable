@@ -76,8 +76,8 @@ flowchart TB
   subgraph api[apps/api/src]
     server[server.ts: the App<br/>assembles modules, owns pools,<br/>Sentry, observability] --> applications & personas & identity & email & support
     applications[modules/applications<br/>CRUD, Prep, Agenda,<br/>applications, rounds, prep_tasks] --> identity
-    applications -- "Skills.findOwned,<br/>Personas.findOwned,<br/>Documents.freezeForSend" --> personas
-    personas[modules/personas<br/>skill library, Personas and<br/>their Documents,<br/>exports Skills.findOwned,<br/>Personas.findOwned, Documents and<br/>PersonasServices,<br/>skills, personas, persona_skills,<br/>documents, document_versions tables] --> identity
+    applications -- "Skills.findOwned,<br/>Personas.findOwned,<br/>Documents.freezeForSend,<br/>Documents' Fork methods" --> personas
+    personas[modules/personas<br/>skill library, Personas and<br/>their Documents,<br/>exports Skills.findOwned,<br/>Personas.findOwned, Documents and<br/>PersonasServices,<br/>skills, personas, persona_skills,<br/>documents, document_versions,<br/>document_forks tables] --> identity
     personas --> platform
     support[modules/support<br/>problem reports, GitHub issues,<br/>user_reports] --> email
     support --> platform
@@ -280,6 +280,13 @@ freezes several Documents at once can skip the empty ones. `Documents.freezeForS
 personaId)` is that caller: applications runs it when an Application is sent, before its own
 transaction (no transaction spans two modules), and it freezes the resume and the cover letter in
 one personas transaction, answering `{ resume, coverLetter }` Version ids, `null` for an empty one.
+Forks ([ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)) are `Documents`
+methods too: `getFork`, `tailor`, `putFork`, `discardFork` and `hasForks` take the user, the
+Application's Persona and the Application's id (an opaque key personas files Forks under and never
+resolves, ADR-0044 rule 4) and ignore strays, Forks of another Persona than the one passed;
+`deleteForks(userId, applicationId)` deletes them all, strays included. `tailor` calls
+`freezeDraft` and creates the Fork in one personas transaction, replacing a stray of that kind.
+Applications checks the Application (the user's, saved, with a Persona) before calling any of them.
 
 **Identity** gives the App one layer, `IdentityLive`: its endpoint (`/api/auth-config`), the
 `Authorization` middleware every protected group relies on, and Better Auth's `/api/auth/*`
@@ -365,6 +372,8 @@ erDiagram
   skills ||--o{ persona_skills : "needed by"
   personas ||--o{ documents : holds
   personas ||--o{ document_versions : "frozen as"
+  personas ||--o{ document_forks : "tailored as"
+  document_versions ||--o{ document_forks : "copied to"
   users ||--o{ sessions : has
   users ||--o{ accounts : "signs in with"
   users {
@@ -467,6 +476,18 @@ erDiagram
     text label "nullable, 1-80 characters"
     text text "NOT NULL, 1-50000 characters"
     timestamptz created_at
+  }
+  document_forks {
+    uuid id PK "gen_random_uuid()"
+    uuid application_id "NOT NULL, an Application's id, no FK; UNIQUE (application_id, kind)"
+    uuid persona_id FK "NOT NULL, ON DELETE CASCADE"
+    uuid version_id FK "NOT NULL, the Version it came from"
+    document_kind kind "NOT NULL"
+    text text "NOT NULL, at most 50000 characters"
+    integer revision "NOT NULL, from 1"
+    timestamptz sent_at "nullable: when it was sent"
+    timestamptz created_at
+    timestamptz updated_at
   }
   user_reports {
     uuid id PK "gen_random_uuid()"
@@ -583,13 +604,25 @@ erDiagram
   exists; `persona_id` is a real foreign key to `personas`, cascading, so they go with the account.
   Check constraints hold the label (1–80 characters, null for none) and the text (never empty, at
   most 50,000 characters).
+- `document_forks` are Forks (`GLOSSARY.md`), in the personas module: an Application's own copy of
+  a Version of its Persona's resume or cover letter, stored whole
+  ([ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)). `application_id` is an
+  opaque owner key with no foreign key (ADR-0044 rule 4): personas files and finds Forks by it and
+  never resolves it, and applications deletes an Application's Forks right after the Application.
+  Whose a Fork is goes through `persona_id`, a real foreign key to `personas`, cascading;
+  `version_id` is the Version it came from. The unique index
+  `document_forks_application_id_kind_key` keeps one per Application and kind, so two tailorings at
+  once create one. `revision` counts saves as a draft's does (`document_forks_revision_check`),
+  and `document_forks_text_check` holds the 50,000-character limit. `sent_at` is null until it's
+  sent with its Application. A Fork whose Persona isn't its Application's (a Persona change racing
+  a tailoring) is a stray: lookups ignore it, and tailoring that kind replaces it.
 - `user_reports` holds problem reports ([ADR-0038](adr/0038-user-problem-reports.md)). Its
   `user_id` has no foreign key (a module queries only its own tables, and a report outlives the
   account). The description and reply email never leave the database except in the owner's
   email. Indexes on `(client_key, created_at)` and `issue_requested_at` serve the hourly and daily
   limits.
 - Source of truth: each module's `schema.ts` (`apps/api/src/modules/*/schema.ts`): identity owns
-  the auth tables, applications `applications`, `rounds` and `prep_tasks`, personas `skills`, `personas`, `persona_skills`, `documents` and `document_versions`, email `email_sends`, support `user_reports`. One database and one migrations
+  the auth tables, applications `applications`, `rounds` and `prep_tasks`, personas `skills`, `personas`, `persona_skills`, `documents`, `document_versions` and `document_forks`, email `email_sends`, support `user_reports`. One database and one migrations
   folder. Migrations are generated into `apps/api/drizzle/`,
   one folder each (`<timestamp>_<name>/migration.sql` + `snapshot.json`, Drizzle 1.0's layout)
   ([ADR-0004](adr/0004-drizzle-orm-and-migrations.md), [ADR-0022](adr/0022-effect-for-the-api.md)).
@@ -610,44 +643,48 @@ for `Unauthorized`, a return to the sign-in page (see Identity above). `client.t
 40 KB gzipped of the web bundle (115 → 155 KB). Job URLs must be `http(s)`: the web app renders them as links, so `javascript:` or `data:` URLs
 are rejected at the API rather than left to React and the CSP.
 
-| Method   | Path                                                       | Auth                      | Success           | Errors                                                                                                                                    |
-| -------- | ---------------------------------------------------------- | ------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| GET      | `/api/health`                                              | public                    | 200               | (reports `db: "down"` instead of failing)                                                                                                 |
-| GET      | `/api/auth-config`                                         | public                    | 200               | (lists enabled social providers)                                                                                                          |
-| GET/POST | `/api/auth/*`                                              | public                    | varies            | Better Auth: sign-up/in/out, OAuth callbacks, password reset, session                                                                     |
-| GET      | `/api/applications`                                        | session                   | 200               | 401                                                                                                                                       |
-| GET      | `/api/applications/:id`                                    | session                   | 200               | 400 (malformed id), 401, 404 (unknown or not yours)                                                                                       |
-| POST     | `/api/applications`                                        | session                   | 201               | 400, 401, 404 (`PersonaNotFound`), 409 (`PersonaArchived`)                                                                                |
-| PATCH    | `/api/applications/:id`                                    | session                   | 200               | 400 (body, e.g. an unknown `timeZone`, or id), 401, 404 (also `PersonaNotFound`), 409 (`PersonaArchived`)                                 |
-| DELETE   | `/api/applications/:id`                                    | session                   | 204               | 400 (malformed id), 401, 404                                                                                                              |
-| GET      | `/api/applications/:id/rounds`                             | session                   | 200               | 400 (malformed id), 401, 404 (application unknown or not yours)                                                                           |
-| POST     | `/api/applications/:id/rounds`                             | session                   | 201               | 400 (body, e.g. an unknown interview type or `timeZone`, or id), 401, 404                                                                 |
-| PUT      | `/api/applications/:id/rounds/:roundId/schedule`           | session                   | 200 (the Round)   | 400 (body: a start and a due date, a duration without a start or outside 5–480; or id), 401, 404 (`RoundNotFound`)                        |
-| PUT      | `/api/applications/:id/rounds/:roundId/rating`             | session                   | 200 (the Round)   | 400 (body: a rating outside 1–5 or not whole, a note over 2000 characters; or id), 401, 404 (`RoundNotFound`)                             |
-| PUT      | `/api/applications/:id/rounds/:roundId/outcome`            | session                   | 200 (the Round)   | 400 (body: an Outcome outside pending, passed, failed, unknown; or id), 401, 404 (`RoundNotFound`)                                        |
-| DELETE   | `/api/applications/:id/rounds/:roundId`                    | session                   | 204               | 400 (malformed id), 401, 404 (`RoundNotFound`: unknown, not in that application, or not yours)                                            |
-| POST     | `/api/applications/:id/rounds/:roundId/tags`               | session                   | 200 (the Round)   | 400 (blank or over 40 characters, malformed id, or `TooManyTags`: it has 10), 401, 404 (`RoundNotFound`)                                  |
-| DELETE   | `/api/applications/:id/rounds/:roundId/tags?tag=`          | session                   | 200 (the Round)   | 400 (malformed tag or id), 401, 404 (`RoundNotFound`)                                                                                     |
-| PUT      | `/api/applications/:id/rounds/:roundId/prep-notes`         | session                   | 200 (the Round)   | 400 (body: notes over 10,000 characters; or id), 401, 404 (`RoundNotFound`)                                                               |
-| POST     | `/api/applications/:id/rounds/:roundId/prep-tasks`         | session                   | 201 (the Round)   | 400 (title blank or over 200, malformed id, or `TooManyPrepTasks`: it has 50), 401, 404 (`RoundNotFound`, `SkillNotFound`)                |
-| PATCH    | `/api/applications/:id/rounds/:roundId/prep-tasks/:taskId` | session                   | 200 (the Round)   | 400 (body or id), 401, 404 (`RoundNotFound`, `PrepTaskNotFound`, `SkillNotFound`)                                                         |
-| DELETE   | `/api/applications/:id/rounds/:roundId/prep-tasks/:taskId` | session                   | 200 (the Round)   | 400 (malformed id), 401, 404 (`RoundNotFound`, `PrepTaskNotFound`)                                                                        |
-| GET      | `/api/agenda?timeZone=`                                    | session                   | 200               | 400 (an unknown `timeZone`), 401                                                                                                          |
-| GET      | `/api/skills`                                              | session                   | 200               | 401 (lists archived Skills too, by name ignoring case)                                                                                    |
-| POST     | `/api/skills`                                              | session                   | 201               | 400 (blank or over 80 characters, or `TooManySkills`: 200), 401, 409 (`SkillNameTaken`, with `archived`)                                  |
-| PATCH    | `/api/skills/:id`                                          | session                   | 200 (the Skill)   | 400 (body or malformed id), 401, 404 (`SkillNotFound`: unknown or not yours), 409 (`SkillNameTaken`)                                      |
-| GET      | `/api/personas`                                            | session                   | 200               | 401 (lists archived Personas too, by name ignoring case, each with its `skillIds`)                                                        |
-| POST     | `/api/personas`                                            | session                   | 201               | 400 (blank or over 80 characters, or `TooManyPersonas`: 20), 401, 409 (`PersonaNameTaken`, with `archived`)                               |
-| PATCH    | `/api/personas/:id`                                        | session                   | 200 (the Persona) | 400 (body or malformed id), 401, 404 (`PersonaNotFound`), 409 (`PersonaNameTaken`)                                                        |
-| POST     | `/api/personas/:id/skills`                                 | session                   | 200 (the Persona) | 400 (malformed id, or `TooManyPersonaSkills`: 50), 401, 404 (`PersonaNotFound`, `SkillNotFound`), 409 (`SkillArchived`)                   |
-| DELETE   | `/api/personas/:id/skills/:skillId`                        | session                   | 200 (the Persona) | 400 (malformed id), 401, 404 (`PersonaNotFound`, `SkillNotFound`)                                                                         |
-| GET      | `/api/personas/:id/documents/:kind`                        | session                   | 200 (the draft)   | 400 (malformed id, or a kind other than `resume`, `cover-letter`), 401, 404 (`PersonaNotFound`)                                           |
-| PUT      | `/api/personas/:id/documents/:kind`                        | session                   | 200 (the draft)   | 400 (body: text over 50,000 characters, a revision not a whole number ≥ 0; or params), 401, 404 (`PersonaNotFound`), 409 (`DraftChanged`) |
-| POST     | `/api/personas/:id/documents/:kind/versions`               | session                   | 201 (the Version) | 400 (body: a label over 80 characters; or params), 401, 404 (`PersonaNotFound`), 409 (`DocumentEmpty`)                                    |
-| GET      | `/api/personas/:id/documents/:kind/versions`               | session                   | 200               | 400 (params), 401, 404 (`PersonaNotFound`) (newest first, without `text`)                                                                 |
-| GET      | `/api/versions/:id`                                        | session                   | 200 (the Version) | 400 (malformed id), 401, 404 (`VersionNotFound`: unknown or not yours)                                                                    |
-| POST     | `/api/reports`                                             | public (session optional) | 201               | 400, 429 (5 per client address per hour)                                                                                                  |
-| GET      | `/api/factory/reports/:id`                                 | factory token             | 200               | 400 (malformed id), 401, 404 (unknown or over 30 days old)                                                                                |
+| Method   | Path                                                       | Auth                      | Success           | Errors                                                                                                                                                        |
+| -------- | ---------------------------------------------------------- | ------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET      | `/api/health`                                              | public                    | 200               | (reports `db: "down"` instead of failing)                                                                                                                     |
+| GET      | `/api/auth-config`                                         | public                    | 200               | (lists enabled social providers)                                                                                                                              |
+| GET/POST | `/api/auth/*`                                              | public                    | varies            | Better Auth: sign-up/in/out, OAuth callbacks, password reset, session                                                                                         |
+| GET      | `/api/applications`                                        | session                   | 200               | 401                                                                                                                                                           |
+| GET      | `/api/applications/:id`                                    | session                   | 200               | 400 (malformed id), 401, 404 (unknown or not yours)                                                                                                           |
+| POST     | `/api/applications`                                        | session                   | 201               | 400, 401, 404 (`PersonaNotFound`), 409 (`PersonaArchived`)                                                                                                    |
+| PATCH    | `/api/applications/:id`                                    | session                   | 200               | 400 (body, e.g. an unknown `timeZone`, or id), 401, 404 (also `PersonaNotFound`), 409 (`PersonaArchived`; `ApplicationHasForks`: a Persona change with Forks) |
+| DELETE   | `/api/applications/:id`                                    | session                   | 204               | 400 (malformed id), 401, 404 (then its Forks are deleted)                                                                                                     |
+| POST     | `/api/applications/:id/documents/:kind/fork`               | session                   | 201 (the Fork)    | 400 (params), 401, 404 (`ApplicationNotFound`), 409 (`ApplicationSent`, `ApplicationHasNoPersona`, `DocumentEmpty`) (one it has: answered unchanged)          |
+| GET      | `/api/applications/:id/documents/:kind/fork`               | session                   | 200 (the Fork)    | 400 (params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`)                                                                                                |
+| PUT      | `/api/applications/:id/documents/:kind/fork`               | session                   | 200 (the Fork)    | 400 (body: as a Document's; or params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`), 409 (`ApplicationSent`, `DraftChanged`)                             |
+| DELETE   | `/api/applications/:id/documents/:kind/fork`               | session                   | 204               | 400 (params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`), 409 (`ApplicationSent`)                                                                       |
+| GET      | `/api/applications/:id/rounds`                             | session                   | 200               | 400 (malformed id), 401, 404 (application unknown or not yours)                                                                                               |
+| POST     | `/api/applications/:id/rounds`                             | session                   | 201               | 400 (body, e.g. an unknown interview type or `timeZone`, or id), 401, 404                                                                                     |
+| PUT      | `/api/applications/:id/rounds/:roundId/schedule`           | session                   | 200 (the Round)   | 400 (body: a start and a due date, a duration without a start or outside 5–480; or id), 401, 404 (`RoundNotFound`)                                            |
+| PUT      | `/api/applications/:id/rounds/:roundId/rating`             | session                   | 200 (the Round)   | 400 (body: a rating outside 1–5 or not whole, a note over 2000 characters; or id), 401, 404 (`RoundNotFound`)                                                 |
+| PUT      | `/api/applications/:id/rounds/:roundId/outcome`            | session                   | 200 (the Round)   | 400 (body: an Outcome outside pending, passed, failed, unknown; or id), 401, 404 (`RoundNotFound`)                                                            |
+| DELETE   | `/api/applications/:id/rounds/:roundId`                    | session                   | 204               | 400 (malformed id), 401, 404 (`RoundNotFound`: unknown, not in that application, or not yours)                                                                |
+| POST     | `/api/applications/:id/rounds/:roundId/tags`               | session                   | 200 (the Round)   | 400 (blank or over 40 characters, malformed id, or `TooManyTags`: it has 10), 401, 404 (`RoundNotFound`)                                                      |
+| DELETE   | `/api/applications/:id/rounds/:roundId/tags?tag=`          | session                   | 200 (the Round)   | 400 (malformed tag or id), 401, 404 (`RoundNotFound`)                                                                                                         |
+| PUT      | `/api/applications/:id/rounds/:roundId/prep-notes`         | session                   | 200 (the Round)   | 400 (body: notes over 10,000 characters; or id), 401, 404 (`RoundNotFound`)                                                                                   |
+| POST     | `/api/applications/:id/rounds/:roundId/prep-tasks`         | session                   | 201 (the Round)   | 400 (title blank or over 200, malformed id, or `TooManyPrepTasks`: it has 50), 401, 404 (`RoundNotFound`, `SkillNotFound`)                                    |
+| PATCH    | `/api/applications/:id/rounds/:roundId/prep-tasks/:taskId` | session                   | 200 (the Round)   | 400 (body or id), 401, 404 (`RoundNotFound`, `PrepTaskNotFound`, `SkillNotFound`)                                                                             |
+| DELETE   | `/api/applications/:id/rounds/:roundId/prep-tasks/:taskId` | session                   | 200 (the Round)   | 400 (malformed id), 401, 404 (`RoundNotFound`, `PrepTaskNotFound`)                                                                                            |
+| GET      | `/api/agenda?timeZone=`                                    | session                   | 200               | 400 (an unknown `timeZone`), 401                                                                                                                              |
+| GET      | `/api/skills`                                              | session                   | 200               | 401 (lists archived Skills too, by name ignoring case)                                                                                                        |
+| POST     | `/api/skills`                                              | session                   | 201               | 400 (blank or over 80 characters, or `TooManySkills`: 200), 401, 409 (`SkillNameTaken`, with `archived`)                                                      |
+| PATCH    | `/api/skills/:id`                                          | session                   | 200 (the Skill)   | 400 (body or malformed id), 401, 404 (`SkillNotFound`: unknown or not yours), 409 (`SkillNameTaken`)                                                          |
+| GET      | `/api/personas`                                            | session                   | 200               | 401 (lists archived Personas too, by name ignoring case, each with its `skillIds`)                                                                            |
+| POST     | `/api/personas`                                            | session                   | 201               | 400 (blank or over 80 characters, or `TooManyPersonas`: 20), 401, 409 (`PersonaNameTaken`, with `archived`)                                                   |
+| PATCH    | `/api/personas/:id`                                        | session                   | 200 (the Persona) | 400 (body or malformed id), 401, 404 (`PersonaNotFound`), 409 (`PersonaNameTaken`)                                                                            |
+| POST     | `/api/personas/:id/skills`                                 | session                   | 200 (the Persona) | 400 (malformed id, or `TooManyPersonaSkills`: 50), 401, 404 (`PersonaNotFound`, `SkillNotFound`), 409 (`SkillArchived`)                                       |
+| DELETE   | `/api/personas/:id/skills/:skillId`                        | session                   | 200 (the Persona) | 400 (malformed id), 401, 404 (`PersonaNotFound`, `SkillNotFound`)                                                                                             |
+| GET      | `/api/personas/:id/documents/:kind`                        | session                   | 200 (the draft)   | 400 (malformed id, or a kind other than `resume`, `cover-letter`), 401, 404 (`PersonaNotFound`)                                                               |
+| PUT      | `/api/personas/:id/documents/:kind`                        | session                   | 200 (the draft)   | 400 (body: text over 50,000 characters, a revision not a whole number ≥ 0; or params), 401, 404 (`PersonaNotFound`), 409 (`DraftChanged`)                     |
+| POST     | `/api/personas/:id/documents/:kind/versions`               | session                   | 201 (the Version) | 400 (body: a label over 80 characters; or params), 401, 404 (`PersonaNotFound`), 409 (`DocumentEmpty`)                                                        |
+| GET      | `/api/personas/:id/documents/:kind/versions`               | session                   | 200               | 400 (params), 401, 404 (`PersonaNotFound`) (newest first, without `text`)                                                                                     |
+| GET      | `/api/versions/:id`                                        | session                   | 200 (the Version) | 400 (malformed id), 401, 404 (`VersionNotFound`: unknown or not yours)                                                                                        |
+| POST     | `/api/reports`                                             | public (session optional) | 201               | 400, 429 (5 per client address per hour)                                                                                                                      |
+| GET      | `/api/factory/reports/:id`                                 | factory token             | 200               | 400 (malformed id), 401, 404 (unknown or over 30 days old)                                                                                                    |
 
 The list isn't paginated. That's fine for hundreds of rows per user, and cursor pagination on
 `(updated_at, id)` is the planned next step.
@@ -712,6 +749,22 @@ the fields). The request that sends it, a create or a `PATCH` out of `saved`, fr
 Documents (the one it picks, or the one it has) through personas' `Documents.freezeForSend` before
 its own transaction, which records them only if the row is still `saved`: of two sends at once,
 the first records its Versions and the other's stay, unused. Moving back to `saved` clears both.
+
+A saved Application with a Persona can have a Fork of each kind (`GLOSSARY.md`,
+[ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)), at
+`/api/applications/:id/documents/:kind/fork`. A Fork answers `{ id, applicationId, kind,
+versionId, text, revision, sentAt, updatedAt }`. `POST` tailors one: it freezes the Persona's
+draft exactly as sending does (`freezeDraft`) and copies that Version's text at revision 1, in one
+personas transaction, and answers 201; one the Application has already is answered unchanged,
+freezing nothing. `PUT` takes the Document's own `PutDocument` and answers `DraftChanged` the same
+way, so the web app autosaves a Fork as it does a draft; `DELETE` discards it, and its Version
+stays. Applications checks the Application first (another user's or a missing one is
+`ApplicationNotFound`, and personas is never asked): tailoring, editing and discarding need it
+`saved` (`ApplicationSent`), tailoring needs a Persona (`ApplicationHasNoPersona`), and with no
+Persona there's no Fork to find (`ForkNotFound`). An Application with Forks can't change or clear
+its Persona (`ApplicationHasForks`), checked before the update's transaction; deleting an
+Application deletes its row first, then asks personas to delete its Forks. Sending ignores Forks
+for now: it freezes the draft as before.
 
 ## 6. Request flows
 
@@ -1027,10 +1080,11 @@ flowchart LR
 
 ## 8. Known limits and what changes at scale
 
-| Trigger                         | Change                                                                                                            |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Need for history and analytics  | Append-only `application_events` table, so `updated_at` stops being the only trace                                |
-| Lists in the thousands per user | Cursor pagination, plus server-side filter and sort                                                               |
-| One server's CPU or RAM         | Bigger `server_type` (vertical scaling, minutes of downtime), then Postgres on its own server                     |
-| Read load beyond one Postgres   | Connection pooling (PgBouncer), then a read replica. Caching only if measurements show it's needed                |
-| Multiple API instances          | Already stateless (sessions live in Postgres), so add a load balancer. Move the rate limiter to Postgres or Redis |
+| Trigger                                                           | Change                                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Need for history and analytics                                    | Append-only `application_events` table, so `updated_at` stops being the only trace                                                                                                                                                                                                                  |
+| Lists in the thousands per user                                   | Cursor pagination, plus server-side filter and sort                                                                                                                                                                                                                                                 |
+| One server's CPU or RAM                                           | Bigger `server_type` (vertical scaling, minutes of downtime), then Postgres on its own server                                                                                                                                                                                                       |
+| Read load beyond one Postgres                                     | Connection pooling (PgBouncer), then a read replica. Caching only if measurements show it's needed                                                                                                                                                                                                  |
+| Multiple API instances                                            | Already stateless (sessions live in Postgres), so add a load balancer. Move the rate limiter to Postgres or Redis                                                                                                                                                                                   |
+| `document_forks` passes 1 GB, or the data volume passes half full | Forks store their whole text (about 14 KB per Application, 5–7 MB compressed for a user with 1,000; 35 MB at worst). Store them as deltas against their Version, rewriting the one personas table behind the same contract ([ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)) |
