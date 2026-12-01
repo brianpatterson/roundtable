@@ -145,6 +145,18 @@ describe('MarkdownDocument', () => {
     expect(tokensCss).toContain('--ds-color-print-paper: #ffffff;');
   });
 
+  it('changes how a page prints only when it holds a document', () => {
+    const rules = documentCss.replaceAll(/\/\*[\s\S]*?\*\//g, '');
+    const print = rules.slice(rules.indexOf('@media print'));
+    const bodyRules = print.match(/:global\(body\)[^{]*/g) ?? [];
+
+    expect(bodyRules).not.toHaveLength(0);
+
+    for (const selector of bodyRules) {
+      expect(selector).toMatch(/^:global\(body\):has\(\.document\)/);
+    }
+  });
+
   it('is the only file that imports markdown-it or sets inner HTML', () => {
     const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}'], {
       query: '?raw',

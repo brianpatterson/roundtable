@@ -90,17 +90,19 @@
 /* Printing a Document is `window.print()` on its page: only the article prints, at the paper's
    full width, black on white whatever the theme. No `@page` size, so the print dialog's Letter or
    A4 applies. Everything that isn't the article or holds it is hidden; what holds it gives up its
-   own box (padding, width, layout), so the article fills the page. */
+   own box (padding, width, layout), so the article fills the page. A SPA keeps this stylesheet
+   once loaded, so every rule outside the article applies only while a document is on the page:
+   any other page prints as it is. */
 @media print {
-  :global(body) {
+  :global(body):has(.document) {
     background: var(--ds-color-print-paper);
   }
 
-  :global(body) :not(.document, .document *, :has(.document)) {
+  :global(body):has(.document) :not(.document, .document *, :has(.document)) {
     display: none !important;
   }
 
-  :global(body) :has(.document) {
+  :global(body):has(.document) :has(.document) {
     display: contents !important;
   }
 
