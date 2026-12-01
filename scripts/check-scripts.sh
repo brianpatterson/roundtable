@@ -50,8 +50,10 @@ fi
 endgroup
 
 hermetic() { # hermetic <test>
+  # Added after any git settings the caller passes this way, not in place of them.
+  local n=${GIT_CONFIG_COUNT:-0}
   env -u GITHUB_OUTPUT -u GITHUB_STEP_SUMMARY -u GITHUB_ENV \
-    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit \
+    GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=safe.bareRepository" "GIT_CONFIG_VALUE_$n=explicit" \
     bash "$1"
 }
 
