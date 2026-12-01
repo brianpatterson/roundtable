@@ -76,8 +76,8 @@ flowchart TB
   subgraph api[apps/api/src]
     server[server.ts: the App<br/>assembles modules, owns pools,<br/>Sentry, observability] --> applications & personas & identity & email & support
     applications[modules/applications<br/>CRUD, Prep, Agenda,<br/>applications, rounds, prep_tasks] --> identity
-    applications -- "Skills.findOwned,<br/>Personas.findOwned" --> personas
-    personas[modules/personas<br/>skill library and Personas,<br/>exports Skills.findOwned,<br/>Personas.findOwned and<br/>PersonasServices,<br/>skills, personas, persona_skills tables] --> identity
+    applications -- "Skills.findOwned,<br/>Personas.findOwned,<br/>Documents.freezeForSend" --> personas
+    personas[modules/personas<br/>skill library, Personas and<br/>their Documents,<br/>exports Skills.findOwned,<br/>Personas.findOwned, Documents and<br/>PersonasServices,<br/>skills, personas, persona_skills,<br/>documents, document_versions tables] --> identity
     personas --> platform
     support[modules/support<br/>problem reports, GitHub issues,<br/>user_reports] --> email
     support --> platform
@@ -88,8 +88,8 @@ flowchart TB
     platform[platform/<br/>config, database, observability]
   end
   subgraph web[apps/web/src]
-    shell[shell/<br/>providers, layout and nav, routes,<br/>Unauthorized → sessionEnded] --> wapps[modules/applications<br/>Agenda, table, application page] & wper[modules/personas<br/>Skills and Personas pages,<br/>useSkills, usePersonas] & wid[modules/identity] & wsup[modules/support]
-    wapps -->|useSkills, usePersonas| wper
+    shell[shell/<br/>providers, layout and nav, routes,<br/>Unauthorized → sessionEnded] --> wapps[modules/applications<br/>Agenda, table, application page] & wper[modules/personas<br/>Skills, Personas, Document and Version pages,<br/>useSkills, usePersonas, useVersion] & wid[modules/identity] & wsup[modules/support]
+    wapps -->|useSkills, usePersonas, useVersion| wper
     wapps --> wshared[shared/<br/>API client]
     wper --> wshared
     wid --> wshared
@@ -98,29 +98,31 @@ flowchart TB
   end
 ```
 
-| Module       | API                                                                                                                                                                                                                                                                  | Web                                                                                                                                                                                                                                                                                                                     | Contract          |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| applications | CRUD handlers for applications and their Rounds with their Prep, the Agenda, `applications`, `rounds` and `prep_tasks` tables                                                                                                                                        | `AgendaPage`, `ApplicationsPage` (form + table), `ApplicationPage` (with its `Rounds` and each Round's `RoundPrep`, which names Skills from personas' `useSkills()` and lists the Persona's first in its Skill picker), a Persona picker in the form and on the page (names from personas' `usePersonas()`), query keys | `applications.ts` |
-| personas     | One `PersonasLive` layer: `/api/skills` (the skill library) and `/api/personas`, the `Skills` and `Personas` services other modules check ids with (`findOwned`), provided to them as one `PersonasServices` layer, `skills`, `personas` and `persona_skills` tables | `SkillsPage` (add, rename, archive, restore), `PersonasPage` (list + add), `PersonaPage` (rename, archive, restore, tick Skills), `useSkills()` and `usePersonas()` (for other modules)                                                                                                                                 | `personas.ts`     |
-| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, auth tables                                                                                                                                         | `AuthGate`, `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                          | `identity.ts`     |
-| email        | One `EmailLive` layer: `Mailer` (sending limits), `EmailTransport` (Resend or the log), `email_sends`                                                                                                                                                                | none                                                                                                                                                                                                                                                                                                                    | none              |
-| support      | One `SupportLive` layer: `POST /api/reports`, `GET /api/factory/reports/:id`, `GitHubIssues` (GitHub's REST API or skipped), `user_reports`                                                                                                                          | `ReportProblem` (link-style button + dialog)                                                                                                                                                                                                                                                                            | `support.ts`      |
-| (system)     | `/api/health`, in `server.ts`                                                                                                                                                                                                                                        | none                                                                                                                                                                                                                                                                                                                    | `system.ts`       |
+| Module       | API                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Web                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Contract          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| applications | CRUD handlers for applications and their Rounds with their Prep, the Agenda, `applications`, `rounds` and `prep_tasks` tables                                                                                                                                                                                                                                                                                                                          | `AgendaPage`, `ApplicationsPage` (form + table), `ApplicationPage` (with its `Rounds` and each Round's `RoundPrep`, which names Skills from personas' `useSkills()` and lists the Persona's first in its Skill picker), a Persona picker in the form and on the page (names from personas' `usePersonas()`), the page's `SentDocuments` (personas' `useVersion()` and `versionName`), query keys                                                                              | `applications.ts` |
+| personas     | One `PersonasLive` layer: `/api/skills` (the skill library), `/api/personas` and a Persona's Documents (`/api/personas/:id/documents/:kind`) and their Versions (`…/versions`, `/api/versions/:id`), the `Skills` and `Personas` services other modules check ids with (`findOwned`) and the `Documents` service, provided to them as one `PersonasServices` layer, `skills`, `personas`, `persona_skills`, `documents` and `document_versions` tables | `SkillsPage` (add, rename, archive, restore), `PersonasPage` (list + add), `PersonaPage` (rename, archive, restore, tick Skills, links to its Documents), `DocumentPage` (the draft in Markdown beside its `MarkdownDocument` preview, autosaved, printed to PDF, Save version and the history), `VersionPage` (a Version read-only, printed to PDF, Copy to draft), `useSkills()`, `usePersonas()`, `useVersion()`, `documentKindName` and `versionName` (for other modules) | `personas.ts`     |
+| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, auth tables                                                                                                                                                                                                                                                                                                                           | `AuthGate`, `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                                                                                                                                                                                | `identity.ts`     |
+| email        | One `EmailLive` layer: `Mailer` (sending limits), `EmailTransport` (Resend or the log), `email_sends`                                                                                                                                                                                                                                                                                                                                                  | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | none              |
+| support      | One `SupportLive` layer: `POST /api/reports`, `GET /api/factory/reports/:id`, `GitHubIssues` (GitHub's REST API or skipped), `user_reports`                                                                                                                                                                                                                                                                                                            | `ReportProblem` (link-style button + dialog)                                                                                                                                                                                                                                                                                                                                                                                                                                  | `support.ts`      |
+| (system)     | `/api/health`, in `server.ts`                                                                                                                                                                                                                                                                                                                                                                                                                          | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `system.ts`       |
 
 **Routes** ([ADR-0049](adr/0049-tanstack-router.md)): the shell owns the web app's pages, in
 `shell/router.tsx` (TanStack Router, code-based routes), and maps each to a module's root
 component, passing the URL's params as props:
 
-| Path                           | Page                                                                                                                                                                                    |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                            | applications' `AgendaPage`: upcoming Rounds grouped by day, with time left and Prep progress, each linking to its application                                                           |
-| `/applications`                | applications' `ApplicationsPage`: the form and the table, each company linking to its page                                                                                              |
-| `/applications/$applicationId` | applications' `ApplicationPage`: company, job title, job link, status, applied date, Persona, Rounds with their Outcomes, Self-ratings, Tags and Prep (notes and a prep task checklist) |
-| `/personas`                    | personas' `PersonasPage`: the active Personas with their Skill counts, each linking to its page, archived ones in a collapsed section, and the add form                                 |
-| `/personas/$personaId`         | personas' `PersonaPage`: the Persona's name, Rename, Archive or Restore, and a checkbox for each active Skill (and each archived one it has); "Persona not found" otherwise             |
-| `/skills`                      | personas' `SkillsPage`: the skill library, to add, rename, archive and restore Skills, archived ones in a collapsed section                                                             |
-| `/reset-password`              | identity's password-reset page, shown by `AuthGate` before the router                                                                                                                   |
-| anything else                  | the shell's "Page not found", with a link back to the Agenda                                                                                                                            |
+| Path                                   | Page                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                                    | applications' `AgendaPage`: upcoming Rounds grouped by day, with time left and Prep progress, each linking to its application                                                                                                                                                                                                                                                              |
+| `/applications`                        | applications' `ApplicationsPage`: the form and the table, each company linking to its page                                                                                                                                                                                                                                                                                                 |
+| `/applications/$applicationId`         | applications' `ApplicationPage`: company, job title, job link, status, applied date, Persona, Sent documents (once sent: the Versions it was sent with, each linking to its page), Rounds with their Outcomes, Self-ratings, Tags and Prep (notes and a prep task checklist)                                                                                                               |
+| `/personas`                            | personas' `PersonasPage`: the active Personas with their Skill counts, each linking to its page, archived ones in a collapsed section, and the add form                                                                                                                                                                                                                                    |
+| `/personas/$personaId`                 | personas' `PersonaPage`: the Persona's name, Rename, Archive or Restore, and a checkbox for each active Skill (and each archived one it has); "Persona not found" otherwise                                                                                                                                                                                                                |
+| `/personas/$personaId/documents/$kind` | personas' `DocumentPage`: the Persona's Resume (`resume`) or Cover letter (`cover-letter`), its draft beside a live preview, saved a second after typing stops, and "Download PDF" (the browser's print), then Save version (with an optional label) and its Versions, newest first, each linking to its page; "Document not found" for an unknown kind or a Persona that isn't the user's |
+| `/versions/$versionId`                 | personas' `VersionPage`: a Version's name ("Resume v3 – label"), its Persona's, the date, its text read-only, "Download PDF", a link back to the Document, and "Copy to draft" (after a confirm dialog); "Version not found" for a malformed id or a Version that isn't the user's                                                                                                         |
+| `/skills`                              | personas' `SkillsPage`: the skill library, to add, rename, archive and restore Skills, archived ones in a collapsed section                                                                                                                                                                                                                                                                |
+| `/reset-password`                      | identity's password-reset page, shown by `AuthGate` before the router                                                                                                                                                                                                                                                                                                                      |
+| anything else                          | the shell's "Page not found", with a link back to the Agenda                                                                                                                                                                                                                                                                                                                               |
 
 Every signed-in page sits below the shell's header, which the router renders (so its links know
 the current page): the title, the user's name, the theme and sign-out, and a "Pages" navigation
@@ -130,6 +132,27 @@ The Personas pages read Personas through personas' `usePersonas()`, under
 Persona's page finds its Persona there (there's no `GET /api/personas/:id`) and names its Skills
 from `useSkills()`, in the library's order; other modules read Personas through the same hook.
 Ticking a Skill shows at once and is undone, with the error in a snackbar, if the request fails.
+A Document's page reads its draft under `['personas', 'documents', personaId, kind]`
+(`documentQueryKey`), and only once: the editor holds the text being written. It `PUT`s the draft
+a second after the user stops typing, from the revision it last read, one save at a time, and
+puts each saved draft back in that key. Leaving the page or hiding the tab saves at once; closing
+or reloading the tab with an unsaved change gets the browser's leave prompt. A `DraftChanged`
+answer stops autosave until "Reload" reads the latest draft into the editor; any other failure
+shows a snackbar, and the next pause tries again.
+The page lists the Document's Versions under `['personas', 'document-versions', personaId, kind]`.
+Save version sends the editor's pending change at once and waits for it, then posts the Version
+and reads the history again; the snackbar says "Saved as v3", or "v3 is already this text" when
+the API answered with the latest Version (its id was already in the history). A Version's page
+reads it through `useVersion(id)`, under `['personas', 'versions', id]`, once (Versions never
+change), and null when it isn't the user's; other modules read Versions through the same hook
+and name them with `versionName`: an application's page lists the Versions it was sent with
+(`sentResumeId`, `sentCoverLetterId`) that way, each as "Resume v3 · Persona" linking to its page,
+"Couldn't load this document" for one that fails, and the new ones after it's sent again, since
+changing an application's status refreshes its page. Copy to draft reads the draft's revision, `PUT`s the Version's
+text from it (once more from a fresh revision on `DraftChanged`), puts the answer in
+`documentQueryKey` so the Document page opens its editor on the copied text, and goes there.
+Modules navigate like this through `shared/navigate.ts`, since only the shell, `shared/` and the
+design system import the router.
 The Skills page reads the skill library through personas' `useSkills()`, under
 `['personas', 'skills']`: every Skill, archived ones included, which other modules import from
 the module's `index.ts` rather than asking `GET /api/skills` themselves, so adding, renaming,
@@ -217,7 +240,11 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, Snackbar so far) and its theme. Base UI gives
+the web app's components (Button, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, Snackbar, MarkdownDocument so far) and its theme. `MarkdownDocument` is the one Document
+template ([ADR-0081](adr/0081-render-documents-in-the-browser-and-print-to-pdf.md)): the only importer of `markdown-it` and
+the only `dangerouslySetInnerHTML` in the app, configured to render no raw HTML, link, image or
+URL attribute, since the user's text is shown inside our origin. Its print CSS makes it the only
+thing a printed page holds, black on white, at whatever paper size the print dialog picks. Base UI gives
 each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules its
 Material 3 look. Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
 each color defined once with `light-dark()`, so the `ThemeProvider` switches themes by setting
@@ -240,7 +267,14 @@ Skills included ([ADR-0044](adr/0044-links-between-modules.md) rule 1), and
 Skills and Personas are archived and restored, never deleted (rule 3). Both are a Library
 (`GLOSSARY.md`), built by `Library.make` in `library.ts` from a table, its lock key, its limit and
 its errors: it holds the name, limit, archiving and 404 rules and the per-user lock once, and
-`Personas` adds only its Skills. Personas' documents and Versions come later (`docs/roadmap.md`).
+`Personas` adds only its Skills. A Persona's Documents, its resume and cover letter, go through
+the `Documents` service (`documents.ts`), which checks the Persona through `Personas.findOwned`,
+and so do their Versions. Freezing a draft is one function there, `freezeDraft(tx, personaId,
+kind, label)`, which takes a transaction and answers `null` for an empty draft, so a caller that
+freezes several Documents at once can skip the empty ones. `Documents.freezeForSend(userId,
+personaId)` is that caller: applications runs it when an Application is sent, before its own
+transaction (no transaction spans two modules), and it freezes the resume and the cover letter in
+one personas transaction, answering `{ resume, coverLetter }` Version ids, `null` for an empty one.
 
 **Identity** gives the App one layer, `IdentityLive`: its endpoint (`/api/auth-config`), the
 `Authorization` middleware every protected group relies on, and Better Auth's `/api/auth/*`
@@ -324,6 +358,8 @@ erDiagram
   users ||--o{ personas : "applies as"
   personas ||--o{ persona_skills : needs
   skills ||--o{ persona_skills : "needed by"
+  personas ||--o{ documents : holds
+  personas ||--o{ document_versions : "frozen as"
   users ||--o{ sessions : has
   users ||--o{ accounts : "signs in with"
   users {
@@ -358,6 +394,8 @@ erDiagram
     application_status status "NOT NULL DEFAULT 'applied'"
     timestamptz applied_at "when it was sent; null while saved; DEFAULT now()"
     uuid persona_id "nullable, a Persona's id, no FK"
+    uuid sent_resume_id "nullable, a Version's id, no FK"
+    uuid sent_cover_letter_id "nullable, a Version's id, no FK"
     timestamptz created_at
     timestamptz updated_at "bumped on every update"
   }
@@ -408,6 +446,23 @@ erDiagram
     uuid skill_id PK, FK "ON DELETE CASCADE"
     timestamptz created_at
   }
+  documents {
+    uuid persona_id PK, FK "ON DELETE CASCADE"
+    document_kind kind PK "resume | cover-letter"
+    text text "NOT NULL, at most 50000 characters"
+    integer revision "NOT NULL, from 1"
+    timestamptz created_at
+    timestamptz updated_at "when the draft was last saved"
+  }
+  document_versions {
+    uuid id PK "gen_random_uuid()"
+    uuid persona_id FK "NOT NULL, ON DELETE CASCADE"
+    document_kind kind "NOT NULL"
+    integer number "NOT NULL, from 1; UNIQUE (persona_id, kind, number)"
+    text label "nullable, 1-80 characters"
+    text text "NOT NULL, 1-50000 characters"
+    timestamptz created_at
+  }
   user_reports {
     uuid id PK "gen_random_uuid()"
     text description "NOT NULL, private"
@@ -443,6 +498,13 @@ erDiagram
 - `persona_id` names the Persona an Application is made as, one of personas' `personas`, by a plain
   id with no foreign key ([ADR-0044](adr/0044-links-between-modules.md)), checked through
   `Personas.findOwned` before it's stored. Nullable: none, and every Application from before it.
+- `sent_resume_id` and `sent_cover_letter_id` name the Versions of its Persona's resume and cover
+  letter an Application was sent with, personas' `document_versions`, by plain ids with no foreign
+  key (ADR-0044). Set through `Documents.freezeForSend` by the create or update that sends it
+  (any status but `saved`, where `applied_at` is set), only if the row is still `saved` when the
+  update's transaction reads it; kept while it moves between sent statuses or changes Persona;
+  cleared when it moves back to `saved`. Null for an empty Document, no Persona, and every
+  Application sent before them (not backfilled).
 - Index `applications_user_id_updated_at_idx (user_id, updated_at DESC)` serves the only list
   query: one user's applications, newest first.
 - `rounds` are an application's interviews (`GLOSSARY.md`), in the applications module: an
@@ -502,13 +564,27 @@ erDiagram
   `(persona_id, skill_id)` serves reading a Persona's Skills, and `persona_skills_skill_id_idx`
   the foreign key from `skills`. Changing Personas or their Skills takes a per-user advisory lock
   keyed for personas, like Skills', so two requests at once can't pass a limit or take one name.
+- `documents` are a Persona's Documents (`GLOSSARY.md`), in the personas module: one draft per
+  Persona and `document_kind` (a Postgres enum made from the contract's `DOCUMENT_KINDS`, the
+  primary key's second column). A row is written only on the first save, at revision 1; until
+  then the Document reads as the empty draft at revision 0. `documents_text_check` holds the
+  contract's 50,000-character limit (`MAX_DOCUMENT_TEXT`). `persona_id` is a real foreign key to
+  personas' own `personas`, cascading, so Documents go with the account.
+- `document_versions` are a Document's Versions (`GLOSSARY.md`), in the personas module: its draft
+  frozen, numbered from 1 per Persona and kind. The unique index
+  `document_versions_persona_id_kind_number_key` keeps one Version per number, and serves the list
+  (newest first) and finding the latest. A new one is numbered while the Document's row is held
+  `for update`, so two at once get consecutive numbers. Never changed or deleted while the Persona
+  exists; `persona_id` is a real foreign key to `personas`, cascading, so they go with the account.
+  Check constraints hold the label (1–80 characters, null for none) and the text (never empty, at
+  most 50,000 characters).
 - `user_reports` holds problem reports ([ADR-0038](adr/0038-user-problem-reports.md)). Its
   `user_id` has no foreign key (a module queries only its own tables, and a report outlives the
   account). The description and reply email never leave the database except in the owner's
   email. Indexes on `(client_key, created_at)` and `issue_requested_at` serve the hourly and daily
   limits.
 - Source of truth: each module's `schema.ts` (`apps/api/src/modules/*/schema.ts`): identity owns
-  the auth tables, applications `applications`, `rounds` and `prep_tasks`, personas `skills`, `personas` and `persona_skills`, email `email_sends`, support `user_reports`. One database and one migrations
+  the auth tables, applications `applications`, `rounds` and `prep_tasks`, personas `skills`, `personas`, `persona_skills`, `documents` and `document_versions`, email `email_sends`, support `user_reports`. One database and one migrations
   folder. Migrations are generated into `apps/api/drizzle/`,
   one folder each (`<timestamp>_<name>/migration.sql` + `snapshot.json`, Drizzle 1.0's layout)
   ([ADR-0004](adr/0004-drizzle-orm-and-migrations.md), [ADR-0022](adr/0022-effect-for-the-api.md)).
@@ -529,39 +605,44 @@ for `Unauthorized`, a return to the sign-in page (see Identity above). `client.t
 40 KB gzipped of the web bundle (115 → 155 KB). Job URLs must be `http(s)`: the web app renders them as links, so `javascript:` or `data:` URLs
 are rejected at the API rather than left to React and the CSP.
 
-| Method   | Path                                                       | Auth                      | Success           | Errors                                                                                                                     |
-| -------- | ---------------------------------------------------------- | ------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| GET      | `/api/health`                                              | public                    | 200               | (reports `db: "down"` instead of failing)                                                                                  |
-| GET      | `/api/auth-config`                                         | public                    | 200               | (lists enabled social providers)                                                                                           |
-| GET/POST | `/api/auth/*`                                              | public                    | varies            | Better Auth: sign-up/in/out, OAuth callbacks, password reset, session                                                      |
-| GET      | `/api/applications`                                        | session                   | 200               | 401                                                                                                                        |
-| GET      | `/api/applications/:id`                                    | session                   | 200               | 400 (malformed id), 401, 404 (unknown or not yours)                                                                        |
-| POST     | `/api/applications`                                        | session                   | 201               | 400, 401, 404 (`PersonaNotFound`), 409 (`PersonaArchived`)                                                                 |
-| PATCH    | `/api/applications/:id`                                    | session                   | 200               | 400 (body, e.g. an unknown `timeZone`, or id), 401, 404 (also `PersonaNotFound`), 409 (`PersonaArchived`)                  |
-| DELETE   | `/api/applications/:id`                                    | session                   | 204               | 400 (malformed id), 401, 404                                                                                               |
-| GET      | `/api/applications/:id/rounds`                             | session                   | 200               | 400 (malformed id), 401, 404 (application unknown or not yours)                                                            |
-| POST     | `/api/applications/:id/rounds`                             | session                   | 201               | 400 (body, e.g. an unknown interview type or `timeZone`, or id), 401, 404                                                  |
-| PUT      | `/api/applications/:id/rounds/:roundId/schedule`           | session                   | 200 (the Round)   | 400 (body: a start and a due date, a duration without a start or outside 5–480; or id), 401, 404 (`RoundNotFound`)         |
-| PUT      | `/api/applications/:id/rounds/:roundId/rating`             | session                   | 200 (the Round)   | 400 (body: a rating outside 1–5 or not whole, a note over 2000 characters; or id), 401, 404 (`RoundNotFound`)              |
-| PUT      | `/api/applications/:id/rounds/:roundId/outcome`            | session                   | 200 (the Round)   | 400 (body: an Outcome outside pending, passed, failed, unknown; or id), 401, 404 (`RoundNotFound`)                         |
-| DELETE   | `/api/applications/:id/rounds/:roundId`                    | session                   | 204               | 400 (malformed id), 401, 404 (`RoundNotFound`: unknown, not in that application, or not yours)                             |
-| POST     | `/api/applications/:id/rounds/:roundId/tags`               | session                   | 200 (the Round)   | 400 (blank or over 40 characters, malformed id, or `TooManyTags`: it has 10), 401, 404 (`RoundNotFound`)                   |
-| DELETE   | `/api/applications/:id/rounds/:roundId/tags?tag=`          | session                   | 200 (the Round)   | 400 (malformed tag or id), 401, 404 (`RoundNotFound`)                                                                      |
-| PUT      | `/api/applications/:id/rounds/:roundId/prep-notes`         | session                   | 200 (the Round)   | 400 (body: notes over 10,000 characters; or id), 401, 404 (`RoundNotFound`)                                                |
-| POST     | `/api/applications/:id/rounds/:roundId/prep-tasks`         | session                   | 201 (the Round)   | 400 (title blank or over 200, malformed id, or `TooManyPrepTasks`: it has 50), 401, 404 (`RoundNotFound`, `SkillNotFound`) |
-| PATCH    | `/api/applications/:id/rounds/:roundId/prep-tasks/:taskId` | session                   | 200 (the Round)   | 400 (body or id), 401, 404 (`RoundNotFound`, `PrepTaskNotFound`, `SkillNotFound`)                                          |
-| DELETE   | `/api/applications/:id/rounds/:roundId/prep-tasks/:taskId` | session                   | 200 (the Round)   | 400 (malformed id), 401, 404 (`RoundNotFound`, `PrepTaskNotFound`)                                                         |
-| GET      | `/api/agenda?timeZone=`                                    | session                   | 200               | 400 (an unknown `timeZone`), 401                                                                                           |
-| GET      | `/api/skills`                                              | session                   | 200               | 401 (lists archived Skills too, by name ignoring case)                                                                     |
-| POST     | `/api/skills`                                              | session                   | 201               | 400 (blank or over 80 characters, or `TooManySkills`: 200), 401, 409 (`SkillNameTaken`, with `archived`)                   |
-| PATCH    | `/api/skills/:id`                                          | session                   | 200 (the Skill)   | 400 (body or malformed id), 401, 404 (`SkillNotFound`: unknown or not yours), 409 (`SkillNameTaken`)                       |
-| GET      | `/api/personas`                                            | session                   | 200               | 401 (lists archived Personas too, by name ignoring case, each with its `skillIds`)                                         |
-| POST     | `/api/personas`                                            | session                   | 201               | 400 (blank or over 80 characters, or `TooManyPersonas`: 20), 401, 409 (`PersonaNameTaken`, with `archived`)                |
-| PATCH    | `/api/personas/:id`                                        | session                   | 200 (the Persona) | 400 (body or malformed id), 401, 404 (`PersonaNotFound`), 409 (`PersonaNameTaken`)                                         |
-| POST     | `/api/personas/:id/skills`                                 | session                   | 200 (the Persona) | 400 (malformed id, or `TooManyPersonaSkills`: 50), 401, 404 (`PersonaNotFound`, `SkillNotFound`), 409 (`SkillArchived`)    |
-| DELETE   | `/api/personas/:id/skills/:skillId`                        | session                   | 200 (the Persona) | 400 (malformed id), 401, 404 (`PersonaNotFound`, `SkillNotFound`)                                                          |
-| POST     | `/api/reports`                                             | public (session optional) | 201               | 400, 429 (5 per client address per hour)                                                                                   |
-| GET      | `/api/factory/reports/:id`                                 | factory token             | 200               | 400 (malformed id), 401, 404 (unknown or over 30 days old)                                                                 |
+| Method   | Path                                                       | Auth                      | Success           | Errors                                                                                                                                    |
+| -------- | ---------------------------------------------------------- | ------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| GET      | `/api/health`                                              | public                    | 200               | (reports `db: "down"` instead of failing)                                                                                                 |
+| GET      | `/api/auth-config`                                         | public                    | 200               | (lists enabled social providers)                                                                                                          |
+| GET/POST | `/api/auth/*`                                              | public                    | varies            | Better Auth: sign-up/in/out, OAuth callbacks, password reset, session                                                                     |
+| GET      | `/api/applications`                                        | session                   | 200               | 401                                                                                                                                       |
+| GET      | `/api/applications/:id`                                    | session                   | 200               | 400 (malformed id), 401, 404 (unknown or not yours)                                                                                       |
+| POST     | `/api/applications`                                        | session                   | 201               | 400, 401, 404 (`PersonaNotFound`), 409 (`PersonaArchived`)                                                                                |
+| PATCH    | `/api/applications/:id`                                    | session                   | 200               | 400 (body, e.g. an unknown `timeZone`, or id), 401, 404 (also `PersonaNotFound`), 409 (`PersonaArchived`)                                 |
+| DELETE   | `/api/applications/:id`                                    | session                   | 204               | 400 (malformed id), 401, 404                                                                                                              |
+| GET      | `/api/applications/:id/rounds`                             | session                   | 200               | 400 (malformed id), 401, 404 (application unknown or not yours)                                                                           |
+| POST     | `/api/applications/:id/rounds`                             | session                   | 201               | 400 (body, e.g. an unknown interview type or `timeZone`, or id), 401, 404                                                                 |
+| PUT      | `/api/applications/:id/rounds/:roundId/schedule`           | session                   | 200 (the Round)   | 400 (body: a start and a due date, a duration without a start or outside 5–480; or id), 401, 404 (`RoundNotFound`)                        |
+| PUT      | `/api/applications/:id/rounds/:roundId/rating`             | session                   | 200 (the Round)   | 400 (body: a rating outside 1–5 or not whole, a note over 2000 characters; or id), 401, 404 (`RoundNotFound`)                             |
+| PUT      | `/api/applications/:id/rounds/:roundId/outcome`            | session                   | 200 (the Round)   | 400 (body: an Outcome outside pending, passed, failed, unknown; or id), 401, 404 (`RoundNotFound`)                                        |
+| DELETE   | `/api/applications/:id/rounds/:roundId`                    | session                   | 204               | 400 (malformed id), 401, 404 (`RoundNotFound`: unknown, not in that application, or not yours)                                            |
+| POST     | `/api/applications/:id/rounds/:roundId/tags`               | session                   | 200 (the Round)   | 400 (blank or over 40 characters, malformed id, or `TooManyTags`: it has 10), 401, 404 (`RoundNotFound`)                                  |
+| DELETE   | `/api/applications/:id/rounds/:roundId/tags?tag=`          | session                   | 200 (the Round)   | 400 (malformed tag or id), 401, 404 (`RoundNotFound`)                                                                                     |
+| PUT      | `/api/applications/:id/rounds/:roundId/prep-notes`         | session                   | 200 (the Round)   | 400 (body: notes over 10,000 characters; or id), 401, 404 (`RoundNotFound`)                                                               |
+| POST     | `/api/applications/:id/rounds/:roundId/prep-tasks`         | session                   | 201 (the Round)   | 400 (title blank or over 200, malformed id, or `TooManyPrepTasks`: it has 50), 401, 404 (`RoundNotFound`, `SkillNotFound`)                |
+| PATCH    | `/api/applications/:id/rounds/:roundId/prep-tasks/:taskId` | session                   | 200 (the Round)   | 400 (body or id), 401, 404 (`RoundNotFound`, `PrepTaskNotFound`, `SkillNotFound`)                                                         |
+| DELETE   | `/api/applications/:id/rounds/:roundId/prep-tasks/:taskId` | session                   | 200 (the Round)   | 400 (malformed id), 401, 404 (`RoundNotFound`, `PrepTaskNotFound`)                                                                        |
+| GET      | `/api/agenda?timeZone=`                                    | session                   | 200               | 400 (an unknown `timeZone`), 401                                                                                                          |
+| GET      | `/api/skills`                                              | session                   | 200               | 401 (lists archived Skills too, by name ignoring case)                                                                                    |
+| POST     | `/api/skills`                                              | session                   | 201               | 400 (blank or over 80 characters, or `TooManySkills`: 200), 401, 409 (`SkillNameTaken`, with `archived`)                                  |
+| PATCH    | `/api/skills/:id`                                          | session                   | 200 (the Skill)   | 400 (body or malformed id), 401, 404 (`SkillNotFound`: unknown or not yours), 409 (`SkillNameTaken`)                                      |
+| GET      | `/api/personas`                                            | session                   | 200               | 401 (lists archived Personas too, by name ignoring case, each with its `skillIds`)                                                        |
+| POST     | `/api/personas`                                            | session                   | 201               | 400 (blank or over 80 characters, or `TooManyPersonas`: 20), 401, 409 (`PersonaNameTaken`, with `archived`)                               |
+| PATCH    | `/api/personas/:id`                                        | session                   | 200 (the Persona) | 400 (body or malformed id), 401, 404 (`PersonaNotFound`), 409 (`PersonaNameTaken`)                                                        |
+| POST     | `/api/personas/:id/skills`                                 | session                   | 200 (the Persona) | 400 (malformed id, or `TooManyPersonaSkills`: 50), 401, 404 (`PersonaNotFound`, `SkillNotFound`), 409 (`SkillArchived`)                   |
+| DELETE   | `/api/personas/:id/skills/:skillId`                        | session                   | 200 (the Persona) | 400 (malformed id), 401, 404 (`PersonaNotFound`, `SkillNotFound`)                                                                         |
+| GET      | `/api/personas/:id/documents/:kind`                        | session                   | 200 (the draft)   | 400 (malformed id, or a kind other than `resume`, `cover-letter`), 401, 404 (`PersonaNotFound`)                                           |
+| PUT      | `/api/personas/:id/documents/:kind`                        | session                   | 200 (the draft)   | 400 (body: text over 50,000 characters, a revision not a whole number ≥ 0; or params), 401, 404 (`PersonaNotFound`), 409 (`DraftChanged`) |
+| POST     | `/api/personas/:id/documents/:kind/versions`               | session                   | 201 (the Version) | 400 (body: a label over 80 characters; or params), 401, 404 (`PersonaNotFound`), 409 (`DocumentEmpty`)                                    |
+| GET      | `/api/personas/:id/documents/:kind/versions`               | session                   | 200               | 400 (params), 401, 404 (`PersonaNotFound`) (newest first, without `text`)                                                                 |
+| GET      | `/api/versions/:id`                                        | session                   | 200 (the Version) | 400 (malformed id), 401, 404 (`VersionNotFound`: unknown or not yours)                                                                    |
+| POST     | `/api/reports`                                             | public (session optional) | 201               | 400, 429 (5 per client address per hour)                                                                                                  |
+| GET      | `/api/factory/reports/:id`                                 | factory token             | 200               | 400 (malformed id), 401, 404 (unknown or over 30 days old)                                                                                |
 
 The list isn't paginated. That's fine for hundreds of rows per user, and cursor pagination on
 `(updated_at, id)` is the planned next step.
@@ -592,6 +673,25 @@ Persona has is a no-op, even an archived one; adding an archived one it doesn't 
 and have its Skills changed. There's no `DELETE /api/personas/:id`: Applications refer to
 Personas ([ADR-0044](adr/0044-links-between-modules.md) rule 3).
 
+A Persona's Document the API answers is its draft, `{ personaId, kind, text, revision, updatedAt }`;
+one never saved is `{ text: "", revision: 0, updatedAt: null }`, and reading it creates nothing.
+`PUT` takes `{ text, revision }`, the revision the draft was edited from, and saves it as the next
+one only if it's still at that revision; otherwise it's a 409 `DraftChanged` and the stored draft
+is unchanged, so an edit from another tab or device is never silently overwritten. The check is
+the write itself, one statement: revision 0 is an insert that a stored row refuses, any other an
+update conditioned on the revision, so of two saves from the same revision exactly one succeeds.
+An archived Persona's Documents are read and written all the same.
+
+A Version (`GLOSSARY.md`) the API answers is `{ id, personaId, kind, number, label, text,
+createdAt }`; the list answers each without `text` (`VersionSummary`). `POST …/versions` takes
+`{ label? }`, trimmed, at most 80 characters, blank or null for none, and freezes the draft: if its
+text equals the latest Version's, it answers that Version, unchanged (its label too), and creates
+none; otherwise it creates the next, one more than the latest. An empty draft, never written or
+saved as `""`, is a 409 `DocumentEmpty`. No endpoint changes or deletes a Version, and later saves
+of the draft never change one. `GET /api/versions/:id` reads one by its own id, and the same query checks
+that its Persona is the user's, so another user's is a 404 `VersionNotFound`. An archived
+Persona's Versions are frozen, listed and read all the same.
+
 An Application the API answers carries its `personaId`: the Persona it's made as, archived or not,
 or null for none (and for a response from a server before the column, which the contract decodes
 as null). `POST /api/applications` and `PATCH /api/applications/:id` take a `personaId` (null
@@ -600,6 +700,13 @@ the signed-in user before the write's transaction: another user's, or a missing 
 `PersonaNotFound`. Whether it's archived is applications' check, made only when the id differs
 from the one stored: newly picking an archived Persona is a 409 `PersonaArchived`, while an
 Application keeps one archived since, updated without `personaId` or with the same one.
+
+It also carries `sentResumeId` and `sentCoverLetterId`: the Versions of its Persona's Documents it
+was sent with (null while saved, for an empty Document, with no Persona, and from a server before
+the fields). The request that sends it, a create or a `PATCH` out of `saved`, freezes the Persona's
+Documents (the one it picks, or the one it has) through personas' `Documents.freezeForSend` before
+its own transaction, which records them only if the row is still `saved`: of two sends at once,
+the first records its Versions and the other's stay, unused. Moving back to `saved` clears both.
 
 ## 6. Request flows
 

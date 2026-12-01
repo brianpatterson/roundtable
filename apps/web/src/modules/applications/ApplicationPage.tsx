@@ -9,6 +9,7 @@ import { appliedLabel, statusLabel } from './format';
 import { personaChoice, personaIdOf, personaOptions } from './persona';
 import { applicationQueryKey, applicationsQueryKey } from './queries';
 import { Rounds } from './Rounds';
+import { SentDocuments } from './SentDocuments';
 
 /**
  * One application, or null if there is none with that id for this user. A missing id and another
@@ -89,6 +90,7 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
           <PersonaField application={application.data} />
         </dd>
       </dl>
+      <SentDocuments application={application.data} />
       <Rounds applicationId={applicationId} personaId={personaId} />
     </section>
   );

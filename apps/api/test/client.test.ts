@@ -295,6 +295,55 @@ describe('the web client', () => {
     ).rejects.toThrow('That persona no longer exists.');
   });
 
+  it('reads and saves a Persona’s Document, and says when another tab changed it', async () => {
+    const persona = await api.createPersona({ name: 'Backend engineer' });
+
+    expect(await api.getDocument(persona.id, 'resume')).toEqual({
+      personaId: persona.id,
+      kind: 'resume',
+      text: '',
+      revision: 0,
+      updatedAt: null,
+    });
+
+    const saved = await api.putDocument(persona.id, 'resume', { text: 'Ada', revision: 0 });
+
+    expect(saved).toMatchObject({ text: 'Ada', revision: 1 });
+    expect(saved.updatedAt).toBeInstanceOf(Date);
+    expect(await api.getDocument(persona.id, 'resume')).toEqual(saved);
+
+    await expect(
+      api.putDocument(persona.id, 'resume', { text: 'Stale', revision: 0 }),
+    ).rejects.toThrow('This document changed in another tab or device. Reload to see the latest.');
+  });
+
+  it('freezes, lists and reads a Document’s Versions, and says when there’s nothing to freeze', async () => {
+    const persona = await api.createPersona({ name: 'Backend engineer' });
+
+    await expect(api.createVersion(persona.id, 'resume', {})).rejects.toThrow(
+      "There's nothing to save yet: this document is empty.",
+    );
+
+    await api.putDocument(persona.id, 'resume', { text: 'Ada', revision: 0 });
+
+    const version = await api.createVersion(persona.id, 'resume', { label: ' Acme ' });
+
+    expect(version).toMatchObject({ number: 1, label: 'Acme', text: 'Ada' });
+    expect(version.createdAt).toBeInstanceOf(Date);
+    expect(await api.listVersions(persona.id, 'resume')).toEqual([
+      {
+        id: version.id,
+        personaId: persona.id,
+        kind: 'resume',
+        number: 1,
+        label: 'Acme',
+        createdAt: version.createdAt,
+      },
+    ]);
+    expect(await api.getVersion(version.id)).toEqual(version);
+    await expect(api.getVersion(crypto.randomUUID())).rejects.toThrow('Version not found.');
+  });
+
   it('says when the user has too many Personas', async () => {
     for (let i = 0; i < MAX_PERSONAS; i++) await api.createPersona({ name: `Persona ${i}` });
 

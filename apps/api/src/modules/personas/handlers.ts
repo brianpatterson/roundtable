@@ -1,6 +1,7 @@
 import { Effect } from 'effect';
 import { HttpApiBuilder } from 'effect/http-api';
 import { CurrentUser, RoundtableApi } from '@roundtable/contract';
+import { Documents } from './documents.js';
 import { Personas } from './personas.js';
 import { Skills } from './skills.js';
 
@@ -80,6 +81,63 @@ export const PersonasApiLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
 
           return yield* service.removeSkill(user.id, params.id, params.skillId);
+        }),
+    });
+  }),
+);
+
+/** A Persona's Documents' endpoints, for the signed-in user. The rules live in the Documents service. */
+export const DocumentsApiLive = HttpApiBuilder.group(
+  RoundtableApi,
+  'documents',
+  Effect.fn(function* (handlers) {
+    const service = yield* Documents;
+
+    return handlers.handleAll({
+      get: ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.get(user.id, params.id, params.kind);
+        }),
+
+      put: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.put(user.id, params.id, params.kind, payload);
+        }),
+
+      createVersion: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.createVersion(user.id, params.id, params.kind, payload);
+        }),
+
+      listVersions: ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.listVersions(user.id, params.id, params.kind);
+        }),
+    });
+  }),
+);
+
+/** A Version by its own id, for the signed-in user. The rules live in the Documents service. */
+export const VersionsApiLive = HttpApiBuilder.group(
+  RoundtableApi,
+  'versions',
+  Effect.fn(function* (handlers) {
+    const service = yield* Documents;
+
+    return handlers.handleAll({
+      get: ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.getVersion(user.id, params.id);
         }),
     });
   }),

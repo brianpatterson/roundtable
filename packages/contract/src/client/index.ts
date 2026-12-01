@@ -16,6 +16,9 @@ import {
   type CreateReport,
   type CreateRound,
   type CreateSkill,
+  type CreateVersion,
+  type DocumentKind,
+  type PutDocument,
   type RoundOutcome,
   type RoundRating,
   type RoundSchedule,
@@ -132,6 +135,23 @@ export function makeApiClient(options: ApiClientOptions) {
       run((client) => client.personas.addSkill({ params: { id }, payload: { skillId } })),
     removePersonaSkill: (id: string, skillId: string) =>
       run((client) => client.personas.removeSkill({ params: { id, skillId } })),
+    /** A Persona's Document of `kind`: the empty draft at revision 0 if never saved. */
+    getDocument: (personaId: string, kind: DocumentKind) =>
+      run((client) => client.documents.get({ params: { id: personaId, kind } })),
+    /** Saves the draft from `payload.revision`; a save made since elsewhere is `DraftChanged`. */
+    putDocument: (personaId: string, kind: DocumentKind, payload: PutDocument) =>
+      run((client) => client.documents.put({ params: { id: personaId, kind }, payload })),
+    /**
+     * Freezes the Document's draft as its next Version, or answers with the latest one if the
+     * draft hasn't changed since; an empty draft is `DocumentEmpty`.
+     */
+    createVersion: (personaId: string, kind: DocumentKind, payload: CreateVersion) =>
+      run((client) => client.documents.createVersion({ params: { id: personaId, kind }, payload })),
+    /** The Document's Versions, newest first, without their text. */
+    listVersions: (personaId: string, kind: DocumentKind) =>
+      run((client) => client.documents.listVersions({ params: { id: personaId, kind } })),
+    /** One of the user's Versions, with its text. */
+    getVersion: (id: string) => run((client) => client.versions.get({ params: { id } })),
     createReport: (payload: CreateReport) =>
       run((client) => client.support.createReport({ payload })),
   };

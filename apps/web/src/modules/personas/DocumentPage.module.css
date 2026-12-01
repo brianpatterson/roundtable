@@ -1,0 +1,107 @@
+/* A Document's page: the heading, Download PDF and the save status, then the editor and its
+   preview side by side, stacked on a phone with the editor first. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+
+  & > p {
+    margin: 0;
+  }
+}
+
+.heading {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-3);
+
+  & > p {
+    margin: 0;
+  }
+
+  /* Pushed to the end of the row, where it doesn't move the button as it changes. */
+  & > .status {
+    margin-inline-start: auto;
+  }
+}
+
+.hint,
+.status {
+  font: var(--ds-type-body-medium);
+  color: var(--ds-color-on-surface-variant);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ds-space-4);
+
+  @media (width < 600px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.preview {
+  min-width: 0;
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-color-outline-variant);
+  border-radius: var(--ds-shape-small);
+}
+
+.placeholder {
+  margin: 0;
+  color: var(--ds-color-on-surface-variant);
+}
+
+/* The Versions below: Save version (the label field beside its button, wrapping on a phone),
+   then the history. */
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+
+  & > p {
+    margin: 0;
+  }
+}
+
+.subheading {
+  margin: 0;
+}
+
+.saveVersion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--ds-space-2) var(--ds-space-3);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding-inline-start: var(--ds-space-6);
+}
+
+/* The placeholder points at the editor: to the left beside it, above it on a phone. */
+.narrow {
+  display: none;
+}
+
+@media (width < 600px) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: inline;
+  }
+}

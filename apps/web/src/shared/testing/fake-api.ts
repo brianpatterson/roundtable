@@ -22,6 +22,8 @@ import {
   ApplicationNotFound,
   Authorization,
   CurrentUser,
+  DocumentEmpty,
+  DraftChanged,
   MAX_PREP_TASKS,
   MAX_TAGS,
   OPEN_APPLICATION_STATUSES,
@@ -35,6 +37,7 @@ import {
   TooManyPrepTasks,
   TooManyTags,
   Unauthorized,
+  VersionNotFound,
   Viewer,
   inAgendaOrder,
   inRoundOrder,
@@ -51,7 +54,11 @@ import {
   type CreateReport,
   type CreateRound,
   type CreateSkill,
+  type CreateVersion,
+  type Document,
+  type DocumentKind,
   type Persona,
+  type PutDocument,
   type Round,
   type RoundOutcome,
   type RoundPrepNotes,
@@ -63,6 +70,7 @@ import {
   type UpdatePersona,
   type UpdatePrepTask,
   type UpdateSkill,
+  type Version,
 } from '@roundtable/contract';
 
 /** When factory-made Applications and Rounds were created, unless a test says otherwise. */
@@ -77,6 +85,9 @@ export const application = (fields: Partial<Application> = {}): Application => (
   status: 'applied',
   appliedAt: CREATED,
   personaId: null,
+  // The fake freezes no Versions: a test that needs them names them.
+  sentResumeId: null,
+  sentCoverLetterId: null,
   createdAt: CREATED,
   updatedAt: CREATED,
   ...fields,
@@ -138,6 +149,8 @@ type PrepTaskParams = RoundParams & { readonly taskId: string };
 
 type PersonaSkillParams = Params & { readonly skillId: string };
 
+type DocumentParams = Params & { readonly kind: DocumentKind };
+
 /**
  * What each endpoint received, as the contract decoded it: the payload, or the query, or the
  * params when that's all it has. Better Auth's own routes (outside the contract) record nothing.
@@ -171,6 +184,11 @@ export interface Received {
   'personas.update': UpdatePersona;
   'personas.addSkill': AddPersonaSkill;
   'personas.removeSkill': PersonaSkillParams;
+  'documents.get': DocumentParams;
+  'documents.put': PutDocument;
+  'documents.createVersion': CreateVersion;
+  'documents.listVersions': DocumentParams;
+  'versions.get': Params;
   'support.createReport': CreateReport;
   'factoryReports.get': Params;
   'auth.getSession': object;
@@ -211,6 +229,8 @@ export function createFakeApi() {
   let rounds: Round[] = [];
   let skills: Skill[] = [];
   let personas: Persona[] = [];
+  let documents: Document[] = [];
+  let versions: Version[] = [];
   let user: FakeUser | null = ADA;
   let protectedCallsLeft = Number.POSITIVE_INFINITY;
   let sessionNumber = 1;
@@ -831,6 +851,117 @@ export function createFakeApi() {
     ),
   );
 
+  /** Persona `params.id`'s Document of `params.kind`: the empty draft if never saved, or not found. */
+  const findDocument = (params: DocumentParams) =>
+    Effect.suspend(() =>
+      personas.some((p) => p.id === params.id)
+        ? Effect.succeed(
+            documents.find((d) => d.personaId === params.id && d.kind === params.kind) ?? {
+              personaId: params.id,
+              kind: params.kind,
+              text: '',
+              revision: 0,
+              updatedAt: null,
+            },
+          )
+        : Effect.fail(new PersonaNotFound()),
+    );
+
+  /** The Versions of Persona `params.id`'s Document of `params.kind`, newest first. */
+  const versionsOf = (params: DocumentParams) =>
+    versions
+      .filter((v) => v.personaId === params.id && v.kind === params.kind)
+      .sort((a, b) => b.number - a.number);
+
+  // A Persona's Documents: saved as the next revision only from the one stored, like the API.
+  const DocumentsFake = HttpApiBuilder.group(RoundtableApi, 'documents', (handlers) =>
+    Effect.succeed(
+      handlers.handleAll({
+        get: ({ params }) => answer('documents.get', params, findDocument(params)),
+
+        put: ({ params, payload }) =>
+          answer(
+            'documents.put',
+            payload,
+            Effect.gen(function* () {
+              const stored = yield* findDocument(params);
+
+              if (stored.revision !== payload.revision) return yield* new DraftChanged();
+
+              const saved: Document = {
+                ...stored,
+                text: payload.text,
+                revision: stored.revision + 1,
+                updatedAt: new Date(),
+              };
+
+              documents = [
+                ...documents.filter((d) => d.personaId !== params.id || d.kind !== params.kind),
+                saved,
+              ];
+
+              return saved;
+            }),
+          ),
+
+        // Like the API: the latest Version if the draft hasn't changed, else the next one.
+        createVersion: ({ params, payload }) =>
+          answer(
+            'documents.createVersion',
+            payload,
+            Effect.gen(function* () {
+              const draft = yield* findDocument(params);
+
+              if (draft.text === '') return yield* new DocumentEmpty();
+
+              const [latest] = versionsOf(params);
+
+              if (latest?.text === draft.text) return latest;
+
+              const created: Version = {
+                id: crypto.randomUUID(),
+                personaId: params.id,
+                kind: params.kind,
+                number: (latest?.number ?? 0) + 1,
+                label: payload.label ? payload.label : null,
+                text: draft.text,
+                createdAt: new Date(),
+              };
+
+              versions = [...versions, created];
+
+              return created;
+            }),
+          ),
+
+        listVersions: ({ params }) =>
+          answer(
+            'documents.listVersions',
+            params,
+            findDocument(params).pipe(
+              Effect.map(() => versionsOf(params).map(({ text: _text, ...summary }) => summary)),
+            ),
+          ),
+      }),
+    ),
+  );
+
+  const VersionsFake = HttpApiBuilder.group(RoundtableApi, 'versions', (handlers) =>
+    Effect.succeed(
+      handlers.handle('get', ({ params }) =>
+        answer(
+          'versions.get',
+          params,
+          Effect.suspend(() => {
+            const found = versions.find((v) => v.id === params.id);
+
+            return found ? Effect.succeed(found) : Effect.fail(new VersionNotFound());
+          }),
+        ),
+      ),
+    ),
+  );
+
   const SupportFake = HttpApiBuilder.group(RoundtableApi, 'support', (handlers) =>
     Effect.succeed(
       handlers.handle('createReport', ({ payload }) =>
@@ -949,6 +1080,8 @@ export function createFakeApi() {
       AgendaFake,
       SkillsFake,
       PersonasFake,
+      DocumentsFake,
+      VersionsFake,
       SupportFake,
       FactoryReportsFake,
     ]),
@@ -1038,6 +1171,61 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /**
+     * Saves Persona `personaId`'s Document of `kind` as `text`, one revision past what's stored, as
+     * a save from another tab would, and returns it.
+     */
+    seedDocument(personaId: string, kind: DocumentKind, text: string) {
+      const stored = documents.find((d) => d.personaId === personaId && d.kind === kind);
+
+      const seeded: Document = {
+        personaId,
+        kind,
+        text,
+        revision: (stored?.revision ?? 0) + 1,
+        updatedAt: new Date(),
+      };
+
+      documents = [
+        ...documents.filter((d) => d.personaId !== personaId || d.kind !== kind),
+        seeded,
+      ];
+
+      return seeded;
+    },
+
+    /**
+     * Freezes `text` as Persona `personaId`'s Document of `kind`'s next Version, every other field
+     * defaulted, and returns it. The draft is left as it is.
+     */
+    seedVersion(
+      personaId: string,
+      kind: DocumentKind,
+      text: string,
+      fields: Partial<Version> = {},
+    ) {
+      const [latest] = versionsOf({ id: personaId, kind });
+
+      const seeded: Version = {
+        id: crypto.randomUUID(),
+        personaId,
+        kind,
+        number: (latest?.number ?? 0) + 1,
+        label: null,
+        text,
+        createdAt: CREATED,
+        ...fields,
+      };
+
+      versions = [...versions, seeded];
+
+      return seeded;
+    },
+
+    /** Persona `personaId`'s Document of `kind` as the fake holds it, if it was ever saved. */
+    document: (personaId: string, kind: DocumentKind) =>
+      documents.find((d) => d.personaId === personaId && d.kind === kind),
+
     /** The Application `id` as the fake holds it now. */
     application: (id: string) => findApplication(id),
 
@@ -1113,6 +1301,8 @@ export function createFakeApi() {
       rounds = [];
       skills = [];
       personas = [];
+      documents = [];
+      versions = [];
       user = ADA;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
       sessionNumber = 1;
