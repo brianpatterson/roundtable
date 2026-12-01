@@ -1,7 +1,7 @@
 # The batch merger (ADR-0082): the Executor of a Batch's steps, which only the Conductor starts, by
 # `workflow_dispatch` (tools/conductor/act.ts): open a Spec's Batch branch from main (`batch-open`),
 # squash-merge a reviewed Ticket's pull request into it once every gate passes on its head
-# (`batch-merge`), merge main into it as main moves (`batch-update`), and open its Batch pull request
+# (`batch-merge`), merge main into it as main moves while its Tickets build (`batch-update`, ADR-0091), and open its Batch pull request
 # once every Ticket is closed (`batch-pr`), which also starts Retro on the Batch. The steps and gates
 # are main's batch-merge.sh.
 #

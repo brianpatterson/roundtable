@@ -1297,7 +1297,7 @@ describe('a Batch (ADR-0082)', () => {
     assert.match(batchDecision?.reason ?? '', /#10 is still open/);
   });
 
-  test('main moving on is merged into its branch, once CI has passed on main, and once', () => {
+  test('while its Tickets build, main moving on is merged into its branch, once CI has passed on main, and once', () => {
     const behind = { branch: { head: HEAD, containsMain: known(false) } };
 
     expect(inBatch(behind), 'collecting: start batch-update');
@@ -1315,11 +1315,29 @@ describe('a Batch (ADR-0082)', () => {
     assert.equal(outcome(stuck), 'needs-human: hand-over');
     assert.match(stuck.reason, /still doesn't contain main/);
 
-    expect(
-      inBatch({ ...behind, tickets: [{ number: 10, open: false, labels: [] }] }),
-      'gating: start batch-update',
-    );
     expect(inBatch({ branch: { head: HEAD, containsMain: unknown } }), 'collecting: nothing');
+  });
+
+  test("once every Ticket is closed, main isn't merged in: its Batch pull request opens without it (ADR-0091)", () => {
+    const closed = { tickets: [{ number: 10, open: false, labels: [] }] };
+
+    for (const containsMain of [known(false), unknown]) {
+      const branch = { head: HEAD, containsMain };
+
+      expect(inBatch({ ...closed, branch }), 'gating: start batch-pr');
+      expect(inBatch({ ...closed, branch }, { mainCi: known('failed') }), 'gating: start batch-pr');
+
+      // Its pull request open, a main it doesn't contain is the Owner's to take in there.
+      const opened = one(
+        inBatch(
+          { ...closed, branch },
+          { pullRequest: known(pullRequest({ number: 60, labels: ['batch'] })) },
+        ),
+      );
+
+      assert.notEqual(outcome(opened), 'gating: start batch-update');
+      assert.equal(opened.ownersTurn, true);
+    }
   });
 
   test('once every Ticket is closed, its Batch pull request is opened, once', () => {

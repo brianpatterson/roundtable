@@ -1064,67 +1064,71 @@ function onBatch(context: Context, batch: BatchState, pr: PullRequestState | nul
 
   const head = batch.branch.head;
   const open = batch.tickets.filter((ticket) => ticket.open).map((ticket) => ticket.number);
-  const name: StateName = open.length > 0 ? 'collecting' : 'gating';
   const contains = batch.branch.containsMain;
 
-  if (!contains.known) {
-    return settled(
-      wait(
-        number,
-        name,
-        `Whether ${branch} contains main couldn't be read (${contains.missing}), so the factory waits to read it again.`,
-      ),
-    );
-  }
+  // Main is merged in only while its Tickets build, so each builds on the main it will meet. Once
+  // every Ticket is closed, its Batch pull request opens whether or not the branch contains main
+  // (ADR-0091): a pull request needn't be up to date to merge (ADR-0035), and its CI tests it
+  // merged with main anyway. A main the batch merger can't merge in (a workflow changed, a
+  // conflict) is then the Owner's on the pull request they review, not a hold on the whole Batch.
+  if (open.length > 0) {
+    if (!contains.known) {
+      return settled(
+        wait(
+          number,
+          'collecting',
+          `Whether ${branch} contains main couldn't be read (${contains.missing}), so the factory waits to read it again.`,
+        ),
+      );
+    }
 
-  if (!contains.value) {
-    const tried = taken(context, 'batch-update', head, EVER).at(-1);
+    if (!contains.value) {
+      const tried = taken(context, 'batch-update', head, EVER).at(-1);
 
-    if (tried !== undefined) {
-      const minutes = minutesBetween(tried.createdAt, at);
+      if (tried !== undefined) {
+        const minutes = minutesBetween(tried.createdAt, at);
 
-      if (minutes > policy.stale.batchMerge) {
+        if (minutes > policy.stale.batchMerge) {
+          return settled(
+            handOver(
+              number,
+              `The batch merger ran to merge main into ${branch} at ${short(head)} and it still doesn't contain main ${minutes} minutes later, so it is yours: merge main into it, then remove \`needs-human\` from #${batch.spec}.`,
+            ),
+          );
+        }
+
         return settled(
-          handOver(
+          wait(
             number,
-            `The batch merger ran to merge main into ${branch} at ${short(head)} and it still doesn't contain main ${minutes} minutes later, so it is yours: merge main into it, then remove \`needs-human\` from #${batch.spec}.`,
+            'collecting',
+            `The batch merger has run to merge main into ${branch}, and the factory waits for what it pushed.`,
+          ),
+        );
+      }
+
+      // As the conflict resolver, it merges only a main CI passed on (ADR-0058).
+      const ci = context.state.mainCi;
+
+      if (ci.known && ci.value !== 'passed') {
+        return settled(
+          wait(
+            number,
+            'collecting',
+            `Its branch ${branch} doesn't contain main, whose CI ${ci.value === 'running' ? "hasn't finished" : 'failed'}, so the factory waits for CI to pass on main before merging it in.`,
           ),
         );
       }
 
       return settled(
-        wait(
+        start(
           number,
-          name,
-          `The batch merger has run to merge main into ${branch}, and the factory waits for what it pushed.`,
+          'collecting',
+          { executor: 'batch-update', head, attempt: null },
+          `Its branch ${branch} doesn't contain main's head, so the factory starts the batch merger to merge main into it.`,
         ),
       );
     }
 
-    // As the conflict resolver, it merges only a main CI passed on (ADR-0058).
-    const ci = context.state.mainCi;
-
-    if (ci.known && ci.value !== 'passed') {
-      return settled(
-        wait(
-          number,
-          name,
-          `Its branch ${branch} doesn't contain main, whose CI ${ci.value === 'running' ? "hasn't finished" : 'failed'}, so the factory waits for CI to pass on main before merging it in.`,
-        ),
-      );
-    }
-
-    return settled(
-      start(
-        number,
-        name,
-        { executor: 'batch-update', head, attempt: null },
-        `Its branch ${branch} doesn't contain main's head, so the factory starts the batch merger to merge main into it.`,
-      ),
-    );
-  }
-
-  if (open.length > 0) {
     return settled(
       wait(
         number,
