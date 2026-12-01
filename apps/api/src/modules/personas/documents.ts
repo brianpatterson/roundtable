@@ -215,7 +215,8 @@ export class Documents extends Context.Service<
      * The Application's Fork of `kind`: the one it has, unchanged, or a new one at revision 1,
      * copied from the Persona's draft frozen (`freezeDraft`, unlabeled) in the same transaction,
      * which replaces a stray of that kind. An empty draft is `DocumentEmpty`, and nothing changes.
-     * Two at once create one Fork, and both answer it.
+     * Two at once create one Fork, and both answer it. One at once of another Persona, before a
+     * Persona change, leaves a stray that this one replaces.
      */
     readonly tailor: (
       userId: string,
@@ -417,12 +418,14 @@ export class Documents extends Context.Service<
           const tailored = yield* db
             .transaction((tx) =>
               Effect.gen(function* () {
-                const [existing] = yield* tx
+                const lockFork = tx
                   .select({ personaId: documentForks.personaId, fork: forkColumns })
                   .from(documentForks)
                   .where(forkOf(applicationId, kind))
                   .for('update')
                   .pipe(Effect.orDie);
+
+                const [existing] = yield* lockFork;
 
                 if (existing?.personaId === personaId) return existing.fork;
 
@@ -431,17 +434,7 @@ export class Documents extends Context.Service<
                 // Nothing was written: a stray stays until a tailoring replaces it.
                 if (!version) return undefined;
 
-                // A stray, left by a Persona change racing a tailoring: the new Fork replaces it.
-                if (existing) {
-                  yield* tx
-                    .delete(documentForks)
-                    .where(eq(documentForks.id, existing.fork.id))
-                    .pipe(Effect.orDie);
-                }
-
-                // A tailoring at once inserts first: this one waits for it to commit, then finds
-                // its Fork. Postgres re-reads committed rows for the select that follows.
-                const [created] = yield* tx
+                const insertFork = tx
                   .insert(documentForks)
                   .values({
                     applicationId,
@@ -455,15 +448,33 @@ export class Documents extends Context.Service<
                   .returning(forkColumns)
                   .pipe(Effect.orDie);
 
+                const deleteFork = (id: string) =>
+                  tx.delete(documentForks).where(eq(documentForks.id, id)).pipe(Effect.orDie);
+
+                // A stray, left by a Persona change racing a tailoring: the new Fork replaces it.
+                if (existing) yield* deleteFork(existing.fork.id);
+
+                // A tailoring at once inserts first: this one waits for it to commit, then reads
+                // what it left. Postgres re-reads committed rows for the select that follows.
+                const [created] = yield* insertFork;
+
                 if (created) return created;
 
-                const raced = yield* findFork(tx, personaId, applicationId, kind);
+                const [raced] = yield* lockFork;
 
-                if (!raced) {
-                  return yield* Effect.die(new Error('a tailoring at once left no Fork to answer'));
+                // A tailoring of this Persona: both answer its Fork.
+                if (raced?.personaId === personaId) return raced.fork;
+
+                // A tailoring of the Persona before a change, which committed a stray: replace it.
+                if (raced) yield* deleteFork(raced.fork.id);
+
+                const [replaced] = yield* insertFork;
+
+                if (!replaced) {
+                  return yield* Effect.die(new Error('tailorings at once left no Fork to answer'));
                 }
 
-                return raced;
+                return replaced;
               }),
             )
             .pipe(Effect.catchTag('SqlError', Effect.die));

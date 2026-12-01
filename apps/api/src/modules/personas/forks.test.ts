@@ -194,6 +194,46 @@ describe('a stray', () => {
     ]);
   });
 
+  it('is replaced when it commits while a tailoring waits on it', async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+    const source = await request('POST', `/api/personas/${former}/documents/resume/versions`, {});
+    let tailoring: ReturnType<typeof request> | undefined;
+
+    // The stray's tailoring, of the Persona before a change, inserts first and commits only once
+    // the other tailoring waits on its row.
+    await t.db.transaction(async (tx) => {
+      await tx.insert(documentForks).values({
+        applicationId,
+        personaId: former,
+        versionId: source.json<{ id: string }>().id,
+        kind: 'resume',
+        text: 'Stray text',
+        revision: 1,
+      });
+
+      tailoring = request('POST', forkUrl(applicationId, 'resume'));
+
+      await expect
+        .poll(async () => {
+          const { rows } = await t.db.$client.query<{ waiting: number }>(
+            `select count(*)::int as waiting from pg_stat_activity
+             where datname = current_database() and wait_event_type = 'Lock'
+               and query ilike 'insert into "document_forks"%'`,
+          );
+
+          return rows[0]?.waiting;
+        })
+        .toBe(1);
+    });
+
+    expect((await tailoring)?.statusCode).toBe(201);
+    expect(await storedForks(applicationId)).toEqual([
+      expect.objectContaining({ personaId: current, text: "Current's resume" }),
+    ]);
+  });
+
   it('stays when tailoring fails on an empty draft', async () => {
     const res = await request('POST', '/api/personas', { name: 'Empty' });
     const empty = res.json<{ id: string }>().id;
