@@ -319,6 +319,12 @@ and which attempt this is (you get two). The pull request's branch is checked ou
 5. **When you can't.** If the fix belongs in `.github/`, `.claude/` or `CLAUDE.md` (which you
    may not change), needs a decision only the owner can make, or you're not confident, change
    nothing and return `needs-human`, with the exact change you'd make.
+6. **An Owner path in a Batch.** On a pull request into a `batch/<spec>` branch, a change to a
+   file in `.github/factory/owner-paths` (a test helper such as `apps/web/e2e/support.ts`, a
+   config, the supply chain) stops the Ticket for the owner however small it is
+   ([ADR-0082](../../docs/adr/0082-batch-branches-through-the-conductor.md)). When the cause is
+   in such a file rather than the pull request's own code, don't change it: return `needs-human`
+   with the exact change, said as a fix for `main`, where every Batch gets it.
 
 Your `summary` is posted on the pull request: what failed, why, and what you did, in a few
 lines. If your fix makes the pull request's description wrong, see "The description" below.
@@ -347,7 +353,9 @@ for the owner.
    failure while you're still running would wait behind you. Don't merge `main` into the branch.
 5. **When you can't.** If you'd change nothing (every finding is wrong), or the fixes need
    `.github/`, `.claude/`, `CLAUDE.md` or a decision only the owner can make, push nothing and
-   return `needs-human`, with the exact change you'd make.
+   return `needs-human`, with the exact change you'd make. On a pull request into a
+   `batch/<spec>` branch, a fix that needs a file in `.github/factory/owner-paths` is one of
+   these too: changing it stops the Ticket for the owner (ADR-0082).
 
 Your `summary` is posted on the pull request: one line per finding, saying what you changed or
 why you didn't.
