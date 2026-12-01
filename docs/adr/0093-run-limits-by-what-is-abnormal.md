@@ -1,6 +1,6 @@
 # 0093. Limit Executor runs by what a loop looks like, not by a day's work, and tell the Owner
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 
 ## Context
@@ -120,9 +120,8 @@ The numbers stay in `.github/factory/budget.sh`, read by the guard; `policy.ts` 
 - **Harder:** the guard counts two windows and a repeat, and reads the `factory-stopped` issues and
   when the Work item was last handed back: two more API calls per run. Runs the guard refuses while
   the factory is stopped are cheap (no agent); the Conductor reading the issue keeps them few.
-- **Check before accepting:** that a mention posted with `GITHUB_TOKEN` (as `github-actions[bot]`)
-  emails the Owner. Try it once on a scratch issue from a one-off workflow run. If it doesn't, the
-  mention must come from the Claude App token instead.
+- **Checked before accepting:** a mention posted with `GITHUB_TOKEN` (as `github-actions[bot]`)
+  emails the Owner. If that ever stops, the mention must come from the Claude App token instead.
 - **Mentions are louder.** Every Hand-over now notifies the Owner. Hand-overs are rare by design;
   if they stop being rare, that is the problem to fix.
 - **The numbers rest on three days of history.** Revisit them on 2026-12-08, after
