@@ -46,7 +46,8 @@ Keeping a sent Fork read-only:
 1. **Personas marks it sent.** Sending asks personas first: in one transaction, it marks the
    Application's Forks sent and freezes the draft for each kind without one, and answers the ids,
    which applications records second. Personas refuses an edit to a sent Fork. Going back to saved
-   clears the Application's record first, then asks personas to unmark its Forks.
+   asks personas to unmark the Application's Forks first, and applications clears its record
+   second, so each direction writes personas first.
 2. **Applications checks the status before each edit**, and the race is accepted.
 
 Storing Forks:
@@ -71,10 +72,16 @@ sent Fork (option 1). Each Fork stores its whole text, compressed by Postgres (o
   Application sent, or will send, is read through `GET /api/applications/:id/documents`, which
   says for each kind whether it's a Fork, a Version, the Persona's draft or nothing; nothing
   outside personas reads those ids directly.
-- ADR-0044 rule 4 holds: sending writes personas first and applications second. A failure between
-  them leaves Forks marked sent on an Application that's still saved: they can't be edited until
-  it's sent (which reuses them) or they're discarded. Going back to saved has the opposite leftover,
-  Forks still marked sent, with the same remedies.
+- ADR-0044 rule 4 holds: both directions write personas first and applications second, and
+  retrying either finishes it.
+  - A send that fails between them leaves Forks marked sent on an Application that's still saved:
+    they can't be edited, and sending again (the step the user was taking) reuses them and records
+    them.
+  - Going back to saved that fails between them leaves unmarked Forks on an Application that's
+    still sent. Applications refuses edits to a sent Application's Forks (`ApplicationSent`), so
+    they stay read-only, and going back to saved again unmarks nothing new and clears the record.
+  - Unmarking last, after the record was cleared, would instead strand Forks marked sent on a saved
+    Application, with no step left to retry (a saved Application can't go back to saved).
 - A Fork's storage is plain and inspectable, and a heavy user costs megabytes. Revisit with deltas
   when the Forks table passes 1 GB or the data volume passes half full: an in-place rewrite of one
   personas table behind the same contract.

@@ -423,8 +423,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      - **Sending with Forks:** `Documents.freezeForSend` takes the application id, marks its
        Forks sent and freezes the draft for each kind without one, in one transaction, before
        applications records the ids in `sent_resume_id` and `sent_cover_letter_id`, which now hold
-       a Version's id or a Fork's. Editing a sent Fork is `ForkSent`; back to saved clears the
-       record, then unmarks the Forks. `GET /api/applications/:id/documents` answers, for each
+       a Version's id or a Fork's. Editing a sent Fork is `ForkSent`; back to saved unmarks the
+       Forks first, then clears the record. `GET /api/applications/:id/documents` answers, for each
        kind, the `fork`, the sent `version`, the `draft` (with the Version number sending would
        give it, and no text) or `none`.
      - **Comparisons, in the web app:** `diff` (jsdiff) in the browser, the raw Markdown line by
