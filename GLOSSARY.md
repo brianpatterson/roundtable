@@ -23,6 +23,10 @@ mark, the code is what's true.
 - **Comparison**: two texts of one Document side by side (stacked on a phone), its
   Markdown as written, line by line, with the changed words marked: any two of its Versions, a
   Version and the draft as last saved, or a Fork and the Version it came from.
+- **Connector** _(planned)_: Roundtable as a custom connector in the user's own Claude (claude.ai
+  or Claude Desktop), which they connect by signing in to Roundtable and can disconnect from the
+  app. Through it their Claude reads their Applications and makes Suggestions, tailoring a Fork
+  first when the Application has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
@@ -40,6 +44,9 @@ mark, the code is what's true.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
   compare like with like; finer detail goes in Tags.
+- **Job description** _(planned)_: the posting's text, pasted by the user onto an Application, up
+  to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
+  never fetches it from the job's link.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
   unique per user ignoring case and surrounding spaces; it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
@@ -95,6 +102,15 @@ mark, the code is what's true.
   characters, and two that differ only in case or surrounding spaces are the same Skill. An
   archived Skill can't be picked for a new prep task but still shows on the ones that name it.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
+- **Suggestion** _(planned)_: one proposed edit to a Fork, made by the user's Claude through the
+  Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
+  description's wording where it can. It may add something the Fork doesn't say yet, as long as
+  it's plausible from what's there; it's then marked a **new claim**, for the user to check is
+  true. A Fork can have several, which the user accepts or dismisses one at a time or all at
+  once. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no longer
+  in the Fork exactly once **no longer fits** and can only be dismissed. It never changes the Fork
+  by itself. Suggestions exist only while the Application is saved, and sending deletes them; a
+  resume's Fork holds at most 10 pending and a cover letter's 5.
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.
