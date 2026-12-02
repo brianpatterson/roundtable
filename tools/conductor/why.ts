@@ -154,11 +154,14 @@ export function why(decision: Decision, state: WorkItemState, policy: Policy): s
     return `running ${list(active)}; finished in 24 hours ${list(finished)}`;
   });
 
-  const limits = told(
-    runs,
-    (value) =>
-      `${value.started.item} of ${policy.limits.item} for this Work item in 24 hours; ${value.started.hour} of ${policy.limits.hour} in 60 minutes and ${value.started.day} of ${policy.limits.day} in 24 hours for the factory (the guard counts from the last hand-back and the last stop)`,
-  );
+  const limits = told(runs, ({ started }) => {
+    const repeat =
+      started.repeat === null
+        ? 'no step repeated on one commit'
+        : `\`${started.repeat.name}\` ${started.repeat.count} of ${policy.limits.repeat}`;
+
+    return `${started.item} of ${policy.limits.item} for this Work item in 24 hours, ${repeat}, since it was last handed back; ${started.hour} of ${policy.limits.hour} in 60 minutes and ${started.day} of ${policy.limits.day} in 24 hours for the factory, since the last stop`;
+  });
 
   const stopped = told(state.stopped, (value) =>
     value === null ? 'no' : `yes, until the Owner closes #${value}`,

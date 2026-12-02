@@ -58,7 +58,7 @@ const state = (
   active: WorkItemState['runs'] = known({
     active: [],
     finished: [],
-    started: { item: 0, hour: 0, day: 0 },
+    started: { item: 0, hour: 0, day: 0, repeat: null },
   }),
 ): WorkItemState => ({
   number: t?.number ?? pr?.number ?? 0,

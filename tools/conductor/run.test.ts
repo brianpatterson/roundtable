@@ -726,7 +726,7 @@ describe('why', () => {
     assert.ok(out.includes('Executor runs: running none; finished in 24 hours none'));
     assert.ok(
       out.includes(
-        'Run limits: 0 of 20 for this Work item in 24 hours; 0 of 25 in 60 minutes and 0 of 150 in 24 hours for the factory (the guard counts from the last hand-back and the last stop)',
+        'Run limits: 0 of 20 for this Work item in 24 hours, no step repeated on one commit, since it was last handed back; 0 of 25 in 60 minutes and 0 of 150 in 24 hours for the factory, since the last stop',
       ),
     );
     assert.ok(out.includes('Factory stopped: no'));
