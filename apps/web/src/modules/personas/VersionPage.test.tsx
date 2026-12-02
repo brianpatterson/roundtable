@@ -6,7 +6,8 @@ import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { VersionPage, useVersion, versionName, versionTitle } from './index';
-import { documentQueryKey } from './queries';
+import { documentQueryKey, versionQueryKey } from './queries';
+import { VersionNotFound } from './VersionPage';
 
 // The page calls the real typed client, answered by the in-memory API (ADR-0071).
 const fake = setUpFakeApi();
@@ -45,6 +46,23 @@ const heading = 'Resume v1 – Sent to Acme · Backend engineer';
 
 const copyButton = () => screen.getByRole('button', { name: 'Copy to draft' });
 
+/** An override that holds a request until `release` is called, then answers from memory. */
+const hold = () => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  const override = async () => {
+    await held;
+
+    return undefined;
+  };
+
+  return { override, release };
+};
+
 const confirm = async () => {
   await userEvent.click(copyButton());
 
@@ -79,6 +97,40 @@ describe('VersionPage: not found', () => {
     expect(fake.received('versions.get')).toEqual([]);
   });
 
+  it('says the Version is not found when its Persona isn’t among the user’s', async () => {
+    const { version } = seed();
+
+    fake.on('personas.list', () => Response.json([]));
+    renderPage(version.id);
+
+    expect(await screen.findByRole('heading', { name: 'Version not found' })).toBeDefined();
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  // The Comparison page shows it too, at a path under /personas: the link isn't the current page.
+  it('doesn’t mark the link back as the current page on a page under it', async () => {
+    const router = createTestRouter(
+      <VersionNotFound />,
+      `/personas/p/documents/resume/compare/${MISSING_ID}`,
+    );
+
+    render(<TestRouterProvider router={router} />);
+
+    const link = await screen.findByRole('link', { name: 'Back to my personas' });
+
+    expect(link.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('shows the link back as the current page on the personas page itself', async () => {
+    const router = createTestRouter(<VersionNotFound />, '/personas');
+
+    render(<TestRouterProvider router={router} />);
+
+    const link = await screen.findByRole('link', { name: 'Back to my personas' });
+
+    expect(link.getAttribute('aria-current')).toBe('page');
+  });
+
   it('shows why the Version couldn’t load', async () => {
     const { version } = seed();
 
@@ -104,6 +156,31 @@ describe('VersionPage: the Version', () => {
     expect(screen.getByRole('link', { name: 'Back to Resume' }).getAttribute('href')).toBe(
       `/personas/${persona.id}/documents/resume`,
     );
+  });
+
+  it('names the Version’s own Persona when the user has several', async () => {
+    fake.seedPersona({ name: 'Academic' });
+
+    const { version } = seed();
+
+    renderPage(version.id);
+
+    expect(await screen.findByRole('heading', { name: heading })).toBeDefined();
+  });
+
+  it('waits for the Personas once the Version has loaded', async () => {
+    const { version } = seed();
+    const personas = hold();
+
+    fake.on('personas.list', personas.override);
+
+    const { queryClient } = renderPage(version.id);
+
+    await waitFor(() => expect(queryClient.getQueryData(versionQueryKey(version.id))).toBeTruthy());
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    personas.release();
+
+    expect(await screen.findByRole('heading', { name: heading })).toBeDefined();
   });
 
   it('renders the text read-only', async () => {
@@ -173,6 +250,8 @@ describe('VersionPage: Copy to draft', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/personas/${persona.id}/documents/resume`),
     );
+    // The test router keeps this page at every path, so the dialog would still show if left open.
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(fake.received('documents.put')).toEqual([{ text: version.text, revision: 1 }]);
     expect(fake.document(persona.id, 'resume')).toMatchObject({ text: version.text, revision: 2 });
     expect(queryClient.getQueryData(documentQueryKey(persona.id, 'resume'))).toMatchObject({
@@ -221,6 +300,62 @@ describe('VersionPage: Copy to draft', () => {
     );
     expect(fake.received('documents.put')).toHaveLength(1);
     expect(router.state.location.pathname).toBe('/here');
+  });
+
+  it('closes on Escape and changes nothing', async () => {
+    const { persona, version } = seed();
+
+    renderPage(version.id);
+    await screen.findByRole('heading', { name: heading });
+    await userEvent.click(copyButton());
+    await screen.findByRole('alertdialog');
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('documents.put')).toEqual([]);
+    expect(fake.document(persona.id, 'resume')?.text).toBe('Today’s draft');
+  });
+
+  it('stays open on Escape while the copy is in flight, then closes when it’s done', async () => {
+    const { persona, version } = seed();
+    const put = hold();
+
+    fake.on('documents.put', put.override);
+
+    const { router } = renderPage(version.id);
+
+    await screen.findByRole('heading', { name: heading });
+
+    const dialog = await confirm();
+
+    await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog')).toBe(dialog);
+    put.release();
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/personas/${persona.id}/documents/resume`),
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('opens again without the last attempt’s error', async () => {
+    const { version } = seed();
+
+    fake.on('documents.put', serverError);
+    renderPage(version.id);
+    await screen.findByRole('heading', { name: heading });
+
+    const dialog = await confirm();
+
+    await within(dialog).findByRole('alert');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await userEvent.click(copyButton());
+
+    const reopened = await screen.findByRole('alertdialog');
+
+    expect(within(reopened).queryByRole('alert')).toBeNull();
   });
 });
 
