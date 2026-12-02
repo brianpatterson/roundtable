@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MAX_PERSONA_NAME, MAX_PERSONAS } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
-import { setUpFakeApi } from '../../shared/testing/fake-api';
+import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { PersonasPage, usePersonas } from './index';
 
@@ -21,7 +21,28 @@ function PersonaNames() {
   return <output aria-label="Every persona">{personas.data?.map((p) => p.name).join(', ')}</output>;
 }
 
-const renderPage = async () => {
+/**
+ * An override that holds a request until `release` is called, then answers with `answer`, or
+ * from memory without one.
+ */
+const hold = (answer?: () => Response) => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  const override = async () => {
+    await held;
+
+    return answer?.();
+  };
+
+  return { override, release };
+};
+
+/** Renders the page without waiting for the Personas, for a test of what shows before they load. */
+const renderLoading = () => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   const router = createTestRouter(
@@ -37,6 +58,12 @@ const renderPage = async () => {
       <TestRouterProvider router={router} />
     </QueryClientProvider>,
   );
+
+  return router;
+};
+
+const renderPage = async () => {
+  const router = renderLoading();
 
   await screen.findByRole('textbox', { name: 'Persona name' });
 
@@ -65,6 +92,38 @@ describe('PersonasPage: no Personas', () => {
     expect(screen.getByRole('form', { name: 'Add a persona' })).toBeDefined();
     expect(screen.queryByRole('list', { name: 'Personas' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull();
+  });
+});
+
+describe('PersonasPage: loading', () => {
+  it('shows loading, and no list or form, until the Personas arrive', async () => {
+    fake.seedPersona({ name: 'Manager' });
+
+    const { override, release } = hold();
+
+    fake.on('personas.list', override);
+    renderLoading();
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('list', { name: 'Personas' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Add a persona' })).toBeNull();
+
+    release();
+
+    expect(await screen.findByRole('list', { name: 'Personas' })).toBeDefined();
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says why the Personas couldn’t be loaded', async () => {
+    fake.on('personas.list', serverError);
+    renderLoading();
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Add a persona' })).toBeNull();
   });
 });
 
