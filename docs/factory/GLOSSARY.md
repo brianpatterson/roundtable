@@ -30,7 +30,7 @@ workflows are what's true.
   opened once every Ticket of the Batch is closed.
 - **Blocker**: an issue a Ticket waits on. The Ticket starts only once every Blocker's change is
   merged and Deployed.
-- **Conductor** _(planned, ADR-0075)_: the one place that decides each Work item's next step,
+- **Conductor** (ADR-0075): the one place that decides each Work item's next step,
   from what GitHub shows at that moment, and starts an Executor to take it.
 - **Deployed**: a merged change is Deployed once a deploy that includes it has succeeded. Merged
   isn't Deployed: a deploy can fail, or be skipped.
@@ -38,7 +38,7 @@ workflows are what's true.
   them, labels and other timeline events, the factory's marker comments and `factory` statuses,
   named Executor runs, and deploys. The Conductor's state, and the history test's record of what
   the factory did, are both read from it (`tools/conductor/evidence.ts`).
-- **Executor** _(planned, ADR-0075)_: a run that takes one step for one Work item (a build, a CI
+- **Executor** (ADR-0075): a run that takes one step for one Work item (a build, a CI
   fix, a review, a Rework, a conflict resolution, an answer to `@claude`) without deciding
   whether to. It refuses a step that would do harm on its own, whatever the Conductor decided.
 - **Factory**: the agents and workflows that build Approved Tickets into pull requests, review
@@ -78,6 +78,6 @@ workflows are what's true.
   private: the factory reads it only while building, and never quotes it.
 - **Verifier**: the agent in Review's `verify` job, between its two Stryker runs, that tries to write tests killing the mutants a
   Mutation pull request's disable comments hide. It decides nothing: Stryker does (ADR-0084).
-- **Work item** _(planned, ADR-0075)_: a Ticket and its pull request, followed together from
+- **Work item** (ADR-0075): a Ticket and its pull request, followed together from
   Approval to Deployed. A pull request with no Ticket (Dependabot's, the Owner's) is a Work item
   too, and so is a Batch (ADR-0082).
