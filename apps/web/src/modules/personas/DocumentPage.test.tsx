@@ -280,20 +280,14 @@ describe('DocumentPage: autosave', () => {
 
   it('says “Saving…” while the save is sent', async () => {
     const persona = fake.seedPersona();
-    let release = () => {};
+    const put = hold();
 
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('documents.put', async () => {
-      await held;
-    });
+    fake.on('documents.put', put.override);
     renderPage(persona.id, 'resume');
     await userEvent.type(await editor(), 'Ada');
 
     await waitFor(() => expect(saveStatus().textContent).toBe('Saving…'), SAVED);
-    release();
+    put.release();
     await waitFor(() => expect(saveStatus().textContent).toBe('Saved'));
   });
 
@@ -441,18 +435,11 @@ describe('DocumentPage: leaving', () => {
 
   it('opens the Document again from the save sent as it closed, once that save lands', async () => {
     const persona = fake.seedPersona();
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
+    const put = hold();
     const { unmount, queryClient } = renderPage(persona.id, 'resume');
 
     await userEvent.type(await editor(), 'Ada');
-    fake.on('documents.put', async () => {
-      await held;
-    });
+    fake.on('documents.put', put.override);
     unmount();
     await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
 
@@ -460,7 +447,7 @@ describe('DocumentPage: leaving', () => {
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
 
-    release();
+    put.release();
 
     const field = await editor();
 
