@@ -57,7 +57,7 @@ ERROR_CLASSES = [
     ("not permitted", re.compile(r"not permitted", re.I)),
     ("HTTP 5xx", re.compile(r"\bHTTP 5[0-9][0-9]\b")),
     ("already exists", re.compile(r"already exists", re.I)),
-    ("not found", re.compile(r"not found|HTTP 404|could not resolve", re.I)),
+    ("not found", re.compile(r"not found|HTTP 404|could not resolve to", re.I)),
 ]
 OPERATORS = {"|", "||", "&", "&&", ";", ";;", "|&", "(", ")", "\n"}
 MAX_PARTS = 6
