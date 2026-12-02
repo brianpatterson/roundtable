@@ -96,7 +96,9 @@ current state as a whole.
 - `.github/workflows/retro.yml` and `.github/factory/retro.md`: when every sub-issue of a spec
   closes, the batch retrospective reads how the factory built it, from the trails
   `.github/factory/agent-trail.sh` keeps of each agent run, and opens one `retro` issue of fixes to
-  the factory's environment ([ADR-0064](../adr/0064-factory-retro-per-batch.md)). For a Batch
+  the factory's environment ([ADR-0064](../adr/0064-factory-retro-per-batch.md)), plus one `docs`
+  finding for what the finished spec left stale; `/plan-step` §7 applies them and ticks the
+  step's roadmap entry ([ADR-0098](../adr/0098-close-a-steps-docs-with-its-retro.md)). For a Batch
   ([ADR-0082](../adr/0082-batch-branches-through-the-conductor.md)), `batch-merge.sh`'s `pr` step
   starts it instead, by `workflow_dispatch`, when it opens the Batch pull request:
   `select-retro.sh` and `gather-retro.sh` find each Ticket's pull request from the batch merger's

@@ -10,10 +10,10 @@ Organized by module, as a modular monolith ([ADR-0023](docs/adr/0023-modular-mon
 each module is what a future service or microfrontend would become.
 
 - `apps/api/src`: Effect 4 `HttpApi` + Drizzle ORM + Postgres (ADR-0022).
-  - `modules/{applications,identity,email}/`: one folder per module, holding its handlers, its
-    Drizzle tables (`schema.ts`) and its colocated tests. `index.ts` is the module's public
-    interface. Identity owns Better Auth and the `Authorization` middleware; email owns the
-    `Mailer` and sending limits.
+  - `modules/<name>/`: one folder per module, holding its handlers, its Drizzle tables
+    (`schema.ts`) and its colocated tests. `index.ts` is the module's public interface. The
+    modules and what each owns are in the table under "Modules" in `docs/architecture.md`; for
+    example, identity owns Better Auth and the `Authorization` middleware.
   - `platform/`: infrastructure every module uses: `config/env.ts` (environment variables),
     `database/` (the Effect `Database`, the Promise Drizzle for Better Auth, migrations),
     `observability/` (logging, Sentry, redaction).
@@ -26,8 +26,9 @@ each module is what a future service or microfrontend would become.
 - `apps/web/src`: React 19 + Vite SPA. TanStack Query for server state; calls `/api/*` through
   the typed client from `@roundtable/contract/client` (Vite proxies to the API).
   - `shell/`: the host. Providers, layout, and which module shows when.
-  - `modules/{identity,applications}/`: each exports one root component from `index.ts` and owns
-    its own query keys.
+  - `modules/<name>/`: each exports its pages and the hooks other modules use from `index.ts`, and
+    owns its own query keys. The shell maps routes to the pages (ADR-0049); `docs/architecture.md`
+    lists both.
   - `design-system/`: our Material-style components on Base UI, styled with CSS Modules and the
     `--ds-*` tokens in `tokens/`, plus the `ThemeProvider` (light, dark, system)
     ([ADR-0024](docs/adr/0024-design-system.md)). Everything is imported from its `index.ts`.
@@ -42,7 +43,7 @@ each module is what a future service or microfrontend would become.
   web app calls and `client.test.ts` runs against the real server. Everything here ships to the
   browser: no server code. It's the only code the API and web app share.
 - `tools/conductor` (`@roundtable/conductor`): the factory's Conductor ([ADR-0075](docs/adr/0075-factory-conductor.md)),
-  being built: no dependencies, run by Node as it is, tested with `node --test`. Its `README.md` has
+  on since 2026-11-28: no dependencies, run by Node as it is, tested with `node --test`. Its `README.md` has
   the design and its rules. Its words are the factory's (`docs/factory/GLOSSARY.md`).
 - `infra/`: OpenTofu for production (DigitalOcean droplet, volume, reserved IP, firewall, Cloudflare DNS) and cloud-init. See `infra/README.md`.
 - `.github/workflows/`, `.github/factory/`: the software factory (agents that build, review, fix and

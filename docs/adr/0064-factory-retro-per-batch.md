@@ -1,6 +1,6 @@
 # 0064. Run a retrospective on each batch of factory tickets, from the trail its agents leave
 
-- **Status:** Accepted, amended by [ADR-0074](0074-batch-merges.md) (merging the batch closes the spec, not the retro)
+- **Status:** Accepted, amended by [ADR-0074](0074-batch-merges.md) (merging the batch closes the spec, not the retro) and [ADR-0098](0098-close-a-steps-docs-with-its-retro.md) (it also lists the docs the finished spec left stale)
 - **Date:** 2026-11-23
 
 ## Context
