@@ -5,7 +5,7 @@
 
 ## Context
 
-Phase 4 step 5d lets a user tailor an Application's resume or cover letter (its Fork, see
+Phase 4 step 8 lets a user tailor an Application's resume or cover letter (its Fork, see
 `GLOSSARY.md`) to the job's posting with AI: the AI proposes edits that echo the Job description's
 wording, and the user decides which to keep.
 

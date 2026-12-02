@@ -351,7 +351,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      progress, and notes of up to 10,000 characters per Round have no reason to travel there.
    - A design-system `Checkbox` (on Base UI's) ticks prep tasks. Creating a Skill from the task
      form's picker waits for a combobox.
-5. **Personas and documents**, in four batches:
+5. **Personas and documents**, in three batches:
    - ✅ **5a. Personas** (built 2026-11-26, [#252](https://github.com/brianpatterson/roundtable/issues/252); designed 2026-11-26; terms in `GLOSSARY.md`, no new ADR: it follows
      [ADR-0044](adr/0044-links-between-modules.md)):
      - **API, in personas:** a `personas` table shaped like `skills` (name up to 80 characters,
@@ -444,33 +444,34 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        or its Persona's draft with Tailor) while saved, and what was sent after.
      - **Later:** forking an older Version, updating a Fork onto a newer Version, and grouping by
        Version or Fork in analytics.
-   - **5d. AI Suggestions through a Connector** (designed 2026-12-02; terms in `GLOSSARY.md`;
-     [ADR-0096](adr/0096-ai-through-the-users-own-claude.md),
-     [ADR-0097](adr/0097-oauth-authorization-server-for-the-connector.md)). After the UX rework,
-     which the owner builds by hand, and before Analytics. The user's own Claude, not Roundtable,
-     does the AI work: Roundtable is a custom connector their plan pays for, and it holds no AI key.
-     - **By hand first:** a spike connecting claude.ai through a local tunnel, then identity's
-       OAuth server (`@better-auth/mcp`, `@better-auth/cimd`, its tables), the consent screen,
-       Connected apps with Disconnect on the account page, a `/privacy` page, and
-       `EVAL_RECORDS_USER_ID` (the one account whose Suggestions are kept with their text).
-     - **A factory Spec, filed once that's merged:** the Job description on an Application
-       (pasted text up to 20,000 characters, editable at any status, never fetched from the
-       job's link); Suggestions in personas, one quoted-passage replacement each with a reason, an
-       optional quote from the Job description and a new-claim flag, at most 10 pending on a
-       resume's Fork and 5 on a cover letter's, on saved Applications only and deleted by sending;
-       accept, accept all (skipping new claims unless asked and those that no longer fit), dismiss;
-       a text-free record of each decision for every user; and the Suggestions panel on the
-       Fork's page, with the count on the application page.
-     - **By hand last:** `modules/connector`, Effect's `McpServer` at `/mcp` mounted in
-       `server.ts`, with `list_applications`, `get_application` and `suggest`, the guidance as
-       tool descriptions, a prompt and a skill, and per-user limits (60 calls a minute, 30
-       `suggest` calls an hour).
-     - **Later:** evals from synthetic resumes and public postings, Suggestions from users who
-       bring an API key instead, and other users' text records only with their opt-in.
-6. **Analytics v1**: pass rate and average self-rating per interview type, with the count of
-   rounds behind each.
+6. **Analytics v1** (built after step 8 and the UX rework): pass rate and average self-rating per
+   interview type, with the count of rounds behind each.
 7. **Calendar**: an ICS feed to subscribe to from Google or Apple Calendar (its secret URL and
    revocation designed first), then a month grid if the agenda isn't enough.
+8. **AI Suggestions through a Connector** (designed 2026-12-02; terms in `GLOSSARY.md`;
+   [ADR-0096](adr/0096-ai-through-the-users-own-claude.md),
+   [ADR-0097](adr/0097-oauth-authorization-server-for-the-connector.md)). Numbered last but **built
+   before Analytics (step 6)**, after the UX rework the owner builds by hand. The user's own
+   Claude, not Roundtable, does the AI work: Roundtable is a custom connector their plan pays
+   for, and it holds no AI key.
+   - **By hand first:** a spike connecting claude.ai through a local tunnel, then identity's
+     OAuth server (`@better-auth/mcp`, `@better-auth/cimd`, its tables), the consent screen,
+     Connected apps with Disconnect on the account page, a `/privacy` page, and
+     `EVAL_RECORDS_USER_ID` (the one account whose Suggestions are kept with their text).
+   - **A factory Spec, filed once that's merged:** the Job description on an Application
+     (pasted text up to 20,000 characters, editable at any status, never fetched from the
+     job's link); Suggestions in personas, one quoted-passage replacement each with a reason, an
+     optional quote from the Job description and a new-claim flag, at most 10 pending on a
+     resume's Fork and 5 on a cover letter's, on saved Applications only and deleted by sending;
+     accept, accept all (skipping new claims unless asked and those that no longer fit), dismiss;
+     a text-free record of each decision for every user; and the Suggestions panel on the
+     Fork's page, with the count on the application page.
+   - **By hand last:** `modules/connector`, Effect's `McpServer` at `/mcp` mounted in
+     `server.ts`, with `list_applications`, `get_application` and `suggest`, the guidance as
+     tool descriptions, a prompt and a skill, and per-user limits (60 calls a minute, 30
+     `suggest` calls an hour).
+   - **Later:** evals from synthetic resumes and public postings, Suggestions from users who
+     bring an API key instead, and other users' text records only with their opt-in.
 
 ## What "ensuring quality" can mean
 
