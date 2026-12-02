@@ -81,7 +81,7 @@ reset() {
 # file, since a guard run inside $(…) can't set a variable here: `status` prints it.
 guard() {
   local code=0
-  GH=$work/gh ATTEMPT_SH=$work/attempt.sh DISPATCH_SH=$work/dispatch.sh GITHUB_REPOSITORY=o/r \
+  GH=$work/gh ATTEMPT_SH=$work/attempt.sh DISPATCH_SH=$work/dispatch.sh GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o \
     GITHUB_OUTPUT=$work/out "$here/executor-guard.sh" "$@" >"$work/log" 2>&1 || code=$?
   echo "$code" >"$work/status"
   cat "$work/out"
