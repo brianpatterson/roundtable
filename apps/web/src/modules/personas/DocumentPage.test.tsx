@@ -1,9 +1,10 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState, type ReactNode } from 'react';
 import { MAX_DOCUMENT_TEXT } from '@roundtable/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
+import { Button, SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { DocumentPage, documentKindName } from './index';
@@ -29,23 +30,68 @@ const newQueryClient = (appSnackbars: ReturnType<typeof createSnackbars>) =>
     defaultOptions: { queries: { retry: false } },
   });
 
-// Pass the last render's client to open the page again in the same app, with the same cache.
-const renderPage = (personaId: string, kind: string, reused?: QueryClient) => {
+// Pass the last render's client to open the page again in the same app, with the same cache, and
+// `ui` to show something of the test's own in the page's place. `leave` goes to another page of
+// the same app: the snackbars and the cache stay.
+const renderPage = (
+  personaId: string,
+  kind: string,
+  { queryClient: reused, ui }: { queryClient?: QueryClient; ui?: ReactNode } = {},
+) => {
   const appSnackbars = createSnackbars();
   const queryClient = reused ?? newQueryClient(appSnackbars);
 
-  const router = createTestRouter(<DocumentPage personaId={personaId} kind={kind} />, '/here');
-
-  const rendered = render(
-    <SnackbarProvider snackbars={appSnackbars}>
-      <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
-      </QueryClientProvider>
-    </SnackbarProvider>,
+  const router = createTestRouter(
+    ui ?? <DocumentPage personaId={personaId} kind={kind} />,
+    `/personas/${personaId}/documents/${kind}`,
   );
 
-  return { ...rendered, queryClient };
+  const app = (page: ReactNode) => (
+    <SnackbarProvider snackbars={appSnackbars}>
+      <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>
+    </SnackbarProvider>
+  );
+
+  const rendered = render(app(<TestRouterProvider router={router} />));
+
+  return {
+    ...rendered,
+    queryClient,
+    leave: () => rendered.rerender(app(<p>Another page</p>)),
+  };
 };
+
+// Holds an endpoint's answers until `release` is called.
+const hold = () => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return {
+    release,
+    override: async () => {
+      await held;
+
+      return undefined;
+    },
+  };
+};
+
+// The same page following the user from one Document to another, as the router keeps it mounted.
+function SwitchingDocuments({ personaId }: { readonly personaId: string }) {
+  const [kind, setKind] = useState('resume');
+
+  return (
+    <>
+      <DocumentPage personaId={personaId} kind={kind} />
+      <Button onClick={() => setKind(kind === 'resume' ? 'cover-letter' : 'resume')}>
+        Open the other Document
+      </Button>
+    </>
+  );
+}
 
 const editor = (name = 'Resume') => screen.findByRole('textbox', { name });
 
@@ -66,10 +112,35 @@ describe('DocumentPage: not found', () => {
     renderPage(id(), kind);
 
     expect(await screen.findByRole('heading', { name: 'Document not found' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Back to my personas' }).getAttribute('href')).toBe(
-      '/personas',
-    );
+    const back = screen.getByRole('link', { name: 'Back to my personas' });
+
+    expect(back.getAttribute('href')).toBe('/personas');
+    // The page is under /personas, but isn't the Personas page itself.
+    expect(back.getAttribute('aria-current')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it.each([
+    ['an unknown kind', () => fake.seedPersona().id, 'portfolio'],
+    ['a malformed id', () => 'not-an-id', 'resume'],
+  ])('asks the API for no draft for %s', async (_, id, kind) => {
+    renderPage(id(), kind);
+
+    await screen.findByRole('heading', { name: 'Document not found' });
+    await waitFor(() => expect(fake.received('personas.list')).toHaveLength(1));
+    expect(fake.received('documents.get')).toEqual([]);
+  });
+
+  it('says the Document is not found once the Personas lack it, without waiting for the draft', async () => {
+    fake.seedPersona();
+
+    const draft = hold();
+
+    fake.on('documents.get', draft.override);
+    renderPage(MISSING_ID, 'resume');
+
+    expect(await screen.findByRole('heading', { name: 'Document not found' })).toBeDefined();
+    draft.release();
   });
 
   it('says the Document is not found when the API doesn’t find the Persona', async () => {
@@ -111,6 +182,35 @@ describe('DocumentPage: the Document', () => {
     expect(field.getAttribute('maxLength')).toBe(String(MAX_DOCUMENT_TEXT));
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
     expect(within(preview()).getByText('Analyst.')).toBeDefined();
+  });
+
+  it('opens the Document of the Persona in the URL, not another of the user’s', async () => {
+    fake.seedPersona({ name: 'Analyst' });
+
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    renderPage(persona.id, 'resume');
+    await editor();
+
+    expect(screen.getByRole('heading', { name: 'Resume · Backend engineer' })).toBeDefined();
+  });
+
+  it('shows each Document’s own draft as the user goes from one to another and back', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'My resume');
+    fake.seedDocument(persona.id, 'cover-letter', 'My cover letter');
+    renderPage(persona.id, 'resume', { ui: <SwitchingDocuments personaId={persona.id} /> });
+
+    const other = async () =>
+      userEvent.click(screen.getByRole('button', { name: 'Open the other Document' }));
+
+    expect(await editor()).toHaveProperty('value', 'My resume');
+    await other();
+    expect(await editor('Cover letter')).toHaveProperty('value', 'My cover letter');
+    // Back to a Document already loaded, so its editor opens at once.
+    await other();
+    expect(await editor()).toHaveProperty('value', 'My resume');
   });
 
   it('opens a cover letter by its name', async () => {
@@ -213,6 +313,21 @@ describe('DocumentPage: autosave', () => {
     expect(field).toHaveProperty('value', 'Ada');
     expect(saveStatus().textContent).toBe('Not saved');
   });
+
+  it('shows no snackbar when a save fails because the session ended', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    // The shell signs the user out on a 401; the page has nothing to add.
+    fake.endSession();
+    await userEvent.type(field, 'Ada');
+
+    await waitFor(() => expect(saveStatus().textContent).toBe('Not saved'), SAVED);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('DocumentPage: changed elsewhere', () => {
@@ -229,7 +344,9 @@ describe('DocumentPage: changed elsewhere', () => {
 
     const alert = await screen.findByRole('alert', {}, SAVED);
 
-    expect(alert.textContent).toContain('changed in another tab or device');
+    expect(alert.textContent).toBe(
+      "This resume changed in another tab or device, so it isn't saved here. Reload to see the latest: your edit here will be discarded. Reload",
+    );
     expect(screen.queryByText('Something went wrong. Please try again.')).toBeNull();
 
     await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
@@ -263,6 +380,52 @@ describe('DocumentPage: changed elsewhere', () => {
     expect(alert.textContent).toContain('changed in another tab or device');
     expect(field).toHaveProperty('value', 'Mine');
   });
+
+  it('reads the latest draft once however often Reload is pressed while it waits', async () => {
+    const persona = fake.seedPersona();
+    const { queryClient } = renderPage(persona.id, 'resume');
+    const field = await editor();
+
+    fake.seedDocument(persona.id, 'resume', 'From the other tab');
+    await userEvent.type(field, 'Mine');
+
+    const alert = await screen.findByRole('alert', {}, SAVED);
+    const reload = within(alert).getByRole('button', { name: 'Reload' });
+    const latest = hold();
+
+    fake.on('documents.get', latest.override);
+    await userEvent.click(reload);
+    await userEvent.click(reload);
+    latest.release();
+
+    await waitFor(() => expect(field).toHaveProperty('value', 'From the other tab'));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    // Once as the page opened, once for Reload.
+    expect(fake.received('documents.get')).toHaveLength(2);
+  });
+
+  it('keeps the latest draft, and says nothing, when the user leaves before Reload lands', async () => {
+    const persona = fake.seedPersona();
+    const { queryClient, leave } = renderPage(persona.id, 'resume');
+    const field = await editor();
+
+    fake.seedDocument(persona.id, 'resume', 'From the other tab');
+    await userEvent.type(field, 'Mine');
+
+    const alert = await screen.findByRole('alert', {}, SAVED);
+    const latest = hold();
+
+    fake.on('documents.get', latest.override);
+    await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
+    leave();
+    latest.release();
+
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(queryClient.getQueryData(documentQueryKey(persona.id, 'resume'))).toMatchObject({
+      text: 'From the other tab',
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('DocumentPage: leaving', () => {
@@ -293,7 +456,7 @@ describe('DocumentPage: leaving', () => {
     unmount();
     await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
 
-    renderPage(persona.id, 'resume', queryClient);
+    renderPage(persona.id, 'resume', { queryClient });
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
 
@@ -319,7 +482,23 @@ describe('DocumentPage: leaving', () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     document.dispatchEvent(new Event('visibilitychange'));
 
-    await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+    // Well before autosave's pause of a second would have sent it.
+    await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1), {
+      timeout: 500,
+    });
+  });
+
+  it('waits for the pause as usual when the tab is shown again', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+    await userEvent.type(await editor(), 'Ada');
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(fake.received('documents.put')).toEqual([]);
+    await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
   });
 
   it('asks before the tab closes with an unsaved change, and not once it’s saved', async () => {
@@ -433,6 +612,66 @@ describe('DocumentPage: Versions', () => {
         .filter((e) => e === 'documents.put' || e === 'documents.createVersion'),
     ).toEqual(['documents.put', 'documents.createVersion']);
     expect(screen.getByRole('textbox', { name: 'Label (optional)' })).toHaveProperty('value', '');
+  });
+
+  it('asks again for the Versions only, not the Personas or the draft', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'First');
+    renderPage(persona.id, 'resume');
+    await screen.findByText('No versions yet.');
+
+    const asked = () => ({
+      personas: fake.received('personas.list').length,
+      draft: fake.received('documents.get').length,
+    });
+
+    const before = asked();
+
+    await userEvent.click(saveVersion());
+
+    expect(await screen.findByText('Saved as v1')).toBeDefined();
+    expect(await historyLinks()).toHaveLength(1);
+    expect(asked()).toEqual(before);
+  });
+
+  it('saves without the browser sending the form itself, which would reload the page', async () => {
+    const submits: boolean[] = [];
+    const onSubmit = (e: Event) => submits.push(e.defaultPrevented);
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'First');
+    document.addEventListener('submit', onSubmit);
+
+    try {
+      renderPage(persona.id, 'resume');
+      await screen.findByText('No versions yet.');
+      await userEvent.click(saveVersion());
+      expect(await screen.findByText('Saved as v1')).toBeDefined();
+    } finally {
+      document.removeEventListener('submit', onSubmit);
+    }
+
+    expect(submits).toEqual([true]);
+  });
+
+  it('saves one Version however often Save version is pressed while it waits', async () => {
+    const persona = fake.seedPersona();
+    const created = hold();
+
+    fake.seedDocument(persona.id, 'resume', 'First');
+    fake.on('documents.createVersion', created.override);
+
+    const { queryClient } = renderPage(persona.id, 'resume');
+
+    await screen.findByText('No versions yet.');
+    await userEvent.click(saveVersion());
+    await userEvent.click(saveVersion());
+    created.release();
+
+    expect(await screen.findByText('Saved as v1')).toBeDefined();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(fake.received('documents.createVersion')).toHaveLength(1);
   });
 
   it('sends no label when it’s left blank', async () => {
