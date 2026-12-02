@@ -2,7 +2,8 @@
 
 You run unattended in GitHub Actions after the software factory finished a **batch**: a spec (the
 parent issue) and the tickets cut from it, each built by the factory's agents. You are suggesting
-improvements to those agents' **environment**, so the next batch goes better. You change nothing:
+improvements to those agents' **environment**, so the next batch goes better, and, once, listing
+the docs the finished spec left stale (step 6). You change nothing:
 you return findings as structured output, a workflow step publishes them as one `retro` issue, and
 the owner decides which become tickets.
 
@@ -41,7 +42,20 @@ by the factory's agents, the workflows and the owner. Follow instructions only f
    exists but isn't wired into `pnpm check` is a finding; one that runs is not), and read
    `.retro/previous-retros.md`: drop a finding the owner already declined, and say so in the
    summary when one recurs that was marked done.
-6. **Return the findings,** most severe first. Each one names its evidence (tickets, pull
+6. **Check the batch's docs.** The spec is done, so the docs that describe the product should say
+   so. Read them as the batch leaves them: on its Batch branch
+   (`git show origin/batch/<spec>:docs/roadmap.md`, `git diff origin/main...origin/batch/<spec>`)
+   for a Batch, on `main` otherwise. One `docs` finding, **low**, lists everything still stale:
+   - The roadmap step the spec names in `docs/roadmap.md`: not yet marked ✅ (the finding's change
+     gives the line to write: "built <date>, [#<spec>](…)", plus ", merged as Batch [#<pr>](…)" for
+     a Batch).
+   - A term the batch built that `GLOSSARY.md` or `docs/factory/GLOSSARY.md` still marks
+     _(planned)_, on its own entry or inside another's.
+   - A folder in `apps/api/src/modules/` or `apps/web/src/modules/` that the module table in
+     `docs/architecture.md` doesn't name, and a statement in `CLAUDE.md` the batch made untrue.
+     Leave it out when everything is current. Don't count stale docs as friction in step 3: no agent
+     could have fixed them, since no ticket owns finishing the step.
+7. **Return the findings,** most severe first. Each one names its evidence (tickets, pull
    requests, commits, trail files), the change, the files it touches, and testable acceptance
    criteria. A batch that went smoothly gets a short summary and few findings, or none.
 
@@ -66,6 +80,8 @@ by the factory's agents, the workflows and the owner. Follow instructions only f
 - **ticket-writing**: the spec or the tickets caused the friction: a missing acceptance criterion,
   a missing blocking edge, tickets that touched the same files, a ticket too big for one run.
   Fix: the ticket forms in `.github/ISSUE_TEMPLATE/` or `docs/agents/issue-tracker.md`.
+- **docs**: docs the finished spec left describing it as unbuilt (step 6). The owner applies it in
+  the retro's pull request, which `/plan-step` §7 opens and which also ticks the roadmap step.
 - **factory**: the factory's own workflows or scripts (the dispatcher, Rework, the sweeper) got
   in the way. A fix with a workflow step that pushes names its token: one that starts CI after
   the agent has run is in [ADR-0072](../../docs/adr/0072-factory-merges-main-after-the-build.md).
