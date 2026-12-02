@@ -123,7 +123,21 @@ the owner always merges.
    **blocking**, even when it passes: the user would be reading the library (retro #180).
 
 Also note real bugs you find on the way, with the input that triggers them. Skip style
-preferences the linters don't enforce.
+preferences the linters don't enforce; at most, they're nits.
+
+## Pull requests that design work
+
+A pull request that adds or changes a spec, an ADR or tickets, and little or no code, still
+decides what gets built: the implementer builds what it says, and disputes a later finding that
+contradicts its ticket ([ADR-0101](../../docs/adr/0101-review-findings-get-fixed.md)). So review
+the design as if it were built. For each finding, ask: **if a ticket built exactly what this
+says, would that code's review mark it blocking?** If so, it's **blocking** here too, even though
+no code has it yet: an endpoint without the `Authorization` middleware, a query that doesn't
+filter on `CurrentUser`, an acceptance criterion with no cross-user test, a migration that breaks
+the previous release, a foreign key into another module, a secret in a URL, any OWASP finding
+below that isn't clearly theoretical. "No code creates the vulnerability yet" is never a reason
+for minor. A design that only leaves room for a mistake, without telling anyone to make it, is
+**minor**; wording is a **nit**.
 
 ## Security: the OWASP Top 10:2025, as they apply here
 
@@ -203,8 +217,19 @@ the full name, never the number alone: the owner reads these to learn the list.
 ## Your answer
 
 Return the structured output: `blocking` is the number of **blocking** findings, and `review` is
-Markdown for the pull request. A blocking finding is one that must be fixed before the owner
-merges; anything that can wait is minor. You don't choose the verdict: any blocking finding makes
+Markdown for the pull request. Each finding has one of three severities
+([ADR-0101](../../docs/adr/0101-review-findings-get-fixed.md)):
+
+- **blocking**: must be fixed before the owner merges.
+- **minor**: should be fixed, but needn't hold up the merge. These get fixed: by a rework pass on
+  the factory's pull requests, by the owner's Auto-fix on theirs, and whatever is still open when
+  the pull request merges is filed as a follow-up ticket. So a minor finding is a real change you'd
+  ask for, not a remark.
+- **nit**: optional, take it or leave it (a name, a word, an order). Nothing fixes nits on its own
+  and no ticket is filed for them. When you can't say what goes wrong if it's left as it is, it's
+  a nit.
+
+You don't choose the verdict: any blocking finding makes
 it "changes needed" and starts a rework, none makes it "ready" (ADR-0053). The script that posts
 your review also counts the findings marked **blocking** and uses the larger number, so a count
 lower than your markers can't make the review ready. The review:
@@ -213,7 +238,7 @@ lower than your markers can't make the review ready. The review:
 - **Acceptance criteria**: one line per criterion, with the test that covers it, or "not
   covered". Without a ticket, title it **What it claims** and list the description's claims.
 - **Findings**, a numbered list, most important first, each item starting with its severity
-  (`1. **blocking**:` or `1. **minor**:`), then `file:line` (paths as in the repository, not
+  (`1. **blocking**:`, `1. **minor**:` or `1. **nit**:`), then `file:line` (paths as in the repository, not
   `./pr/`), what's wrong, and what would fix it. Write "None." if there are none. A finding is
   something this pull request should change.
 - **Follow-ups**: what you found that this pull request shouldn't change, because the ticket rules

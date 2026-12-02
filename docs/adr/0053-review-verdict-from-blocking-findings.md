@@ -1,6 +1,6 @@
 # 0053. Derive the review's verdict from its blocking findings
 
-- **Status:** Accepted
+- **Status:** Accepted; the minor findings it leaves for the owner are amended by [ADR-0101](0101-review-findings-get-fixed.md), which follows them up (Auto-fix, then a ticket at merge) and stops counting nits
 - **Date:** 2026-11-22
 
 ## Context

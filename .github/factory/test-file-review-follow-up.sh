@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Checks which minor findings a merged pull request's review files as a follow-up ticket
+# (ADR-0101), against a stand-in gh that answers from canned comments and issues and logs every
+# call that changes something. Run from anywhere: .github/factory/test-file-review-follow-up.sh
+# shellcheck source=.github/factory/testlib.sh
+. "$(dirname "$0")/testlib.sh"
+
+fake_gh <<'ROUTES'
+  "api repos/o/r/issues/5/comments"*) answer comments.json ;;
+  "issue list -R o/r --label review-follow-up"*) answer issues.json ;;
+ROUTES
+
+head=2222222bbbb
+review() { # review <sha> <findings...>: a review comment of commit <sha>
+  local sha=$1
+  shift
+  printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\nWhat it does.\n\n**Findings**\n%s\n\n**Follow-ups**\n- **Split it**: `c.ts:3` a follow-up, not a finding.\n\n**OWASP Top 10**\n- A01 - Broken Access Control: nothing found.\n\n<sub>Commit %s, reviewed by the factory'"'"'s reviewer agent (ADR-0026). It never approves; the owner merges.</sub>\n' \
+    "$(printf '%s\n' "$@")" "$sha"
+}
+comment() { jq -nc --arg b "$1" --arg u "${2:-github-actions[bot]}" '{user: {login: $u}, body: $b}'; }
+
+# run <name> <issues JSON> [comment JSON...]: runs the script on merged #5 at $head.
+run() {
+  CASE="$work/$1"
+  mkdir -p "$CASE"
+  : >"$CASE/calls"
+  printf '%s\n' "$2" >"$CASE/issues.json"
+  shift 2
+  jq -s . <<<"${*:-}" >"$CASE/comments.json"
+  out=$(GH_FIXTURES=$CASE GH=$work/gh GITHUB_REPOSITORY=o/r PR=5 SHA=$head "$here/file-review-follow-up.sh") ||
+    fail "$CASE: the script exited $?"
+  calls=$(cat "$CASE/calls")
+}
+created() { grep -c '^issue create' <<<"$calls" || true; }
+
+run minor '[]' "$(comment "$(review "$head" \
+  '1. **blocking**: `a.ts:1` the owner merged over this.' \
+  '2. **minor**: `b.ts:2` leaks a timer.' \
+  '   Clear it in the cleanup.' \
+  '3. **nit**: `c.ts:3` reads better as `count`.' \
+  '4. **minor**: A09 - Security Logging and Alerting Failures: `d.ts:4` logs the email.')")"
+expect "one ticket" 1 "$(created)"
+expect_in "titled after the pull request" "$calls" "--title Review follow-ups from #5 --label review-follow-up --body"
+expect_in "the first minor finding, renumbered, with its continuation" "$calls" $'1. **minor**: `b.ts:2` leaks a timer.\n   Clear it in the cleanup.'
+expect_in "the second minor finding, renumbered" "$calls" $'2. **minor**: A09 - Security Logging and Alerting Failures: `d.ts:4` logs the email.'
+case "$calls" in *"a.ts:1"* | *"c.ts:3"*) fail "blocking findings and nits aren't filed: [$calls]" ;; esac
+case "$calls" in *"--label ready"*) fail "the ticket waits for the owner's ready label: [$calls]" ;; esac
+expect_in "it names the commit" "$calls" "(commit 2222222)"
+
+run none '[]' "$(comment "$(review "$head" '1. **nit**: `c.ts:3` x.')")"
+expect "nits alone file nothing" 0 "$(created)"
+
+run stale '[]' "$(comment "$(review 1111111aaaa '1. **minor**: `b.ts:2` x.')")"
+expect "a review of an earlier commit files nothing" 0 "$(created)"
+
+run unreviewed '[]'
+expect "no review files nothing" 0 "$(created)"
+
+run lookalike '[]' "$(comment "$(review "$head" '1. **minor**: `b.ts:2` x.')" someone)"
+expect "someone else's lookalike review files nothing" 0 "$(created)"
+
+run again '[{"number": 40, "title": "Review follow-ups from #5"}]' "$(comment "$(review "$head" '1. **minor**: `b.ts:2` x.')")"
+expect "a rerun files nothing twice" 0 "$(created)"
+expect_in "it says where they are" "$out" "#40"
+
+run other-pr '[{"number": 41, "title": "Review follow-ups from #50"}]' "$(comment "$(review "$head" '1. **minor**: `b.ts:2` x.')")"
+expect "another pull request's ticket doesn't count" 1 "$(created)"
+
+finish "All review follow-up cases pass."

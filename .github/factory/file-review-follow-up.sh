@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Files the minor findings a merged pull request's factory review still lists as one follow-up
+# ticket, so none is lost after the merge (ADR-0101). Rework's minor pass fixes the first ones on
+# the factory's pull requests (ADR-0053), and Auto-fix those on the owner's (post-review.sh); what
+# is left when it merges comes here. Nits are optional and never filed; blocking findings the owner
+# merged over were the owner's call.
+#
+# The ticket gets the `review-follow-up` label, not `ready`: the review is a model's text about the
+# pull request's code, so the owner reads it and labels it `ready` before the factory builds it.
+#
+#   GITHUB_REPOSITORY  owner/name
+#   PR, SHA            the merged pull request and its head commit
+#   DRY_RUN            true prints the ticket and files nothing
+#   GH                 overrides gh (tests)
+#
+# Only a review of the head commit counts: a review of an earlier one may list findings a later
+# push fixed. One ticket per pull request, however often this runs.
+set -euo pipefail
+
+GH=${GH:-gh}
+: "${GITHUB_REPOSITORY:?}" "${PR:?}" "${SHA:?}"
+repo=$GITHUB_REPOSITORY
+marker='<!-- factory-review -->'
+title="Review follow-ups from #$PR"
+
+# The review is the first of the workflow's comments that opens with the marker (post-review.sh,
+# merge-gates.sh): anyone can comment on a pull request in a public repository.
+review=$("$GH" api "repos/$repo/issues/$PR/comments" --paginate \
+  --jq '.[] | select(.user.login == "github-actions[bot]") | {body}' |
+  jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .body // empty')
+[ -n "$review" ] || { echo "#$PR has no factory review: nothing to file."; exit 0; }
+case "$review" in
+  *"<sub>Commit $SHA,"*) ;;
+  *) echo "#$PR's review is of an earlier commit than $SHA: its findings may be fixed. Nothing filed."; exit 0 ;;
+esac
+
+# The minor findings, each with the lines that continue it, from the **Findings** list only (not
+# **Follow-ups** or **OWASP Top 10**), renumbered.
+findings=$(awk '
+  /^\*\*Findings\*\*/ { inside = 1; next }
+  inside && (/^\*\*[A-Z]/ || /^#/) { inside = 0 }
+  !inside { next }
+  /^[[:space:]]*([0-9]+\.|[-*]) \*\*(blocking|minor|nit)\*\*/ {
+    keep = ($0 ~ /\*\*minor\*\*/)
+    if (keep) { n++; sub(/^[[:space:]]*([0-9]+\.|[-*]) /, ""); print n ". " $0 }
+    next
+  }
+  /^[^[:space:]]/ { keep = 0 }
+  keep && /[^[:space:]]/ { print }
+' <<<"$review")
+[ -n "$findings" ] || { echo "#$PR's review lists no minor findings: nothing to file."; exit 0; }
+
+# A rerun files nothing twice. Before the first ticket the label doesn't exist yet, and the list
+# is empty.
+existing=$("$GH" issue list -R "$repo" --label review-follow-up --state all --limit 1000 --json number,title)
+filed=$(jq -r --arg t "$title" '[.[] | select(.title == $t) | .number] | first // empty' <<<"$existing")
+[ -z "$filed" ] || { echo "#$PR's follow-ups are already #$filed."; exit 0; }
+
+# shellcheck disable=SC2016 # backticks are Markdown
+body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) still listed these minor findings when it merged. Each is a change the reviewer asked for that needn'"'"'t have held up the merge ([ADR-0101](%s/%s/blob/main/docs/adr/0101-review-findings-get-fixed.md)). Paths and lines are as of that commit: the code may have moved.\n\n### Findings\n\n%s\n\n### Acceptance criteria\n\n- Given each finding above, then the change it asks for is made, or the pull request says why the finding is wrong, with `file:line`, as a rework would.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the findings name.\n\n### Out of scope\n\nAnything the findings don'"'"'t name.\n\n### Docs impact\n\nWhat the findings name, if any.\n\n<sub>Filed when #%s merged (ADR-0101). The findings are the reviewer agent'"'"'s, so read them first: label this `ready` to have the factory build it, or close it as not planned.</sub>\n' \
+  "$PR" "${SHA:0:7}" "${GITHUB_SERVER_URL:-https://github.com}" "$repo" "$findings" "$PR")
+
+if [ "${DRY_RUN:-}" = true ]; then
+  printf '%s\n\n%s\n' "$title" "$body"
+  exit 0
+fi
+"$GH" label create review-follow-up -R "$repo" --force --color C5DEF5 \
+  --description "Minor findings still open when a pull request merged (ADR-0101)" >/dev/null
+"$GH" issue create -R "$repo" --title "$title" --label review-follow-up --body "$body"

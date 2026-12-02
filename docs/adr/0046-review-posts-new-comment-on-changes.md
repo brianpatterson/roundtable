@@ -1,6 +1,6 @@
 # 0046. Post a short new comment when a re-review asks for changes
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [ADR-0101](0101-review-findings-get-fixed.md), which also posts the short comment for a ready review with minor findings on the owner's pull requests
 - **Date:** 2026-11-21
 
 ## Context

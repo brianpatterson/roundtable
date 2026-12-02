@@ -702,7 +702,8 @@ jobs:
         run: '"$RUNNER_TEMP/flag-suspicious.sh"'
 
       # One review comment per pull request, updated in place on every new commit, plus a short new
-      # comment when a re-review asks for changes, which Auto-fix can see (ADR-0046). The script
+      # comment when a re-review asks for changes, which Auto-fix can see (ADR-0046), or, on the
+      # owner's own pull requests, when a ready review has minor findings (ADR-0101). The script
       # sets the verdict from the blocking findings, not the reviewer (ADR-0053).
       - name: Post the review
         id: post
@@ -713,6 +714,9 @@ jobs:
         run: |
           # Never publish what looks like a credential (ADR-0029).
           "$RUNNER_TEMP/guard-secrets.sh" <<<"$RESULT" || exit 1
+          # Rework's minor pass takes the factory's own pull requests' minor findings (ADR-0053).
+          FACTORY=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json labels --jq 'any(.labels[]; .name == "factory")')
+          export FACTORY
           "$RUNNER_TEMP/post-review.sh"
 
       # What the Rework workflow reads to decide whether to run (ADR-0037): the pull request, the

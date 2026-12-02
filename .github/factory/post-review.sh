@@ -10,17 +10,26 @@
 # A first review needs none (it's a new comment already), nor does a repeat of the same verdict on
 # the same commit (a `review` label re-run).
 #
+# On the owner's own pull requests (not FACTORY), a `ready` review with minor findings also posts
+# a short new comment, marked `<!-- factory-review-minor -->`, so Auto-fix fixes them too
+# (ADR-0101); on the factory's, Rework's minor pass does. Only once in a row: when the review it
+# replaces was already ready with minor findings, Auto-fix has had its pass, and what's left is
+# filed as a follow-up ticket when the pull request merges (file-review-follow-up.sh). A first
+# review with minor findings gets one too, so the comment Auto-fix sees says there's work.
+#
 #   GITHUB_REPOSITORY  owner/name
 #   PR, SHA            the pull request and the commit reviewed
 #   RESULT             the reviewer's structured output: {blocking: <number>, review}
 #   GITHUB_OUTPUT      where the verdict and the number of minor findings are written
 #                      (`verdict=ready|changes`, `minor=<number>`), when set
+#   FACTORY            true on the factory's own pull requests (labeled `factory`): no minor comment
 #   GH                 overrides gh (tests)
 #
 # The reviewer doesn't choose the verdict (ADR-0053): any blocking finding means changes. It counts
 # its blocking findings, and this script also counts the findings the review marks **blocking**
 # (`1. **blocking**:`) and takes the larger, so a miscount can't turn a blocker into "ready".
-# The minor findings (`1. **minor**:`) are counted for Rework's one minor pass (ADR-0053).
+# The minor findings (`1. **minor**:`) are counted for Rework's one minor pass (ADR-0053). Nits
+# (`1. **nit**:`) are optional and never counted (ADR-0101).
 #
 # The caller has already passed RESULT through guard-secrets.sh.
 set -euo pipefail
@@ -31,7 +40,8 @@ repo=$GITHUB_REPOSITORY
 reported=$(jq -r '.blocking | select(type == "number" and . >= 0 and . == floor)' <<<"$RESULT")
 [ -n "$reported" ] || { echo "::error::The reviewer returned no count of blocking findings." >&2; exit 1; }
 review=$(jq -r '.review | select(type == "string")' <<<"$RESULT")
-finding() { grep -cE '^[[:space:]]*([0-9]+\.|[-*]) \*\*'"$1"'\*\*' <<<"$review" || true; }
+# finding <severity> [text]: how many findings of that severity the review (or the text) lists.
+finding() { grep -cE '^[[:space:]]*([0-9]+\.|[-*]) \*\*'"$1"'\*\*' <<<"${2-$review}" || true; }
 marked=$(finding blocking)
 minor=$(finding minor)
 blocking=$((reported > marked ? reported : marked))
@@ -45,6 +55,7 @@ fi
 
 marker='<!-- factory-review -->'
 nudge_marker='<!-- factory-review-changes -->'
+minor_marker='<!-- factory-review-minor -->'
 body=$(printf '%s\n### Factory review: %s\n\n%s\n\n<sub>Commit %s, reviewed by the factory'"'"'s reviewer agent (ADR-0026). It never approves; the owner merges.</sub>\n' \
   "$marker" "$heading" "$review" "$SHA")
 
@@ -55,10 +66,25 @@ comments=$("$GH" api "repos/$repo/issues/$PR/comments" --paginate \
 # (merge-gates.sh), so a later comment that opens with the marker never takes its place.
 existing=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .id // empty' <<<"$comments")
 previous=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .body // empty' <<<"$comments")
-nudges=$(jq -r --arg m "$nudge_marker" 'select(.body | startswith($m)) | .id' <<<"$comments")
+nudges=$(jq -r --arg m "$nudge_marker" --arg n "$minor_marker" 'select(.body | startswith($m) or startswith($n)) | .id' <<<"$comments")
+
+# The short comment for minor findings on the owner's pull request (ADR-0101), unless the review
+# this one replaces was already ready with minor findings: one Auto-fix pass in a row.
+minor_nudge() {
+  [ "$verdict" = ready ] && [ "$minor" -gt 0 ] && [ "${FACTORY:-}" != true ] || return 0
+  case "$previous" in
+    "$marker"$'\n'"### Factory review: ✅ Ready for you"*)
+      [ "$(finding minor "$previous")" -eq 0 ] || return 0 ;;
+  esac
+  local link="${GITHUB_SERVER_URL:-https://github.com}/$repo/pull/$PR"
+  [ -z "$existing" ] || link="$link#issuecomment-$existing"
+  "$GH" pr comment "$PR" -R "$repo" --body "$(printf '%s\nReviewed %s: ✅ ready, with %s minor finding(s) to fix before merging. See [the factory review](%s). Whatever is still open when this merges is filed as a follow-up ticket.\n' \
+    "$minor_marker" "${SHA:0:7}" "$minor" "$link")"
+}
 
 if [ -z "$existing" ]; then
   "$GH" pr comment "$PR" -R "$repo" --body "$body"
+  minor_nudge
   exit 0
 fi
 
@@ -79,3 +105,4 @@ if [ "$verdict" = changes ]; then
   "$GH" pr comment "$PR" -R "$repo" --body "$(printf '%s\nRe-reviewed %s: ✋ changes needed. See [the factory review](%s).\n' \
     "$nudge_marker" "${SHA:0:7}" "$link")"
 fi
+minor_nudge
