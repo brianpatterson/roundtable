@@ -1,11 +1,11 @@
-# 0099. Put the UI's text in i18next message catalogs, with Fantasy as a variant of a language
+# 0100. Put the UI's text in i18next message catalogs, with Fantasy as a variant of a language
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
 
 ## Context
 
-The Fantasy Theme (ADR-0098) renames a few terms in the UI: the Agenda becomes the Adventure Log,
+The Fantasy Theme (ADR-0099) renames a few terms in the UI: the Agenda becomes the Adventure Log,
 an Application a Quest, a Round a Trial, Prep Training. The code, the tests and `GLOSSARY.md` keep
 the plain words. Localizing into a few languages is also likely later. Today every string is
 written inline in the components.

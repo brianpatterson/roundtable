@@ -1,4 +1,4 @@
-# 0098. Make Theme (Fantasy, Corporate) and Mode (light, dark, system) separate axes
+# 0099. Make Theme (Fantasy, Corporate) and Mode (light, dark, system) separate axes
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
@@ -52,6 +52,6 @@ This amends ADR-0024's **Themes** bullet; the rest of ADR-0024 stands.
   scan run all four.
 - Changing Theme writes to the server, so it can fail; the cached value means a failure shows the
   wrong Theme on the next device, not a broken page.
-- Adding a Theme is a token file, a catalog of labels (ADR-0099) and art, not a component change.
+- Adding a Theme is a token file, a catalog of labels (ADR-0100) and art, not a component change.
 - Revisit if a Theme ever needs different components or layout: that is a different design
   language, not a Theme.

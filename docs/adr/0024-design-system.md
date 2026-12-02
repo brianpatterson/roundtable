@@ -1,6 +1,6 @@
 # 0024. Build our own Material-style design system on Base UI and CSS Modules
 
-- **Status:** Accepted, amended by [ADR-0098](0098-theme-and-mode-are-separate-axes.md) (Theme and Mode are separate axes)
+- **Status:** Accepted, amended by [ADR-0099](0099-theme-and-mode-are-separate-axes.md) (Theme and Mode are separate axes)
 - **Date:** 2026-11-15
 
 ## Context

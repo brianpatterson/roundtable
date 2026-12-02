@@ -11,7 +11,7 @@ Each phase ends in something running. Bigger decisions get an ADR when they're m
 Better Auth with email/password, GitHub and Google, and per-user data isolation.
 [ADR-0011](adr/0011-authentication.md).
 
-## Phase 2: Production on a single VPS 🏗️
+## Phase 2: Production on a single VPS ✅
 
 Decided: DigitalOcean (ADR-0013, superseding Hetzner in ADR-0012), a domain on Cloudflare DNS, OpenTofu with cloud-init, Cloudflare R2 for off-site storage. The rest of the details go
 in a hosting ADR when built.
@@ -44,7 +44,7 @@ in a hosting ADR when built.
 Cost: $6/month droplet + ~$1 volume + $0 R2 (free tier) + $0 Resend (free tier, 3,000 emails a
 month) + $0 Better Stack and Sentry (free tiers) ≈ **$7/month**, plus the domain.
 
-## Next: the API on Effect
+## The API on Effect ✅
 
 Decided in [ADR-0022](adr/0022-effect-for-the-api.md), with the evidence in the
 [spike findings](research/2026-11-effect-spike.md). Each step is its own PR, keeps `pnpm check`
@@ -293,7 +293,7 @@ Building blocks, in order:
       history of the factory's past tickets, bounded by a dispatch budget, and turned on with
       one repository variable that also turns it off ([ADR-0075](adr/0075-factory-conductor.md)).
       Batch branches come after, as one more executor.
-    - **Batch branches** (designed 2026-11-28, [ADR-0082](adr/0082-batch-branches-through-the-conductor.md)):
+    - ✅ **Batch branches** (on since 2026-11-30; designed 2026-11-28, [ADR-0082](adr/0082-batch-branches-through-the-conductor.md)):
       Batches become Conductor Work items, and `batch-merge.yml` is their Executor: it opens the
       batch branch, merges each `reviewed` Ticket through its own gates, merges `main` in (a
       conflict goes to the Owner), and opens the batch pull request. A `batch/**` ruleset only
@@ -315,8 +315,8 @@ Building blocks, in order:
 ## The UX rework
 
 Designed 2026-12-02. A new layout, creation in dialogs, and two Themes, Fantasy and Corporate, each
-in light and dark ([ADR-0098](adr/0098-theme-and-mode-are-separate-axes.md)), with the UI's text in
-message catalogs ([ADR-0099](adr/0099-ui-text-in-message-catalogs.md)). The words are in
+in light and dark ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md)), with the UI's text in
+message catalogs ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)). The words are in
 [`GLOSSARY.md`](../GLOSSARY.md) (Theme, Mode, and the _Fantasy:_ labels). It pauses Phase 4 after
 step 5: Analytics (step 6) waits for it, as does the AI Suggestions step designed in #433. Each step leaves a working app:
 
@@ -383,7 +383,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      progress, and notes of up to 10,000 characters per Round have no reason to travel there.
    - A design-system `Checkbox` (on Base UI's) ticks prep tasks. Creating a Skill from the task
      form's picker waits for a combobox.
-5. **Personas and documents**, in three batches:
+5. ✅ **Personas and documents**, in three batches:
    - ✅ **5a. Personas** (built 2026-11-26, [#252](https://github.com/brianpatterson/roundtable/issues/252); designed 2026-11-26; terms in `GLOSSARY.md`, no new ADR: it follows
      [ADR-0044](adr/0044-links-between-modules.md)):
      - **API, in personas:** a `personas` table shaped like `skills` (name up to 80 characters,
@@ -439,7 +439,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        `img-src` allows any `https:` image and a Document must load nothing from elsewhere
        (ADR-0081). It sets its output with `dangerouslySetInnerHTML`, which is safe only
        because of that configuration, kept in that one place.
-   - **5c. Forks and Comparisons** (designed 2026-12-01; terms in `GLOSSARY.md`; storage and
+   - ✅ **5c. Forks and Comparisons** (built 2026-12-01, [#404](https://github.com/brianpatterson/roundtable/issues/404), merged as Batch [#420](https://github.com/brianpatterson/roundtable/pull/420); designed 2026-12-01; terms in `GLOSSARY.md`; storage and
      sending in [ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)):
      - **Forks, in personas** (ADR-0044 rule 4): a table of Forks filed under an opaque
        application id, at most one per Application for each kind, each holding its whole text (up

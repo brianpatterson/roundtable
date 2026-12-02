@@ -6,8 +6,8 @@ GitHub shows about every open Work item (and each merged Ticket until it's Deplo
 [ADR-0082](../../docs/adr/0082-batch-branches-through-the-conductor.md)), decides each one's next
 step, and starts an Executor to take it. The words are the factory's ([`docs/factory/GLOSSARY.md`](../../docs/factory/GLOSSARY.md)).
 
-**Status:** wired, and off until the Owner sets the `FACTORY_CONDUCTOR` repository variable to
-`on` (below, [ADR-0077](../../docs/adr/0077-wire-the-conductor.md)). Once it's on, a change here
+**Status:** on since 2026-11-28: the `FACTORY_CONDUCTOR` repository variable is `on`, and setting
+it to anything else turns it off (below, [ADR-0077](../../docs/adr/0077-wire-the-conductor.md)). A change here
 changes what the factory does on the next run. It is an Owner path (ADR-0074).
 
 ## Rules for this package
