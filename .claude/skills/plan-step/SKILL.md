@@ -117,6 +117,9 @@ in build order. Each draft starts with `# Title`.
   shared function in the producer for it, and show the owner both examples side by side.
   `versionName` gave "Resume v3 – label" where its consumer expected "Resume v3 · Persona",
   which cost a Rework round (retro #394).
+  When a web ticket calls an earlier ticket's endpoint, that API ticket's criteria name the
+  typed-client call and its `client.test.ts` case, and its Modules touched lists both files
+  (the rule in `docs/agents/issue-tracker.md`, retro #422).
 
 Run `scripts/file-batch.sh --dry-run <dir>`. Show the owner its output and the draft paths, with a
 short summary of each ticket's acceptance criteria. Done when they approve the drafts.

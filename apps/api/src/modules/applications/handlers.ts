@@ -1,9 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { and, asc, count, desc, eq, max, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { HttpApiBuilder } from 'effect/http-api';
 import {
+  ApplicationHasForks,
+  ApplicationHasNoPersona,
   ApplicationNotFound,
+  ApplicationSent,
   CurrentUser,
+  DOCUMENT_KINDS,
+  ForkNotFound,
   MAX_PREP_TASKS,
   MAX_TAGS,
   PersonaArchived,
@@ -12,6 +18,7 @@ import {
   TooManyPrepTasks,
   TooManyTags,
   sameTag,
+  type DocumentKind,
   type Persona,
   type RoundRating,
   type RoundSchedule,
@@ -101,16 +108,18 @@ export const ApplicationsLive = HttpApiBuilder.group(
         : Effect.fail(new PersonaArchived());
 
     /**
-     * The Versions an Application is sent with (GLOSSARY.md): its Persona's Documents, frozen
-     * through personas' `Documents.freezeForSend`, or none without a Persona. Run it before the
-     * write's transaction, not inside it: no transaction spans two modules (ADR-0044).
+     * What the Application `id` is sent with (GLOSSARY.md, ADR-0092): its Forks, marked sent, and
+     * its Persona's Documents frozen for each kind without one, through personas'
+     * `Documents.freezeForSend`, or none without a Persona. Run it before the write's transaction,
+     * not inside it: no transaction spans two modules (ADR-0044), so personas writes first and
+     * applications records second.
      */
-    const freezeFor = (personaId: string | null) =>
+    const freezeFor = (id: string, personaId: string | null) =>
       Effect.gen(function* () {
         if (personaId === null) return { sentResumeId: null, sentCoverLetterId: null };
 
         const user = yield* CurrentUser;
-        const frozen = yield* documents.freezeForSend(user.id, personaId);
+        const frozen = yield* documents.freezeForSend(user.id, personaId, id);
 
         return { sentResumeId: frozen.resume, sentCoverLetterId: frozen.coverLetter };
       });
@@ -146,7 +155,87 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
         const frozenFor = personaId === undefined ? current.personaId : (picked?.id ?? null);
 
-        return { personaId: frozenFor, versions: yield* freezeFor(frozenFor) };
+        return { personaId: frozenFor, versions: yield* freezeFor(id, frozenFor) };
+      });
+
+    /**
+     * For an update that moves the Application `id` back to saved: if it reads as sent, personas
+     * clears its Forks' `sentAt` first, so the transaction that follows clears its record second
+     * (ADR-0092). One that reads as saved unmarks nothing: Forks a failed send marked stay marked,
+     * for sending again to record.
+     */
+    const unmarkOnUnsend = (id: string) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+
+        const [current] = yield* db
+          .select({ status: applications.status })
+          .from(applications)
+          .where(ownedBy(user.id, id))
+          .pipe(Effect.orDie);
+
+        if (!current || current.status === 'saved') return;
+
+        yield* documents.unmarkSent(user.id, id);
+      });
+
+    /**
+     * The signed-in user's Application `id`, as Forks need it: its status and Persona, or
+     * `ApplicationNotFound`, before personas is asked anything.
+     */
+    const findApplication = (id: string) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+
+        const [application] = yield* db
+          .select({ status: applications.status, personaId: applications.personaId })
+          .from(applications)
+          .where(ownedBy(user.id, id))
+          .pipe(Effect.orDie);
+
+        if (!application) return yield* new ApplicationNotFound();
+
+        return { userId: user.id, ...application };
+      });
+
+    /**
+     * For a change to a Fork (GLOSSARY.md) of the signed-in user's Application `id`: its user and
+     * Persona, if it's saved (`ApplicationSent` otherwise). One with no Persona has no Fork.
+     */
+    const forkToChange = (id: string) =>
+      Effect.gen(function* () {
+        const application = yield* findApplication(id);
+
+        if (application.status !== 'saved') return yield* new ApplicationSent();
+
+        if (application.personaId === null) return yield* new ForkNotFound();
+
+        return { userId: application.userId, personaId: application.personaId };
+      });
+
+    /**
+     * Fails with `ApplicationHasForks` if the update changes or clears the Persona of the
+     * Application `id` (`personaId` isn't undefined, nor the one it has) and it has Forks. Run
+     * before the update's transaction: it's personas' read (ADR-0044). A tailoring racing the
+     * change can leave a stray, which personas ignores (ADR-0092).
+     */
+    const refuseForkedPersonaChange = (id: string, personaId: string | null | undefined) =>
+      Effect.gen(function* () {
+        if (personaId === undefined) return;
+
+        const user = yield* CurrentUser;
+
+        const [current] = yield* db
+          .select({ personaId: applications.personaId })
+          .from(applications)
+          .where(ownedBy(user.id, id))
+          .pipe(Effect.orDie);
+
+        if (!current || current.personaId === null || current.personaId === personaId) return;
+
+        if (yield* documents.hasForks(user.id, current.personaId, id)) {
+          return yield* new ApplicationHasForks();
+        }
       });
 
     /** Fails with `PrepTaskNotFound` unless the Round `roundId` has the task `taskId`. */
@@ -224,16 +313,20 @@ export const ApplicationsLive = HttpApiBuilder.group(
           // A new Application has no Persona yet, so an archived one is never the one it keeps.
           yield* checkPicked(persona, null);
 
+          // Its id is chosen here, so it can be sent before it's inserted: it has no Forks yet.
+          const id = randomUUID();
+
           const [row] = yield* db
             .insert(applications)
             .values({
               ...payload,
+              id,
               userId: user.id,
               // A saved application isn't sent yet. Any other status (none is applied) was sent
               // now: applied_at's default, and its Persona's Documents frozen as it's sent with.
               ...(payload.status === 'saved'
                 ? { appliedAt: null }
-                : yield* freezeFor(persona?.id ?? null)),
+                : yield* freezeFor(id, persona?.id ?? null)),
             })
             .returning()
             .pipe(Effect.orDie);
@@ -248,11 +341,17 @@ export const ApplicationsLive = HttpApiBuilder.group(
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           const persona = yield* findPersona(changes.personaId);
+
+          // Before anything is frozen, so a refused change freezes nothing.
+          yield* refuseForkedPersonaChange(params.id, changes.personaId);
+
           const sending = changes.status !== undefined && changes.status !== 'saved';
 
           const sent = sending
             ? yield* freezeOnSend(params.id, changes.personaId, persona)
             : undefined;
+
+          if (changes.status === 'saved') yield* unmarkOnUnsend(params.id);
 
           // One transaction holding the application's row, so the status it changes from is the
           // one it had, the Persona it keeps is the one it has, the Versions it's sent with are
@@ -330,6 +429,101 @@ export const ApplicationsLive = HttpApiBuilder.group(
             .pipe(Effect.orDie);
 
           if (!row) return yield* new ApplicationNotFound();
+
+          // The row first, then its Forks (ADR-0044 rule 4): a failure between them leaves Forks
+          // nothing reaches, never an Application whose Forks are gone.
+          yield* documents.deleteForks(user.id, row.id);
+        }),
+
+      listDocuments: ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          const [application] = yield* db
+            .select({
+              status: applications.status,
+              personaId: applications.personaId,
+              sentResumeId: applications.sentResumeId,
+              sentCoverLetterId: applications.sentCoverLetterId,
+            })
+            .from(applications)
+            .where(ownedBy(user.id, params.id))
+            .pipe(Effect.orDie);
+
+          if (!application) return yield* new ApplicationNotFound();
+
+          if (application.status === 'saved') {
+            if (application.personaId === null) {
+              return DOCUMENT_KINDS.map((kind) => ({ kind, source: 'none' as const }));
+            }
+
+            return yield* documents.toSend(user.id, application.personaId, params.id).pipe(
+              // The Application's Persona was the user's when it was picked, and Personas are
+              // never deleted.
+              Effect.catchTag('PersonaNotFound', Effect.die),
+            );
+          }
+
+          // Sent: what it recorded, resolved by personas, which knows whether each id is a Fork's
+          // or a Version's (ADR-0092).
+          const recorded = {
+            resume: application.sentResumeId,
+            'cover-letter': application.sentCoverLetterId,
+          } satisfies Record<DocumentKind, string | null>;
+
+          return yield* Effect.forEach(DOCUMENT_KINDS, (kind) =>
+            Effect.gen(function* () {
+              const id = recorded[kind];
+              const sent = id === null ? undefined : yield* documents.findSent(user.id, id);
+
+              return sent ?? { kind, source: 'none' as const };
+            }),
+          );
+        }),
+
+      tailorFork: ({ params }) =>
+        Effect.gen(function* () {
+          const application = yield* findApplication(params.id);
+
+          if (application.status !== 'saved') return yield* new ApplicationSent();
+
+          if (application.personaId === null) return yield* new ApplicationHasNoPersona();
+
+          return yield* documents
+            .tailor(application.userId, application.personaId, params.id, params.kind)
+            .pipe(
+              // The Application's Persona was the user's when it was picked, and Personas are
+              // never deleted.
+              Effect.catchTag('PersonaNotFound', Effect.die),
+            );
+        }),
+
+      getFork: ({ params }) =>
+        Effect.gen(function* () {
+          const application = yield* findApplication(params.id);
+
+          if (application.personaId === null) return yield* new ForkNotFound();
+
+          return yield* documents.getFork(
+            application.userId,
+            application.personaId,
+            params.id,
+            params.kind,
+          );
+        }),
+
+      putFork: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const { userId, personaId } = yield* forkToChange(params.id);
+
+          return yield* documents.putFork(userId, personaId, params.id, params.kind, payload);
+        }),
+
+      discardFork: ({ params }) =>
+        Effect.gen(function* () {
+          const { userId, personaId } = yield* forkToChange(params.id);
+
+          yield* documents.discardFork(userId, personaId, params.id, params.kind);
         }),
 
       listRounds: ({ params }) =>

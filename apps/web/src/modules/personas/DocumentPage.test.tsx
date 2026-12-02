@@ -57,6 +57,7 @@ const renderPage = (
   return {
     ...rendered,
     queryClient,
+    router,
     leave: () => rendered.rerender(app(<p>Another page</p>)),
   };
 };
@@ -749,6 +750,54 @@ describe('DocumentPage: Versions', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Something went wrong. Please try again.',
     );
+  });
+});
+
+describe('DocumentPage: Compare with the latest Version', () => {
+  it('has no Compare button without a Version', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+    await screen.findByText('No versions yet.');
+
+    expect(screen.queryByRole('button', { name: /^Compare/ })).toBeNull();
+  });
+
+  it('saves the pending edit first, then opens the latest Version compared with the draft', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'First');
+    fake.seedVersion(persona.id, 'resume', 'First');
+
+    const latest = fake.seedVersion(persona.id, 'resume', 'Second');
+    const { router } = renderPage(persona.id, 'resume');
+
+    await userEvent.type(await editor(), ' and more');
+    await userEvent.click(await screen.findByRole('button', { name: 'Compare with v2' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/personas/${persona.id}/documents/resume/compare/${latest.id}`,
+      ),
+    );
+    expect(fake.received('documents.put')).toEqual([{ text: 'First and more', revision: 1 }]);
+  });
+
+  it('stays when the pending edit couldn’t be saved', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedVersion(persona.id, 'resume', 'First');
+    fake.on('documents.put', serverError);
+
+    const { router } = renderPage(persona.id, 'resume');
+
+    await userEvent.type(await editor(), 'Ada');
+    await userEvent.click(await screen.findByRole('button', { name: 'Compare with v1' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Something went wrong. Please try again.',
+    );
+    expect(router.state.location.pathname).toBe(`/personas/${persona.id}/documents/resume`);
   });
 });
 

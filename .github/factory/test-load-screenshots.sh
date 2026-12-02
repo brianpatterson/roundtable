@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks which files from a CI run's browser-tests artifact reach the reviewer (ADR-0066): only
-# plainly named PNGs at screenshots/<project>/, capped in number and size.
+# plainly named PNGs at screenshots/<project>/, capped per project, in all and in size, with the
+# pull request's own screenshots first. Also checks which names preferred-screenshots.sh finds.
 # Run from anywhere: .github/factory/test-load-screenshots.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
@@ -29,6 +30,53 @@ expect_in "warns about what it skipped" "$out" "::warning::Skipped"
 out=$(MAX_FILES=1 "$here/load-screenshots.sh" "$art" "$work/capped" 2>&1)
 expect "stops at the file cap" 1 "$(find "$work/capped" -name '*.png' | wc -l | tr -d ' ')"
 expect_in "warns at the cap" "$out" "::warning::"
+
+# More desktop screenshots than the cap: phone's still get their share (retro #422).
+many="$work/many"
+mkdir -p "$many/screenshots/desktop" "$many/screenshots/phone"
+for i in 01 02 03 04 05 06; do printf png >"$many/screenshots/desktop/a-$i.png"; done
+for i in 01 02 03; do printf png >"$many/screenshots/phone/b-$i.png"; done
+out=$(MAX_FILES=4 MAX_FILES_PER_PROJECT=2 "$here/load-screenshots.sh" "$many" "$work/shared" 2>&1)
+got=$(cd "$work/shared" && find . -type f | sort | tr '\n' ' ')
+expect "each project gets its share of the cap" "./desktop/a-01.png ./desktop/a-02.png ./phone/b-01.png ./phone/b-02.png " "$got"
+expect_in "warns past the per-project cap" "$out" "::warning::"
+
+# The pull request's screenshots come first in every project, even when they sort last; a
+# preferred line that isn't a plain name, or names a link, is ignored.
+printf png >"$many/screenshots/desktop/z-new-light.png"
+printf png >"$many/screenshots/phone/z-new-light.png"
+printf png >"$many/screenshots/phone/z-new-dark.png"
+printf 'secret' >"$work/outside.png"
+ln -s "$work/outside.png" "$many/screenshots/desktop/z-link.png"
+printf 'z-new-light.png\nz-new-dark.png\n../../outside.png\nz-link.png\nbad name.png\nmissing.png' >"$work/preferred"
+out=$(MAX_FILES_PER_PROJECT=2 "$here/load-screenshots.sh" "$many" "$work/preferred-dest" "$work/preferred" 2>&1)
+got=$(cd "$work/preferred-dest" && find . -type f | sort | tr '\n' ' ')
+expect "copies the preferred screenshots first, for every project" "./desktop/a-01.png ./desktop/z-new-light.png ./phone/z-new-dark.png ./phone/z-new-light.png " "$got"
+
+# The checks still hold with a preferred names file that names the odd files.
+printf 'sign-in-light.png\nlink.png\nhuge.png\nhas space.png\n..png\nnested.png\n' >"$work/odd-preferred"
+MAX_BYTES=1000 "$here/load-screenshots.sh" "$art" "$work/odd-dest" "$work/odd-preferred" >/dev/null 2>&1
+got=$(cd "$work/odd-dest" && find . -print | sort | tr '\n' ' ')
+expect "preferring odd files copies none of them" ". ./desktop ./desktop/sign-in-light.png ./phone ./phone/sign-in-dark.png " "$got"
+
+# preferred-screenshots.sh: names from the specs the pull request changed.
+pr="$work/pr"
+mkdir -p "$pr/apps/web/e2e" "$pr/apps/web/src"
+cat >"$pr/apps/web/e2e/fork.spec.ts" <<'SPEC'
+  await screenshotThemes(page, testInfo, 'fork-open');
+  await screenshotThemes(
+    page,
+    testInfo,
+    'fork-wrapped-call',
+  );
+  await screenshotThemes(page, testInfo, 'bad name');
+SPEC
+printf "await screenshotThemes(page, testInfo, 'unchanged');" >"$pr/apps/web/e2e/other.spec.ts"
+printf "await screenshotThemes(page, testInfo, 'not-a-spec');" >"$pr/apps/web/src/app.ts"
+ln -s "$pr/apps/web/e2e/other.spec.ts" "$pr/apps/web/e2e/link.spec.ts"
+got=$(printf 'apps/web/e2e/fork.spec.ts\napps/web/src/app.ts\napps/web/e2e/link.spec.ts\napps/web/e2e/gone.spec.ts\napps/web/e2e/../e2e/other.spec.ts' |
+  "$here/preferred-screenshots.sh" "$pr" | tr '\n' ' ')
+expect "names the changed specs' screenshots, both themes" "fork-open-light.png fork-open-dark.png fork-wrapped-call-light.png fork-wrapped-call-dark.png " "$got"
 
 mkdir -p "$work/empty"
 status=0

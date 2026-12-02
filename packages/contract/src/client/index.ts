@@ -152,6 +152,32 @@ export function makeApiClient(options: ApiClientOptions) {
       run((client) => client.documents.listVersions({ params: { id: personaId, kind } })),
     /** One of the user's Versions, with its text. */
     getVersion: (id: string) => run((client) => client.versions.get({ params: { id } })),
+    /**
+     * What an Application sends, or sent, of each kind of Document: its Fork, its Persona's draft,
+     * the Version it recorded, or none (ADR-0092).
+     */
+    listApplicationDocuments: (applicationId: string) =>
+      run((client) => client.applications.listDocuments({ params: { id: applicationId } })),
+    /**
+     * Tailors a saved Application's Fork of `kind` from its Persona's draft, frozen first; one it
+     * has already is answered as it is.
+     */
+    tailorFork: (applicationId: string, kind: DocumentKind) =>
+      run((client) => client.applications.tailorFork({ params: { id: applicationId, kind } })),
+    /** An Application's Fork of `kind`; one it doesn't have is `ForkNotFound`. */
+    getFork: (applicationId: string, kind: DocumentKind) =>
+      run((client) => client.applications.getFork({ params: { id: applicationId, kind } })),
+    /**
+     * Saves the Fork from `payload.revision`, as a Document's draft: a save made since elsewhere is
+     * `DraftChanged`, and a sent one `ForkSent` or `ApplicationSent`.
+     */
+    putFork: (applicationId: string, kind: DocumentKind, payload: PutDocument) =>
+      run((client) =>
+        client.applications.putFork({ params: { id: applicationId, kind }, payload }),
+      ),
+    /** Discards the Fork; the Version it came from stays. */
+    discardFork: (applicationId: string, kind: DocumentKind) =>
+      run((client) => client.applications.discardFork({ params: { id: applicationId, kind } })),
     createReport: (payload: CreateReport) =>
       run((client) => client.support.createReport({ payload })),
   };

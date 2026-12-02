@@ -187,8 +187,10 @@ main needs you ([ADR-0072](../../docs/adr/0072-factory-merges-main-after-the-bui
 description shouldn't ask the owner to.
 
 Push your branch with `git push origin <branch>` (a branch you created has no upstream, and the
-allowlist refuses most other forms of `git push`, such as `--set-upstream`), then open the pull request yourself:
+allowlist refuses most other forms of `git push`, such as `--set-upstream` or `-q`), then open the pull request yourself:
 `gh pr create --base main --title "<conventional subject>" --body-file .factory/pr-body.md --label factory`.
+If `gh pr create` fails, read its error, fix the cause and run it once more. Don't look for the
+pull request with `gh pr list`: the allowlist refuses it.
 Add `--draft` if `pnpm check` still fails. CI runs on it either way, and a human reviews and
 merges; you never merge the pull request. After it's open, merge `main` into your branch again only
 when the owner asks you to resolve a conflict, or you're started to resolve one.

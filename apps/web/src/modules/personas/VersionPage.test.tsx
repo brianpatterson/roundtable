@@ -224,6 +224,83 @@ describe('VersionPage: Copy to draft', () => {
   });
 });
 
+describe('VersionPage: Compare with…', () => {
+  const compareWith = () => screen.findByRole('combobox', { name: 'Compare with…' });
+
+  const seedThree = () => {
+    const persona = fake.seedPersona();
+    const v1 = fake.seedVersion(persona.id, 'resume', 'One');
+    const v2 = fake.seedVersion(persona.id, 'resume', 'Two', { label: 'Sent to Acme' });
+    const v3 = fake.seedVersion(persona.id, 'resume', 'Three');
+
+    return { persona, v1, v2, v3 };
+  };
+
+  it('lists the current draft first, then the Document’s other Versions newest first', async () => {
+    const { v2 } = seedThree();
+
+    renderPage(v2.id);
+    await userEvent.click(await compareWith());
+
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'Current draft',
+      'Resume v3',
+      'Resume v1',
+    ]);
+  });
+
+  it('picks the Version before this one, and Compare opens the two Versions', async () => {
+    const { v2, v1 } = seedThree();
+    const { router } = renderPage(v2.id);
+
+    expect((await compareWith()).textContent).toContain('Resume v1');
+    await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/versions/${v2.id}/compare/${v1.id}`),
+    );
+  });
+
+  it('picks the current draft for v1, and Compare opens the Version with the draft', async () => {
+    const { persona, v1 } = seedThree();
+    const { router } = renderPage(v1.id);
+
+    expect((await compareWith()).textContent).toContain('Current draft');
+    await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/personas/${persona.id}/documents/resume/compare/${v1.id}`,
+      ),
+    );
+  });
+
+  it('opens the Version the user chooses', async () => {
+    const { v1, v3 } = seedThree();
+    const { router } = renderPage(v1.id);
+
+    await userEvent.click(await compareWith());
+    await userEvent.click(await screen.findByRole('option', { name: 'Resume v3' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/versions/${v1.id}/compare/${v3.id}`),
+    );
+  });
+
+  it('shows why the other Versions couldn’t load', async () => {
+    const { version } = seed();
+
+    fake.on('documents.listVersions', serverError);
+    renderPage(version.id);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(screen.getByRole('heading', { name: heading })).toBeDefined();
+  });
+});
+
 describe('useVersion', () => {
   function VersionText({ id }: { readonly id: string }) {
     const version = useVersion(id);

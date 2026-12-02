@@ -2,7 +2,10 @@
 // wording lives here, one section per module. A new error in the contract needs a line here.
 import { Schema } from 'effect';
 import {
+  ApplicationHasForks,
+  ApplicationHasNoPersona,
   ApplicationNotFound,
+  ApplicationSent,
   MAX_PREP_TASKS,
   MAX_TAGS,
   PrepTaskNotFound,
@@ -13,6 +16,8 @@ import {
 import {
   DocumentEmpty,
   DraftChanged,
+  ForkNotFound,
+  ForkSent,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
   MAX_SKILLS,
@@ -48,6 +53,12 @@ const isPrepTaskNotFound = Schema.is(PrepTaskNotFound);
 
 const isTooManyPrepTasks = Schema.is(TooManyPrepTasks);
 
+const isApplicationSent = Schema.is(ApplicationSent);
+
+const isApplicationHasNoPersona = Schema.is(ApplicationHasNoPersona);
+
+const isApplicationHasForks = Schema.is(ApplicationHasForks);
+
 // Personas
 const isSkillNotFound = Schema.is(SkillNotFound);
 
@@ -73,6 +84,10 @@ const isDocumentEmpty = Schema.is(DocumentEmpty);
 
 const isVersionNotFound = Schema.is(VersionNotFound);
 
+const isForkNotFound = Schema.is(ForkNotFound);
+
+const isForkSent = Schema.is(ForkSent);
+
 // Support
 const isReportRateLimited = Schema.is(ReportRateLimited);
 
@@ -92,6 +107,26 @@ export function toApiError(cause: unknown): ApiError {
 
   if (isTooManyPrepTasks(cause)) {
     return new ApiError(`A round can have at most ${MAX_PREP_TASKS} prep tasks.`, { cause });
+  }
+
+  if (isApplicationSent(cause)) {
+    return new ApiError(
+      'This application was sent, so its tailored documents can no longer change.',
+      { cause },
+    );
+  }
+
+  if (isApplicationHasNoPersona(cause)) {
+    return new ApiError('Pick a persona for this application first, to tailor its documents.', {
+      cause,
+    });
+  }
+
+  if (isApplicationHasForks(cause)) {
+    return new ApiError(
+      'This application has tailored documents. Discard them to change its persona.',
+      { cause },
+    );
   }
 
   if (isSkillNotFound(cause)) return new ApiError('That skill no longer exists.', { cause });
@@ -152,6 +187,17 @@ export function toApiError(cause: unknown): ApiError {
   }
 
   if (isVersionNotFound(cause)) return new ApiError('Version not found.', { cause });
+
+  if (isForkNotFound(cause)) {
+    return new ApiError('That tailored document no longer exists.', { cause });
+  }
+
+  if (isForkSent(cause)) {
+    return new ApiError(
+      'This tailored document was sent with the application, so it can no longer change.',
+      { cause },
+    );
+  }
 
   if (isReportRateLimited(cause)) {
     return new ApiError(

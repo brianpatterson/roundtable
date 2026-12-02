@@ -156,3 +156,44 @@ export const documentVersions = pgTable(
     ),
   ],
 );
+
+// Forks (GLOSSARY.md): an Application's own copy of a Version, tailored for that company, stored
+// whole (ADR-0092). `application_id` is the applications module's: an opaque owner key personas
+// files and finds Forks by but never resolves, so it has no foreign key (ADR-0044 rule 4), and
+// applications deletes an Application's Forks after the Application. Whose a Fork is goes through
+// its Persona; one whose Persona isn't its Application's is a stray, which lookups ignore. A Fork
+// goes with its Persona, and so with the account.
+export const documentForks = pgTable(
+  'document_forks',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    applicationId: uuid('application_id').notNull(),
+    personaId: uuid('persona_id')
+      .notNull()
+      .references(() => personas.id, { onDelete: 'cascade' }),
+    // The Version it was tailored from. Versions go only with their Persona, and so does the Fork.
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => documentVersions.id),
+    kind: documentKind().notNull(),
+    text: text().notNull(),
+    // One more on each save, as a Document's draft: a save names the one it was edited from.
+    revision: integer().notNull(),
+    // When it was sent with its Application: null until then. Set by `freezeForSend`, cleared when
+    // the Application moves back to saved; while it's set, the Fork can't change (ADR-0092).
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    // One Fork of each kind per Application, strays included: tailoring replaces a stray.
+    uniqueIndex('document_forks_application_id_kind_key').on(t.applicationId, t.kind),
+    // For the foreign keys: Postgres doesn't index the referencing side itself.
+    index('document_forks_persona_id_idx').on(t.personaId),
+    index('document_forks_version_id_idx').on(t.versionId),
+    check(
+      'document_forks_text_check',
+      sql`char_length(${t.text}) <= ${sql.raw(String(MAX_DOCUMENT_TEXT))}`,
+    ),
+    check('document_forks_revision_check', sql`${t.revision} >= 1`),
+  ],
+);

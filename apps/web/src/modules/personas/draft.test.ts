@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import type { Document } from '@roundtable/contract';
+import type { Document, Fork } from '@roundtable/contract';
 import { makeApiClient } from '@roundtable/contract/client';
 import { describe, expect, it, vi } from 'vitest';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
@@ -357,6 +357,147 @@ describe('Drafts: isSaving', () => {
       [true, undefined],
       [false, 1],
     ]);
+  });
+});
+
+describe('Draft: discard', () => {
+  it('drops the pending edit, saves nothing more, and has nothing unsaved', async () => {
+    const { open, advance } = setUp('Hi');
+    const draft = await open();
+
+    draft.edit('Hi Ada');
+    draft.discard();
+    advance(SAVE_DELAY_MS);
+    draft.flush();
+
+    expect(fake.received('documents.put')).toEqual([]);
+    expect(draft.hasUnsavedChanges()).toBe(false);
+    expect(await draft.saveNow()).toBe(false);
+  });
+});
+
+// A Fork is saved by the same Draft, through its own endpoints and under the key it's opened with.
+describe('Draft: a Fork', () => {
+  const FORK_KEY = ['applications', 'test', 'forks', 'resume'] as const;
+
+  /** A saved Application with a resume Fork of `text`, and the app's Drafts. */
+  function setUpFork(text = 'Tailored') {
+    const persona = fake.seedPersona();
+    const version = fake.seedVersion(persona.id, 'resume', 'From v1');
+    const application = fake.seedApplication({ status: 'saved', personaId: persona.id });
+
+    const fork = fake.seedFork(application.id, 'resume', version.id, text);
+
+    const queryClient = new QueryClient();
+    const { clock, advance } = testClock();
+    const drafts = createDrafts({ api, queryClient, clock });
+
+    const open = async (options?: OpenOptions) =>
+      drafts.openFork(await api.getFork(application.id, 'resume'), FORK_KEY, options);
+
+    const cached = () => queryClient.getQueryData<Fork>(FORK_KEY);
+
+    return { application, fork, drafts, open, advance, cached };
+  }
+
+  it('saves it a delay after the last edit, from its revision, and caches it under its key', async () => {
+    const { application, drafts, open, advance, cached } = setUpFork();
+    const draft = await open();
+
+    draft.edit('Tailored for Acme');
+    advance(SAVE_DELAY_MS);
+
+    expect(drafts.isForkSaving(application.id, 'resume')).toBe(true);
+    expect(drafts.isForkSaving(application.id, 'cover-letter')).toBe(false);
+    await settled(draft);
+
+    expect(draft.getState().status).toBe('saved');
+    expect(drafts.isForkSaving(application.id, 'resume')).toBe(false);
+    expect(fake.received('applications.putFork')).toEqual([
+      { text: 'Tailored for Acme', revision: 1 },
+    ]);
+    expect(fake.received('documents.put')).toEqual([]);
+    expect(fake.fork(application.id, 'resume')).toMatchObject({
+      text: 'Tailored for Acme',
+      revision: 2,
+    });
+    expect(cached()).toMatchObject({ text: 'Tailored for Acme', revision: 2 });
+  });
+
+  it('stops on DraftChanged, and Reload reads the Fork again', async () => {
+    const { application, fork, open, advance, cached } = setUpFork();
+    const draft = await open();
+
+    // Another tab saves first, so this Draft's save is from an old revision.
+    fake.seedFork(application.id, 'resume', fork.versionId, 'From the other tab');
+
+    draft.edit('Mine');
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(draft.getState().changedElsewhere).toBe(true));
+
+    await draft.reload();
+
+    expect(draft.getState()).toEqual({
+      text: 'From the other tab',
+      status: undefined,
+      changedElsewhere: false,
+    });
+    expect(cached()).toMatchObject({ text: 'From the other tab', revision: 2 });
+  });
+
+  it.each([
+    [
+      'ForkSent',
+      'This tailored document was sent with the application, so it can no longer change.',
+      (fork: Fork) => {
+        fake.seedFork(fork.applicationId, 'resume', fork.versionId, fork.text, {
+          revision: fork.revision,
+          sentAt: new Date(),
+        });
+      },
+    ],
+    [
+      'ApplicationSent',
+      'This application was sent, so its tailored documents can no longer change.',
+      (fork: Fork) => fake.changeApplication(fork.applicationId, { status: 'applied' }),
+    ],
+  ])('locks on %s: says why, and saves nothing more', async (_, message, send) => {
+    const { fork, open, advance } = setUpFork();
+    const onSaveFailed = vi.fn();
+    const draft = await open({ onSaveFailed });
+
+    send(fork);
+    draft.edit('Mine');
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(draft.getState().locked).toBeDefined());
+
+    expect(draft.getState()).toMatchObject({
+      text: 'Mine',
+      status: undefined,
+      changedElsewhere: false,
+    });
+    expect(draft.getState().locked?.message).toBe(message);
+    expect(onSaveFailed).not.toHaveBeenCalled();
+
+    draft.edit('Mine, more');
+    advance(SAVE_DELAY_MS * 5);
+
+    expect(await draft.saveNow()).toBe(false);
+    expect(fake.received('applications.putFork')).toHaveLength(1);
+  });
+
+  it('keeps a Document’s draft and a Fork apart', async () => {
+    const { application, drafts, open } = setUpFork();
+    const draft = await open();
+    const persona = fake.seedPersona();
+
+    draft.edit('Tailored!');
+    draft.flush();
+
+    expect(drafts.isForkSaving(application.id, 'resume')).toBe(true);
+    expect(drafts.isSaving(application.id, 'resume')).toBe(false);
+    expect(drafts.isSaving(persona.id, 'resume')).toBe(false);
+    await settled(draft);
   });
 });
 

@@ -91,6 +91,16 @@
   padding-inline-start: var(--ds-space-6);
 }
 
+/* A Comparison's two Versions, each linking to its page, on one line when they fit. */
+.compared {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* The placeholder points at the editor: to the left beside it, above it on a phone. */
 .narrow {
   display: none;

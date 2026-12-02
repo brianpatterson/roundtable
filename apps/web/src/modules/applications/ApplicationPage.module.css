@@ -21,7 +21,7 @@
   }
 }
 
-/* Sent documents: a heading, then one Version per line. */
+/* Documents: a heading, then one Document per line. */
 .sent {
   display: flex;
   flex-direction: column;
@@ -38,6 +38,17 @@
   gap: var(--ds-space-2);
   margin: 0;
   padding-left: var(--ds-space-6);
+}
+
+/* A line's text, then its actions; a failure below them. Wraps on a phone. */
+.document {
+  & > [role='alert'] {
+    margin-top: var(--ds-space-2);
+  }
+
+  & > button {
+    margin-left: var(--ds-space-2);
+  }
 }
 
 /* The Persona picker is as wide as its value, like the other values, not the whole row. */

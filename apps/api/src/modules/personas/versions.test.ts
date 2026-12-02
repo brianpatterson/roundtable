@@ -329,7 +329,10 @@ describe('freezeDraft', () => {
 
 describe('freezeForSend', () => {
   const freezing = (owner: string, personaId: string) =>
-    Documents.use((documents) => documents.freezeForSend(owner, personaId)).pipe(
+    // An Application with no Forks: freezing alone. Forks are in forks.test.ts.
+    Documents.use((documents) =>
+      documents.freezeForSend(owner, personaId, '00000000-0000-4000-8000-000000000001'),
+    ).pipe(
       Effect.provide(
         Documents.layer.pipe(Layer.provide(Personas.layer), Layer.provideMerge(database)),
       ),

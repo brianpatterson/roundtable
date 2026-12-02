@@ -49,3 +49,82 @@ test('sends an application with a Persona’s resume and opens it from the appli
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
 });
+
+test('tailors a resume from the application’s page, and sees it sent', async ({
+  page,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const personaName = `Tailor ${suffix}`;
+  const company = `Initech ${suffix}`;
+
+  // A Persona whose resume is written, and a saved Application made as it: through the API, since
+  // other tests cover the pages that make them.
+  const persona = await page.request.post('/api/personas', { data: { name: personaName } });
+
+  expect(persona.status()).toBe(201);
+
+  // SAFETY: a 201 from POST /api/personas is the contract's Persona, which has an id.
+  const { id: personaId } = (await persona.json()) as { id: string };
+
+  const written = await page.request.put(`/api/personas/${personaId}/documents/resume`, {
+    data: { text: '# Ada Lovelace\n\nAnalyst of engines.', revision: 0 },
+  });
+
+  expect(written.status()).toBe(200);
+
+  const created = await page.request.post('/api/applications', {
+    data: { company, jobTitle: 'Engineer', status: 'saved', personaId },
+  });
+
+  expect(created.status()).toBe(201);
+
+  // SAFETY: a 201 from POST /api/applications is the contract's Application, which has an id.
+  const { id } = (await created.json()) as { id: string };
+
+  await page.goto(`/applications/${id}`);
+
+  // What it will send: the Persona's resume, frozen as v1 when it's sent, and no cover letter.
+  const willSend = page.getByRole('region', { name: 'Will send' });
+
+  await expect(willSend.getByRole('listitem')).toHaveText([
+    `Resume: ${personaName}'s current draft, sent as v1Tailor`,
+    'No cover letter written. Write the cover letter',
+  ]);
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'application-will-send-draft');
+
+  // Tailor opens the Fork's page.
+  await willSend.getByRole('button', { name: 'Tailor resume' }).click();
+  await expect(
+    page.getByRole('heading', { name: `Resume, tailored from v1 · ${company}` }),
+  ).toBeVisible();
+
+  // Back on the application's page, it will send the Fork.
+  await page.getByRole('link', { name: `Back to ${company}` }).click();
+  await expect(willSend.getByRole('listitem').first()).toHaveText(
+    'Resume, tailored from v1Discard',
+  );
+  await expect(willSend.getByRole('link', { name: 'Resume, tailored from v1' })).toBeVisible();
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'application-will-send-fork');
+
+  // Sent: the Fork is what went out.
+  await page.goto('/applications');
+  await page.getByRole('combobox', { name: `Status for ${company}` }).click();
+  await page.getByRole('option', { name: 'Applied' }).click();
+  await expect(page.getByRole('combobox', { name: `Status for ${company}` })).toHaveText(/Applied/);
+  await page.getByRole('link', { name: company }).click();
+
+  const sent = page.getByRole('region', { name: 'Sent documents' });
+
+  await expect(sent.getByRole('listitem')).toHaveText(['Resume, tailored from v1']);
+  await expect(sent.getByRole('button')).toHaveCount(0);
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'application-sent-fork');
+
+  await sent.getByRole('link', { name: 'Resume, tailored from v1' }).click();
+  await expect(
+    page.getByRole('heading', { name: `Resume, tailored from v1 · ${company}` }),
+  ).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Tailored resume' })).toHaveCount(0);
+});

@@ -19,11 +19,17 @@ import {
 import { HttpApiBuilder, HttpApiMiddleware } from 'effect/http-api';
 import { afterEach, beforeEach, vi } from 'vitest';
 import {
+  ApplicationHasForks,
+  ApplicationHasNoPersona,
   ApplicationNotFound,
+  ApplicationSent,
   Authorization,
   CurrentUser,
+  DOCUMENT_KINDS,
   DocumentEmpty,
   DraftChanged,
+  ForkNotFound,
+  ForkSent,
   MAX_PREP_TASKS,
   MAX_TAGS,
   OPEN_APPLICATION_STATUSES,
@@ -46,6 +52,7 @@ import {
   type AddPersonaSkill,
   type AgendaQuery,
   type Application,
+  type ApplicationDocument,
   type ApplicationStatus,
   type AuthProvider,
   type CreateApplication,
@@ -57,6 +64,7 @@ import {
   type CreateVersion,
   type Document,
   type DocumentKind,
+  type Fork,
   type Persona,
   type PutDocument,
   type Round,
@@ -163,6 +171,11 @@ export interface Received {
   'applications.create': CreateApplication;
   'applications.update': UpdateApplication;
   'applications.delete': Params;
+  'applications.listDocuments': Params;
+  'applications.tailorFork': DocumentParams;
+  'applications.getFork': DocumentParams;
+  'applications.putFork': PutDocument;
+  'applications.discardFork': DocumentParams;
   'applications.listRounds': Params;
   'applications.createRound': CreateRound;
   'applications.scheduleRound': RoundSchedule;
@@ -231,6 +244,7 @@ export function createFakeApi() {
   let personas: Persona[] = [];
   let documents: Document[] = [];
   let versions: Version[] = [];
+  let forks: Fork[] = [];
   let user: FakeUser | null = ADA;
   let protectedCallsLeft = Number.POSITIVE_INFINITY;
   let sessionNumber = 1;
@@ -261,6 +275,61 @@ export function createFakeApi() {
 
     return changed;
   };
+
+  /**
+   * Freezes Persona `params.id`'s draft of `params.kind`, like the API: the latest Version if the
+   * draft hasn't changed, else the next one, labeled `label`. None for an empty draft.
+   */
+  const freeze = (params: DocumentParams, label: string | null) => {
+    const draft = documents.find((d) => d.personaId === params.id && d.kind === params.kind);
+
+    if (!draft || draft.text === '') return undefined;
+
+    const [latest] = versions
+      .filter((v) => v.personaId === params.id && v.kind === params.kind)
+      .sort((a, b) => b.number - a.number);
+
+    if (latest?.text === draft.text) return latest;
+
+    const created: Version = {
+      id: crypto.randomUUID(),
+      personaId: params.id,
+      kind: params.kind,
+      number: (latest?.number ?? 0) + 1,
+      label,
+      text: draft.text,
+      createdAt: new Date(),
+    };
+
+    versions = [...versions, created];
+
+    return created;
+  };
+
+  /** Application `id`'s Fork of `kind`, of the Persona it has: strays aren't kept here. */
+  const findFork = (id: string, kind: DocumentKind) =>
+    forks.find((f) => f.applicationId === id && f.kind === kind);
+
+  /**
+   * Application `id`'s Fork of `kind`, unsent on a saved Application, for a change to the Fork: or
+   * not found, `ApplicationSent`, `ForkNotFound`, or `ForkSent`.
+   */
+  const forkToChange = (id: string, kind: DocumentKind) =>
+    Effect.gen(function* () {
+      const existing = findApplication(id);
+
+      if (!existing) return yield* new ApplicationNotFound();
+
+      if (existing.status !== 'saved') return yield* new ApplicationSent();
+
+      const fork = findFork(id, kind);
+
+      if (!fork) return yield* new ForkNotFound();
+
+      if (fork.sentAt) return yield* new ForkSent();
+
+      return fork;
+    });
 
   /**
    * Notes that call `index` reached `endpoint` with `input`, and answers with the endpoint's
@@ -415,27 +484,38 @@ export function createFakeApi() {
           answer(
             'applications.update',
             payload,
-            Effect.suspend(() => {
-              const existing = findApplication(params.id);
+            Effect.suspend(
+              (): Effect.Effect<Application, ApplicationNotFound | ApplicationHasForks> => {
+                const existing = findApplication(params.id);
 
-              if (!existing) return Effect.fail(notFound());
+                if (!existing) return Effect.fail(notFound());
 
-              const { timeZone: _, ...changes } = payload;
-              const now = new Date();
-              const status = changes.status ?? existing.status;
-              const appliedAt = status === 'saved' ? null : (existing.appliedAt ?? now);
+                const { timeZone: _, ...changes } = payload;
 
-              const updated: Application = {
-                ...existing,
-                ...changes,
-                appliedAt: changes.status === undefined ? existing.appliedAt : appliedAt,
-                updatedAt: now,
-              };
+                if (
+                  changes.personaId !== undefined &&
+                  changes.personaId !== existing.personaId &&
+                  forks.some((f) => f.applicationId === existing.id)
+                ) {
+                  return Effect.fail(new ApplicationHasForks());
+                }
 
-              applications = applications.map((a) => (a.id === updated.id ? updated : a));
+                const now = new Date();
+                const status = changes.status ?? existing.status;
+                const appliedAt = status === 'saved' ? null : (existing.appliedAt ?? now);
 
-              return Effect.succeed(updated);
-            }),
+                const updated: Application = {
+                  ...existing,
+                  ...changes,
+                  appliedAt: changes.status === undefined ? existing.appliedAt : appliedAt,
+                  updatedAt: now,
+                };
+
+                applications = applications.map((a) => (a.id === updated.id ? updated : a));
+
+                return Effect.succeed(updated);
+              },
+            ),
           ),
 
         delete: ({ params }) =>
@@ -447,8 +527,171 @@ export function createFakeApi() {
 
               applications = applications.filter((a) => a.id !== params.id);
               rounds = rounds.filter((r) => r.applicationId !== params.id);
+              forks = forks.filter((f) => f.applicationId !== params.id);
 
               return Effect.void;
+            }),
+          ),
+
+        // Like the API: a saved Application's Fork, or its Persona's draft with the number freezing
+        // it would give, or none; a sent one's recorded Fork or Version, or none.
+        listDocuments: ({ params }) =>
+          answer(
+            'applications.listDocuments',
+            params,
+            Effect.gen(function* () {
+              const existing = findApplication(params.id);
+
+              if (!existing) return yield* notFound();
+
+              return DOCUMENT_KINDS.map((kind): ApplicationDocument => {
+                const recordedId =
+                  kind === 'resume' ? existing.sentResumeId : existing.sentCoverLetterId;
+
+                const fork =
+                  existing.status === 'saved'
+                    ? findFork(params.id, kind)
+                    : forks.find((f) => f.id === recordedId);
+
+                if (fork) {
+                  const number = versions.find((v) => v.id === fork.versionId)?.number ?? 1;
+
+                  return {
+                    kind,
+                    source: 'fork',
+                    fork: {
+                      id: fork.id,
+                      versionId: fork.versionId,
+                      versionNumber: number,
+                      sentAt: fork.sentAt,
+                      updatedAt: fork.updatedAt,
+                    },
+                  };
+                }
+
+                if (existing.status !== 'saved') {
+                  const sent = versions.find((v) => v.id === recordedId);
+
+                  if (!sent) return { kind, source: 'none' };
+
+                  const { text: _text, ...version } = sent;
+
+                  return { kind, source: 'version', version };
+                }
+
+                const personaId = existing.personaId;
+                const draft = documents.find((d) => d.personaId === personaId && d.kind === kind);
+
+                if (personaId === null || !draft || draft.text === '') {
+                  return { kind, source: 'none' };
+                }
+
+                const [latest] = versionsOf({ id: personaId, kind });
+
+                return latest && latest.text === draft.text
+                  ? {
+                      kind,
+                      source: 'draft',
+                      personaId,
+                      versionNumber: latest.number,
+                      unchanged: true,
+                    }
+                  : {
+                      kind,
+                      source: 'draft',
+                      personaId,
+                      versionNumber: (latest?.number ?? 0) + 1,
+                      unchanged: false,
+                    };
+              });
+            }),
+          ),
+
+        // Like the API: the Fork it has, or one copied from its Persona's draft, frozen.
+        tailorFork: ({ params }) =>
+          answer(
+            'applications.tailorFork',
+            params,
+            Effect.gen(function* () {
+              const existing = findApplication(params.id);
+
+              if (!existing) return yield* notFound();
+
+              if (existing.status !== 'saved') return yield* new ApplicationSent();
+
+              if (existing.personaId === null) return yield* new ApplicationHasNoPersona();
+
+              const had = findFork(params.id, params.kind);
+
+              if (had) return had;
+
+              const version = freeze({ id: existing.personaId, kind: params.kind }, null);
+
+              if (!version) return yield* new DocumentEmpty();
+
+              const created: Fork = {
+                id: crypto.randomUUID(),
+                applicationId: params.id,
+                kind: params.kind,
+                versionId: version.id,
+                text: version.text,
+                revision: 1,
+                sentAt: null,
+                updatedAt: new Date(),
+              };
+
+              forks = [...forks, created];
+
+              return created;
+            }),
+          ),
+
+        getFork: ({ params }) =>
+          answer(
+            'applications.getFork',
+            params,
+            Effect.gen(function* () {
+              if (!findApplication(params.id)) return yield* notFound();
+
+              const fork = findFork(params.id, params.kind);
+
+              if (!fork) return yield* new ForkNotFound();
+
+              return fork;
+            }),
+          ),
+
+        // Saved as the next revision only from the one stored, like a Document's draft.
+        putFork: ({ params, payload }) =>
+          answer(
+            'applications.putFork',
+            payload,
+            Effect.gen(function* () {
+              const stored = yield* forkToChange(params.id, params.kind);
+
+              if (stored.revision !== payload.revision) return yield* new DraftChanged();
+
+              const saved: Fork = {
+                ...stored,
+                text: payload.text,
+                revision: stored.revision + 1,
+                updatedAt: new Date(),
+              };
+
+              forks = forks.map((f) => (f.id === saved.id ? saved : f));
+
+              return saved;
+            }),
+          ),
+
+        discardFork: ({ params }) =>
+          answer(
+            'applications.discardFork',
+            params,
+            Effect.gen(function* () {
+              const stored = yield* forkToChange(params.id, params.kind);
+
+              forks = forks.filter((f) => f.id !== stored.id);
             }),
           ),
 
@@ -910,27 +1153,13 @@ export function createFakeApi() {
             'documents.createVersion',
             payload,
             Effect.gen(function* () {
-              const draft = yield* findDocument(params);
+              yield* findDocument(params);
 
-              if (draft.text === '') return yield* new DocumentEmpty();
+              const frozen = freeze(params, payload.label ? payload.label : null);
 
-              const [latest] = versionsOf(params);
+              if (!frozen) return yield* new DocumentEmpty();
 
-              if (latest?.text === draft.text) return latest;
-
-              const created: Version = {
-                id: crypto.randomUUID(),
-                personaId: params.id,
-                kind: params.kind,
-                number: (latest?.number ?? 0) + 1,
-                label: payload.label ? payload.label : null,
-                text: draft.text,
-                createdAt: new Date(),
-              };
-
-              versions = [...versions, created];
-
-              return created;
+              return frozen;
             }),
           ),
 
@@ -1222,6 +1451,40 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /**
+     * Gives Application `applicationId` a Fork of `kind` with `text`, tailored from Version
+     * `versionId`, every other field defaulted, and returns it. A Fork it had of that kind is
+     * replaced, one revision on, as a save from another tab would.
+     */
+    seedFork(
+      applicationId: string,
+      kind: DocumentKind,
+      versionId: string,
+      text: string,
+      fields: Partial<Fork> = {},
+    ) {
+      const stored = findFork(applicationId, kind);
+
+      const seeded: Fork = {
+        id: stored?.id ?? crypto.randomUUID(),
+        applicationId,
+        kind,
+        versionId,
+        text,
+        revision: (stored?.revision ?? 0) + 1,
+        sentAt: null,
+        updatedAt: new Date(),
+        ...fields,
+      };
+
+      forks = [...forks.filter((f) => f !== stored), seeded];
+
+      return seeded;
+    },
+
+    /** Application `applicationId`'s Fork of `kind` as the fake holds it, if it has one. */
+    fork: (applicationId: string, kind: DocumentKind) => findFork(applicationId, kind),
+
     /** Persona `personaId`'s Document of `kind` as the fake holds it, if it was ever saved. */
     document: (personaId: string, kind: DocumentKind) =>
       documents.find((d) => d.personaId === personaId && d.kind === kind),
@@ -1303,6 +1566,7 @@ export function createFakeApi() {
       personas = [];
       documents = [];
       versions = [];
+      forks = [];
       user = ADA;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
       sessionNumber = 1;
