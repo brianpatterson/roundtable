@@ -129,7 +129,12 @@ function ForkEditor(loaded: LoadedFork) {
         name={`Tailored ${documentKindName[fork.kind].toLowerCase()}`}
         actions={
           <>
-            <CompareButton fork={fork} versionNumber={version.number} saveFirst={draft.saveNow} />
+            {/* A locked Draft saves nothing more: the Comparison shows the Fork as last saved. */}
+            <CompareButton
+              fork={fork}
+              versionNumber={version.number}
+              saveFirst={state.locked ? undefined : draft.saveNow}
+            />
             <Button variant="outlined" onClick={() => setDiscarding(true)}>
               Discard
             </Button>

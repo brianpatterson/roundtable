@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Unauthorized } from '@roundtable/contract';
-import { ApiError } from '@roundtable/contract/client';
 import { SnackbarProvider, ThemeProvider, createSnackbars, type Snackbars } from '../design-system';
 import { sessionEnded } from '../modules/identity';
+import { isUnauthorized } from '../shared/api-errors';
 
 // What a module can say about its mutation, checked wherever `useMutation` takes `meta`.
 declare module '@tanstack/react-query' {
@@ -15,10 +14,7 @@ declare module '@tanstack/react-query' {
   }
 }
 
-/** The API no longer accepts the session. Identity handles it; no feature module does. */
-const isUnauthorized = (error: Error) =>
-  error instanceof ApiError && error.cause instanceof Unauthorized;
-
+// The API no longer accepts the session (`isUnauthorized`). Identity handles it; no feature module does.
 const reportUnauthorized = (error: Error) => {
   if (isUnauthorized(error)) sessionEnded();
 };

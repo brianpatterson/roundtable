@@ -260,6 +260,25 @@ describe('ForkPage: Compare', () => {
     );
     expect(router.state.location.pathname).toBe('/here');
   });
+
+  it('opens the Comparison once saving stopped because the Application was sent', async () => {
+    const { application } = seed();
+    const { router } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    const field = await editor();
+
+    fake.changeApplication(application.id, { status: 'applied' });
+    await userEvent.type(field, '!');
+    await screen.findByRole('alert', {}, SAVED);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Compare with v3' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/applications/${application.id}/documents/resume/compare`,
+      ),
+    );
+    expect(fake.received('applications.putFork')).toHaveLength(1);
+  });
 });
 
 describe('ForkPage: Discard', () => {
