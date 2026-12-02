@@ -48,10 +48,14 @@ Library (researched 2026-12-02):
 Every user-facing string in the web app lives in an **i18next** catalog, keyed and typed. The
 Fantasy Theme is a **variant of each language** that overrides only the labels it renames and falls
 back to that language for the rest. Tests render **plain English** and keep querying by role and
-label; a test checks that every Fantasy key exists in English with the same placeholders and plural
+label: component tests render the English catalog, and the browser tests' `signUp` sets each test
+account's Theme to Corporate through the account's own endpoint, since a new user starts in
+Fantasy (ADR-0099). A test checks that every Fantasy key exists in English with the same placeholders and plural
 forms, and the browser tests screenshot and axe-scan Fantasy too.
 
-Fantasy renames only nouns people navigate by: Agenda, Application, Round and Prep. Statuses,
+Fantasy renames only nouns people navigate by: Agenda, Application, Round and Prep. Plurals and
+compounds follow their noun (Quests, New quest, Training notes, training tasks), so the Fantasy
+catalog overrides every key whose English text contains one of those nouns. Statuses,
 Outcomes, Interview types and error messages stay plain everywhere: they are where a misreading
 costs most, and analytics compares them. Each renamed term carries its Fantasy label in
 `GLOSSARY.md`. The contract's error messages move into the catalogs too: `client/errors.ts` maps

@@ -343,7 +343,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. Each step le
    old light or dark value. Its identity and `e2e/support.ts` changes are Owner paths.
 5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
    prototype); Fantasy's heraldic palette, a serif for headings, its framed placeholders and its
-   labels (Adventure Log, Quest, Trial, Training). Fantasy becomes the default here, not before.
+   labels (Adventure Log, Quest, Trial, Training). Fantasy becomes the default here, not before,
+   so the browser tests' `signUp` first sets each test account's Theme to Corporate through the
+   same endpoint the account menu uses (an Owner path, `e2e/support.ts`); only the Fantasy
+   screenshot and axe runs leave it.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots. A Theme choice joins a first-run flow when one is built.
 
@@ -487,7 +490,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
    [ADR-0096](adr/0096-ai-through-the-users-own-claude.md),
    [ADR-0097](adr/0097-oauth-authorization-server-for-the-connector.md)). Numbered last but **built
    before Analytics (step 6)**, after the UX rework (the layout, dialogs, Themes and translatable
-   text, designed 2026-12-02; its roadmap section comes with its own docs PR). The user's own
+   text, designed 2026-12-02; see "The UX rework" above). The user's own
    Claude, not Roundtable, does the AI work: Roundtable is a custom connector their plan pays
    for, and it holds no AI key.
    - **By hand first:** a spike connecting claude.ai through a local tunnel and then through the
