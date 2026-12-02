@@ -318,7 +318,7 @@ Designed 2026-12-02. A new layout, creation in dialogs, and two Themes, Fantasy 
 in light and dark ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md)), with the UI's text in
 message catalogs ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)). The words are in
 [`GLOSSARY.md`](../GLOSSARY.md) (Theme, Mode, and the _Fantasy:_ labels). It pauses Phase 4 after
-step 5: Analytics (step 6) waits for it, as does the AI Suggestions step designed in #433. Each step leaves a working app:
+step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. Each step leaves a working app:
 
 1. **Shell** (by hand): in the design system, generic `TopAppBar`, `NavigationDrawer` (permanent
    on wide screens, a modal drawer from a menu button on phones), `Menu`, `IconButton`, `Avatar`
