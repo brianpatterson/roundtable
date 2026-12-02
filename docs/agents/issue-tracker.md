@@ -99,6 +99,14 @@ Otherwise the later ticket has to reopen it: in the Personas batch, `Select`'s o
 put "No skill" before them. `/plan-step` checks every blocked ticket against its blockers this
 way before filing (retro #300).
 
+An API ticket whose endpoints a later web ticket calls also adds their typed-client calls, in
+`packages/contract/src/client/index.ts`, and a case in `apps/api/test/client.test.ts` for each
+response shape the web will decode. Its acceptance criteria name those calls and cases, and its
+Modules touched lists both files. Otherwise the web ticket writes them outside its own Modules
+touched: in the Forks and Comparisons batch, #408 wrote the Fork calls #405 left out, in the
+batch's most expensive build, and #417's client test missed the documents list's `version`
+(retro #422).
+
 The factory never adds, removes or upgrades a package: its sandbox leaves `node_modules` and the
 lockfile read-only ([ADR-0050](../adr/0050-factory-adds-no-dependencies.md)). If a ticket needs a new
 dependency, say so to the user before publishing: a human adds it (with its `docs/dependencies.md`
