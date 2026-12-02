@@ -15,6 +15,8 @@
 set -euo pipefail
 
 GH=${GH:-gh}
+# shellcheck source=.github/factory/hand-over.sh
+. "$(dirname "$0")/hand-over.sh"
 
 # The decision, from a state the main loop gathers (ages in minutes):
 #   {factory, reviewed, mergeable, head_age, ci: null | {status, conclusion, attempt, age}, review: null | {verdict, age}}
@@ -137,8 +139,7 @@ if [ "${1:-}" = --one ]; then
       fi
       ;;
     human)
-      "$GH" pr edit "$number" -R "$repo" --add-label needs-human
-      "$GH" pr comment "$number" -R "$repo" --body "The factory is stuck on this pull request: $reason. Over to you. $handback"
+      hand_over_to_owner "$number" "the factory is stuck on this pull request: $reason. Over to you. $handback"
       # The pull request page then shows the factory done with this commit (ADR-0063).
       SHA=$sha GH=$GH "$(dirname "$0")/factory-status.sh" success "Done: over to you, the factory is stuck (needs-human): $reason"
       ;;

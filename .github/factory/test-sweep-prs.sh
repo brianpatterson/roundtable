@@ -115,9 +115,11 @@ sweep_one '[{"status":"queued"}]'
 
 # A pull request handed to a human shows the factory done with its commit (ADR-0063).
 : >"$work/calls"
-RESOLVER='[]' GH=$work/gh2 GITHUB_REPOSITORY=o/r "$here/sweep-prs.sh" --one \
+RESOLVER='[]' GH=$work/gh2 GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o "$here/sweep-prs.sh" --one \
   '{"number":6,"mergeable":"MERGEABLE","sha":"eee","factory":true,"dependabot":false}' >/dev/null 2>&1
-grep -q "pr edit 6 -R o/r --add-label needs-human" "$work/calls" || fail "a stuck pull request is labeled needs-human"
+grep -q "issue edit 6 -R o/r --add-label needs-human" "$work/calls" || fail "a stuck pull request is labeled needs-human"
+grep -q "issue comment 6 -R o/r --body @o, the factory is stuck on this pull request" "$work/calls" ||
+  fail "and the Owner is told, by a mention (ADR-0094)"
 grep -q "statuses/eee -f context=factory -f state=success -f description=Done: over to you" "$work/calls" ||
   fail "a stuck pull request's factory status says it's the owner's turn"
 

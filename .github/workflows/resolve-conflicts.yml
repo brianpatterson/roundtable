@@ -225,7 +225,7 @@ jobs:
         if: steps.current.outputs.stale != 'true'
         run: |
           cp .github/factory/implementer.md .github/factory/install-browsers.sh .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/agent-trail.sh \
-            .github/factory/explain-failure.sh .github/factory/flag-suspicious.sh \
+            .github/factory/explain-failure.sh .github/factory/flag-suspicious.sh .github/factory/hand-over.sh \
             .github/factory/attempt.sh .github/factory/protected-changes.sh .github/factory/renumber-adr-refs.sh "$RUNNER_TEMP/"
       # From main too, before the branch replaces the workspace: it runs with sudo.
       - uses: ./.github/actions/isolate-agent

@@ -130,17 +130,14 @@ as_merger() {
   GH_TOKEN=$BATCH_MERGER_TOKEN "$GH" "$@"
 }
 
-# Hands a Work item to the Owner, saying why once per reason, and ends the run without failing it:
-# the factory did what it should.
+# Hands a Work item to the Owner, saying why once per reason (ADR-0094), and ends the run without
+# failing it: the factory did what it should. <reason> follows `@<owner>, `.
 hand_over() { # hand_over <number> <reason>
-  local seen
   say "#$1: handed over ($2)"
-  "$GH" issue edit "$1" -R "$repo" --add-label needs-human >/dev/null
-  seen=$("$GH" api --paginate "repos/$repo/issues/$1/comments?per_page=100" \
-    --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$handed\"))) | .body] | last // \"\"")
-  [ "$seen" = "$handed"$'\n'"$2" ] && exit 0
-  "$GH" issue comment "$1" -R "$repo" --body "$handed
-$2" >/dev/null
+  # Sourced here, as each step's own files are below: `spec` runs with nothing beside this file.
+  # shellcheck source=.github/factory/hand-over.sh
+  . "$here/hand-over.sh"
+  hand_over_to_owner "$1" "$2" "$handed" once
   exit 0
 }
 
@@ -233,13 +230,13 @@ merge_ticket() {
     fi
   fi
   if jq -e 'index("user-report") != null' <<<"$labels" >/dev/null; then
-    hand_over "$ticket" "It's a user report, so the batch merger doesn't merge it into its Batch (ADR-0074): merge its pull request into the Batch branch yourself, then remove \`needs-human\`$by_hand"
+    hand_over "$ticket" "it's a user report, so the batch merger doesn't merge it into its Batch (ADR-0074): merge its pull request into the Batch branch yourself, then remove \`needs-human\`$by_hand"
   fi
   if ! jq -e '.ready.approved == true and .ready.nightly != true and (.edited_after_ready | not) and .held == null' \
     <<<"$state" >/dev/null; then
-    hand_over "$ticket" "Its \`ready\` isn't yours, or it was edited since, so the batch merger doesn't merge it: reread it, label it \`ready\` again, then remove \`needs-human\`."
+    hand_over "$ticket" "its \`ready\` isn't yours, or it was edited since, so the batch merger doesn't merge it: reread it, label it \`ready\` again, then remove \`needs-human\`."
   fi
-  [ -n "$spec" ] || hand_over "$ticket" "It isn't a sub-issue of a Spec, so it has no Batch to merge into: merge its pull request yourself, then remove \`needs-human\`."
+  [ -n "$spec" ] || hand_over "$ticket" "it isn't a sub-issue of a Spec, so it has no Batch to merge into: merge its pull request yourself, then remove \`needs-human\`."
 
   pr=$("$GH" api --paginate "repos/$repo/pulls?state=open&base=batch/$spec&per_page=100" \
     --jq ".[] | select(.head.ref | startswith(\"claude/issue-$ticket-\")) | .number" | sort -n | tail -1)
@@ -247,7 +244,7 @@ merge_ticket() {
   info=$("$GH" api "repos/$repo/pulls/$pr")
   if ! jq -e --arg repo "$repo" '.draft == false and .user.login == "claude[bot]" and .head.repo.full_name == $repo' \
     <<<"$info" >/dev/null; then
-    hand_over "$ticket" "Pull request #$pr isn't the factory's own (claude[bot]'s, from this repository, not a draft), so the batch merger doesn't merge it: merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
+    hand_over "$ticket" "pull request #$pr isn't the factory's own (claude[bot]'s, from this repository, not a draft), so the batch merger doesn't merge it: merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
   ! jq -e '[.labels[].name] | index("needs-human") != null' <<<"$info" >/dev/null || later "#$ticket: skip (#$pr is waiting for the Owner, \`needs-human\`)"
   [ "$(jq -r .head.sha <<<"$info")" = "$sha" ] || later "#$ticket: skip (#$pr has moved past ${sha:0:7})"
@@ -257,13 +254,13 @@ merge_ticket() {
     --jq '.[] | {filename, previous_filename, status, patch}' | jq -sc .)
   # GitHub lists at most 3,000 of a pull request's files: past that, an Owner path could go unseen.
   if [ "$(jq length <<<"$files")" -ge 3000 ]; then
-    hand_over "$ticket" "Pull request #$pr changes 3,000 files or more, past what GitHub lists, so the batch merger can't see them all: review it and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
+    hand_over "$ticket" "pull request #$pr changes 3,000 files or more, past what GitHub lists, so the batch merger can't see them all: review it and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
   owner=$(jq -r '.[] | .filename, (.previous_filename // empty)' <<<"$files" | while IFS= read -r path; do
     ! owner_path "$path" || printf '`%s`\n' "$path"
   done | sort -u | paste -sd, - | sed 's/,/, /g')
   if [ -n "$owner" ]; then
-    hand_over "$ticket" "Pull request #$pr changes Owner paths ($owner), which never merge into a Batch without you (ADR-0082): review and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
+    hand_over "$ticket" "pull request #$pr changes Owner paths ($owner), which never merge into a Batch without you (ADR-0082): review and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
   migrations=$(jq -c '[.[] | select(.filename | startswith("apps/api/drizzle/"))]' <<<"$files")
   bad=$(jq -r --arg ok "$generated" --arg sql "$not_generated" --arg fk "$fk_actions" --arg identity "$identity" \
@@ -282,7 +279,7 @@ merge_ticket() {
         | split("--> statement-breakpoint") | map(gsub($fk; ""; "i")) | all(vouched) | not)))
     | "`\(.filename)`"' <<<"$migrations" | paste -sd, - | sed 's/,/, /g')
   if [ -n "$bad" ]; then
-    hand_over "$ticket" "Pull request #$pr has a migration the batch merger can't vouch for ($bad): only a new folder of what \`drizzle-kit generate\` writes, touching none of identity's tables, merges without you (ADR-0073). Review it and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
+    hand_over "$ticket" "pull request #$pr has a migration the batch merger can't vouch for ($bad): only a new folder of what \`drizzle-kit generate\` writes, touching none of identity's tables, merges without you (ADR-0073). Review it and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
 
   # Its checks: every one passed, among them those main requires and the browser tests.
@@ -338,14 +335,14 @@ update_branch() {
   workflows=$(git log --no-renames --name-only --format= HEAD..origin/main -- .github/workflows/ |
     sed '/^$/d' | sort -u | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
   if [ -n "$workflows" ]; then
-    hand_over "$spec" "Main changed workflows since batch/$spec last took it in ($workflows), and the batch merger's token can't push workflow changes (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
+    hand_over "$spec" "main changed workflows since batch/$spec last took it in ($workflows), and the batch merger's token can't push workflow changes (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
   fi
   if ! merge_main "batch merger"; then
     if [ -z "$MERGE_CONFLICTS" ]; then
-      hand_over "$spec" "Merging main into batch/$spec failed with no conflicted files (the run's log says why): merge main into batch/$spec yourself, then remove \`needs-human\`."
+      hand_over "$spec" "merging main into batch/$spec failed with no conflicted files (the run's log says why): merge main into batch/$spec yourself, then remove \`needs-human\`."
     fi
     conflicts=$(printf '%s\n' "$MERGE_CONFLICTS" | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
-    hand_over "$spec" "Merging main into batch/$spec conflicts in $conflicts, and the factory resolves conflicts only on its own pull requests (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
+    hand_over "$spec" "merging main into batch/$spec conflicts in $conflicts, and the factory resolves conflicts only on its own pull requests (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
   fi
   [ -n "${BATCH_MERGER_TOKEN:-}" ] || {
     echo "::error::No batch merger token."

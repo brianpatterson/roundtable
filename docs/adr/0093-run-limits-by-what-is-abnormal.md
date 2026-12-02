@@ -1,6 +1,6 @@
 # 0093. Limit Executor runs by what a loop looks like, not by a day's work, and tell the Owner
 
-- **Status:** Accepted
+- **Status:** Accepted; its "Telling the Owner" is amended by [ADR-0094](0094-every-hand-over-mentions-the-owner.md)
 - **Date:** 2026-12-01
 
 ## Context

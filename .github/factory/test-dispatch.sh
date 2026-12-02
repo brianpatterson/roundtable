@@ -175,7 +175,7 @@ fake_gh <<'ROUTES'
   "workflow run"*"issue=$FAIL_DISPATCH") record; exit 1 ;;
   "api repos/o/r/compare/"*) echo behind ;;
 ROUTES
-run() { FAIL_COMMENT=${FAIL_COMMENT:-none} FAIL_READ=${FAIL_READ:-none} FAIL_DISPATCH=${FAIL_DISPATCH:-none} GH=$work/gh GITHUB_REPOSITORY=o/r "$here/dispatch.sh" "$@" 2>&1; }
+run() { FAIL_COMMENT=${FAIL_COMMENT:-none} FAIL_READ=${FAIL_READ:-none} FAIL_DISPATCH=${FAIL_DISPATCH:-none} GH=$work/gh GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o "$here/dispatch.sh" "$@" 2>&1; }
 
 expect "a blocker merged into the ticket's own Batch is done" '[{"number":61,"open":false,"closed":"deployed","active":false,"held":null}]' "$(run --state 60 | jq -c .blockers)"
 expect "one merged into another Batch waits for its squash commit to deploy" '"merged"' "$(run --state 62 | jq -c '.blockers[0].closed')"
@@ -198,7 +198,9 @@ echo '[{"number":11}]' >"$work/ready.json"
 : >"$work/calls"
 output=$(run)
 expect_in "a deployed ticket is released" "$(cat "$work/calls")" "issue edit 18 -R o/r --remove-label building"
-expect_in "a stuck ticket goes to a human and leaves the queue" "$(cat "$work/calls")" "issue edit 19 -R o/r --remove-label building --add-label needs-human"
+expect_in "a stuck ticket leaves the queue" "$(cat "$work/calls")" "issue edit 19 -R o/r --remove-label building"
+expect_in "and goes to a human" "$(cat "$work/calls")" "issue edit 19 -R o/r --add-label needs-human"
+expect_in "who is told, in the dispatcher's comment" "$(cat "$work/calls")" "issue comment 19 -R o/r --body <!-- factory-dispatch -->"$'\n'"@o, the factory stopped on this ticket"
 if grep -q "issue comment 11" "$work/calls"; then
   fail "a waiting ticket was told the same thing twice"
 fi
