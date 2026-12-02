@@ -53,6 +53,14 @@ current state as a whole.
   ([ADR-0082](../adr/0082-batch-branches-through-the-conductor.md),
   [ADR-0091](../adr/0091-open-the-batch-pull-request-without-main.md)).
 
+## Handing over to the Owner
+
+- Every Hand-over goes through `.github/factory/hand-over.sh`: it labels the Work item
+  `needs-human` and mentions the Owner in its comment, since GitHub sends nothing for a label
+  ([ADR-0093](../adr/0093-run-limits-by-what-is-abnormal.md),
+  [ADR-0094](../adr/0094-every-hand-over-mentions-the-owner.md)). `test-hand-over.sh` fails if any
+  other script or workflow adds the label.
+
 ## Reviewing
 
 - `.github/workflows/review.yml` and `.github/factory/reviewer.md`: the reviewer agent, which

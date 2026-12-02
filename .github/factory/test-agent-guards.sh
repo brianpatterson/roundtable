@@ -41,10 +41,12 @@ GH=$work/gh GITHUB_REPOSITORY=o/r NUMBER=6 PRS="" "$here/takedown-credentials.sh
 
 : >"$work/calls"
 status=0
-GH=$work/gh GITHUB_REPOSITORY=o/r GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=9 NUMBER=5 "$here/flag-suspicious.sh" || status=$?
+GH=$work/gh GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=9 NUMBER=5 "$here/flag-suspicious.sh" || status=$?
 [ "$status" -ne 0 ] || fail "flagging a suspicious run fails the step"
 grep -q "issue edit 5 -R o/r --add-label needs-human" "$work/calls" || fail "a suspicious run is labeled needs-human"
 grep -q "actions/runs/9" "$work/calls" || fail "the comment links the run"
+grep -q "issue comment 5 -R o/r --body @o, the factory's agent tried" "$work/calls" ||
+  fail "and the Owner is told, by a mention (ADR-0094)"
 
 echo '[{"type":"result","result":"model not found"}]' >"$work/claude-execution-output.json"
 output=$(RUNNER_TEMP=$work GITHUB_STEP_SUMMARY=$work/summary "$here/explain-failure.sh" fixer)

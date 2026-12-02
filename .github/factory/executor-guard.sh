@@ -36,9 +36,10 @@ GH=${GH:-gh}
 ATTEMPT_SH=${ATTEMPT_SH:-$here/attempt.sh}
 DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
 repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY}
-owner=${GITHUB_REPOSITORY_OWNER:-${repo%%/*}}
 # shellcheck source=.github/factory/limits.sh
 . "$here/limits.sh"
+# shellcheck source=.github/factory/hand-over.sh
+. "$here/hand-over.sh"
 
 kind=${1:-} item=${2:-} sha=${3:-} attempt=${4:-}
 
@@ -47,8 +48,7 @@ output() { [ -z "${GITHUB_OUTPUT:-}" ] || echo "$1" >>"$GITHUB_OUTPUT"; }
 # Hands the Work item to the Owner and fails the run.
 refuse() {
   echo "::error::Refused $kind #$item: $1"
-  "$GH" issue edit "$item" -R "$repo" --add-label needs-human >/dev/null || true
-  "$GH" issue comment "$item" -R "$repo" --body "@$owner, the factory's guards refused to start the $kind Executor: $1. Over to you; remove \`needs-human\` to hand it back. ADR-0075." >/dev/null || true
+  hand_over_to_owner "$item" "the factory's guards refused to start the $kind Executor: $1. Over to you; remove \`needs-human\` to hand it back. ADR-0075." || true
   exit 1
 }
 
@@ -126,7 +126,7 @@ stop() {
   listing=$(awk -F'\t' -v since="$hour_since" '$1 >= since { printf "- `%s` at %s\n", $2, $1 }' <<<"$runs")
   "$GH" label create factory-stopped -R "$repo" --color B60205 \
     --description "The factory started too many Executor runs; close to start it again (ADR-0093)" >/dev/null 2>&1 || true
-  "$GH" issue create -R "$repo" --label factory-stopped --title "The factory stopped: $1" --body "@$owner, the factory's guards stopped the factory: $1. Nothing starts while this issue is open; close it to start the factory again, and its counts start again from then. If this was real work, raise the limits in \`.github/factory/limits.sh\` (ADR-0093).
+  "$GH" issue create -R "$repo" --label factory-stopped --title "The factory stopped: $1" --body "$(owner_mention), the factory's guards stopped the factory: $1. Nothing starts while this issue is open; close it to start the factory again, and its counts start again from then. If this was real work, raise the limits in \`.github/factory/limits.sh\` (ADR-0093).
 
 The Executor runs of the last 60 minutes:
 

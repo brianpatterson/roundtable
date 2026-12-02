@@ -19,6 +19,8 @@ set -euo pipefail
 GH=${GH:-gh}
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$GITHUB_REPOSITORY
+# shellcheck source=.github/factory/hand-over.sh
+. "$here/hand-over.sh"
 
 quotes() { ! "$here/guard-report-text.sh" "$DESCRIPTION" <<<"$1" >/dev/null; }
 
@@ -57,15 +59,13 @@ fi
 
 [ -n "$problems" ] || exit 0
 
-message="This run published part of the user's private report (ADR-0041).$problems"$'\n\n'"Remove \`needs-human\` once it's cleaned up."
+message="this run published part of the user's private report (ADR-0041).$problems"$'\n\n'"Remove \`needs-human\` once it's cleaned up."
 if [ -n "$prs" ]; then
   for pr in $prs; do
-    "$GH" pr edit "$pr" -R "$repo" --add-label needs-human
-    "$GH" pr comment "$pr" -R "$repo" --body "$message"
+    hand_over_to_owner "$pr" "$message"
   done
 else
-  "$GH" issue edit "$NUMBER" -R "$repo" --add-label needs-human
-  "$GH" issue comment "$NUMBER" -R "$repo" --body "$message"
+  hand_over_to_owner "$NUMBER" "$message"
 fi
 echo "::error::The agent published part of the user's private report; see the note it left."
 exit 1

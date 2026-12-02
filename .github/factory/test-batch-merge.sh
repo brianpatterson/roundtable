@@ -70,7 +70,7 @@ edit() { jq "$2" "$work/$1" >"$work/edit.json" && mv "$work/edit.json" "$work/$1
 
 run() {
   : >"$work/calls"
-  GITHUB_REPOSITORY=o/r GH=$work/gh GH_TOKEN=job BATCH_MERGER_TOKEN=merger DISPATCH_SH=$work/dispatch.sh SLEEP=0 \
+  GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GH=$work/gh GH_TOKEN=job BATCH_MERGER_TOKEN=merger DISPATCH_SH=$work/dispatch.sh SLEEP=0 \
     "$here/batch-merge.sh" "$@" 2>&1
 }
 calls() { cat "$work/calls"; }
@@ -187,6 +187,7 @@ hands_over() { # hands_over <what> <text in the reason>
   expect_in "$1" "$output" "#10: handed over ("
   expect_in "$1: labeled" "$(calls)" "issue edit 10 -R o/r --add-label needs-human"
   expect_in "$1: says why" "$(calls)" "$2"
+  expect_in "$1: to the Owner" "$(calls)" "<!-- factory-batch-merger -->"$'\n'"@o, "
   case "$(calls)" in *merge_method*) fail "$1: merged anyway" ;; esac
 }
 for path in package.json apps/web/package.json pnpm-lock.yaml .github/workflows/ci.yml .claude/settings.json CLAUDE.md \
@@ -297,7 +298,7 @@ edit pr-52.json '.head.repo.full_name = "fork/r"'
 hands_over "a fork's" "isn't the factory's own"
 
 good
-printf '[{"user":{"login":"github-actions[bot]"},"body":"<!-- factory-batch-merger -->\\nPull request #52 changes Owner paths (`package.json`), which never merge into a Batch without you (ADR-0082): review and merge it into batch/50 yourself, then remove `needs-human` and leave the Ticket open: the batch merger then records your merge and closes it."}]' >"$work/comments-10.json"
+printf '[{"user":{"login":"github-actions[bot]"},"body":"<!-- factory-batch-merger -->\\n@o, pull request #52 changes Owner paths (`package.json`), which never merge into a Batch without you (ADR-0082): review and merge it into batch/50 yourself, then remove `needs-human` and leave the Ticket open: the batch merger then records your merge and closes it."}]' >"$work/comments-10.json"
 edit files.json '. + [{filename:"package.json",status:"modified",patch:"+x"}]'
 run merge 10 "$SHA" >/dev/null
 case "$(calls)" in *"issue comment"*) fail "the same hand-over reason is posted again" ;; esac

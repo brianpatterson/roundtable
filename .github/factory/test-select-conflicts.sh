@@ -42,21 +42,21 @@ fake_gh <<'ROUTES'
 ROUTES
 : >"$work/calls"
 
-out=$(GH=$work/gh GITHUB_REPOSITORY=o/r SLEEP=0 "$here/select-conflicts.sh" 2>"$work/log")
+out=$(GH=$work/gh GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o SLEEP=0 "$here/select-conflicts.sh" 2>"$work/log")
 writes=$(cat "$work/calls")
 picked=$(jq -c 'map({(.pr | tostring): .attempt}) | add // {}' <<<"$out")
 
 [ "$(jq -r '."1"' <<<"$picked")" = 1 ] || fail "a conflicting factory pull request is taken, attempt 1 (others' comments don't count): $picked"
 [ "$(jq -r '."2"' <<<"$picked")" = 2 ] || fail "one attempt against this main makes the next the second: $picked"
 [ "$(jq -r '."3"' <<<"$picked")" = null ] || fail "two attempts against this main aren't followed by a third: $picked"
-grep -q "pr edit 3 -R o/r --add-label needs-human" <<<"$writes" || fail "two attempts against this main go to a human"
-grep -q "pr comment 3 -R o/r" <<<"$writes" || fail "the hand-over says why"
+grep -q "issue edit 3 -R o/r --add-label needs-human" <<<"$writes" || fail "two attempts against this main go to a human"
+grep -q "issue comment 3 -R o/r --body @o, the factory tried twice" <<<"$writes" || fail "the hand-over says why, to the Owner"
 [ "$(jq -r '."4"' <<<"$picked")" = 1 ] || fail "attempts against an older main don't count: $picked"
 for n in 5 6 7 8; do
   [ "$(jq -r ".\"$n\"" <<<"$picked")" = null ] || fail "#$n is skipped: $picked"
 done
 [ "$(jq -r '."9"' <<<"$picked")" = 1 ] || fail "an UNKNOWN mergeability is checked again until GitHub knows: $picked"
-! grep -qE "pr (edit|comment) [^3]" <<<"$writes" || fail "nothing else is labeled or commented: $writes"
+! grep -qE "(pr|issue) (edit|comment) [^3]" <<<"$writes" || fail "nothing else is labeled or commented: $writes"
 [ "$(jq -r '.[0] | "\(.sha) \(.branch)"' <<<"$out")" = "sha1 claude/issue-1-x" ] || fail "the head and branch are passed on: $out"
 
 # One pull request, named by the sweeper.

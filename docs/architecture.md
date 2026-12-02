@@ -1002,6 +1002,11 @@ success ("Done: ready for you", "Done: changes needed, your turn", "Done: over t
 when it's the owner's turn, and error ("Stopped: …") when a run ended without finishing. No status
 yet means CI hasn't passed on that commit. Each is set by a job that runs no agent.
 
+Every Hand-over, wherever the factory gives a Work item to the owner with `needs-human`, goes
+through `.github/factory/hand-over.sh`, which labels it and mentions the owner in its comment:
+GitHub sends no notification for a label, so the mention is how the owner hears of it
+([ADR-0094](adr/0094-every-hand-over-mentions-the-owner.md)).
+
 Every agent job scrubs Anthropic credentials and the runner's OIDC tokens from the commands the
 agent runs and isolates them (bubblewrap), allows only named `pnpm` and `git` commands, and checks
 everything the factory publishes for credential patterns

@@ -108,7 +108,7 @@ newcase() { # newcase <name>: canned answers for a run where nothing quotes the 
           commits: [{commit: {message: "fix: show new applications"}}]}' >"$CASE/compare.json"
 }
 takedown() { # takedown [branch]: runs the take-down for issue 7, returns its exit status
-  GH="$work/gh" GH_FIXTURES=$CASE GITHUB_REPOSITORY=o/r NUMBER=7 BRANCH=${1-claude/issue-7} \
+  GH="$work/gh" GH_FIXTURES=$CASE GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o NUMBER=7 BRANCH=${1-claude/issue-7} \
     DESCRIPTION="$work/description" "$here/takedown-report-quotes.sh" >/dev/null 2>&1
 }
 called() { grep -qF -- "$1" "$CASE/calls"; }
@@ -123,7 +123,9 @@ jq -n --arg b "$QUOTE" '{body: $b}' >"$CASE/comment-12.json"
 ! takedown || fail "a quoting comment fails the run"
 called "api -X DELETE repos/o/r/issues/comments/12" || fail "a quoting comment is deleted"
 ! called "comments/11" || fail "a clean comment is left alone"
-called "pr edit 21 -R o/r --add-label needs-human" || fail "the pull request goes to a human"
+called "issue edit 21 -R o/r --add-label needs-human" || fail "the pull request goes to a human"
+called "issue comment 21 -R o/r --body @o, this run published part of the user's private report" ||
+  fail "and the Owner is told, by a mention (ADR-0094)"
 called "A comment of the agent's quoted it" || fail "the note says a comment was deleted"
 
 newcase title
