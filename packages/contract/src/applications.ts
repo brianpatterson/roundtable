@@ -9,10 +9,12 @@ import {
   DraftChanged,
   Fork,
   ForkNotFound,
+  ForkSent,
   PersonaArchived,
   PersonaNotFound,
   PutDocument,
   SkillNotFound,
+  VersionSummary,
 } from './personas.js';
 
 /**
@@ -220,6 +222,47 @@ export class ApplicationHasForks extends Schema.TaggedError<
 >()('ApplicationHasForks', {}, { httpApiStatus: 409 }) {
   readonly [ErrorReporter.ignore] = true;
 }
+
+/**
+ * What an Application sends, or sent, of one kind of Document (GLOSSARY.md, ADR-0092), told apart
+ * by `source`:
+ *
+ * - `fork`: a saved Application's Fork, or the Fork a sent one recorded. `versionNumber` is the
+ *   number of the Version it was tailored from.
+ * - `version`: the Version a sent Application recorded.
+ * - `draft`: a saved Application's Persona's non-empty draft, with no Fork of that kind. Sending
+ *   freezes it as Version `versionNumber`: the latest, when the draft equals its text
+ *   (`unchanged`), or the next one. Without the text.
+ * - `none`: nothing: no Persona, an empty draft, or a sent Application that recorded nothing.
+ */
+export const ApplicationDocument = Schema.Union([
+  Schema.Struct({
+    kind: DocumentKind,
+    source: Schema.Literal('fork'),
+    fork: Schema.Struct({
+      id: Schema.String,
+      versionId: Schema.String,
+      versionNumber: Schema.Int,
+      sentAt: Schema.NullOr(Schema.DateFromString),
+      updatedAt: Schema.DateFromString,
+    }),
+  }),
+  Schema.Struct({
+    kind: DocumentKind,
+    source: Schema.Literal('version'),
+    version: VersionSummary,
+  }),
+  Schema.Struct({
+    kind: DocumentKind,
+    source: Schema.Literal('draft'),
+    personaId: Schema.String,
+    versionNumber: Schema.Int,
+    unchanged: Schema.Boolean,
+  }),
+  Schema.Struct({ kind: DocumentKind, source: Schema.Literal('none') }),
+]);
+
+export type ApplicationDocument = typeof ApplicationDocument.Type;
 
 /** An application's id: a UUID. */
 const ApplicationId = Schema.String.check(Schema.isUUID());
@@ -761,6 +804,12 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
       success: HttpApiSchema.NoContent,
       error: ApplicationNotFound,
     }),
+    // What the Application sends, or sent, of each kind of Document, in `DOCUMENT_KINDS` order.
+    HttpApiEndpoint.get('listDocuments', '/:id/documents', {
+      params: IdParams,
+      success: Schema.Array(ApplicationDocument),
+      error: ApplicationNotFound,
+    }),
     // Forks (GLOSSARY.md, ADR-0092): a saved Application's own copy of its Persona's resume or
     // cover letter. A missing or another user's Application is ApplicationNotFound on each.
     // Tailors one: freezes the Persona's draft as a Version, as sending does, and copies it. One
@@ -776,17 +825,18 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
       error: [ApplicationNotFound, ForkNotFound],
     }),
     // Saves the Fork as the next revision, if it's still at the one sent, as a Document's draft.
+    // A Fork marked sent is ForkSent, even on an Application that reads as saved.
     HttpApiEndpoint.put('putFork', '/:id/documents/:kind/fork', {
       params: ForkParams,
       payload: PutDocument,
       success: Fork,
-      error: [ApplicationNotFound, ApplicationSent, ForkNotFound, DraftChanged],
+      error: [ApplicationNotFound, ApplicationSent, ForkNotFound, ForkSent, DraftChanged],
     }),
-    // Discards the Fork; the Version it came from stays.
+    // Discards the Fork; the Version it came from stays. A Fork marked sent is ForkSent.
     HttpApiEndpoint.delete('discardFork', '/:id/documents/:kind/fork', {
       params: ForkParams,
       success: HttpApiSchema.NoContent,
-      error: [ApplicationNotFound, ApplicationSent, ForkNotFound],
+      error: [ApplicationNotFound, ApplicationSent, ForkNotFound, ForkSent],
     }),
     // An application's Rounds: dated ones first, in date order, then the rest in the order they
     // were added.

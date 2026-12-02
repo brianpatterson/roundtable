@@ -179,7 +179,8 @@ export const documentForks = pgTable(
     text: text().notNull(),
     // One more on each save, as a Document's draft: a save names the one it was edited from.
     revision: integer().notNull(),
-    // When it was sent with its Application: null until then (#406 sets it).
+    // When it was sent with its Application: null until then. Set by `freezeForSend`, cleared when
+    // the Application moves back to saved; while it's set, the Fork can't change (ADR-0092).
     sentAt: timestamp('sent_at', { withTimezone: true }),
     ...timestamps,
   },

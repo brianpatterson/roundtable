@@ -432,6 +432,19 @@ export class ForkNotFound extends Schema.TaggedError<
   readonly [ErrorReporter.ignore] = true;
 }
 
+/**
+ * The Fork was sent with its Application (its `sentAt` is set), so it can't be edited or discarded:
+ * a 409, and it's unchanged. A send that failed after the Fork was marked leaves it so on a saved
+ * Application; sending again records it (ADR-0092).
+ */
+export class ForkSent extends Schema.TaggedError<ForkSent, { readonly brand: unique symbol }>()(
+  'ForkSent',
+  {},
+  { httpApiStatus: 409 },
+) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
 /** A Persona's Documents: its resume and cover letter, archived Personas' included. */
 export class DocumentsApi extends HttpApiGroup.make('documents')
   .add(
