@@ -6,13 +6,21 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { AgendaPage, ApplicationPage, ApplicationsPage } from '../modules/applications';
+import {
+  AgendaPage,
+  ApplicationPage,
+  ApplicationsPage,
+  ForkComparisonPage,
+  ForkPage,
+} from '../modules/applications';
 import {
   DocumentPage,
+  DraftComparisonPage,
   PersonaPage,
   PersonasPage,
   SkillsPage,
   VersionPage,
+  VersionsComparisonPage,
 } from '../modules/personas';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -58,6 +66,28 @@ const applicationRoute = createRoute({
   },
 });
 
+// An Application's Fork of a Document (GLOSSARY.md).
+const forkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/applications/$applicationId/documents/$kind',
+  component: function ForkRoute() {
+    const { applicationId, kind } = forkRoute.useParams();
+
+    return <ForkPage applicationId={applicationId} kind={kind} />;
+  },
+});
+
+// A Comparison of a Fork with the Version it came from.
+const forkComparisonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/applications/$applicationId/documents/$kind/compare',
+  component: function ForkComparisonRoute() {
+    const { applicationId, kind } = forkComparisonRoute.useParams();
+
+    return <ForkComparisonPage applicationId={applicationId} kind={kind} />;
+  },
+});
+
 const skillsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/skills',
@@ -100,14 +130,40 @@ const versionRoute = createRoute({
   },
 });
 
+// A Comparison of a Version with its Document's draft.
+const draftComparisonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/personas/$personaId/documents/$kind/compare/$versionId',
+  component: function DraftComparisonRoute() {
+    const { personaId, kind, versionId } = draftComparisonRoute.useParams();
+
+    return <DraftComparisonPage personaId={personaId} kind={kind} versionId={versionId} />;
+  },
+});
+
+// A Comparison of two Versions of one Document.
+const versionsComparisonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/versions/$versionId/compare/$otherId',
+  component: function VersionsComparisonRoute() {
+    const { versionId, otherId } = versionsComparisonRoute.useParams();
+
+    return <VersionsComparisonPage versionId={versionId} otherId={otherId} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   agendaRoute,
   applicationsRoute,
   applicationRoute,
+  forkRoute,
+  forkComparisonRoute,
   personasRoute,
   personaRoute,
   documentRoute,
+  draftComparisonRoute,
   versionRoute,
+  versionsComparisonRoute,
   skillsRoute,
 ]);
 

@@ -1,3 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
+import type { DocumentKind } from '@roundtable/contract';
+import { api } from '../../shared/api';
+import { isApplicationNotFound, isForkNotFound } from './errors';
+
 // The applications module's server state. Its query keys start with 'applications', so no other
 // module's cache entries collide with them, and invalidating the list also refreshes every
 // application's own page.
@@ -15,3 +20,79 @@ export const agendaQueryKey = [...applicationsQueryKey, 'agenda'] as const;
 
 /** One application's Rounds: invalidating the application refreshes them too. */
 export const roundsQueryKey = (id: string) => [...applicationQueryKey(id), 'rounds'] as const;
+
+/**
+ * One application's Fork of `kind` (GLOSSARY.md). Personas' Draft (`draft.ts`) writes it: every
+ * save and Reload sets it to the Fork the API answers with, so the Fork's page opens from, and its
+ * Comparison shows, the latest text. Discarding it removes it.
+ */
+export const forkQueryKey = (id: string, kind: DocumentKind) =>
+  [...applicationQueryKey(id), 'forks', kind] as const;
+
+/**
+ * What one application sends, or sent, of each kind of Document (ADR-0092). Under the
+ * application's key, so changing its status (which invalidates the list's) refreshes it; changing
+ * its Persona, tailoring and discarding invalidate it themselves.
+ */
+export const applicationDocumentsQueryKey = (id: string) =>
+  [...applicationQueryKey(id), 'documents'] as const;
+
+/** Application `id`'s Documents: what it will send while saved, what it sent once sent. */
+export function useApplicationDocuments(id: string) {
+  return useQuery({
+    queryKey: applicationDocumentsQueryKey(id),
+    queryFn: () => api.listApplicationDocuments(id),
+  });
+}
+
+/**
+ * One application, or null if there is none with that id for this user. A missing id and another
+ * user's both answer ApplicationNotFound, so the page can't tell them apart either. It's an
+ * answer, not a failure: nothing to retry.
+ */
+async function getApplication(id: string) {
+  try {
+    return await api.getApplication(id);
+  } catch (error) {
+    if (error instanceof Error && isApplicationNotFound(error)) return null;
+
+    throw error;
+  }
+}
+
+/** Application `id` (null if it isn't the user's). Asks only when `enabled` (the id could be real). */
+export function useApplication(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: applicationQueryKey(id),
+    queryFn: () => getApplication(id),
+    enabled,
+  });
+}
+
+/** Application `id`'s Fork of `kind`, or null if it has none or isn't the user's. */
+async function getFork(id: string, kind: DocumentKind) {
+  try {
+    return await api.getFork(id, kind);
+  } catch (error) {
+    if (error instanceof Error && (isApplicationNotFound(error) || isForkNotFound(error))) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Application `id`'s Fork of `kind` (null if there's none to show). Asks only when `enabled` (the
+ * id and kind could be real), and never again on its own: the editor holds the text being
+ * written, and the Draft keeps this current.
+ */
+export function useFork(id: string, kind: DocumentKind, enabled: boolean) {
+  return useQuery({
+    queryKey: forkQueryKey(id, kind),
+    queryFn: () => getFork(id, kind),
+    enabled,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+}

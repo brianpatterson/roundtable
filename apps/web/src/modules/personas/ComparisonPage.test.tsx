@@ -1,0 +1,232 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { describe, expect, it } from 'vitest';
+import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
+import { draftComparisonTitle, versionsComparisonTitle } from './documents';
+import { DraftComparisonPage, VersionsComparisonPage } from './index';
+
+// The pages call the real typed client, answered by the in-memory API (ADR-0071).
+const fake = setUpFakeApi();
+
+const MISSING_ID = '00000000-0000-4000-8000-000000000009';
+
+const renderPage = (page: ReactNode) => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <TestRouterProvider router={createTestRouter(page, '/here')} />
+    </QueryClientProvider>,
+  );
+};
+
+const linkTo = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+
+const expectNotFound = async () => {
+  expect(await screen.findByRole('heading', { name: 'Version not found' })).toBeDefined();
+  expect(linkTo('Back to my personas')).toBe('/personas');
+};
+
+/** A Persona with a resume draft and three Versions of it. */
+const seed = () => {
+  const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+  fake.seedDocument(persona.id, 'resume', 'Ada Lovelace\nEngineer at Initech');
+
+  const v1 = fake.seedVersion(persona.id, 'resume', 'Ada Lovelace\nAnalyst at Babbage');
+
+  const v2 = fake.seedVersion(persona.id, 'resume', 'Ada Lovelace\nEngineer at Babbage', {
+    label: 'Sent to Acme',
+  });
+
+  const v3 = fake.seedVersion(persona.id, 'resume', 'Ada Lovelace\nEngineer at Acme');
+
+  return { persona, v1, v2, v3 };
+};
+
+const marked = (selector: string) =>
+  Array.from(document.querySelectorAll(selector), (element) => element.textContent);
+
+describe('VersionsComparisonPage', () => {
+  it('compares the lower-numbered Version before the other, whichever order the URL names them', async () => {
+    const { v1, v2 } = seed();
+
+    renderPage(<VersionsComparisonPage versionId={v2.id} otherId={v1.id} />);
+
+    expect(await screen.findByRole('heading', { name: 'Resume v1 → v2' })).toBeDefined();
+    expect(marked('del')).toEqual(['Analyst']);
+    expect(marked('ins')).toEqual(['Engineer']);
+  });
+
+  it('links back to the Document and to each Version’s page', async () => {
+    const { persona, v1, v2 } = seed();
+
+    renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />);
+    await screen.findByRole('heading', { name: 'Resume v1 → v2' });
+
+    expect(linkTo('Back to Resume')).toBe(`/personas/${persona.id}/documents/resume`);
+    expect(linkTo('Resume v1')).toBe(`/versions/${v1.id}`);
+    expect(linkTo('Resume v2 – Sent to Acme')).toBe(`/versions/${v2.id}`);
+  });
+
+  it('says there are no differences between Versions with the same text', async () => {
+    const persona = fake.seedPersona();
+    const first = fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,');
+    const second = fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,');
+
+    renderPage(<VersionsComparisonPage versionId={first.id} otherId={second.id} />);
+
+    expect(await screen.findByRole('heading', { name: 'Cover letter v1 → v2' })).toBeDefined();
+    expect(screen.getByText('No differences')).toBeDefined();
+  });
+
+  it.each([
+    ['a missing Version (or another user’s)', () => [seed().v1.id, MISSING_ID]],
+    ['a malformed id', () => [seed().v1.id, 'not-an-id']],
+    [
+      'Versions of different Documents',
+      () => {
+        const { persona, v1 } = seed();
+
+        return [v1.id, fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,').id];
+      },
+    ],
+    [
+      'Versions of different Personas',
+      () => {
+        const { v1 } = seed();
+
+        return [v1.id, fake.seedVersion(fake.seedPersona().id, 'resume', 'Other').id];
+      },
+    ],
+  ])('says the Version is not found for %s', async (_, ids) => {
+    const [versionId = '', otherId = ''] = ids();
+
+    renderPage(<VersionsComparisonPage versionId={versionId} otherId={otherId} />);
+
+    await expectNotFound();
+  });
+
+  it('asks the API nothing for a malformed id', async () => {
+    renderPage(<VersionsComparisonPage versionId="not-an-id" otherId={MISSING_ID} />);
+
+    await expectNotFound();
+    expect(fake.received('versions.get')).toEqual([]);
+  });
+
+  it('shows why a Version couldn’t load', async () => {
+    const { v1, v2 } = seed();
+
+    fake.on('versions.get', serverError);
+    renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+  });
+});
+
+describe('DraftComparisonPage', () => {
+  it('compares the Version before with the draft as last saved after', async () => {
+    const { persona, v3 } = seed();
+
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v3.id} />);
+
+    expect(await screen.findByRole('heading', { name: 'Resume v3 → draft' })).toBeDefined();
+    expect(screen.getByText('Draft')).toBeDefined();
+    expect(marked('del')).toEqual(['Acme']);
+    expect(marked('ins')).toEqual(['Initech']);
+  });
+
+  it('links back to the Document and to the Version’s page', async () => {
+    const { persona, v2 } = seed();
+
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v2.id} />);
+    await screen.findByRole('heading', { name: 'Resume v2 → draft' });
+
+    expect(linkTo('Back to Resume')).toBe(`/personas/${persona.id}/documents/resume`);
+    expect(linkTo('Resume v2 – Sent to Acme')).toBe(`/versions/${v2.id}`);
+  });
+
+  it('shows every line of the Version as removed when the draft is empty', async () => {
+    const persona = fake.seedPersona();
+    const version = fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,\nHello');
+
+    renderPage(
+      <DraftComparisonPage personaId={persona.id} kind="cover-letter" versionId={version.id} />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Cover letter v1 → draft' })).toBeDefined();
+    expect(marked('del')).toEqual(['Dear Acme,', 'Hello']);
+    expect(marked('ins')).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a Version of the Persona’s other Document',
+      () => {
+        const { persona } = seed();
+        const letter = fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,');
+
+        return { personaId: persona.id, kind: 'resume', versionId: letter.id };
+      },
+    ],
+    [
+      'a Version of another Persona',
+      () => {
+        const { persona } = seed();
+        const other = fake.seedVersion(fake.seedPersona().id, 'resume', 'Other');
+
+        return { personaId: persona.id, kind: 'resume', versionId: other.id };
+      },
+    ],
+    [
+      'a missing Version (or another user’s)',
+      () => ({ personaId: seed().persona.id, kind: 'resume', versionId: MISSING_ID }),
+    ],
+    [
+      'a malformed Version id',
+      () => ({ personaId: seed().persona.id, kind: 'resume', versionId: 'not-an-id' }),
+    ],
+    [
+      'an unknown kind',
+      () => {
+        const { persona, v1 } = seed();
+
+        return { personaId: persona.id, kind: 'portfolio', versionId: v1.id };
+      },
+    ],
+    [
+      'a malformed Persona id',
+      () => ({ personaId: 'not-an-id', kind: 'resume', versionId: seed().v1.id }),
+    ],
+  ])('says the Version is not found for %s', async (_, props) => {
+    renderPage(<DraftComparisonPage {...props()} />);
+
+    await expectNotFound();
+  });
+
+  it('shows why the draft couldn’t load', async () => {
+    const { persona, v1 } = seed();
+
+    fake.on('documents.get', serverError);
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v1.id} />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+  });
+});
+
+describe('comparison titles', () => {
+  it('name the Document, then each Version’s number, or the draft', () => {
+    expect(versionsComparisonTitle({ kind: 'resume', number: 2 }, { number: 3 })).toBe(
+      'Resume v2 → v3',
+    );
+    expect(draftComparisonTitle({ kind: 'cover-letter', number: 3 })).toBe(
+      'Cover letter v3 → draft',
+    );
+  });
+});

@@ -20,7 +20,7 @@ mark, the code is what's true.
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
-- **Comparison** _(planned)_: two texts of one Document side by side (stacked on a phone), its
+- **Comparison**: two texts of one Document side by side (stacked on a phone), its
   Markdown as written, line by line, with the changed words marked: any two of its Versions, a
   Version and the draft as last saved, or a Fork and the Version it came from.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
@@ -28,7 +28,7 @@ mark, the code is what's true.
   the user edits freely, saved as they type, and a history of Versions. Documents come only
   through a Persona: an Application with no Persona is sent with none. It downloads as a PDF
   that looks the same as its preview.
-- **Fork** _(planned)_: an Application's own copy of a Version, tailored for that company (a cover letter
+- **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
   addressed to them, two reworded bullets). It remembers the Version it came from and never
   changes the Persona's draft. Made by **tailoring** a Document of an unsent Application's
   Persona: its draft is frozen first, as sending does, and the Fork copies that Version (an empty
