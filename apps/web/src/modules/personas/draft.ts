@@ -134,6 +134,7 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
   const listeners = new Set<() => void>();
 
   const count = (key: string, by: number) => {
+    // Stryker disable next-line ArithmeticOperator: only whether the count is zero is read, the same counted down as up
     const now = (sending.get(key) ?? 0) + by;
 
     if (now === 0) sending.delete(key);
@@ -162,6 +163,7 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
     queryKey: documentQueryKey(personaId, kind),
     get: () => api.getDocument(personaId, kind),
     put: (payload) => api.putDocument(personaId, kind, payload),
+    // Stryker disable next-line ArrowFunction: it's only read as a condition, where undefined is as false as false
     locks: () => false,
   });
 
@@ -290,8 +292,10 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
       },
 
       discard: () => {
+        // Stryker disable next-line CallExpression: a pause left running finds autosave stopped, so sends nothing, and reload cancels it
         cancelTimer();
         stopped = true;
+        // Stryker disable next-line BooleanLiteral: a save asked for again finds autosave stopped, and reload clears it
         again = false;
         latest = saved.text;
       },

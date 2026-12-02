@@ -186,6 +186,83 @@ describe('Draft: autosave', () => {
     expect(draft.getState().status).toBe('saved');
     expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'Ada!', revision: 1 });
   });
+
+  it('says a save failed when it was opened without onSaveFailed', async () => {
+    const { open, advance } = setUp();
+    const draft = await open();
+
+    fake.on('documents.put', serverError);
+    draft.edit('Ada');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(draft.getState()).toEqual({ text: 'Ada', status: 'failed', changedElsewhere: false });
+  });
+
+  it('says nothing is saved when the text moved on while the save was sent', async () => {
+    const { open, cached } = setUp();
+    const draft = await open();
+    const held = hold();
+
+    fake.on('documents.put', held.override);
+    draft.edit('A');
+    draft.flush();
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+
+    draft.edit('AB');
+    held.release();
+    await vi.waitFor(() => expect(cached()?.text).toBe('A'));
+
+    expect(draft.getState()).toEqual({ text: 'AB', status: undefined, changedElsewhere: false });
+    expect(draft.hasUnsavedChanges()).toBe(true);
+  });
+
+  it('still waits for the pause before sending an edit made during a later save', async () => {
+    const { persona, open, advance, cached } = setUp();
+    const draft = await open();
+    const first = hold();
+
+    // A save asked for while one is sent goes out once that one lands,
+    fake.on('documents.put', first.override);
+    draft.edit('A');
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+    draft.edit('AB');
+    advance(SAVE_DELAY_MS);
+    first.release();
+    await vi.waitFor(() => expect(draft.getState().status).toBe('saved'));
+
+    // but an edit made during a later save waits for its own pause.
+    const second = hold();
+
+    fake.on('documents.put', second.override);
+    draft.edit('ABC');
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(3));
+    draft.edit('ABCD');
+    second.release();
+    await vi.waitFor(() => expect(cached()?.text).toBe('ABC'));
+
+    expect(fake.received('documents.put')).toHaveLength(3);
+
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(draft.getState().status).toBe('saved'));
+
+    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'ABCD', revision: 4 });
+  });
+
+  it('stops telling a subscriber once it unsubscribes', async () => {
+    const { open } = setUp();
+    const draft = await open();
+    const subscriber = vi.fn();
+
+    const unsubscribe = draft.subscribe(subscriber);
+
+    unsubscribe();
+    draft.edit('A');
+
+    expect(subscriber).not.toHaveBeenCalled();
+  });
 });
 
 describe('Draft: changed elsewhere', () => {
@@ -228,6 +305,52 @@ describe('Draft: changed elsewhere', () => {
       text: 'From the other tab!',
       revision: 2,
     });
+  });
+
+  it('waits for the pause after a reload before sending an edit made during a save', async () => {
+    const { persona, open, advance, cached } = setUp('Hi');
+    const draft = await open();
+    const held = hold();
+
+    await draft.reload();
+
+    fake.on('documents.put', held.override);
+    draft.edit('Hi A');
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+    draft.edit('Hi Ada');
+    held.release();
+    await vi.waitFor(() => expect(cached()?.text).toBe('Hi A'));
+
+    expect(fake.received('documents.put')).toHaveLength(1);
+
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(draft.getState().status).toBe('saved'));
+
+    expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'Hi Ada', revision: 3 });
+  });
+
+  it('sends nothing on the pause an edit made before a reload was waiting for', async () => {
+    const { open, advance, cached } = setUp('Hi');
+    const draft = await open();
+    const held = hold();
+
+    fake.on('documents.put', held.override);
+    draft.edit('Hi A');
+    draft.flush();
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+
+    // An edit made during the save waits for its pause, and a reload reads before the save lands.
+    draft.edit('Hi AB');
+    await draft.reload();
+    held.release();
+    await vi.waitFor(() => expect(cached()?.text).toBe('Hi A'));
+
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(draft.getState().status).toBeUndefined();
+    expect(fake.received('documents.put')).toEqual([{ text: 'Hi A', revision: 1 }]);
   });
 
   it('keeps the edit when reloading fails', async () => {
@@ -357,6 +480,21 @@ describe('Drafts: isSaving', () => {
       [true, undefined],
       [false, 1],
     ]);
+  });
+
+  it('stops telling a listener once it unsubscribes', async () => {
+    const { drafts, open } = setUp();
+    const draft = await open();
+    const listener = vi.fn();
+
+    const unsubscribe = drafts.subscribe(listener);
+
+    unsubscribe();
+    draft.edit('Ada');
+    draft.flush();
+    await settled(draft);
+
+    expect(listener).not.toHaveBeenCalled();
   });
 });
 
