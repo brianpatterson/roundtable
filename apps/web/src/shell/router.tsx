@@ -6,7 +6,13 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { AgendaPage, ApplicationPage, ApplicationsPage } from '../modules/applications';
+import {
+  AgendaPage,
+  ApplicationPage,
+  ApplicationsPage,
+  ForkComparisonPage,
+  ForkPage,
+} from '../modules/applications';
 import {
   DocumentPage,
   DraftComparisonPage,
@@ -57,6 +63,28 @@ const applicationRoute = createRoute({
     const { applicationId } = applicationRoute.useParams();
 
     return <ApplicationPage applicationId={applicationId} />;
+  },
+});
+
+// An Application's Fork of a Document (GLOSSARY.md).
+const forkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/applications/$applicationId/documents/$kind',
+  component: function ForkRoute() {
+    const { applicationId, kind } = forkRoute.useParams();
+
+    return <ForkPage applicationId={applicationId} kind={kind} />;
+  },
+});
+
+// A Comparison of a Fork with the Version it came from.
+const forkComparisonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/applications/$applicationId/documents/$kind/compare',
+  component: function ForkComparisonRoute() {
+    const { applicationId, kind } = forkComparisonRoute.useParams();
+
+    return <ForkComparisonPage applicationId={applicationId} kind={kind} />;
   },
 });
 
@@ -128,6 +156,8 @@ const routeTree = rootRoute.addChildren([
   agendaRoute,
   applicationsRoute,
   applicationRoute,
+  forkRoute,
+  forkComparisonRoute,
   personasRoute,
   personaRoute,
   documentRoute,

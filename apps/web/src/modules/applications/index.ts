@@ -6,3 +6,7 @@ export { AgendaPage } from './AgendaPage';
 export { ApplicationsPage } from './ApplicationsPage';
 
 export { ApplicationPage } from './ApplicationPage';
+
+export { ForkComparisonPage } from './ForkComparisonPage';
+
+export { ForkPage } from './ForkPage';

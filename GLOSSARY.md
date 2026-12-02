@@ -20,7 +20,7 @@ mark, the code is what's true.
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
-- **Comparison** _(planned)_: two texts of one Document side by side (stacked on a phone), its
+- **Comparison**: two texts of one Document side by side (stacked on a phone), its
   Markdown as written, line by line, with the changed words marked: any two of its Versions, a
   Version and the draft as last saved, or a Fork and the Version it came from.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each

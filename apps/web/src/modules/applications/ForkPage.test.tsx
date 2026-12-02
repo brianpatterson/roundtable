@@ -1,0 +1,469 @@
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Application, Fork } from '@roundtable/contract';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SnackbarProvider, createSnackbars } from '../../design-system';
+import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
+import { forkComparisonTitle, forkName } from './documents';
+import { ForkComparisonPage, ForkPage } from './index';
+import { forkQueryKey } from './queries';
+
+// The pages call the real typed client, answered by the in-memory API (ADR-0071), which keeps
+// Forks' revisions like the API: a save from an old revision is `DraftChanged`.
+const fake = setUpFakeApi();
+
+const MISSING_ID = '00000000-0000-4000-8000-000000000009';
+
+// Autosave waits a real second after the last keystroke, so a save is waited for a little longer.
+const SAVED = { timeout: 3000 };
+
+const renderPage = (page: ReactNode) => {
+  const appSnackbars = createSnackbars();
+
+  // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
+  const queryClient = new QueryClient({
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _context, mutation) => {
+        if (mutation.meta?.errorSnackbar) appSnackbars.show(error.message);
+      },
+    }),
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  const router = createTestRouter(page, '/here');
+
+  const rendered = render(
+    <SnackbarProvider snackbars={appSnackbars}>
+      <QueryClientProvider client={queryClient}>
+        <TestRouterProvider router={router} />
+      </QueryClientProvider>
+    </SnackbarProvider>,
+  );
+
+  return { ...rendered, queryClient, router };
+};
+
+/**
+ * A saved Application at Acme, made as a Persona with three Versions of its resume, and its resume
+ * Fork, tailored from v3. `fields` change the Application, `forkFields` the Fork.
+ */
+const seed = (fields: Partial<Application> = {}, forkFields: Partial<Fork> = {}) => {
+  const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+  fake.seedVersion(persona.id, 'resume', 'Ada Lovelace\nAnalyst at Babbage');
+  fake.seedVersion(persona.id, 'resume', 'Ada Lovelace\nEngineer at Babbage');
+
+  const v3 = fake.seedVersion(persona.id, 'resume', '# Ada Lovelace\n\nEngineer at Initech');
+
+  const application = fake.seedApplication({
+    company: 'Acme',
+    status: 'saved',
+    appliedAt: null,
+    personaId: persona.id,
+    ...fields,
+  });
+
+  const fork = fake.seedFork(
+    application.id,
+    'resume',
+    v3.id,
+    '# Ada Lovelace\n\nEngineer at Acme',
+    forkFields,
+  );
+
+  return { persona, v3, application, fork };
+};
+
+const editor = () => screen.findByRole('textbox', { name: 'Tailored resume' });
+
+const preview = () => screen.getByRole('region', { name: 'Preview' });
+
+const saveStatus = () => screen.getByRole('status');
+
+const linkTo = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+
+const marked = (selector: string) =>
+  Array.from(document.querySelectorAll(selector), (element) => element.textContent);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('ForkPage: the Fork', () => {
+  it('is headed by the Fork’s name and the company, with its text beside its preview', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    const field = await editor();
+
+    expect(screen.getByRole('heading', { name: 'Resume, tailored from v3 · Acme' })).toBeDefined();
+    expect(linkTo('Back to Acme')).toBe(`/applications/${application.id}`);
+    expect(field).toHaveProperty('value', '# Ada Lovelace\n\nEngineer at Acme');
+    expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
+    expect(within(preview()).getByText('Engineer at Acme')).toBeDefined();
+  });
+
+  it('prints the page on Download PDF, and says to save it as a PDF', async () => {
+    const { application } = seed();
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    await editor();
+    await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+
+    expect(print).toHaveBeenCalledOnce();
+    expect(screen.getByText('In the print dialog, choose “Save as PDF”.')).toBeDefined();
+  });
+});
+
+// The Draft's own tests (draft.test.ts) cover its races on a controlled clock; these check that the
+// page hands it the user's edits and shows its state, on the real timer.
+describe('ForkPage: autosave', () => {
+  it('previews each keystroke, then saves it from the Fork’s revision and says so', async () => {
+    const { application } = seed();
+    const { queryClient } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    const field = await editor();
+
+    await userEvent.type(field, ', in Go');
+    expect(within(preview()).getByText('Engineer at Acme, in Go')).toBeDefined();
+
+    await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
+    expect(fake.received('applications.putFork')).toEqual([
+      { text: '# Ada Lovelace\n\nEngineer at Acme, in Go', revision: 1 },
+    ]);
+    expect(queryClient.getQueryData(forkQueryKey(application.id, 'resume'))).toMatchObject({
+      text: '# Ada Lovelace\n\nEngineer at Acme, in Go',
+      revision: 2,
+    });
+  });
+
+  it('shows a failed save in a snackbar and keeps the text', async () => {
+    const { application } = seed();
+
+    fake.on('applications.putFork', serverError);
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    const field = await editor();
+
+    await userEvent.type(field, '!');
+
+    expect((await screen.findByRole('alert', {}, SAVED)).textContent).toContain(
+      'Something went wrong. Please try again.',
+    );
+    expect(saveStatus().textContent).toBe('Not saved');
+  });
+
+  it('stops when the Fork changed elsewhere, and Reload shows the latest', async () => {
+    const { application, fork } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    const field = await editor();
+
+    // Another tab saves first, so this page's save is from an old revision.
+    fake.seedFork(application.id, 'resume', fork.versionId, 'From the other tab');
+    await userEvent.type(field, '!');
+
+    const alert = await screen.findByRole('alert', {}, SAVED);
+
+    expect(alert.textContent).toContain('This tailored resume changed in another tab or device');
+
+    await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
+
+    await waitFor(() => expect(field).toHaveProperty('value', 'From the other tab'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    [
+      'the Fork was sent',
+      (application: Application, fork: Fork) =>
+        fake.seedFork(application.id, 'resume', fork.versionId, fork.text, {
+          revision: fork.revision,
+          sentAt: new Date(),
+        }),
+      'This tailored document was sent with the application, so it can no longer change.',
+    ],
+    [
+      'the Application was sent',
+      (application: Application) => fake.changeApplication(application.id, { status: 'applied' }),
+      'This application was sent, so its tailored documents can no longer change.',
+    ],
+  ])('stops saving and says why when %s', async (_, send, message) => {
+    const { application, fork } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    const field = await editor();
+
+    send(application, fork);
+    await userEvent.type(field, '!');
+
+    await waitFor(
+      () => expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([message]),
+      SAVED,
+    );
+
+    await userEvent.type(field, '?');
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+
+    expect(fake.received('applications.putFork')).toHaveLength(1);
+  });
+
+  it('saves an unsaved change at once when the page closes', async () => {
+    const { application } = seed();
+    const { unmount } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    await userEvent.type(await editor(), '!');
+    unmount();
+
+    await waitFor(() =>
+      expect(fake.fork(application.id, 'resume')?.text).toBe('# Ada Lovelace\n\nEngineer at Acme!'),
+    );
+  });
+});
+
+describe('ForkPage: Compare', () => {
+  it('saves the pending edit first, then opens the Comparison', async () => {
+    const { application } = seed();
+    const { router } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    await userEvent.type(await editor(), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Compare with v3' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/applications/${application.id}/documents/resume/compare`,
+      ),
+    );
+    expect(fake.received('applications.putFork')).toEqual([
+      { text: '# Ada Lovelace\n\nEngineer at Acme!', revision: 1 },
+    ]);
+  });
+
+  it('stays when the pending edit couldn’t be saved', async () => {
+    const { application } = seed();
+
+    fake.on('applications.putFork', serverError);
+
+    const { router } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    await userEvent.type(await editor(), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Compare with v3' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Something went wrong. Please try again.',
+    );
+    expect(router.state.location.pathname).toBe('/here');
+  });
+});
+
+describe('ForkPage: Discard', () => {
+  it('asks first, then discards the Fork and returns to the application', async () => {
+    const { application } = seed();
+
+    const { router, queryClient } = renderPage(
+      <ForkPage applicationId={application.id} kind="resume" />,
+    );
+
+    await editor();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+    const dialog = screen.getByRole('alertdialog', { name: 'Discard the tailored resume?' });
+
+    expect(
+      within(dialog).getByText(
+        "This deletes this application's copy. Your Persona's resume is unchanged.",
+      ),
+    ).toBeDefined();
+    expect(fake.received('applications.discardFork')).toEqual([]);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/applications/${application.id}`),
+    );
+    expect(fake.fork(application.id, 'resume')).toBeUndefined();
+    expect(queryClient.getQueryData(forkQueryKey(application.id, 'resume'))).toBeUndefined();
+  });
+
+  it('drops the pending edit rather than saving it to the discarded Fork', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    await userEvent.type(await editor(), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Discard' }),
+    );
+
+    await waitFor(() => expect(fake.fork(application.id, 'resume')).toBeUndefined());
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+
+    expect(fake.received('applications.putFork')).toEqual([]);
+  });
+
+  it('keeps the Fork on Cancel', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    await editor();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fake.received('applications.discardFork')).toEqual([]);
+  });
+
+  it('waits for the answer, and shows a failure in the dialog', async () => {
+    const { application } = seed();
+    let release = () => {};
+
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    fake.on('applications.discardFork', async () => {
+      await held;
+
+      return serverError();
+    });
+
+    const { router } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    await editor();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+    const dialog = screen.getByRole('alertdialog');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+
+    release();
+
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(router.state.location.pathname).toBe('/here');
+    expect(fake.fork(application.id, 'resume')).toBeDefined();
+  });
+});
+
+describe('ForkPage: read-only', () => {
+  it.each([
+    ['an Application that isn’t saved', () => seed({ status: 'applied', appliedAt: new Date() })],
+    ['a Fork that was sent', () => seed({}, { sentAt: new Date() })],
+  ])('shows %s rendered, with Download PDF and Compare, and no editor or Discard', async (_, s) => {
+    const { application } = s();
+    const { router } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    const text = await screen.findByRole('region', { name: 'Text' });
+
+    expect(screen.getByRole('heading', { name: 'Resume, tailored from v3 · Acme' })).toBeDefined();
+    expect(within(text).getByText('Engineer at Acme')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Compare with v3' }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/applications/${application.id}/documents/resume/compare`,
+      ),
+    );
+  });
+});
+
+describe('ForkPage: not found', () => {
+  const expectNotFound = async (back: string, href: string) => {
+    expect(
+      await screen.findByRole('heading', { name: 'Tailored document not found' }),
+    ).toBeDefined();
+    expect(linkTo(back)).toBe(href);
+    expect(screen.queryByRole('textbox')).toBeNull();
+  };
+
+  it('links back to the application when it has no Fork of that kind', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="cover-letter" />);
+
+    await expectNotFound('Back to the application', `/applications/${application.id}`);
+  });
+
+  it('links back to the application for a kind that isn’t a Document’s', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="portfolio" />);
+
+    await expectNotFound('Back to the application', `/applications/${application.id}`);
+    expect(fake.received('applications.getFork')).toEqual([]);
+  });
+
+  it.each([
+    ['a missing Application (or another user’s)', MISSING_ID],
+    ['a malformed id', 'not-an-id'],
+  ])('links back to the Applications for %s', async (_, id) => {
+    renderPage(<ForkPage applicationId={id} kind="resume" />);
+
+    await expectNotFound('Back to my applications', '/applications');
+  });
+
+  it('shows why the Fork couldn’t load', async () => {
+    const { application } = seed();
+
+    fake.on('applications.getFork', serverError);
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+  });
+});
+
+describe('ForkComparisonPage', () => {
+  it('compares the Version before with the Fork as last saved after', async () => {
+    const { application, v3 } = seed();
+
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="resume" />);
+
+    expect(await screen.findByRole('heading', { name: 'Resume v3 → tailored' })).toBeDefined();
+    expect(screen.getByText('Tailored')).toBeDefined();
+    expect(marked('del')).toEqual(['Initech']);
+    expect(marked('ins')).toEqual(['Acme']);
+    expect(linkTo('Back to Resume, tailored from v3')).toBe(
+      `/applications/${application.id}/documents/resume`,
+    );
+    expect(linkTo('Resume v3')).toBe(`/versions/${v3.id}`);
+  });
+
+  it('says the Fork is not found when there’s none to compare', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="cover-letter" />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Tailored document not found' }),
+    ).toBeDefined();
+    expect(linkTo('Back to the application')).toBe(`/applications/${application.id}`);
+  });
+});
+
+describe('Fork names', () => {
+  it('name the Document and the Version it was tailored from', () => {
+    expect(forkName({ kind: 'resume', versionNumber: 3 })).toBe('Resume, tailored from v3');
+    expect(forkName({ kind: 'cover-letter', versionNumber: 1 })).toBe(
+      'Cover letter, tailored from v1',
+    );
+    expect(forkComparisonTitle({ kind: 'resume', versionNumber: 3 })).toBe('Resume v3 → tailored');
+  });
+});

@@ -1,30 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApplicationNotFound, isApplicationId, type Application } from '@roundtable/contract';
-import { ApiError } from '@roundtable/contract/client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { isApplicationId, type Application } from '@roundtable/contract';
 import { Alert, Link, Select, useSnackbar, type SelectOption } from '../../design-system';
 import { api } from '../../shared/api';
 import { usePersonas } from '../personas';
 import styles from './ApplicationPage.module.css';
 import { appliedLabel, statusLabel } from './format';
 import { personaChoice, personaIdOf, personaOptions } from './persona';
-import { applicationQueryKey, applicationsQueryKey } from './queries';
+import { applicationQueryKey, applicationsQueryKey, useApplication } from './queries';
 import { Rounds } from './Rounds';
 import { SentDocuments } from './SentDocuments';
-
-/**
- * One application, or null if there is none with that id for this user. A missing id and another
- * user's both answer ApplicationNotFound, so the page can't tell them apart either. It's an
- * answer, not a failure: nothing to retry.
- */
-async function getApplication(id: string) {
-  try {
-    return await api.getApplication(id);
-  } catch (error) {
-    if (error instanceof ApiError && error.cause instanceof ApplicationNotFound) return null;
-
-    throw error;
-  }
-}
 
 const backLink = <Link to="/applications">Back to my applications</Link>;
 
@@ -35,11 +19,7 @@ const backLink = <Link to="/applications">Back to my applications</Link>;
 export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const wellFormed = isApplicationId(applicationId);
 
-  const application = useQuery({
-    queryKey: applicationQueryKey(applicationId),
-    queryFn: () => getApplication(applicationId),
-    enabled: wellFormed,
-  });
+  const application = useApplication(applicationId, wellFormed);
 
   if (!wellFormed || application.data === null) {
     return (
