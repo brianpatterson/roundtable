@@ -3,12 +3,12 @@ import type { DocumentKind } from '@roundtable/contract';
 import { Alert, Button, Dialog } from '../../design-system';
 import { api } from '../../shared/api';
 import { documentKindName } from '../personas';
-import { forkQueryKey } from './queries';
+import { applicationDocumentsQueryKey, forkQueryKey } from './queries';
 
 /**
  * Discard's confirm for an Application's Fork of `kind` (GLOSSARY.md): on confirm it deletes the
  * Fork, then calls `onDiscarded` (which may navigate away) before dropping it from the cache, so
- * the page that showed it never reads it again. The dialog waits for the answer and shows a
+ * the page that showed it never reads it again, and refreshes what the Application sends. The dialog waits for the answer and shows a
  * failure in place.
  */
 export function DiscardForkDialog({
@@ -32,6 +32,11 @@ export function DiscardForkDialog({
     onSuccess: async () => {
       await onDiscarded();
       queryClient.removeQueries({ queryKey: forkQueryKey(applicationId, kind), exact: true });
+      // What the Application sends of this kind is its Persona's again.
+      await queryClient.invalidateQueries({
+        queryKey: applicationDocumentsQueryKey(applicationId),
+        exact: true,
+      });
     },
   });
 

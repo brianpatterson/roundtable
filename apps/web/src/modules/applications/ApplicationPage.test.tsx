@@ -250,42 +250,59 @@ describe('ApplicationPage: sent documents', () => {
 
     const section = await sentSection();
 
-    expect(section.textContent).toContain('No documents were recorded when this was sent.');
+    await waitFor(() =>
+      expect(section.textContent).toContain('No documents were recorded when this was sent.'),
+    );
     expect(within(section).queryAllByRole('listitem')).toEqual([]);
+    // Everything it shows comes from the Application's Documents (ADR-0092).
+    expect(called()).toContain('applications.listDocuments');
     expect(called()).not.toContain('versions.get');
   });
 
-  it('has no section for a saved application', async () => {
-    fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null });
-    renderPage(ACME_ID);
-
-    await screen.findByRole('heading', { name: 'Acme' });
-    expect(screen.queryByRole('region', { name: 'Sent documents' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Sent documents' })).toBeNull();
-  });
-
-  it('says a Version that fails to load couldn’t be loaded, and the rest of the page works', async () => {
+  it('links the Fork it was sent with to the Fork’s page, by the Fork’s name', async () => {
     const { persona, resume, coverLetter } = seedSent();
+
+    const fork = fake.seedFork(ACME_ID, 'resume', resume.id, '# Ada, for Acme', {
+      sentAt: new Date(APPLIED_AT),
+    });
 
     fake.changeApplication(ACME_ID, {
       personaId: persona.id,
-      sentResumeId: resume.id,
+      sentResumeId: fork.id,
       sentCoverLetterId: coverLetter.id,
     });
-    fake.on('versions.get', (request) =>
-      request.url.endsWith(resume.id) ? serverError() : undefined,
-    );
-    renderPage(ACME_ID);
+    const router = renderPage(ACME_ID);
 
     await waitFor(async () =>
       expect(await sentLines()).toEqual([
-        "Couldn't load this document",
+        'Resume, tailored from v3',
         'Cover letter v1 · Backend focus',
       ]),
     );
+
+    const link = within(await sentSection()).getByRole('link', {
+      name: 'Resume, tailored from v3',
+    });
+
+    expect(link.getAttribute('href')).toBe(`/applications/${ACME_ID}/documents/resume`);
+    // A sent Fork can't be discarded or tailored again.
+    expect(within(await sentSection()).queryByRole('button')).toBeNull();
+    await userEvent.click(link);
+    expect(router.state.location.pathname).toBe(`/applications/${ACME_ID}/documents/resume`);
+  });
+
+  it('says the documents couldn’t be loaded, and the rest of the page works', async () => {
+    fake.on('applications.listDocuments', serverError);
+    renderPage(ACME_ID);
+
+    const section = await sentSection();
+
+    expect((await within(section).findByRole('alert')).textContent).toBe(
+      "Couldn't load this application's documents. Something went wrong. Please try again.",
+    );
     expect(screen.getByRole('heading', { name: 'Acme' })).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Rounds' })).toBeDefined();
-    expect(await screen.findByRole('combobox', { name: 'Persona' })).toBeDefined();
+    expect(await screen.findByRole('link', { name: 'Add a persona' })).toBeDefined();
   });
 
   it('reads Loading… until the Personas come, so a link’s name never changes', async () => {
@@ -300,8 +317,8 @@ describe('ApplicationPage: sent documents', () => {
     });
     renderPage(ACME_ID);
 
-    await waitFor(() => expect(called()).toContain('versions.get'));
-    // Lets the Version's answer arrive.
+    await waitFor(() => expect(called()).toContain('applications.listDocuments'));
+    // Lets the list's answer arrive.
     await new Promise((resolve) => setTimeout(resolve, 100));
     // The Version has come, but not its Persona: no link named without it yet.
     expect(await sentLines()).toEqual(['Loading…']);
@@ -361,9 +378,239 @@ describe('ApplicationPage: sent documents', () => {
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Sent documents' })).toBeNull(),
     );
+    expect(await screen.findByRole('region', { name: 'Will send' })).toBeDefined();
 
     await changeStatus('Applied');
     await waitFor(async () => expect(await sentLines()).toEqual(['Resume v4 · Backend focus']));
+  });
+});
+
+describe('ApplicationPage: will send', () => {
+  const willSend = () => screen.findByRole('region', { name: 'Will send' });
+
+  /** The section's lines, as the user reads them. */
+  const lines = async () =>
+    within(await willSend())
+      .queryAllByRole('listitem')
+      .map((item) => item.textContent);
+
+  /** A saved Acme made as Backend, whose resume has two Versions and a draft past them. */
+  const seedSaved = () => {
+    const persona = fake.seedPersona({ name: 'Backend' });
+
+    fake.seedVersion(persona.id, 'resume', 'First');
+    const v2 = fake.seedVersion(persona.id, 'resume', 'Second');
+
+    fake.seedDocument(persona.id, 'resume', 'Third');
+    fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null, personaId: persona.id });
+
+    return { persona, v2 };
+  };
+
+  it('says the Persona’s draft goes out as the next Version, and nothing for an unwritten one', async () => {
+    const { persona } = seedSaved();
+    const router = renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        "Resume: Backend's current draft, sent as v3Tailor",
+        'No cover letter written. Write the cover letter',
+      ]),
+    );
+
+    const section = await willSend();
+
+    expect(
+      within(section).getByRole('link', { name: "Backend's current draft" }).getAttribute('href'),
+    ).toBe(`/personas/${persona.id}/documents/resume`);
+    expect(screen.queryByRole('region', { name: 'Sent documents' })).toBeNull();
+
+    await userEvent.click(within(section).getByRole('link', { name: 'Write the cover letter' }));
+    expect(router.state.location.pathname).toBe(`/personas/${persona.id}/documents/cover-letter`);
+  });
+
+  it('says the latest Version goes out unchanged when the draft is its text', async () => {
+    const { persona } = seedSaved();
+
+    fake.seedDocument(persona.id, 'resume', 'Second');
+    renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe(
+        "Resume: Backend's current draft, sent as v2, unchangedTailor",
+      ),
+    );
+  });
+
+  it('asks for a Persona when the Application has none', async () => {
+    fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null });
+    renderPage(ACME_ID);
+
+    const section = await willSend();
+
+    await waitFor(() => expect(section.textContent).toContain('Pick a Persona to send documents.'));
+    expect(within(section).queryAllByRole('listitem')).toEqual([]);
+  });
+
+  it('tailors the draft into a Fork and opens its page', async () => {
+    seedSaved();
+    const router = renderPage(ACME_ID);
+
+    await userEvent.click(
+      await within(await willSend()).findByRole('button', { name: 'Tailor resume' }),
+    );
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/applications/${ACME_ID}/documents/resume`),
+    );
+    expect(fake.received('applications.tailorFork')).toEqual([{ id: ACME_ID, kind: 'resume' }]);
+    expect(fake.fork(ACME_ID, 'resume')?.text).toBe('Third');
+    // Refreshed, so it never shows the draft it no longer sends.
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        'Resume, tailored from v3Discard',
+        'No cover letter written. Write the cover letter',
+      ]),
+    );
+  });
+
+  it('shows why tailoring failed on that line, and the rest of the section still works', async () => {
+    const { persona } = seedSaved();
+
+    fake.seedDocument(persona.id, 'cover-letter', 'Dear Acme,');
+    fake.on('applications.tailorFork', () =>
+      Response.json({ _tag: 'DocumentEmpty' }, { status: 409 }),
+    );
+    renderPage(ACME_ID);
+
+    const section = await willSend();
+
+    await userEvent.click(await within(section).findByRole('button', { name: 'Tailor resume' }));
+
+    const line = (name: RegExp) =>
+      within(section)
+        .getAllByRole('listitem')
+        .find((item) => name.test(item.textContent));
+
+    const resume = line(/^Resume/);
+    const coverLetter = line(/^Cover letter/);
+
+    if (!resume || !coverLetter) throw new Error('A line is missing');
+
+    expect((await within(resume).findByRole('alert')).textContent).toBe(
+      "There's nothing to save yet: this document is empty.",
+    );
+    expect(within(coverLetter).queryByRole('alert')).toBeNull();
+    expect(within(coverLetter).getByRole('button', { name: 'Tailor cover letter' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
+
+  it('shows ApplicationSent’s message when the Application was sent elsewhere', async () => {
+    seedSaved();
+    fake.on('applications.tailorFork', () =>
+      Response.json({ _tag: 'ApplicationSent' }, { status: 409 }),
+    );
+    renderPage(ACME_ID);
+
+    await userEvent.click(
+      await within(await willSend()).findByRole('button', { name: 'Tailor resume' }),
+    );
+
+    expect((await within(await willSend()).findByRole('alert')).textContent).toBe(
+      'This application was sent, so its tailored documents can no longer change.',
+    );
+  });
+
+  it('links a Fork to its page and discards it behind the Fork page’s confirm', async () => {
+    const { v2 } = seedSaved();
+
+    fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
+    renderPage(ACME_ID);
+
+    await waitFor(async () => expect((await lines())[0]).toBe('Resume, tailored from v2Discard'));
+
+    const section = await willSend();
+
+    expect(
+      within(section).getByRole('link', { name: 'Resume, tailored from v2' }).getAttribute('href'),
+    ).toBe(`/applications/${ACME_ID}/documents/resume`);
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Discard tailored resume' }));
+
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Discard the tailored resume?',
+    });
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3Tailor"),
+    );
+    expect(fake.fork(ACME_ID, 'resume')).toBeUndefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('keeps the Fork when the confirm is cancelled', async () => {
+    const { v2 } = seedSaved();
+
+    fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
+    renderPage(ACME_ID);
+
+    await userEvent.click(
+      await within(await willSend()).findByRole('button', { name: 'Discard tailored resume' }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+    );
+
+    expect(fake.received('applications.discardFork')).toEqual([]);
+    expect((await lines())[0]).toBe('Resume, tailored from v2Discard');
+  });
+
+  it('refreshes what it will send once the Persona changes', async () => {
+    seedSaved();
+    const other = fake.seedPersona({ name: 'Frontend' });
+
+    fake.seedDocument(other.id, 'cover-letter', 'Dear Acme,');
+    renderPage(ACME_ID);
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3Tailor"),
+    );
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Persona' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Frontend' }));
+
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        'No resume written. Write the resume',
+        "Cover letter: Frontend's current draft, sent as v1Tailor",
+      ]),
+    );
+  });
+
+  it('shows why the Persona can’t change while it has tailored documents, on the Persona row', async () => {
+    const { persona, v2 } = seedSaved();
+
+    fake.seedPersona({ name: 'Frontend' });
+    fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
+    renderPage(ACME_ID);
+    await waitFor(async () =>
+      expect((await screen.findByRole('combobox', { name: 'Persona' })).textContent).toContain(
+        'Backend',
+      ),
+    );
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Persona' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Frontend' }));
+
+    await waitFor(() =>
+      expect(fields().Persona).toContain(
+        'This application has tailored documents. Discard them to change its persona.',
+      ),
+    );
+    expect(fake.application(ACME_ID)?.personaId).toBe(persona.id);
   });
 });
 

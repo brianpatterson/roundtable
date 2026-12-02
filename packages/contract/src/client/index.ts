@@ -153,6 +153,12 @@ export function makeApiClient(options: ApiClientOptions) {
     /** One of the user's Versions, with its text. */
     getVersion: (id: string) => run((client) => client.versions.get({ params: { id } })),
     /**
+     * What an Application sends, or sent, of each kind of Document: its Fork, its Persona's draft,
+     * the Version it recorded, or none (ADR-0092).
+     */
+    listApplicationDocuments: (applicationId: string) =>
+      run((client) => client.applications.listDocuments({ params: { id: applicationId } })),
+    /**
      * Tailors a saved Application's Fork of `kind` from its Persona's draft, frozen first; one it
      * has already is answered as it is.
      */
