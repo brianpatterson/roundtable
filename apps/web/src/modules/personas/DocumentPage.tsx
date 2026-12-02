@@ -35,10 +35,12 @@ export function DocumentPage({
   const known = isDocumentKind(kind);
   const personas = usePersonas();
   const persona = personas.data?.find((p) => p.id === personaId);
+  // Stryker disable next-line StringLiteral: an unknown kind shows "not found" before the draft is read, so the stand-in kind is never used
   const draft = useDocument(personaId, known ? kind : 'resume', known && isPersonaId(personaId));
 
   // A save sent as the last editor closed still lands in the cache: until then, the cached draft
   // is at an older revision, and an editor opened from it would take its own save for another tab's.
+  // Stryker disable next-line StringLiteral: an unknown kind shows "not found" before `saving` is read, so the stand-in kind is never used
   const saving = useDraftSaving(personaId, known ? kind : 'resume');
 
   const editorKey = `${personaId}/${kind}`;
