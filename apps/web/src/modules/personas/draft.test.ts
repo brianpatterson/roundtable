@@ -330,6 +330,29 @@ describe('Draft: changed elsewhere', () => {
     expect(fake.document(persona.id, 'resume')).toMatchObject({ text: 'Hi Ada', revision: 3 });
   });
 
+  it('sends nothing on the pause an edit made before a reload was waiting for', async () => {
+    const { open, advance, cached } = setUp('Hi');
+    const draft = await open();
+    const held = hold();
+
+    fake.on('documents.put', held.override);
+    draft.edit('Hi A');
+    draft.flush();
+    await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
+
+    // An edit made during the save waits for its pause, and a reload reads before the save lands.
+    draft.edit('Hi AB');
+    await draft.reload();
+    held.release();
+    await vi.waitFor(() => expect(cached()?.text).toBe('Hi A'));
+
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(draft.getState().status).toBeUndefined();
+    expect(fake.received('documents.put')).toEqual([{ text: 'Hi A', revision: 1 }]);
+  });
+
   it('keeps the edit when reloading fails', async () => {
     const { open } = setUp();
     const draft = await open();

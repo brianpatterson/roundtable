@@ -282,7 +282,6 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
       reload: async () => {
         const answer = await target.get();
 
-        // Stryker disable next-line CallExpression: a pause left running finds the editor's text saved, so sends nothing, and the next edit cancels it
         cancelTimer();
         saved = { text: answer.text, revision: answer.revision };
         latest = answer.text;
