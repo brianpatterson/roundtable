@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import {
   DOCUMENT_KINDS,
@@ -92,6 +92,23 @@ const forkSummaryColumns = {
     updatedAt: documentForks.updatedAt,
   },
 };
+
+/**
+ * The Fork `where` names, if there is one, as `ApplicationDocument` names it, read through
+ * `reader`. `where` may also filter on its Persona: `findSent` and `toSend` both read through it,
+ * so the two can't drift.
+ */
+const findForkSummary = (reader: Reader, where: SQL | undefined) =>
+  reader
+    .select(forkSummaryColumns)
+    .from(documentForks)
+    .innerJoin(documentVersions, eq(documentVersions.id, documentForks.versionId))
+    .innerJoin(personas, eq(personas.id, documentForks.personaId))
+    .where(where)
+    .pipe(
+      Effect.orDie,
+      Effect.map(([fork]) => (fork ? { ...fork, source: 'fork' as const } : undefined)),
+    );
 
 /** The Fork `namedFork` names, if there is one, read through `reader`. */
 const findFork = (
@@ -508,14 +525,12 @@ export class Documents extends Context.Service<
         }),
 
         findSent: Effect.fn('Documents.findSent')(function* (userId: string, id: string) {
-          const [fork] = yield* db
-            .select(forkSummaryColumns)
-            .from(documentForks)
-            .innerJoin(documentVersions, eq(documentVersions.id, documentForks.versionId))
-            .innerJoin(personas, eq(personas.id, documentForks.personaId))
-            .where(and(eq(documentForks.id, id), eq(personas.userId, userId)));
+          const fork = yield* findForkSummary(
+            db,
+            and(eq(documentForks.id, id), eq(personas.userId, userId)),
+          );
 
-          if (fork) return { ...fork, source: 'fork' as const };
+          if (fork) return fork;
 
           const [version] = yield* db
             .select(summaryColumns)
@@ -537,14 +552,9 @@ export class Documents extends Context.Service<
 
           const toSendKind = (kind: DocumentKind) =>
             Effect.gen(function* () {
-              const [fork] = yield* db
-                .select(forkSummaryColumns)
-                .from(documentForks)
-                .innerJoin(documentVersions, eq(documentVersions.id, documentForks.versionId))
-                .where(namedFork(personaId, applicationId, kind))
-                .pipe(Effect.orDie);
+              const fork = yield* findForkSummary(db, namedFork(personaId, applicationId, kind));
 
-              if (fork) return { ...fork, source: 'fork' as const };
+              if (fork) return fork;
 
               const [draft] = yield* db
                 .select({ text: documents.text })

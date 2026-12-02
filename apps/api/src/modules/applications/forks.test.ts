@@ -15,6 +15,7 @@ import {
   DraftChanged,
   Fork,
   ForkNotFound,
+  ForkSent,
   VersionSummary,
   type DocumentKind,
 } from '@roundtable/contract';
@@ -475,6 +476,34 @@ describe('sending an Application with Forks', () => {
 
     expect(final.sentCoverLetterId).toBe(fork.id);
     expect((await forkOf(applicationId, 'cover-letter')).sentAt).toEqual(expect.any(String));
+  });
+
+  it('sends an edit made at once whole or refuses it, never changing a Fork it marked', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    const fork = await tailored(applicationId);
+
+    const [edit, sent] = await Promise.all([
+      putFork(applicationId, 'resume', 'Edited while sending', 1),
+      send(applicationId),
+    ]);
+
+    const final = await forkOf(applicationId);
+
+    expect(sent.sentResumeId).toBe(fork.id);
+    expect(final.sentAt).toEqual(expect.any(String));
+
+    if (edit.statusCode === 200) {
+      // Saved before the send took the Fork's lock: the send recorded the edited Fork.
+      expect(final).toMatchObject({ text: 'Edited while sending', revision: 2 });
+    } else {
+      // Waited for the send, then found the Fork marked (or the Application sent): unchanged.
+      expect(edit.statusCode).toBe(409);
+      expect(() =>
+        Schema.decodeUnknownSync(Schema.Union([ForkSent, ApplicationSent]))(edit.json()),
+      ).not.toThrow();
+      expect(final).toMatchObject({ text: 'My resume', revision: 1 });
+    }
   });
 
   it('keeps the Fork marked and recorded between sent statuses', async () => {
