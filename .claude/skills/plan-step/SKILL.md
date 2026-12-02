@@ -78,14 +78,20 @@ the ADRs there.
    open PR's (`gh pr list` with their files). Other PRs land ADRs while you grill. Use
    `docs/adr/template.md` and add the row to `docs/adr/README.md`.
 3. Update `docs/roadmap.md` where the design moved scope between steps.
-4. `pnpm check:adrs` and Prettier on the changed files, then commit, push and open the PR with
+4. Review the design as if it were built, before the reviewer does: the test in "Pull requests
+   that design work" in `.github/factory/reviewer.md` (ADR-0101), against its checklist and
+   OWASP list. For each endpoint, table, flow and secret the design names, ask whether a ticket
+   built exactly that would get a blocking finding. Fix the design where it would, and bring the
+   owner any fix that changes a decision they confirmed in step 2. The reviewer blocks the docs PR
+   on these anyway; finding them here saves a round.
+5. `pnpm check:adrs` and Prettier on the changed files, then commit, push and open the PR with
    the repo's template.
 
 Done when the owner says it's merged and `gh pr view` shows `MERGED`.
 
-After a hand build, write the same docs (glossary, ADRs, roadmap) but commit them in the first hand-built pull
-request instead of opening this one, add the roadmap's "Built by hand" entry, and stop: steps 4–6
-don't apply. Done when that pull request is open with the docs in it.
+After a hand build, write the same docs (glossary, ADRs, roadmap), with the same as-built
+review, but commit them in the first hand-built pull request instead of opening this one, add the
+roadmap's "Built by hand" entry, and stop: steps 4–6 don't apply. Done when that pull request is open with the docs in it.
 
 ## 4. Draft the batch
 
@@ -120,6 +126,11 @@ in build order. Each draft starts with `# Title`.
   When a web ticket calls an earlier ticket's endpoint, that API ticket's criteria name the
   typed-client call and its `client.test.ts` case, and its Modules touched lists both files
   (the rule in `docs/agents/issue-tracker.md`, retro #422).
+
+- **As built:** run step 3's as-built review on each ticket's acceptance criteria and Shared
+  rules. A ticket that would build a blocking finding gets the criterion that rules it out
+  (behind the `Authorization` middleware, a cross-user test, a post-deploy migration). The
+  implementer builds what the ticket says and disputes a later finding that contradicts it.
 
 Run `scripts/file-batch.sh --dry-run <dir>`. Show the owner its output and the draft paths, with a
 short summary of each ticket's acceptance criteria. Done when they approve the drafts.

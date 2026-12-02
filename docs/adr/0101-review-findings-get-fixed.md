@@ -59,7 +59,9 @@ Options 2, 3 (without the automatic approval), 4 and 6 together.
   Minor pass, no comment and no ticket. The implementer leaves nits unless the owner asks.
 - **Design pull requests** (`reviewer.md`): a finding that would be blocking in the code built from
   the design is blocking in the design. "No code creates it yet" is never a reason for minor. A
-  design that only leaves room for a mistake is minor, and wording is a nit.
+  design that only leaves room for a mistake is minor, and wording is a nit. `/plan-step` runs
+  the same test on its own design before opening the docs PR, and on each ticket's acceptance
+  criteria before filing, pointing at `reviewer.md` so the rule has one home.
 - **The owner's pull requests** (`post-review.sh`, amends ADR-0046): a ready review with minor
   findings on a pull request not labeled `factory` also posts a short new comment, marked
   `<!-- factory-review-minor -->`, which Auto-fix sees. Once in a row: when the review it replaces
