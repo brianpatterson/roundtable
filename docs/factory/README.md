@@ -108,7 +108,7 @@ current state as a whole.
   which it then reviews before it reaches main); the Monday run is a backstop that
   `.github/factory/select-architecture.sh` skips when main hasn't changed since a review
   ([ADR-0067](../adr/0067-architecture-review-per-batch.md)). A Batch's review files its issues
-  as sub-issues of the Spec while it's open, so they build on the Batch branch and the Batch waits
+  as sub-issues of the Spec while it's open (`.github/factory/join-batch.sh`), so they build on the Batch branch and the Batch waits
   for the Owner's call on each ([ADR-0095](../adr/0095-architecture-findings-join-their-batch.md)).
 
 ## Mutation testing

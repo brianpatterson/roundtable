@@ -52,7 +52,16 @@ Batch review that finishes after its Spec closed.
   deploy as the Batch.
 - A Batch with findings waits for the Owner's decision on each before the Conductor gates it
   again. Closing a finding with a reason releases it, as any closed Ticket does.
+- While a finding is open, its Batch collects again, so the batch merger goes back to merging main
+  into the Batch branch as main moves, pushing into the Batch pull request that is already open.
+  When main changed a workflow, which its token can't push, it hands the Batch to the Owner
+  (`needs-human` on the Spec) until they merge main in. That reverses, for the time a finding is
+  open, [ADR-0091](0091-open-the-batch-pull-request-without-main.md)'s rule that once every Ticket
+  is closed, taking main in is the Owner's call on the pull request.
 - An open finding left when the Owner merges the Batch pull request builds on main afterwards.
+- A finding that couldn't be made the Spec's sub-issue fails the review's issue step with an error
+  naming it, after the other findings are filed; the Owner adds it to the Spec by hand, since a
+  re-run skips it by title.
 - A candidate an open issue already tracks is skipped by title (ADR-0067), so a finding first filed
   standalone by a weekly run doesn't join a later Batch.
 - Revisit if findings routinely hold Batches the Owner wants merged as they are: filing them

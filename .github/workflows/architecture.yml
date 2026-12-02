@@ -74,8 +74,8 @@ jobs:
         with:
           fetch-depth: 0 # the skill reads the commit history to find hot spots
           persist-credentials: false
-      - name: Load the instructions, the secret guard, the denial report and the issue finder from main
-        run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/find-architecture-issue.sh "$RUNNER_TEMP/"
+      - name: Load the instructions, the secret guard, the denial report, the issue finder and the Batch joiner from main
+        run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/find-architecture-issue.sh .github/factory/join-batch.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
       # A Batch's code, which main doesn't have yet (select-architecture.sh checked it's
       # batch/<spec>). Only the batch merger and the Owner write a Batch branch, and its `.claude/`,
@@ -156,11 +156,8 @@ jobs:
           # sub-issue of the Spec, so it builds on the Batch branch, where the code it names is,
           # and the Batch waits for the Owner to label it `ready` or close it. Once the Spec is
           # closed (its Batch merged), a finding is filed on its own and builds on main.
-          batch=
-          if [ -n "$REF" ] && [[ $SPEC =~ ^[1-9][0-9]*$ ]] && [ "$REF" = "batch/$SPEC" ] &&
-            [ "$(gh issue view "$SPEC" -R "$GITHUB_REPOSITORY" --json state --jq .state)" = OPEN ]; then
-            batch=$SPEC
-          fi
+          batch=$("$RUNNER_TEMP/join-batch.sh" which "$REF" "$SPEC")
+          unlinked=0
           joins=${batch:+" It is a Ticket of #$batch's Batch, so once labeled \`ready\` it builds on \`$REF\`, and the Batch waits for it until then or until you close it."}
 
           {
@@ -173,7 +170,7 @@ jobs:
             echo "The full report is this run's architecture-report artifact."
           } >> "$GITHUB_STEP_SUMMARY"
 
-          jq -c '.candidates[] | select(.strength == "Strong")' <<<"$RESULT" | while read -r candidate; do
+          while read -r candidate; do
             title="Architecture: $(jq -r .title <<<"$candidate")"
             # The weekly and per-batch runs can both find a candidate (ADR-0067): skip one an open
             # issue tracks, or one closed in the last 30 days, by exact title.
@@ -205,7 +202,8 @@ jobs:
             url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label architecture --label enhancement --body "$body")
             echo "$url"
             [ -n "$batch" ] || continue
-            id=$(gh api "repos/$GITHUB_REPOSITORY/issues/${url##*/}" --jq .id)
-            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$batch/sub_issues" -F "sub_issue_id=$id" >/dev/null
-            echo "#${url##*/} joins #$batch's Batch."
-          done
+            # A failed link names the issue for the Owner, and the next candidates are still filed.
+            "$RUNNER_TEMP/join-batch.sh" link "${url##*/}" "$batch" || unlinked=$((unlinked + 1))
+          done < <(jq -c '.candidates[] | select(.strength == "Strong")' <<<"$RESULT")
+
+          [ "$unlinked" -eq 0 ] || { echo "::error::$unlinked finding(s) didn't join #$batch's Batch; each is named above."; exit 1; }
