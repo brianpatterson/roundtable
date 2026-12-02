@@ -28,7 +28,7 @@ mark, the code is what's true.
   the user edits freely, saved as they type, and a history of Versions. Documents come only
   through a Persona: an Application with no Persona is sent with none. It downloads as a PDF
   that looks the same as its preview.
-- **Fork** _(planned)_: an Application's own copy of a Version, tailored for that company (a cover letter
+- **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
   addressed to them, two reworded bullets). It remembers the Version it came from and never
   changes the Persona's draft. Made by **tailoring** a Document of an unsent Application's
   Persona: its draft is frozen first, as sending does, and the Fork copies that Version (an empty

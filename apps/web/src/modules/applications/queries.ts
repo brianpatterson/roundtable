@@ -30,6 +30,22 @@ export const forkQueryKey = (id: string, kind: DocumentKind) =>
   [...applicationQueryKey(id), 'forks', kind] as const;
 
 /**
+ * What one application sends, or sent, of each kind of Document (ADR-0092). Under the
+ * application's key, so changing its status (which invalidates the list's) refreshes it; changing
+ * its Persona, tailoring and discarding invalidate it themselves.
+ */
+export const applicationDocumentsQueryKey = (id: string) =>
+  [...applicationQueryKey(id), 'documents'] as const;
+
+/** Application `id`'s Documents: what it will send while saved, what it sent once sent. */
+export function useApplicationDocuments(id: string) {
+  return useQuery({
+    queryKey: applicationDocumentsQueryKey(id),
+    queryFn: () => api.listApplicationDocuments(id),
+  });
+}
+
+/**
  * One application, or null if there is none with that id for this user. A missing id and another
  * user's both answer ApplicationNotFound, so the page can't tell them apart either. It's an
  * answer, not a failure: nothing to retry.

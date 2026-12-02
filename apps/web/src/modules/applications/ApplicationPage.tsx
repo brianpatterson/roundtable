@@ -3,12 +3,17 @@ import { isApplicationId, type Application } from '@roundtable/contract';
 import { Alert, Link, Select, useSnackbar, type SelectOption } from '../../design-system';
 import { api } from '../../shared/api';
 import { usePersonas } from '../personas';
+import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { appliedLabel, statusLabel } from './format';
 import { personaChoice, personaIdOf, personaOptions } from './persona';
-import { applicationQueryKey, applicationsQueryKey, useApplication } from './queries';
+import {
+  applicationDocumentsQueryKey,
+  applicationQueryKey,
+  applicationsQueryKey,
+  useApplication,
+} from './queries';
 import { Rounds } from './Rounds';
-import { SentDocuments } from './SentDocuments';
 
 const backLink = <Link to="/applications">Back to my applications</Link>;
 
@@ -70,7 +75,7 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
           <PersonaField application={application.data} />
         </dd>
       </dl>
-      <SentDocuments application={application.data} />
+      <ApplicationDocuments application={application.data} />
       <Rounds applicationId={applicationId} personaId={personaId} />
     </section>
   );
@@ -79,7 +84,8 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
 /**
  * The Persona an Application is made as, and the picker that changes it. Names come from
  * `usePersonas()` by id, so a Persona renamed elsewhere shows its new name here. While a change is
- * saved the picker shows it; if it fails, the picker goes back to the stored Persona.
+ * saved the picker shows it; if it fails, the picker goes back to the stored Persona and the row
+ * says why (one with tailored Documents keeps its Persona until they're discarded).
  */
 function PersonaField({ application }: { readonly application: Application }) {
   const queryClient = useQueryClient();
@@ -96,14 +102,17 @@ function PersonaField({ application }: { readonly application: Application }) {
         'status',
       );
     },
-    meta: { errorSnackbar: true },
-    // The list shows when each application was last updated. Only the list and this application,
-    // not its Rounds, which a Persona doesn't change.
+    // The list shows when each application was last updated. Only the list, this application and
+    // what it will send, not its Rounds, which a Persona doesn't change.
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: applicationsQueryKey, exact: true }),
         queryClient.invalidateQueries({
           queryKey: applicationQueryKey(application.id),
+          exact: true,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: applicationDocumentsQueryKey(application.id),
           exact: true,
         }),
       ]),
@@ -125,16 +134,19 @@ function PersonaField({ application }: { readonly application: Application }) {
   const options = personaOptions(personas.data, application.personaId);
 
   return (
-    <Select
-      label="Persona"
-      hideLabel
-      options={options}
-      value={update.isPending ? update.variables.value : personaChoice(application.personaId)}
-      onValueChange={(choice) => {
-        const picked = options.find((option) => option.value === choice);
+    <>
+      <Select
+        label="Persona"
+        hideLabel
+        options={options}
+        value={update.isPending ? update.variables.value : personaChoice(application.personaId)}
+        onValueChange={(choice) => {
+          const picked = options.find((option) => option.value === choice);
 
-        if (picked) update.mutate(picked);
-      }}
-    />
+          if (picked) update.mutate(picked);
+        }}
+      />
+      {update.error && <Alert tone="error">{update.error.message}</Alert>}
+    </>
   );
 }
