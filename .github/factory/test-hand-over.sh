@@ -51,6 +51,15 @@ jq -n '[{user: {login: "someone"}, body: "<!-- m -->\n@o, the same reason."}]' >
 hand 5 "the same reason." "<!-- m -->" once
 expect_in "once: only the factory's own comments count" "$(calls)" "@o, the same reason."
 
+jq -n '[{user: {login: "github-actions[bot]"}, body: "<!-- a \"quoted\" \\\\ m -->\n@o, the same reason."}]' >"$work/comments.json"
+hand 5 "the same reason." '<!-- a "quoted" \\ m -->' once
+case "$(calls)" in *"issue comment"*) fail "once: a marker with quotes or backslashes is read as text, not jq" ;; esac
+# Two pages, as `gh api --paginate` prints them: one array after another.
+jq -n '[{user: {login: "github-actions[bot]"}, body: "<!-- m -->\n@o, an old reason."}],
+       [{user: {login: "github-actions[bot]"}, body: "<!-- m -->\n@o, the same reason."}]' >"$work/comments.json"
+hand 5 "the same reason." "<!-- m -->" once
+case "$(calls)" in *"issue comment"*) fail "once: the latest comment is the last page's" ;; esac
+
 # Nothing else adds the label: GitHub sends no notification for one.
 others=$(cd "$here/../.." && git grep -nE -- "--add-label[^|;]*needs-human|labels\[\]=needs-human" -- .github tools ':!.github/factory/hand-over.sh' ':!.github/factory/test-*.sh' ':!*.md' || true)
 expect "every needs-human label goes through hand-over.sh" "" "$others"

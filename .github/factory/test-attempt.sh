@@ -17,6 +17,7 @@ fake_gh <<'ROUTES'
   "pr edit 7 -R o/r --body-file "*) record; cp "${@: -1}" "$GH_FIXTURES/published" ;;
   "pr view 7 -R o/r --json state"*) answer pr.json ;;
   "pr view"*) [ "${HEAD_NOW:-abc}" != unreadable ] || refuse; echo "${HEAD_NOW:-abc}" ;;
+  "issue edit 7 "*) [ -z "${REFUSE_LABEL:-}" ] || refuse; record ;;
 ROUTES
 said() { grep -qF -- "$1" "$work/comments"; }
 # A Hand-over (ADR-0094): the label, and a comment that mentions the Owner. Neither, for `! labeled`.
@@ -272,6 +273,9 @@ report ci-fix 1 '{"outcome":"needs-human","summary":"The test is right; the code
 labeled && said "couldn't fix it" || fail "the fixer's needs-human goes to a human"
 said "@o, this pull request is yours now" && [ "$(grep -c "^issue comment\|^pr comment" "$work/comments")" -eq 1 ] ||
   fail "the attempt's one comment mentions the Owner"
+REFUSE_LABEL=1 report ci-fix 1 '{"outcome":"needs-human","summary":"The test is right; the code is wrong."}'
+[ "$status" -eq 1 ] && said "@o, this pull request is yours now" ||
+  fail "a label GitHub refuses fails the step, but the comment that mentions the Owner is still posted"
 report ci-fix 1 ''
 labeled && said "The fixer stopped without a summary" || fail "a crashed fix goes to a human"
 compare 0 "$(file .github/workflows/ci.yml)"
