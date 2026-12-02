@@ -383,6 +383,51 @@ describe('ApplicationPage: sent documents', () => {
     await changeStatus('Applied');
     await waitFor(async () => expect(await sentLines()).toEqual(['Resume v4 · Backend focus']));
   });
+
+  it('reads Loading… while the list catches up with a new status, rather than a wrong answer', async () => {
+    const persona = fake.seedPersona({ name: 'Backend focus' });
+    const resume = fake.seedVersion(persona.id, 'resume', '# Ada');
+
+    fake.seedDocument(persona.id, 'resume', '# Ada, again');
+    fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null, personaId: persona.id });
+
+    const { held, release } = hold();
+    let holding = false;
+
+    fake.on('applications.update', async () => {
+      fake.changeApplication(ACME_ID, { sentResumeId: resume.id });
+      holding = true;
+
+      return undefined;
+    });
+    // The Application answers with its new status before the list does.
+    fake.on('applications.listDocuments', async () => {
+      if (holding) await held;
+
+      return undefined;
+    });
+    renderPage(
+      ACME_ID,
+      <>
+        <ApplicationPage applicationId={ACME_ID} />
+        <ApplicationsTable />
+      </>,
+    );
+    await screen.findByRole('button', { name: 'Tailor resume' });
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Status for Acme' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Applied' }));
+
+    const section = await sentSection();
+
+    // The list still holds the draft it would have sent: it says nothing about what was sent.
+    expect(section.textContent).toContain('Loading…');
+    expect(section.textContent).not.toContain('No documents were recorded');
+    expect(within(section).queryByRole('button')).toBeNull();
+
+    release();
+    await waitFor(async () => expect(await sentLines()).toEqual(['Resume v1 · Backend focus']));
+  });
 });
 
 describe('ApplicationPage: will send', () => {

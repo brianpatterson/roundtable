@@ -27,10 +27,14 @@ export function ApplicationDocuments({ application }: { readonly application: Ap
   const documents = useApplicationDocuments(application.id);
   const saved = application.status === 'saved';
 
+  // The status and the list are fetched separately: while a refetch brings the list up to the
+  // status, what it holds describes the other state, so it says nothing yet.
+  const behind = documents.isSuccess && documents.isFetching && !describes(saved, documents.data);
+
   return (
     <section className={styles.sent} aria-labelledby={headingId}>
       <h3 id={headingId}>{saved ? 'Will send' : 'Sent documents'}</h3>
-      {documents.isPending ? (
+      {documents.isPending || behind ? (
         <p>Loading…</p>
       ) : documents.isError ? (
         <Alert tone="error">
@@ -43,6 +47,16 @@ export function ApplicationDocuments({ application }: { readonly application: Ap
       )}
     </section>
   );
+}
+
+/**
+ * Whether the list fits the status: a saved Application has no recorded Version, and a sent one
+ * has no draft to send.
+ */
+function describes(saved: boolean, documents: readonly ApplicationDocument[]) {
+  const other = saved ? 'version' : 'draft';
+
+  return documents.every((document) => document.source !== other);
 }
 
 /** A saved Application's lines: one per kind, or a pointer to the Persona it needs first. */
