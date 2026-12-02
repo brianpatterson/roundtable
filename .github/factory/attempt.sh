@@ -39,6 +39,8 @@ GH=${GH:-gh}
 here=$(cd "$(dirname "$0")" && pwd)
 GUARD=${GUARD:-$here/guard-secrets.sh}
 repo=${GITHUB_REPOSITORY:?}
+# shellcheck source=.github/factory/hand-over.sh
+. "$here/hand-over.sh"
 command=${1:?next or report}
 kind=${2:?ci-fix, rework or conflict}
 
@@ -56,12 +58,12 @@ case "$kind" in
 esac
 minor_marker='<!-- factory-rework-minor -->'
 
-# What the kind tells the owner when it hands over after two attempts.
+# What the kind tells the owner when it hands over after two attempts, after `@<owner>, `.
 handover() {
   case "$kind" in
-    ci-fix) echo "The factory tried to fix CI twice and it still fails. Over to you: push a fix. To hand it back, push a commit yourself (that resets the count) and remove \`needs-human\`; it tries again on the next failure. ADR-0028." ;;
-    rework) echo "The factory reworked this pull request twice and the reviewer still asks for changes. Over to you: push a fix. To hand it back, push a commit yourself (that resets the count) and remove \`needs-human\`; it tries again on the next \`changes\` verdict. ADR-0037." ;;
-    conflict) echo "The factory tried twice to resolve this pull request's conflict with main (at $MAIN) and it still conflicts. Over to you: merge main into the branch and resolve it. To hand it back, remove \`needs-human\`; it tries again when main moves. ADR-0058." ;;
+    ci-fix) echo "the factory tried to fix CI twice and it still fails. Over to you: push a fix. To hand it back, push a commit yourself (that resets the count) and remove \`needs-human\`; it tries again on the next failure. ADR-0028." ;;
+    rework) echo "the factory reworked this pull request twice and the reviewer still asks for changes. Over to you: push a fix. To hand it back, push a commit yourself (that resets the count) and remove \`needs-human\`; it tries again on the next \`changes\` verdict. ADR-0037." ;;
+    conflict) echo "the factory tried twice to resolve this pull request's conflict with main (at $MAIN) and it still conflicts. Over to you: merge main into the branch and resolve it. To hand it back, remove \`needs-human\`; it tries again when main moves. ADR-0058." ;;
   esac
 }
 
@@ -116,8 +118,7 @@ next() {
   attempts=$(jq length <<<"$comments")
   if [ "$attempts" -ge 2 ]; then
     echo "#$pr: two attempts already; over to a human." >&2
-    "$GH" pr edit "$pr" -R "$repo" --add-label needs-human >&2
-    "$GH" pr comment "$pr" -R "$repo" --body "$(handover)" >&2
+    hand_over_to_owner "$pr" "$(handover)"
     echo limit
     return
   fi
@@ -128,7 +129,7 @@ report() {
   : "${PR:?}" "${SHA:?}" "${BRANCH:?}"
   [ "$kind:${PASS:-}" = rework:minor ] || : "${ATTEMPT:?}"
   [ "$kind" != conflict ] || : "${MAIN:?}"
-  local result outcome summary base against code head to_human title extra='' context compared=true
+  local result outcome summary base against code head to_human title extra='' mention='' context compared=true
 
   result=${RESULT:-}
   [ -n "$result" ] || result='{}'
@@ -230,15 +231,17 @@ report() {
       ;;
     conflict) title="Conflict with main, attempt $ATTEMPT" context="merging main at $MAIN into commit $SHA" ;;
   esac
-  "$GH" pr comment "$PR" -R "$repo" --body "$(printf '%s\n%s### %s: %s\n\n%s\n\n<sub>[Run](%s), %s. %s.</sub>\n' \
-    "$marker" "$extra" "$title" "$head" "$summary" \
+  # A Hand-over mentions the Owner in this comment, its one comment (ADR-0094).
+  [ "$to_human" = false ] || mention="$(owner_mention), this pull request is yours now: remove \`needs-human\` to hand it back."$'\n\n'
+  "$GH" pr comment "$PR" -R "$repo" --body "$(printf '%s\n%s### %s: %s\n\n%s%s\n\n<sub>[Run](%s), %s. %s.</sub>\n' \
+    "$marker" "$extra" "$title" "$head" "$mention" "$summary" \
     "${GITHUB_SERVER_URL:-https://github.com}/$repo/actions/runs/${GITHUB_RUN_ID:-0}" "$context" "$adr")"
   echo "outcome=$outcome" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "#$PR: $outcome"
   [ "$outcome" != protected ] || exit 1
 }
 
-hand_to_human() { "$GH" pr edit "$PR" -R "$repo" --add-label needs-human; }
+hand_to_human() { label_needs_human "$PR"; }
 
 # The CI fixer judged the failure not the pull request's (an outage, a runner that died) and asks
 # for the failed jobs to run again. The agent can't do it: its token (the Claude App's) may not

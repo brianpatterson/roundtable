@@ -12,14 +12,15 @@ fake_gh <<'ROUTES'
   "api repos/o/r/issues/7/comments"*) answer comments.json ;;
   "api repos/o/r/actions/runs?head_sha=abc&event=pull_request"*) answer runs.json ;;
   "run rerun "*) case " ${REFUSE_RERUN:-} " in *" $3 "*) refuse ;; esac; record ;;
-  "pr comment"*) printf '%s\n' "$*" >>"$GH_FIXTURES/comments" ;;
+  "pr comment"* | "issue comment"*) printf '%s\n' "$*" >>"$GH_FIXTURES/comments" ;;
   "pr view 7 -R o/r --json body"*) answer body.json ;;
   "pr edit 7 -R o/r --body-file "*) record; cp "${@: -1}" "$GH_FIXTURES/published" ;;
   "pr view 7 -R o/r --json state"*) answer pr.json ;;
   "pr view"*) [ "${HEAD_NOW:-abc}" != unreadable ] || refuse; echo "${HEAD_NOW:-abc}" ;;
 ROUTES
-labeled() { grep -q "pr edit 7 -R o/r --add-label needs-human" "$work/calls"; }
 said() { grep -qF -- "$1" "$work/comments"; }
+# A Hand-over (ADR-0094): the label, and a comment that mentions the Owner. Neither, for `! labeled`.
+labeled() { grep -q "issue edit 7 -R o/r --add-label needs-human" "$work/calls" && said "@o, "; }
 
 # --- next ---
 
@@ -48,7 +49,7 @@ comments() {
 next() { # next <kind>, with EXPECT_SHA, MAIN or PASS set before it if needed: prints its answer
   : >"$work/calls"
   : >"$work/comments"
-  GH=$work/gh GITHUB_REPOSITORY=o/r "$here/attempt.sh" next "$1" 7 2>/dev/null
+  GH=$work/gh GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o "$here/attempt.sh" next "$1" 7 2>/dev/null
 }
 ci='<!-- factory-ci-fix -->'
 rw='<!-- factory-rework -->'
@@ -92,7 +93,7 @@ pr
 comments "$ci@$late" "$ci@$late"
 expect "two fixes: over to a human" limit "$(next ci-fix)"
 labeled || fail "two fixes label the pull request needs-human"
-said "tried to fix CI twice" || fail "and say why"
+said "@o, the factory tried to fix CI twice" || fail "and say why, to the Owner"
 
 comments "$minor@$late" "$rw@$late"
 expect "the minor pass doesn't count against the two reworks" 2 "$(next rework)"
@@ -132,7 +133,7 @@ report() { # report <kind> <attempt> <agent result JSON or "">, with PASS set if
   : >"$work/calls"
   : >"$work/comments"
   status=0
-  GH=$work/gh RESULT=$3 REASON='' PR=7 SHA=abc BRANCH=b MAIN=m1 ATTEMPT=$2 GITHUB_REPOSITORY=o/r \
+  GH=$work/gh RESULT=$3 REASON='' PR=7 SHA=abc BRANCH=b MAIN=m1 ATTEMPT=$2 GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o \
     GITHUB_SERVER_URL=https://x GITHUB_RUN_ID=9 GITHUB_OUTPUT=$work/output \
     "$here/attempt.sh" report "$1" >/dev/null 2>&1 || status=$?
 }
@@ -269,6 +270,8 @@ report ci-fix 1 "$rerun"
 compare 0 "$(file apps/web/a.ts)"
 report ci-fix 1 '{"outcome":"needs-human","summary":"The test is right; the code is wrong."}'
 labeled && said "couldn't fix it" || fail "the fixer's needs-human goes to a human"
+said "@o, this pull request is yours now" && [ "$(grep -c "^issue comment\|^pr comment" "$work/comments")" -eq 1 ] ||
+  fail "the attempt's one comment mentions the Owner"
 report ci-fix 1 ''
 labeled && said "The fixer stopped without a summary" || fail "a crashed fix goes to a human"
 compare 0 "$(file .github/workflows/ci.yml)"

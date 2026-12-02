@@ -22,6 +22,8 @@
 set -euo pipefail
 
 GH=${GH:-gh}
+# shellcheck source=.github/factory/hand-over.sh
+. "$(dirname "$0")/hand-over.sh"
 
 # The decision, from a state gather() builds (ages in minutes):
 #   {open, closed: null | deployed | merged | unmerged, ready: null | {approved, nightly, at, age},
@@ -244,8 +246,8 @@ act() { # act <mode> <issue> <decision JSON> <state JSON>
       [ "$1" != gate ] || say "$2" "The factory didn't start this: $reason. ADR-0047." always
       ;;
     stuck)
-      "$GH" issue edit "$2" -R "$repo" --remove-label building --add-label needs-human >/dev/null
-      say "$2" "The factory stopped on this ticket: $reason. ADR-0047." always
+      "$GH" issue edit "$2" -R "$repo" --remove-label building >/dev/null
+      hand_over_to_owner "$2" "the factory stopped on this ticket: $reason. ADR-0047." "$marker"
       ;;
     release) "$GH" issue edit "$2" -R "$repo" --remove-label building >/dev/null ;;
     unlabel)
@@ -253,8 +255,7 @@ act() { # act <mode> <issue> <decision JSON> <state JSON>
       say "$2" "The factory won't build this: $reason. ADR-0047." always
       ;;
     human)
-      "$GH" issue edit "$2" -R "$repo" --add-label needs-human >/dev/null
-      say "$2" "The factory stopped on this ticket: $reason. Over to you; remove \`needs-human\` to hand it back. ADR-0047." always
+      hand_over_to_owner "$2" "the factory stopped on this ticket: $reason. Over to you; remove \`needs-human\` to hand it back. ADR-0047." "$marker"
       ;;
     wait | queue) say "$2" "The factory will build this later: $reason. It says here when it starts. ADR-0047." $always ;;
     start)

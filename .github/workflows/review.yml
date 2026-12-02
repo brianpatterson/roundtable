@@ -495,12 +495,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read # main's hand-over.sh
       statuses: write
       issues: write # the needs-human label
       pull-requests: write # the comment on the pull request
     outputs:
       current: ${{ steps.current.outputs.current }}
     steps:
+      # Main's Hand-over (ADR-0094), for a suspicious run; nothing of the pull request's.
+      - uses: actions/checkout@v7
+        if: needs.verify.outputs.suspicious == 'true'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/factory/hand-over.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       # The check can take most of an hour; a review of a commit that's no longer the head would
       # start late and cancel the newer commit's (they share a concurrency group). A read that keeps
       # failing counts as current: failing here would skip this job's status and the review, and
@@ -532,8 +541,8 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ "$SUSPICIOUS" = true ]; then
-            gh issue edit "$PR" -R "$GITHUB_REPOSITORY" --add-label needs-human
-            gh issue comment "$PR" -R "$GITHUB_REPOSITORY" --body "The factory's disable verifier tried tool calls that reach for credentials or the factory's own rules, and was refused. A human should read [the run]($RUN) (its summary lists the calls) before anything here is merged. ADR-0029."
+            . .github/factory/hand-over.sh
+            hand_over_to_owner "$PR" "the factory's disable verifier tried tool calls that reach for credentials or the factory's own rules, and was refused. A human should read [the run]($RUN) (its summary lists the calls) before anything here is merged. ADR-0029."
             exit 1
           fi
           # Every finished check posts its verdict, so the latest status is always the latest check's:
@@ -580,8 +589,8 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - name: Load the secret guard, the denial report and the poster from main
-        run: cp .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/post-review.sh .github/factory/load-screenshots.sh .github/factory/load-mutation-report.sh "$RUNNER_TEMP/"
+      - name: Load the secret guard, the denial report, the Hand-over and the poster from main
+        run: cp .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/flag-suspicious.sh .github/factory/hand-over.sh .github/factory/post-review.sh .github/factory/load-screenshots.sh .github/factory/load-mutation-report.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
       # The pull request's code, to read. Nothing in it is installed or run.
       - uses: actions/checkout@v7
@@ -686,10 +695,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ env.PR }}
-        run: |
-          gh issue edit "$NUMBER" -R "$GITHUB_REPOSITORY" --add-label needs-human
-          gh issue comment "$NUMBER" -R "$GITHUB_REPOSITORY" --body "The factory's agent tried tool calls that reach for credentials or the factory's own rules, and was refused. A human should read [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) (its summary lists the calls) before anything here is merged. ADR-0029."
-          exit 1
+        run: '"$RUNNER_TEMP/flag-suspicious.sh"'
 
       # One review comment per pull request, updated in place on every new commit, plus a short new
       # comment when a re-review asks for changes, which Auto-fix can see (ADR-0046). The script
