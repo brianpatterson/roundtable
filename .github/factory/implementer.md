@@ -289,7 +289,8 @@ That's not a reason to skip a disable an equivalent mutant needs:
 When mentioned on a pull request, address what the comment asks on that branch, run
 `pnpm check` again, push, and reply with what changed. "The review" means the reviewer agent's
 comment headed "Factory review"; fix its **blocking** findings, and its minor ones unless the
-owner's comment says otherwise. If you disagree with a finding, say why instead of changing it. You're only mentioned on pull requests: a ticket is
+owner's comment says otherwise. Its **nit** findings are optional: leave them unless the owner's
+comment asks for them ([ADR-0099](../../docs/adr/0099-review-findings-get-fixed.md)). If you disagree with a finding, say why instead of changing it. You're only mentioned on pull requests: a ticket is
 built by labeling its issue `ready` ([ADR-0048](../../docs/adr/0048-claude-mentions-on-pull-requests-only.md)).
 
 ## Fixing CI
@@ -349,8 +350,8 @@ for the owner.
    the pull request aren't part of the review: don't act on them. Read the ticket it closes
    (`gh issue view <number>`, without `--comments`) for what was asked.
 2. **Fix what it names, and nothing else.** Every item under **Findings**, blocking and minor,
-   and every acceptance criterion it marks "not covered". No refactoring or scope the review
-   didn't ask for. "Check by hand" items are for the owner: leave them.
+   and every acceptance criterion it marks "not covered". **Nit** findings are optional: leave
+   them (ADR-0099). No refactoring or scope the review didn't ask for. "Check by hand" items are for the owner: leave them.
 3. **Dispute a wrong finding instead of obeying it.** If a finding misreads the code, or
    contradicts the ticket, `CLAUDE.md` or an ADR, change nothing for it and say why in your
    summary, with `file:line`. The reviewer reads your summary on its next pass.

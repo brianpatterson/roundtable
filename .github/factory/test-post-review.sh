@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks what the reviewer posts (ADR-0026, ADR-0046, ADR-0053), against a stand-in gh that answers from
+# Checks what the reviewer posts (ADR-0026, ADR-0046, ADR-0053, ADR-0099), against a stand-in gh that answers from
 # canned comments and logs every call that changes something. Run from anywhere:
 # .github/factory/test-post-review.sh
 # shellcheck source=.github/factory/testlib.sh
@@ -32,7 +32,7 @@ post_result() { # post_result <name> <RESULT> <sha> [comment JSON...]
   shift 3
   jq -s . <<<"${*:-}" >"$CASE/comments.json"
   GH_FIXTURES=$CASE GH=$work/gh GITHUB_REPOSITORY=o/r PR=5 SHA=$sha GITHUB_SERVER_URL=https://github.com \
-    GITHUB_OUTPUT=$out RESULT=$result \
+    GITHUB_OUTPUT=$out RESULT=$result FACTORY=${FACTORY:-false} \
     "$here/post-review.sh" >/dev/null || fail "$CASE: post-review.sh exited $?"
   calls=$(cat "$CASE/calls")
   output=$(cat "$CASE/output")
@@ -116,6 +116,43 @@ post_result prose "$(result 0 $'**Findings**\nNone.\n\nNothing here is **blockin
 # Follow-ups are for the owner to file, not findings: they start no minor rework pass.
 post_result follow-ups "$(result 0 $'**Findings**\nNone.\n\n**Follow-ups**\n- **Plain reset message**: `Page.tsx:9` shows "Invalid token".\n- **Split the bucket**: `h.ts:51` shares it.')" "$new"
 [ "$output" = $'verdict=ready\nminor=0' ] || fail "follow-ups count as no finding: [$output]"
+
+# Nits are optional (ADR-0099): never counted as minor, so they start no pass and no ticket.
+post_result nits "$(result 0 $'**Findings**\n1. **minor**: `a.ts:1` leaks a timer.\n2. **nit**: `b.ts:2` reads better as `count`.')" "$new"
+[ "$output" = $'verdict=ready\nminor=1' ] || fail "a nit isn't a minor finding: [$output]"
+
+# On the owner's pull requests, a ready review with minor findings posts a short new comment for
+# Auto-fix (ADR-0099), once in a row; the factory's get Rework's minor pass instead.
+minor_nudge() { printf '<!-- factory-review-minor -->\nReviewed %s: ✅ ready, with 1 minor finding(s).\n' "$1"; }
+ready_minor() { printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n**Findings**\n1. **minor**: `a.ts:1` x.\n\n<sub>Commit %s, reviewed</sub>\n' "$1"; }
+
+post_result minor-first "$(result 0 "$findings")" "$new"
+has "<!-- factory-review-minor -->"$'\n'"Reviewed 2222222: ✅ ready, with 2 minor finding(s) to fix before merging. See [the factory review](https://github.com/o/r/pull/5)" ||
+  fail "a first ready review with minor findings posts the short minor comment: [$calls]"
+[ "$(posts)" = 2 ] || fail "a first review with minor findings posts the review and the short comment"
+
+post_result minor-after-changes "$(result 0 "$findings")" "$new" "$(comment 10 "$(review '✋ Changes needed' "$old")")" "$(comment 11 "$(nudge 1111111)")"
+has "api -X DELETE repos/o/r/issues/comments/11" || fail "the changes comment goes when the review turns ready"
+has "<!-- factory-review-minor -->"$'\n'"Reviewed 2222222: ✅ ready, with 2 minor finding(s) to fix before merging. See [the factory review](https://github.com/o/r/pull/5#issuecomment-10)" ||
+  fail "a ready re-review with minor findings links the review: [$calls]"
+
+post_result minor-again "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111)")"
+has "api -X DELETE repos/o/r/issues/comments/11" || fail "the earlier minor comment is deleted"
+[ "$(posts)" = 0 ] || fail "after a ready review with minor findings, the next one posts nothing: Auto-fix had its pass: [$calls]"
+
+post_result minor-after-clean "$(result 0 "$findings")" "$new" "$(comment 10 "$(review '✅ Ready for you' "$old")")"
+[ "$(posts)" = 1 ] || fail "a ready review without minor findings before doesn't use up the pass: [$calls]"
+
+post_result minor-same-commit "$(result 0 "$findings")" "$old" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111)")"
+! has "DELETE" || fail "a repeat on the same commit keeps its minor comment"
+
+FACTORY=true post_result minor-factory "$(result 0 "$findings")" "$new"
+! has "factory-review-minor" || fail "the factory's own pull requests get Rework's minor pass, not the comment: [$calls]"
+
+post_result nit-only "$(result 0 $'**Findings**\n1. **nit**: `b.ts:2` reads better.')" "$new"
+! has "factory-review-minor" || fail "nits alone post no minor comment"
+
+case "$(minor_nudge abc)" in "<!-- factory-review -->"*) fail "the minor comment's marker starts like the review's" ;; esac
 
 CASE="$work/bad" && mkdir -p "$CASE" && echo '[]' >"$CASE/comments.json"
 for bad in '{"verdict":"ready","review":""}' '{"blocking":-1,"review":""}' '{"blocking":1.5,"review":""}' '{"blocking":"1","review":""}'; do

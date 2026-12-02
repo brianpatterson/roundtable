@@ -47,7 +47,10 @@ workflows are what's true.
   comment that mentions them. Nothing in the factory acts on it until the Owner hands it back by
   removing the label.
 - **Minor pass**: Rework's one try at a Review whose findings are all minor. It isn't an
-  Attempt, and pushing nothing just leaves the findings to the Owner.
+  Attempt, and pushing nothing just leaves the findings to the Owner, until the pull request
+  merges and they become a Review follow-up.
+- **Nit**: a Review finding that is optional. Nothing fixes or files it on its own; a **minor**
+  finding is a change the reviewer asks for, and is always followed up.
 - **Mutation ticket**: a tests-only Ticket the nightly mutation run files and approves itself,
   for one file whose mutants no test kills. Built in its own lane, beside the Owner's Tickets; its
   pull request merges itself when it changes only test files (ADR-0080), and removes no test
@@ -64,6 +67,9 @@ workflows are what's true.
 - **Review**: the reviewer's verdict on a pull request's head commit: **ready** (no blocking
   findings) or **changes**. A pull request whose head has a ready Review is **reviewed**. Not an
   Approval.
+- **Review follow-up**: the issue the factory files when a pull request merges with minor
+  findings its last Review still lists (ADR-0099). Labeled `review-follow-up`, not `ready`: the
+  Owner reads it and approves it, or closes it.
 - **Rework**: the implementer answering a changes Review on one of the factory's pull requests.
 - **Run limits**: what the Executors' guards allow before calling it a loop (ADR-0093): the same
   step on one commit twice, 20 runs for one Work item in 24 hours, and 25 runs in an hour or 150
