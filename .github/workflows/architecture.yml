@@ -5,7 +5,8 @@
 # review reads the Batch before it reaches main; the Monday run is a backstop that skips itself
 # when main hasn't changed since the last review. Each `Strong` candidate becomes
 # an `architecture` issue in the ticket form's shape; the owner labels it `ready` to have the
-# implementer build it, or closes it with a reason so the next run doesn't suggest it again.
+# implementer build it, or closes it with a reason so the next run doesn't suggest it again. A
+# review of a Batch files its issues into that Batch, as its Spec's sub-issues (ADR-0095).
 #
 # Read-only like the reviewer: it runs from main, changes no code, and a deterministic step creates
 # the issues from its structured output. On a Batch, its instructions, guards and isolation still
@@ -73,8 +74,8 @@ jobs:
         with:
           fetch-depth: 0 # the skill reads the commit history to find hot spots
           persist-credentials: false
-      - name: Load the instructions, the secret guard, the denial report and the issue finder from main
-        run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/find-architecture-issue.sh "$RUNNER_TEMP/"
+      - name: Load the instructions, the secret guard, the denial report, the issue finder and the Batch joiner from main
+        run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/find-architecture-issue.sh .github/factory/join-batch.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
       # A Batch's code, which main doesn't have yet (select-architecture.sh checked it's
       # batch/<spec>). Only the batch merger and the Owner write a Batch branch, and its `.claude/`,
@@ -146,8 +147,18 @@ jobs:
           RESULT: ${{ steps.claude.outputs.structured_output }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ORIGIN: "${{ inputs.ref && format('on {0}, before the batch of #{1} merged', inputs.ref, inputs.spec) || inputs.spec && format('after the batch of #{0} closed', inputs.spec) || github.event_name == 'schedule' && 'weekly' || 'started by hand' }}"
+          REF: ${{ inputs.ref }}
+          SPEC: ${{ inputs.spec }}
         run: |
           "$RUNNER_TEMP/guard-secrets.sh" <<<"$RESULT" || exit 1
+
+          # A review of a Batch files its findings into that Batch (ADR-0095): each becomes a
+          # sub-issue of the Spec, so it builds on the Batch branch, where the code it names is,
+          # and the Batch waits for the Owner to label it `ready` or close it. Once the Spec is
+          # closed (its Batch merged), a finding is filed on its own and builds on main.
+          batch=$("$RUNNER_TEMP/join-batch.sh" which "$REF" "$SPEC")
+          unlinked=0
+          joins=${batch:+" It is a Ticket of #$batch's Batch, so once labeled \`ready\` it builds on \`$REF\`, and the Batch waits for it until then or until you close it."}
 
           {
             echo '## Architecture review'
@@ -159,7 +170,7 @@ jobs:
             echo "The full report is this run's architecture-report artifact."
           } >> "$GITHUB_STEP_SUMMARY"
 
-          jq -c '.candidates[] | select(.strength == "Strong")' <<<"$RESULT" | while read -r candidate; do
+          while read -r candidate; do
             title="Architecture: $(jq -r .title <<<"$candidate")"
             # The weekly and per-batch runs can both find a candidate (ADR-0067): skip one an open
             # issue tracks, or one closed in the last 30 days, by exact title.
@@ -169,7 +180,7 @@ jobs:
               continue
             fi
 
-            body=$(jq -r --arg run "$RUN_URL" --arg origin "$ORIGIN" '
+            body=$(jq -r --arg run "$RUN_URL" --arg origin "$ORIGIN" --arg joins "$joins" '
               "### Problem\n\n\(.problem)\n\n" +
               "### Proposed change\n\n\(.solution)\n\n" +
               "### Benefits\n\n\(.benefits)\n\n" +
@@ -184,9 +195,15 @@ jobs:
               "### Out of scope\n\n\(.out_of_scope)\n\n" +
               "### Docs impact\n\nAn ADR if this changes a module'"'"'s interface across modules or departs from an existing ADR; `docs/architecture.md` if components move." +
               (if (.glossary | length) > 0 then " Proposed `GLOSSARY.md` entries:\n\n" + (.glossary | map("- \(.)") | join("\n")) else "" end) +
-              "\n\n<sub>From the architecture review run \($origin) ([run](\($run)), ADR-0031, ADR-0067). Not labeled `ready`: that is the owner'"'"'s call.</sub>"
+              "\n\n<sub>From the architecture review run \($origin) ([run](\($run)), ADR-0031, ADR-0067). Not labeled `ready`: that is the owner'"'"'s call.\($joins)</sub>"
             ' <<<"$candidate")
 
             "$RUNNER_TEMP/guard-secrets.sh" <<<"$body" || continue
-            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label architecture --label enhancement --body "$body"
-          done
+            url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label architecture --label enhancement --body "$body")
+            echo "$url"
+            [ -n "$batch" ] || continue
+            # A failed link names the issue for the Owner, and the next candidates are still filed.
+            "$RUNNER_TEMP/join-batch.sh" link "${url##*/}" "$batch" || unlinked=$((unlinked + 1))
+          done < <(jq -c '.candidates[] | select(.strength == "Strong")' <<<"$RESULT")
+
+          [ "$unlinked" -eq 0 ] || { echo "::error::$unlinked finding(s) didn't join #$batch's Batch; each is named above."; exit 1; }
