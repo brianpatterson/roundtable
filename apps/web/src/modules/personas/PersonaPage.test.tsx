@@ -561,6 +561,108 @@ describe('PersonaPage: Skills', () => {
     expect(screen.queryByText(/the most it can have/)).toBeNull();
   });
 
+  it('ticks a Skill at once, and sends one change however often it’s pressed while it waits', async () => {
+    fake.seedSkill({ name: 'Coding' });
+    const persona = fake.seedPersona();
+    const { override, release } = hold();
+
+    fake.on('personas.addSkill', override);
+    renderPage(persona.id);
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Coding' }));
+    await waitFor(() => expect(fake.received('personas.addSkill')).toHaveLength(1));
+    expect(box('Coding').getAttribute('aria-checked')).toBe('true');
+
+    await userEvent.click(box('Coding'));
+    expect(box('Coding').getAttribute('aria-checked')).toBe('true');
+
+    release();
+
+    await waitFor(() => expect(box('Coding').getAttribute('aria-checked')).toBe('true'));
+    expect(fake.received('personas.addSkill')).toHaveLength(1);
+    expect(fake.received('personas.removeSkill')).toEqual([]);
+  });
+
+  it('keeps a waiting Skill ticked when another Skill’s change is answered', async () => {
+    const coding = fake.seedSkill({ name: 'Coding' });
+
+    fake.seedSkill({ name: 'Leadership' });
+    const persona = fake.seedPersona({ skillIds: [coding.id] });
+    const { override, release } = hold();
+
+    fake.on('personas.addSkill', override);
+    fake.on('personas.removeSkill', serverError);
+    renderPage(persona.id);
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Leadership' }));
+    await waitFor(() => expect(fake.received('personas.addSkill')).toHaveLength(1));
+
+    // Unticking Coding fails, and once it's answered the box is ticked again.
+    await userEvent.click(box('Coding'));
+    expect(await screen.findByRole('alert')).toBeDefined();
+    await waitFor(() => expect(box('Coding').getAttribute('aria-checked')).toBe('true'));
+
+    expect(box('Leadership').getAttribute('aria-checked')).toBe('true');
+
+    // Leadership still waits, so pressing it again sends nothing.
+    await userEvent.click(box('Leadership'));
+    expect(box('Leadership').getAttribute('aria-checked')).toBe('true');
+
+    release();
+
+    await waitFor(() => expect(box('Leadership').getAttribute('aria-checked')).toBe('true'));
+    expect(fake.received('personas.addSkill')).toHaveLength(1);
+    expect(fake.received('personas.removeSkill')).toHaveLength(1);
+  });
+
+  it('shows why the Skills couldn’t load', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.on('skills.list', serverError);
+    renderPage(persona.id);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Backend engineer' })).toBeDefined();
+  });
+
+  it('says the library is empty, with the link after a space', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id);
+
+    const link = await screen.findByRole('link', { name: 'Add skills on the Skills page' });
+
+    expect(link.parentElement?.textContent).toBe(
+      'Your skill library has no skills to pick from yet. Add skills on the Skills page',
+    );
+  });
+
+  it('says the library is empty when every Skill in it is archived', async () => {
+    fake.seedSkill({ name: 'Leadership', archivedAt: new Date() });
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id);
+
+    expect(
+      await screen.findByRole('link', { name: 'Add skills on the Skills page' }),
+    ).toBeDefined();
+    expect(screen.queryByRole('group', { name: 'Skills' })).toBeNull();
+  });
+
+  it('doesn’t say the library is empty when it has an active Skill', async () => {
+    fake.seedSkill({ name: 'Coding' });
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id);
+
+    expect(await screen.findByRole('checkbox', { name: 'Coding' })).toBeDefined();
+    expect(screen.queryByText(/Your skill library has no skills/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Add skills on the Skills page' })).toBeNull();
+  });
+
   it('keeps every Skill enabled, without the note, below the limit', async () => {
     const ticked = Array.from({ length: MAX_PERSONA_SKILLS - 1 }, (_, i) =>
       fake.seedSkill({ name: `Skill ${String(i).padStart(2, '0')}` }),
