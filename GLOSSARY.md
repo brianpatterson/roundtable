@@ -6,22 +6,24 @@ request that builds one adds them here. Terms marked _(planned)_ were designed a
 (`docs/roadmap.md`) and aren't built yet: until the pull request that builds one removes the
 mark, the code is what's true.
 
-These are the words the code, the tests and the Corporate Theme use. The Fantasy Theme shows a
-few terms under another label, noted on the term as _Fantasy:_; the term itself never changes.
+These are the words the code, the tests and the Corporate Theme use. The Fantasy Theme _(planned)_
+will show a few terms under another label, noted on the term as _Fantasy (planned):_; the term
+itself never changes. Until the step that builds Fantasy removes those marks, no UI or test uses
+the Fantasy labels.
 
 - **Agenda**: the user's upcoming Rounds across their open Applications (not
   rejected, withdrawn or accepted), each with its Application, Interview type and time left, and
   its Prep progress. A dated Round stays upcoming until the end of its day (a
   take-home, its due day) in the user's time zone; dated Rounds come first in date order, then
   the ones not scheduled yet. The home page, and the answer to "what should I prepare for next?".
-  _Fantasy: Adventure Log._
+  _Fantasy (planned): Adventure Log._
 - **Application**: one job the user is pursuing at one company, from the moment they save the
   posting until it ends (an offer accepted, a rejection, or a withdrawal). An application can
   exist before it is sent; its **applied date** is when it was sent, not when it was saved.
   Uses at most one Persona, or none. Its **status** is a coarse stage set by the user: saved, applied,
   interviewing, offer, accepted, rejected or withdrawn; Rounds carry the detail within
   interviewing. Adding the first Round moves an applied Application to interviewing.
-  _Fantasy: Quest._
+  _Fantasy (planned): Quest._
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
@@ -71,7 +73,7 @@ few terms under another label, noted on the term as _Fantasy:_; the term itself 
   Application's Persona can be set, changed or cleared at any time, and its Skills come first
   when picking a prep task's Skill for that Application's Rounds.
 - **Prep**: what the user does to get ready for one Round: its **Prep notes** and
-  its **prep tasks**. Belongs to the Round and goes with it. _Fantasy: Training (and training
+  its **prep tasks**. Belongs to the Round and goes with it. _Fantasy (planned): Training (and training
   tasks)._
 - **Prep notes**: one plain-text note per Round, written before it ("they use Go, review
   the concurrency chapter"), up to 10,000 characters. Not the Self-rating's note, which is
@@ -85,7 +87,7 @@ few terms under another label, noted on the term as _Fantasy:_; the term itself 
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
-  company named the step but hasn't booked it). Listed in Round order. _Fantasy: Trial._
+  company named the step but hasn't booked it). Listed in Round order. _Fantasy (planned): Trial._
 - **Round order**: the order an Application's Rounds are listed in: dated Rounds first, a
   scheduled Round by its start and a take-home by the start of its due day in the user's time
   zone, then the rest in the order they were added. Outcome inference uses the same order.
