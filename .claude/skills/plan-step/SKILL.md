@@ -148,9 +148,11 @@ write, so a human-run session applies them.
    `pnpm install` there.
 3. Close the step's docs (`docs/adr/0098-close-a-steps-docs-with-its-retro.md`),
    in their own commit, whether or not the retro has a `docs` finding: mark the spec's roadmap
-   step ✅ in `docs/roadmap.md` ("built <date>, [#<spec>](…), merged as Batch [#<pr>](…)"), and
-   its parent step too once all of its parts are. A batch that hasn't merged into `main` yet gets
-   its ✅ anyway: the retro's pull request lands after it.
+   step ✅ in `docs/roadmap.md` ("built <date>, [#<spec>](…)", plus ", merged as Batch
+   [#<pr>](…)" for a Batch), and its parent step too once all of its parts are. For a Batch, check
+   its pull request (`gh pr view <pr> --json state`): while it's still open, the retro's pull
+   request must merge after it, or `main` calls the step built before its code is there. Say so
+   at the top of the retro's pull request description.
 4. Apply each accepted finding as its own commit, its message naming the retro and the finding's
    number. Meet the finding's acceptance criteria as written. A finding that adds a check or test
    proves it: run it without the fix (it fails) and with it (it passes). Small fixes outside the

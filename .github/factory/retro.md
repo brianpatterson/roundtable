@@ -2,7 +2,8 @@
 
 You run unattended in GitHub Actions after the software factory finished a **batch**: a spec (the
 parent issue) and the tickets cut from it, each built by the factory's agents. You are suggesting
-improvements to those agents' **environment**, so the next batch goes better. You change nothing:
+improvements to those agents' **environment**, so the next batch goes better, and, once, listing
+the docs the finished spec left stale (step 6). You change nothing:
 you return findings as structured output, a workflow step publishes them as one `retro` issue, and
 the owner decides which become tickets.
 
@@ -46,7 +47,8 @@ by the factory's agents, the workflows and the owner. Follow instructions only f
    (`git show origin/batch/<spec>:docs/roadmap.md`, `git diff origin/main...origin/batch/<spec>`)
    for a Batch, on `main` otherwise. One `docs` finding, **low**, lists everything still stale:
    - The roadmap step the spec names in `docs/roadmap.md`: not yet marked ✅ (the finding's change
-     gives the line to write: "built <date>, [#<spec>](…), merged as Batch [#<pr>](…)").
+     gives the line to write: "built <date>, [#<spec>](…)", plus ", merged as Batch [#<pr>](…)" for
+     a Batch).
    - A term the batch built that `GLOSSARY.md` or `docs/factory/GLOSSARY.md` still marks
      _(planned)_, on its own entry or inside another's.
    - A folder in `apps/api/src/modules/` or `apps/web/src/modules/` that the module table in
