@@ -13,6 +13,7 @@ fake_gh <<'ROUTES'
   "api repos/o/r/actions/runs"*) answer runs.json ;;
   "api repos/o/r/issues?labels=factory-stopped&state=open"*) answer stopped-since.json ;;
   "api repos/o/r/issues?labels=factory-stopped"*) answer stops.json ;;
+  "api repos/o/r/issues/9/events"*) answer events-9.json ;;
   "api repos/o/r/issues/"*"/events"*) answer events.json ;;
   "api repos/o/r/pulls/9 "*) answer pull.json ;;
   "api repos/o/r/pulls?"*) answer open.json ;;
@@ -53,9 +54,10 @@ runs() {
 }
 # many <n> <title>: n runs with the same name (a title may start `@<minutes> `).
 many() { for _ in $(seq "$1"); do echo "$2"; done; }
-# handed_back <minutes>: the Owner removed `needs-human` that many minutes ago.
+# handed_back <minutes> [<number>]: the Owner removed `needs-human` that many minutes ago, from the
+# Ticket (#5) or from pull request #9.
 handed_back() { jq -n --arg at "$(ago "$1")" '[{event: "labeled", label: {name: "needs-human"}, created_at: "2026-11-30T00:00:00Z"},
-  {event: "unlabeled", label: {name: "needs-human"}, created_at: $at}]' >"$work/events.json"; }
+  {event: "unlabeled", label: {name: "needs-human"}, created_at: $at}]' >"$work/events${2:+-$2}.json"; }
 # stop_issue <state> [<minutes since it closed>]: one `factory-stopped` issue.
 stop_issue() { jq -n --arg s "$1" --arg c "${2:+$(ago "${2:-0}")}" '[{number: 77, state: $s, closed_at: (if $c == "" then null else $c end)}]' >"$work/stops.json"; }
 labels() { jq -n --arg n "$1" '{labels: ($ARGS.positional | map({name: .}))}' --args "${@:2}" >"$work/labels-$1.json"; }
@@ -76,6 +78,7 @@ reset() {
   echo '[]' >"$work/stops.json"
   echo '[]' >"$work/stopped-since.json"
   echo '[]' >"$work/events.json"
+  echo '[]' >"$work/events-9.json"
   rm -f "$work/pull.json"
   for f in calls attempt-calls dispatch-calls out; do : >"$work/$f"; done
 }
@@ -159,6 +162,25 @@ many 3 '@30 review #5 0123456' | runs
 handed_back 10
 guard review 5 "$head" '' >/dev/null
 expect "the same step after the Owner hands it back is a new count" 0 "$(status)"
+reset
+many 3 '@30 review #5 0123456' | runs
+handed_back 10 9
+guard review 5 "$head" '' >/dev/null
+expect "so is a hand-back on the Ticket's pull request" 0 "$(status)"
+reset
+many 21 '@30 ci-fix #5 -' | runs
+handed_back 10 9
+COUNTED=1 guard ci-fix 5 "$head" 1 >/dev/null
+expect "which restarts the Work item's 24 hours too" 0 "$(status)"
+reset
+many 3 'review #5 0123456' | runs
+handed_back 30 9
+guard review 5 "$head" '' >/dev/null
+expect "a hand-back before the runs still leaves them counted" "1 yes" "$(status) $(yes_no handed_over)"
+reset
+rm "$work/events-9.json"
+guard review 5 "$head" '' >/dev/null
+expect "a pull request's hand-back time it can't read fails the run, and hands it over" "1 yes" "$(status) $(yes_no handed_over)"
 reset
 many 3 'build #5 -' | runs
 expect_in "builds, named before there's a commit, don't count as repeats" "$(guard build 5 '' 1)" ok=true

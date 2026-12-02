@@ -7,7 +7,7 @@
 # - the factory isn't stopped: no open `factory-stopped` issue (ADR-0093);
 # - the run limits (limits.sh, ADR-0093), counted from the Executor runs' names, this run included:
 #   the same name (kind, Work item, commit) at most LIMIT_REPEAT times and the Work item at most
-#   LIMIT_ITEM runs in 24 hours, both since the Owner last handed it back; and the factory at most
+#   LIMIT_ITEM runs in 24 hours, both since the Owner last handed it (or its pull request) back; and the factory at most
 #   LIMIT_HOUR runs in any 60 minutes and LIMIT_DAY in 24 hours, since the last stop ended. Past
 #   a Work item's limit it's handed over; past the factory's, the guard stops the factory;
 # - a build: the Owner's `ready`, nothing edited since, nothing blocking it, and the dispatcher's
@@ -87,9 +87,13 @@ stopped=$(awk -F'\t' '$2 == "open" { print $1; exit }' <<<"$stops")
 [ -z "$stopped" ] || skip "the factory is stopped (#$stopped); the Owner closes that issue to start it again"
 stop_ended=$(awk -F'\t' '$3 != "" { print $3 }' <<<"$stops" | sort | tail -1)
 
-# When the Owner last handed the Work item back: its counts start again there.
-handed_back=$("$GH" api "repos/$repo/issues/$item/events?per_page=100" --paginate \
-  --jq '.[] | select(.event == "unlabeled" and .label.name == "needs-human") | .created_at' | sort | tail -1) ||
+# When the Owner last handed <number> back, by removing `needs-human`: a Work item's counts start
+# again there.
+handed_back_at() {
+  "$GH" api "repos/$repo/issues/$1/events?per_page=100" --paginate \
+    --jq '.[] | select(.event == "unlabeled" and .label.name == "needs-human") | .created_at' | sort | tail -1
+}
+handed_back=$(handed_back_at "$item") ||
   refuse "GitHub couldn't say when it was last handed back, so its run limits can't be counted"
 
 # The runs: started by workflow_dispatch in the last 24 hours, named `<kind> #<item> <sha7>`
@@ -137,17 +141,22 @@ day=$(count "$day_since")
 [ "$hour" -le "$LIMIT_HOUR" ] || stop "$hour Executor runs in 60 minutes, past the limit of $LIMIT_HOUR"
 [ "$day" -le "$LIMIT_DAY" ] || stop "$day Executor runs in 24 hours, past the limit of $LIMIT_DAY"
 
-item_since=$(later "$day_ago" "$handed_back")
-name="$kind #$item ${sha:0:7}"
-[ -n "$sha" ] || name="$kind #$item -"
-# A mention answers each `@claude` without pushing, and a run before there's a commit (a build) is
-# named `-` every time, so their names repeat in normal work; the other limits still count them.
-if [ "$kind" != mention ] && [ -n "$sha" ]; then
-  same=$(count "$item_since" "$name")
-  [ "$same" -le "$LIMIT_REPEAT" ] || refuse "it has run \`$name\` $same times, past the limit of $LIMIT_REPEAT for one step on one commit (ADR-0093)"
-fi
-mine=$(count "$item_since" "#$item")
-[ "$mine" -le "$LIMIT_ITEM" ] || refuse "it has had $mine Executor runs in 24 hours, past the limit of $LIMIT_ITEM for one Work item (ADR-0093)"
+# The Work item's limits, counted since it was last handed back. A step on a pull request checks
+# them once the pull request is known, since the Owner may hand back either it or its Ticket.
+item_limits() {
+  local item_since name same mine
+  item_since=$(later "$day_ago" "$handed_back")
+  name="$kind #$item ${sha:0:7}"
+  [ -n "$sha" ] || name="$kind #$item -"
+  # A mention answers each `@claude` without pushing, and a run before there's a commit (a build)
+  # is named `-` every time, so their names repeat in normal work; the other limits count them.
+  if [ "$kind" != mention ] && [ -n "$sha" ]; then
+    same=$(count "$item_since" "$name")
+    [ "$same" -le "$LIMIT_REPEAT" ] || refuse "it has run \`$name\` $same times, past the limit of $LIMIT_REPEAT for one step on one commit (ADR-0093)"
+  fi
+  mine=$(count "$item_since" "#$item")
+  [ "$mine" -le "$LIMIT_ITEM" ] || refuse "it has had $mine Executor runs in 24 hours, past the limit of $LIMIT_ITEM for one Work item (ADR-0093)"
+}
 
 labels_of() { "$GH" issue view "$1" -R "$repo" --json labels --jq '[.labels[].name] | join(" ")'; }
 
@@ -155,6 +164,7 @@ labels_of() { "$GH" issue view "$1" -R "$repo" --json labels --jq '[.labels[].na
 case "$kind" in
   batch-*)
     [ -z "$attempt" ] || refuse "a $kind Executor isn't an Attempt"
+    item_limits
     case " $(labels_of "$item") " in *" needs-human "*) skip "it's waiting for the Owner (\`needs-human\`)" ;; esac
     output ok=true
     output "sha=$sha"
@@ -165,6 +175,7 @@ esac
 
 if [ "$kind" = build ]; then
   [ "${attempt:-1}" -le 2 ] 2>/dev/null || refuse "a Ticket gets two builds, and this would be build $attempt (ADR-0075)"
+  item_limits
   case " $(labels_of "$item") " in *" needs-human "*) skip "it's waiting for the Owner (\`needs-human\`)" ;; esac
   verified=$(mktemp)
   trap 'rm -f "$verified"' EXIT
@@ -197,6 +208,12 @@ else
   fi
   [ -n "$pr" ] || refuse "no open pull request closes it, and none is on a \`claude/issue-$item-\` branch"
 fi
+if [ "$pr" != "$item" ]; then
+  pr_handed_back=$(handed_back_at "$pr") ||
+    refuse "GitHub couldn't say when pull request #$pr was last handed back, so its run limits can't be counted"
+  handed_back=$(later "$handed_back" "$pr_handed_back")
+fi
+item_limits
 
 info=$("$GH" pr view "$pr" -R "$repo" --json state,headRefOid,headRefName,isCrossRepository,labels) ||
   refuse "GitHub couldn't read pull request #$pr"
