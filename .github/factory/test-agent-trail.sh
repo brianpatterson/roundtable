@@ -24,12 +24,22 @@ cat >"$work/claude-execution-output.json" <<'JSON'
     {"type": "tool_use", "id": "d", "name": "Bash", "input": {"command": "pnpm --filter @roundtable/api test -- rounds.test.ts && echo 'Jane Example' | wc -l"}},
     {"type": "tool_use", "id": "e", "name": "Edit", "input": {"file_path": "apps/api/src/new file.ts", "old_string": "secret", "new_string": "Jane Example"}},
     {"type": "tool_use", "id": "f", "name": "Agent", "input": {"subagent_type": "Explore", "prompt": "find Jane Example"}},
-    {"type": "tool_use", "id": "g", "name": "Bash", "input": {"command": "pnpm --filter @roundtable/web test:browser"}}
+    {"type": "tool_use", "id": "g", "name": "Bash", "input": {"command": "pnpm --filter @roundtable/web test:browser"}},
+    {"type": "tool_use", "id": "h", "name": "Bash", "input": {"command": "gh pr create --base main"}},
+    {"type": "tool_use", "id": "i", "name": "Bash", "input": {"command": "gh pr create --base main"}},
+    {"type": "tool_use", "id": "j", "name": "Bash", "input": {"command": "touch /etc/x"}},
+    {"type": "tool_use", "id": "k", "name": "Bash", "input": {"command": "gh issue view 9"}},
+    {"type": "tool_use", "id": "l", "name": "Read", "input": {"file_path": "missing.ts"}}
   ]}},
   {"type": "user", "message": {"content": [
     {"type": "tool_result", "tool_use_id": "a", "content": "export const server = 1"},
     {"type": "tool_result", "tool_use_id": "d", "is_error": true, "content": "FAIL rounds.test.ts: Jane Example"},
-    {"type": "tool_result", "tool_use_id": "g", "is_error": true, "content": "Claude requested permissions to use Bash, but you haven't granted it yet."}
+    {"type": "tool_result", "tool_use_id": "g", "is_error": true, "content": "Claude requested permissions to use Bash, but you haven't granted it yet."},
+    {"type": "tool_result", "tool_use_id": "h", "is_error": true, "content": [{"type": "text", "text": "HTTP 502: Bad Gateway for Jane Example"}]},
+    {"type": "tool_result", "tool_use_id": "i", "is_error": true, "content": "a pull request for branch \"x\" into branch \"main\" already exists"},
+    {"type": "tool_result", "tool_use_id": "j", "is_error": true, "content": "touch: /etc/x: Operation not permitted"},
+    {"type": "tool_result", "tool_use_id": "k", "is_error": true, "content": "GraphQL: Could not resolve to an issue with the number of 9."},
+    {"type": "tool_result", "tool_use_id": "l", "is_error": true, "content": "File does not exist. Permission denied."}
   ]}},
   {"type": "result", "subtype": "success", "num_turns": 12, "duration_ms": 345000, "total_cost_usd": 1.5,
    "permission_denials": [{"tool_name": "Bash", "tool_use_id": "g", "tool_input": {"command": "pnpm --filter @roundtable/web test:browser"}}], "result": "Built it for Jane Example"}
@@ -47,7 +57,7 @@ expect "keeps the turns" 12 "$(jq -r .turns <<<"$trail")"
 expect "keeps the duration" 345000 "$(jq -r .duration_ms <<<"$trail")"
 expect "keeps the cost" 1.5 "$(jq -r .cost_usd <<<"$trail")"
 expect "counts the denials" 1 "$(jq -r .denied <<<"$trail")"
-expect "keeps every call, in order" "Read Read Grep Bash Edit Agent Bash" "$(jq -r '[.calls[].tool] | join(" ")' <<<"$trail")"
+expect "keeps every call, in order" "Read Read Grep Bash Edit Agent Bash Bash Bash Bash Bash Read" "$(jq -r '[.calls[].tool] | join(" ")' <<<"$trail")"
 expect "shows a plain file in the repository" apps/api/src/server.ts "$(jq -r '.calls[0].target' <<<"$trail")"
 expect "hides a file outside the repository" "(outside the repository)" "$(jq -r '.calls[1].target' <<<"$trail")"
 expect "shows where a search looked, not what for" apps/api "$(jq -r '.calls[2].target' <<<"$trail")"
@@ -57,7 +67,11 @@ expect "names a subagent's kind only" Explore "$(jq -r '.calls[5].target' <<<"$t
 expect "marks a failed call" "false true" "$(jq -r '[.calls[0].error, .calls[3].error] | map(tostring) | join(" ")' <<<"$trail")"
 expect "marks only the refused call denied: succeeded, failed, refused" "false false true" "$(jq -r '[.calls[0].denied, .calls[3].denied, .calls[6].denied] | map(tostring) | join(" ")' <<<"$trail")"
 expect "a refused call failed too" true "$(jq -r '.calls[6].error' <<<"$trail")"
-expect "every call says whether it was refused" 7 "$(jq '[.calls[] | select(.denied | type == "boolean")] | length' <<<"$trail")"
+expect "every call says whether it was refused" 12 "$(jq '[.calls[] | select(.denied | type == "boolean")] | length' <<<"$trail")"
+expect "classes a failed Bash call's error from a fixed list" "other permission denied HTTP 5xx already exists not permitted not found" \
+  "$(jq -r '[.calls[3,6,7,8,9,10].error_class] | join(" ")' <<<"$trail")"
+expect "classes only failed Bash calls" "null null" "$(jq -c '[.calls[0,11].error_class] | map(tostring) | join(" ")' <<<"$trail" | tr -d '"')"
+expect "every class is from the fixed list" 0 "$(jq '[.calls[].error_class | select(. != null and (IN("permission denied", "not permitted", "HTTP 5xx", "already exists", "not found", "other") | not))] | length' <<<"$trail")"
 
 # A credential that gets through the shaping anyway (here, in a file name) drops the trail.
 cat >"$work/claude-execution-output.json" <<'JSON'
