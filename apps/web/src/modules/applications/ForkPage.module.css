@@ -1,0 +1,16 @@
+/* A Fork's page and its Comparison: the back link, the heading, then personas' editor (or the
+   text) or the Comparison, one below the other. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+
+  & > p {
+    margin: 0;
+  }
+}
+
+.heading {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

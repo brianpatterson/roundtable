@@ -332,6 +332,49 @@ describe('App: a Version’s page', () => {
   });
 });
 
+describe('App: a Fork’s page', () => {
+  const PERSONA_ID = '00000000-0000-4000-8000-000000000003';
+  const SAVED_ID = '00000000-0000-4000-8000-000000000004';
+
+  it('opens at its URL, compares with its Version, and links back', async () => {
+    fake.seedPersona({ id: PERSONA_ID });
+
+    const version = fake.seedVersion(PERSONA_ID, 'resume', 'Ada\nAnalyst');
+
+    fake.seedApplication({
+      id: SAVED_ID,
+      company: 'Initech',
+      status: 'saved',
+      personaId: PERSONA_ID,
+    });
+    fake.seedFork(SAVED_ID, 'resume', version.id, 'Ada\nEngineer');
+
+    await openApp(`/applications/${SAVED_ID}/documents/resume`);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Resume, tailored from v1 · Initech' }),
+    ).toBeDefined();
+    expect(currentPages()).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Compare with v1' }));
+
+    expect(await screen.findByRole('heading', { name: 'Resume v1 → tailored' })).toBeDefined();
+    expect(window.location.pathname).toBe(`/applications/${SAVED_ID}/documents/resume/compare`);
+
+    await userEvent.click(screen.getByRole('link', { name: 'Back to Resume, tailored from v1' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Tailored resume' })).toBeDefined();
+  });
+
+  it('says a Fork the application doesn’t have is not found', async () => {
+    await openApp(`/applications/${ACME_ID}/documents/cover-letter`);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Tailored document not found' }),
+    ).toBeDefined();
+  });
+});
+
 describe('App: an unknown path', () => {
   it('shows a not-found page, with the header, and a link back to the Agenda', async () => {
     await openApp('/no-such-page');
