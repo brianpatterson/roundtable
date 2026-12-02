@@ -1,0 +1,85 @@
+/* Two texts compared: a grid of two columns, `before` on the left and `after` on the right, each
+   row a line of each, so unchanged lines stay aligned. On a phone, one column: an unchanged line
+   once, a changed one removed then added. */
+.comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--ds-space-4);
+  color: var(--ds-color-on-surface);
+  font: var(--ds-type-body-medium);
+}
+
+.row {
+  display: contents;
+}
+
+.label {
+  margin: 0 0 var(--ds-space-2);
+  font: var(--ds-type-label-large);
+  color: var(--ds-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+/* A line as written: its spaces kept, wrapped rather than scrolled, at least a line tall when it's
+   empty. */
+.cell {
+  min-block-size: 1lh;
+  padding: 0 var(--ds-space-2);
+  font-family: var(--ds-font-family-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.removed {
+  background: var(--ds-color-error-container);
+  color: var(--ds-color-on-error-container);
+
+  & del {
+    background: var(--ds-color-error);
+    color: var(--ds-color-on-error);
+  }
+}
+
+.added {
+  background: var(--ds-color-primary-container);
+  color: var(--ds-color-on-primary-container);
+
+  & ins {
+    background: var(--ds-color-primary);
+    color: var(--ds-color-on-primary);
+  }
+}
+
+/* The other side of a line only one text has. */
+.empty {
+  background: var(--ds-color-surface-container);
+}
+
+.none {
+  margin: 0;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (width < 600px) {
+  .comparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .beforeLabel {
+    margin-bottom: 0;
+  }
+
+  /* An unchanged line once, and no gap where a line is only on one side. */
+  .row > .same:last-child,
+  .row > .empty {
+    display: none;
+  }
+}

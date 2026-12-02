@@ -1,11 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { isVersionId, type Persona, type Version } from '@roundtable/contract';
-import { Alert, Button, Dialog, Link, MarkdownDocument } from '../../design-system';
+import { isVersionId, type Persona, type Version, type VersionSummary } from '@roundtable/contract';
+import { Alert, Button, Dialog, Link, MarkdownDocument, Select } from '../../design-system';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
-import { documentKindName, versionTitle } from './documents';
-import { usePersonas, useVersion } from './queries';
+import { documentKindName, versionName, versionTitle } from './documents';
+import { usePersonas, useVersion, useVersions } from './queries';
 import { useDrafts } from './useDraft';
 
 /**
@@ -20,17 +20,7 @@ export function VersionPage({ versionId }: { readonly versionId: string }) {
   const persona = personas.data?.find((p) => p.id === version.data?.personaId);
 
   if (!valid || version.data === null || (version.data && personas.data && !persona)) {
-    return (
-      <section className={styles.page}>
-        <h2>Version not found</h2>
-        <p>The link may be wrong, or the version may belong to another account.</p>
-        <p>
-          <Link to="/personas" activeOptions={{ exact: true }}>
-            Back to my personas
-          </Link>
-        </p>
-      </section>
-    );
+    return <VersionNotFound />;
   }
 
   const error = version.error ?? personas.error;
@@ -46,6 +36,21 @@ export function VersionPage({ versionId }: { readonly versionId: string }) {
   if (!version.data || !persona) return <p>Loading…</p>;
 
   return <VersionDetails version={version.data} persona={persona} />;
+}
+
+/** What a page shows for a Version that isn't the user's, a missing one or a malformed id. */
+export function VersionNotFound() {
+  return (
+    <section className={styles.page}>
+      <h2>Version not found</h2>
+      <p>The link may be wrong, or the version may belong to another account.</p>
+      <p>
+        <Link to="/personas" activeOptions={{ exact: true }}>
+          Back to my personas
+        </Link>
+      </p>
+    </section>
+  );
 }
 
 function VersionDetails({
@@ -108,6 +113,7 @@ function VersionDetails({
           Copy to draft
         </Button>
       </div>
+      <CompareWith version={version} />
       <section aria-label="Text" className={styles.preview}>
         <MarkdownDocument text={version.text} />
       </section>
@@ -137,5 +143,67 @@ function VersionDetails({
         {copy.error && <Alert tone="error">{copy.error.message}</Alert>}
       </Dialog>
     </section>
+  );
+}
+
+/** Compare with…'s choice that isn't a Version. A Version's id is a UUID, so it's never this. */
+const CURRENT_DRAFT = 'draft';
+
+/**
+ * Compare with…: the Document's current draft or another of its Versions, newest first, opened in
+ * a Comparison with this one. Shown once the history has loaded, since it picks the default.
+ */
+function CompareWith({ version }: { readonly version: Version }) {
+  const versions = useVersions(version.personaId, version.kind);
+
+  if (versions.isError) return <Alert tone="error">{versions.error.message}</Alert>;
+
+  if (versions.isPending) return null;
+
+  return <CompareForm version={version} versions={versions.data} />;
+}
+
+function CompareForm({
+  version,
+  versions,
+}: {
+  readonly version: Version;
+  readonly versions: readonly VersionSummary[];
+}) {
+  const navigate = useNavigate();
+  const others = versions.filter((other) => other.id !== version.id);
+  // The history is newest first, so the first older one is the Version before this.
+  const previous = others.find((other) => other.number < version.number);
+  const [chosen, setChosen] = useState(previous?.id ?? CURRENT_DRAFT);
+
+  const options = [
+    { value: CURRENT_DRAFT, label: 'Current draft' },
+    ...others.map((other) => ({ value: other.id, label: versionName(other) })),
+  ];
+
+  return (
+    <form
+      className={styles.saveVersion}
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        if (chosen === CURRENT_DRAFT) {
+          void navigate({
+            to: '/personas/$personaId/documents/$kind/compare/$versionId',
+            params: { personaId: version.personaId, kind: version.kind, versionId: version.id },
+          });
+        } else {
+          void navigate({
+            to: '/versions/$versionId/compare/$otherId',
+            params: { versionId: version.id, otherId: chosen },
+          });
+        }
+      }}
+    >
+      <Select label="Compare with…" options={options} value={chosen} onValueChange={setChosen} />
+      <Button type="submit" variant="outlined">
+        Compare
+      </Button>
+    </form>
   );
 }
