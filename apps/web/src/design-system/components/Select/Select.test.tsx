@@ -122,11 +122,15 @@ describe('Select with groups', () => {
       <Select label="Skill" groups={groups} value="system-design" onValueChange={onValueChange} />,
     );
 
-    // Base UI moves the highlight after the key press, not during it, so on a loaded machine it
-    // can land after the press returns (#379): wait for it after every key.
+    // Base UI moves the highlight and focus after the key press, not during it (#379), and on
+    // opening it highlights the selected option before it focuses it. An arrow key pressed in
+    // between reaches the trigger and is lost, so wait for both before the next key.
     const expectHighlighted = (name: string) =>
       waitFor(() => {
-        expect(screen.getByRole('option', { name }).hasAttribute('data-highlighted')).toBe(true);
+        const option = screen.getByRole('option', { name });
+
+        expect(option.hasAttribute('data-highlighted')).toBe(true);
+        expect(document.activeElement).toBe(option);
       });
 
     screen.getByRole('combobox', { name: 'Skill' }).focus();
