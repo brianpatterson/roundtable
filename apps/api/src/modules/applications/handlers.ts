@@ -3,23 +3,18 @@ import { and, asc, count, desc, eq, max, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { HttpApiBuilder } from 'effect/http-api';
 import {
-  ApplicationHasForks,
   ApplicationHasNoPersona,
   ApplicationNotFound,
   ApplicationSent,
   CurrentUser,
-  DOCUMENT_KINDS,
   ForkNotFound,
   MAX_PREP_TASKS,
   MAX_TAGS,
-  PersonaArchived,
   PrepTaskNotFound,
   RoundtableApi,
   TooManyPrepTasks,
   TooManyTags,
   sameTag,
-  type DocumentKind,
-  type Persona,
   type RoundRating,
   type RoundSchedule,
 } from '@roundtable/contract';
@@ -28,6 +23,14 @@ import { Documents, Personas, Skills } from '../personas/index.js';
 import { roundAdded, statusChanged, type Transaction } from './round-lifecycle.js';
 import { changeRound, deleteRound, withPrepTasks, type RoundPath } from './rounds.js';
 import { applications, prepTasks, rounds } from './schema.js';
+import {
+  documentsOf,
+  prepareUpdate,
+  recordOnUpdate,
+  sendOnCreate,
+  type Change,
+  type Sender,
+} from './sending.js';
 
 /** A whole schedule as columns: what the request leaves out is cleared. */
 const scheduleOf = (schedule: RoundSchedule) => ({
@@ -97,87 +100,12 @@ export const ApplicationsLive = HttpApiBuilder.group(
         return yield* personas.findOwned(user.id, personaId);
       });
 
-    /**
-     * Fails with `PersonaArchived` if the picked `persona` is archived, unless it's the one the
-     * Application has already (`current`): that one stays, even if it was archived since. Only a
-     * newly picked Persona must be active.
-     */
-    const checkPicked = (persona: Persona | undefined, current: string | null) =>
-      persona === undefined || persona.archivedAt === null || persona.id === current
-        ? Effect.void
-        : Effect.fail(new PersonaArchived());
+    /** Sending (./sending.ts) as the signed-in user. */
+    const sender = Effect.gen(function* () {
+      const user = yield* CurrentUser;
 
-    /**
-     * What the Application `id` is sent with (GLOSSARY.md, ADR-0092): its Forks, marked sent, and
-     * its Persona's Documents frozen for each kind without one, through personas'
-     * `Documents.freezeForSend`, or none without a Persona. Run it before the write's transaction,
-     * not inside it: no transaction spans two modules (ADR-0044), so personas writes first and
-     * applications records second.
-     */
-    const freezeFor = (id: string, personaId: string | null) =>
-      Effect.gen(function* () {
-        if (personaId === null) return { sentResumeId: null, sentCoverLetterId: null };
-
-        const user = yield* CurrentUser;
-        const frozen = yield* documents.freezeForSend(user.id, personaId, id);
-
-        return { sentResumeId: frozen.resume, sentCoverLetterId: frozen.coverLetter };
-      });
-
-    /**
-     * For an update that sends the Application `id` (a status other than `saved`): the Versions it's
-     * sent with, if it's still saved when read here, frozen from the Persona it will have: `picked`
-     * when the request names one (`personaId` isn't undefined), otherwise the one it has. Undefined
-     * if it's missing or sent already: nothing is frozen. Answers the Persona it froze for with
-     * them, so the update's transaction records them only if the row is still saved, with that
-     * Persona, when it reads it; Versions frozen for a send that lost a race stay, unused
-     * (ADR-0044 rule 4).
-     */
-    const freezeOnSend = (
-      id: string,
-      personaId: string | null | undefined,
-      picked: Persona | undefined,
-    ) =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
-
-        const [current] = yield* db
-          .select({ status: applications.status, personaId: applications.personaId })
-          .from(applications)
-          .where(ownedBy(user.id, id))
-          .pipe(Effect.orDie);
-
-        if (!current || current.status !== 'saved') return undefined;
-
-        // Refused before freezing, so a refused Persona freezes nothing. The transaction checks
-        // again against the row it holds.
-        yield* checkPicked(picked, current.personaId);
-
-        const frozenFor = personaId === undefined ? current.personaId : (picked?.id ?? null);
-
-        return { personaId: frozenFor, versions: yield* freezeFor(id, frozenFor) };
-      });
-
-    /**
-     * For an update that moves the Application `id` back to saved: if it reads as sent, personas
-     * clears its Forks' `sentAt` first, so the transaction that follows clears its record second
-     * (ADR-0092). One that reads as saved unmarks nothing: Forks a failed send marked stay marked,
-     * for sending again to record.
-     */
-    const unmarkOnUnsend = (id: string) =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
-
-        const [current] = yield* db
-          .select({ status: applications.status })
-          .from(applications)
-          .where(ownedBy(user.id, id))
-          .pipe(Effect.orDie);
-
-        if (!current || current.status === 'saved') return;
-
-        yield* documents.unmarkSent(user.id, id);
-      });
+      return { db, documents, userId: user.id } satisfies Sender;
+    });
 
     /**
      * The signed-in user's Application `id`, as Forks need it: its status and Persona, or
@@ -211,31 +139,6 @@ export const ApplicationsLive = HttpApiBuilder.group(
         if (application.personaId === null) return yield* new ForkNotFound();
 
         return { userId: application.userId, personaId: application.personaId };
-      });
-
-    /**
-     * Fails with `ApplicationHasForks` if the update changes or clears the Persona of the
-     * Application `id` (`personaId` isn't undefined, nor the one it has) and it has Forks. Run
-     * before the update's transaction: it's personas' read (ADR-0044). A tailoring racing the
-     * change can leave a stray, which personas ignores (ADR-0092).
-     */
-    const refuseForkedPersonaChange = (id: string, personaId: string | null | undefined) =>
-      Effect.gen(function* () {
-        if (personaId === undefined) return;
-
-        const user = yield* CurrentUser;
-
-        const [current] = yield* db
-          .select({ personaId: applications.personaId })
-          .from(applications)
-          .where(ownedBy(user.id, id))
-          .pipe(Effect.orDie);
-
-        if (!current || current.personaId === null || current.personaId === personaId) return;
-
-        if (yield* documents.hasForks(user.id, current.personaId, id)) {
-          return yield* new ApplicationHasForks();
-        }
       });
 
     /** Fails with `PrepTaskNotFound` unless the Round `roundId` has the task `taskId`. */
@@ -310,24 +213,13 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
           const persona = yield* findPersona(payload.personaId);
 
-          // A new Application has no Persona yet, so an archived one is never the one it keeps.
-          yield* checkPicked(persona, null);
-
-          // Its id is chosen here, so it can be sent before it's inserted: it has no Forks yet.
+          // Its id is chosen here, so it can be sent before it's inserted.
           const id = randomUUID();
+          const sent = yield* sendOnCreate(yield* sender, id, payload.status, persona);
 
           const [row] = yield* db
             .insert(applications)
-            .values({
-              ...payload,
-              id,
-              userId: user.id,
-              // A saved application isn't sent yet. Any other status (none is applied) was sent
-              // now: applied_at's default, and its Persona's Documents frozen as it's sent with.
-              ...(payload.status === 'saved'
-                ? { appliedAt: null }
-                : yield* freezeFor(id, persona?.id ?? null)),
-            })
+            .values({ ...payload, id, userId: user.id, ...sent })
             .returning()
             .pipe(Effect.orDie);
 
@@ -342,16 +234,14 @@ export const ApplicationsLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
           const persona = yield* findPersona(changes.personaId);
 
-          // Before anything is frozen, so a refused change freezes nothing.
-          yield* refuseForkedPersonaChange(params.id, changes.personaId);
+          const change = {
+            status: changes.status,
+            personaId: changes.personaId,
+            picked: persona,
+          } satisfies Change;
 
-          const sending = changes.status !== undefined && changes.status !== 'saved';
-
-          const sent = sending
-            ? yield* freezeOnSend(params.id, changes.personaId, persona)
-            : undefined;
-
-          if (changes.status === 'saved') yield* unmarkOnUnsend(params.id);
+          // Personas writes first (ADR-0092).
+          const frozen = yield* prepareUpdate(yield* sender, params.id, change);
 
           // One transaction holding the application's row, so the status it changes from is the
           // one it had, the Persona it keeps is the one it has, the Versions it's sent with are
@@ -369,39 +259,12 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
                 if (!before) return undefined;
 
-                yield* checkPicked(persona, before.personaId);
-
-                const keeps =
-                  changes.personaId === undefined ? before.personaId : changes.personaId;
-
-                // The Versions frozen before the transaction, if this send moves the row out of
-                // `saved` and they're the Persona's it keeps: one changed in between (another
-                // request picking another) froze the wrong Documents, so it records none.
-                const recorded =
-                  before.status === 'saved' && sent?.personaId === keeps
-                    ? sent.versions
-                    : undefined;
+                // Applications records second.
+                const recorded = yield* recordOnUpdate(before, change, frozen);
 
                 const [updated] = yield* tx
                   .update(applications)
-                  .set({
-                    ...changes,
-                    // Back to saved means not sent: no date, no Versions. Any other status was
-                    // sent: one moving out of `saved` gets its applied date now, from Postgres's
-                    // clock, and the Versions frozen for it; one already sent keeps both. (One read
-                    // as sent before the transaction but saved again in it froze nothing, so it
-                    // keeps the none its move back to saved left, and so does one whose Persona
-                    // changed after its Versions were frozen.)
-                    ...(changes.status === 'saved' && {
-                      appliedAt: null,
-                      sentResumeId: null,
-                      sentCoverLetterId: null,
-                    }),
-                    ...(sending && {
-                      appliedAt: sql`coalesce(${applications.appliedAt}, now())`,
-                      ...recorded,
-                    }),
-                  })
+                  .set({ ...changes, ...recorded })
                   .where(ownedBy(user.id, params.id))
                   .returning()
                   .pipe(Effect.orDie);
@@ -435,51 +298,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
           yield* documents.deleteForks(user.id, row.id);
         }),
 
-      listDocuments: ({ params }) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-
-          const [application] = yield* db
-            .select({
-              status: applications.status,
-              personaId: applications.personaId,
-              sentResumeId: applications.sentResumeId,
-              sentCoverLetterId: applications.sentCoverLetterId,
-            })
-            .from(applications)
-            .where(ownedBy(user.id, params.id))
-            .pipe(Effect.orDie);
-
-          if (!application) return yield* new ApplicationNotFound();
-
-          if (application.status === 'saved') {
-            if (application.personaId === null) {
-              return DOCUMENT_KINDS.map((kind) => ({ kind, source: 'none' as const }));
-            }
-
-            return yield* documents.toSend(user.id, application.personaId, params.id).pipe(
-              // The Application's Persona was the user's when it was picked, and Personas are
-              // never deleted.
-              Effect.catchTag('PersonaNotFound', Effect.die),
-            );
-          }
-
-          // Sent: what it recorded, resolved by personas, which knows whether each id is a Fork's
-          // or a Version's (ADR-0092).
-          const recorded = {
-            resume: application.sentResumeId,
-            'cover-letter': application.sentCoverLetterId,
-          } satisfies Record<DocumentKind, string | null>;
-
-          return yield* Effect.forEach(DOCUMENT_KINDS, (kind) =>
-            Effect.gen(function* () {
-              const id = recorded[kind];
-              const sent = id === null ? undefined : yield* documents.findSent(user.id, id);
-
-              return sent ?? { kind, source: 'none' as const };
-            }),
-          );
-        }),
+      listDocuments: ({ params }) => Effect.flatMap(sender, (s) => documentsOf(s, params.id)),
 
       tailorFork: ({ params }) =>
         Effect.gen(function* () {

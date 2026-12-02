@@ -1,8 +1,10 @@
 // Forks as personas stores them (ADR-0092): the `document_forks` table, strays (a Fork whose
 // Persona isn't its Application's, left by a Persona change racing a tailoring) and deleting an
-// Application's Forks after the Application (ADR-0044 rule 4). Driven through the API, with the
-// table read and a stray written directly. Tailoring, editing and discarding are in applications'
-// forks.test.ts.
+// Application's Forks after the Application (ADR-0044 rule 4), and sending's retries: a send or a
+// move back to saved that failed between personas' write and applications' record (applications'
+// sending.ts) is finished by repeating it. Driven through the API, with the table read and written
+// directly. Tailoring, editing and discarding are in applications' forks.test.ts, and the rest of
+// sending in its sending.test.ts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { Schema } from 'effect';
