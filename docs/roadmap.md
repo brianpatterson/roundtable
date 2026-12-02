@@ -312,6 +312,36 @@ Building blocks, in order:
       (the App, its environment, the ruleset; the Conductor README's "Switching batches on"), then
       Phase 4 step 5b as the first Batch.
 
+## The UX rework
+
+Designed 2026-12-02. A new layout, creation in dialogs, and two Themes, Fantasy and Corporate, each
+in light and dark ([ADR-0098](adr/0098-theme-and-mode-are-separate-axes.md)), with the UI's text in
+message catalogs ([ADR-0099](adr/0099-ui-text-in-message-catalogs.md)). The words are in
+[`GLOSSARY.md`](../GLOSSARY.md) (Theme, Mode, and the _Fantasy:_ labels). It pauses Phase 4 after
+step 5: Analytics and the AI Suggestions step wait for it. Each step leaves a working app:
+
+1. **Shell** (by hand): in the design system, generic `TopAppBar`, `NavigationDrawer` (permanent
+   on wide screens, a modal drawer from a menu button on phones), `Menu`, `IconButton`, `Avatar`
+   and `Illustration` (named art slots, each a framed icon placeholder for now); the shell composes
+   them. The top bar holds "Roundtable", a **New application** button and the user's initials,
+   which open the account menu: name and email, Appearance, Report a problem (from the footer)
+   and Sign out. The left nav is Agenda, Applications and Personas. Lucide icons and i18next are
+   added here too (the factory adds no dependencies, ADR-0050).
+2. **Creation in dialogs** (factory): a new Application or Persona is a short dialog that then
+   opens its page (a new Application from anywhere, through the top bar); a new Round is a dialog
+   on its Application. Skills move into a dialog opened from the Personas page and a Persona's Skill
+   picker, and `/skills` opens it. Prep tasks and Tags stay inline.
+3. **Text in catalogs** (factory): every user-facing string, the contract's error messages
+   included, moves into the English catalog. No visible change; tests still ask for the plain words.
+4. **Theme and Mode** (factory): the Theme column in identity, the Appearance controls, the
+   rename from `theme` to `mode` in the code, and `screenshotThemes` covering Theme × Mode. Its
+   identity and `e2e/support.ts` changes are Owner paths.
+5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
+   prototype); Fantasy's heraldic palette, a serif for headings, its framed placeholders and its
+   labels (Adventure Log, Quest, Trial, Training). Fantasy becomes the default here, not before.
+6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
+   slots. A Theme choice joins a first-run flow when one is built.
+
 ## Phase 4: The job-search workflow
 
 The product itself: from a posting you're considering, through each interview, to knowing what to
