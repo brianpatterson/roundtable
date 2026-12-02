@@ -29,13 +29,19 @@ label_needs_human() { # label_needs_human <number>
 }
 
 hand_over_to_owner() { # hand_over_to_owner <number> <message> [<marker> [once]]
-  local body latest status=0
+  local body comments latest status=0
   body="$(owner_mention), $2"
   [ -z "${3:-}" ] || body="$3"$'\n'"$body"
   label_needs_human "$1" || status=$?
   if [ "${4:-}" = once ]; then
-    latest=$("${GH:-gh}" api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments?per_page=100" \
-      --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$3\"))) | .body] | last // \"\"") || latest=
+    # The marker goes to jq as data (--arg), which `gh api --jq` can't take; and the pages are
+    # read together, so `last` is the latest of them all, not of each page.
+    latest=
+    if comments=$("${GH:-gh}" api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments?per_page=100"); then
+      latest=$(jq -rs --arg m "$3" \
+        '[add // [] | .[] | select(.user.login == "github-actions[bot]" and (.body | startswith($m))) | .body] | last // ""' \
+        <<<"$comments") || latest=
+    fi
     [ "$latest" != "$body" ] || return "$status"
   fi
   "${GH:-gh}" issue comment "$1" -R "$GITHUB_REPOSITORY" --body "$body" >/dev/null || status=$?
