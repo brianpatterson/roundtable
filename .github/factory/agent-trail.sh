@@ -7,10 +7,14 @@
 # Reads $RUNNER_TEMP/claude-execution-output.json and writes $RUNNER_TEMP/agent-trail/trail.json:
 #
 #   {job, outcome, turns, duration_ms, cost_usd, denied,
-#    calls: [{tool, target, error, denied}]}
+#    calls: [{tool, target, error, denied, error_class}]}
 #
 # `denied` marks a call the permission rules refused, from the result's `permission_denials`; a
 # denied call is also an `error`, so this tells an allowlist gap from a command that failed.
+# `error_class` is, for a failed Bash call, a fixed class matched from known shapes of its output:
+# permission denied, not permitted, HTTP 5xx, already exists, not found, or other (null for any
+# other call). So a retrospective can tell a passing GitHub error from a wrong command (retro
+# #422) without the trail keeping a word of the output.
 #
 # The trail is uploaded as an artifact, and artifacts of a public repository are public, so a
 # manipulated agent must not be able to publish data through it (ADR-0029). It keeps only shapes,
@@ -47,6 +51,14 @@ FLAG = re.compile(r"--?[a-z][a-z0-9-]{0,20}")
 TOOL = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,60}")
 KIND = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,40}")
 SEGMENT = re.compile(r"[A-Za-z0-9._@+-]{1,80}")
+# First match wins; the output itself is never kept.
+ERROR_CLASSES = [
+    ("permission denied", re.compile(r"permission denied|requested permissions", re.I)),
+    ("not permitted", re.compile(r"not permitted", re.I)),
+    ("HTTP 5xx", re.compile(r"\bHTTP 5[0-9][0-9]\b")),
+    ("already exists", re.compile(r"already exists", re.I)),
+    ("not found", re.compile(r"not found|HTTP 404|could not resolve to", re.I)),
+]
 OPERATORS = {"|", "||", "&", "&&", ";", ";;", "|&", "(", ")", "\n"}
 MAX_PARTS = 6
 MAX_WORDS = 3
@@ -108,6 +120,21 @@ def shape_command(command):
     return " ".join(shown)
 
 
+def result_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str)
+        )
+    return ""
+
+
+def error_class(content):
+    text = result_text(content)
+    return next((name for name, pattern in ERROR_CLASSES if pattern.search(text)), "other")
+
+
 def target(name, data):
     if not isinstance(data, dict):
         return ""
@@ -144,6 +171,7 @@ for event in events:
                 "target": target(name, block.get("input")),
                 "error": False,
                 "denied": False,
+                "error_class": None,
             }
             calls.append(call)
             by_id[block.get("id")] = call
@@ -151,6 +179,8 @@ for event in events:
             call = by_id.get(block.get("tool_use_id"))
             if call is not None:
                 call["error"] = block.get("is_error") is True
+                if call["error"] and call["tool"] == "Bash":
+                    call["error_class"] = error_class(block.get("content"))
 
 results = [e for e in events if e.get("type") == "result"]
 result = results[-1] if results else {}

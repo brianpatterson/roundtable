@@ -590,7 +590,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Load the secret guard, the denial report, the Hand-over and the poster from main
-        run: cp .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/flag-suspicious.sh .github/factory/hand-over.sh .github/factory/post-review.sh .github/factory/load-screenshots.sh .github/factory/load-mutation-report.sh "$RUNNER_TEMP/"
+        run: cp .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/flag-suspicious.sh .github/factory/hand-over.sh .github/factory/post-review.sh .github/factory/load-screenshots.sh .github/factory/preferred-screenshots.sh .github/factory/load-mutation-report.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
       # The pull request's code, to read. Nothing in it is installed or run.
       - uses: actions/checkout@v7
@@ -611,8 +611,10 @@ jobs:
             > rework/replies.md
 
       # The screenshots the browser tests took on this commit (ADR-0065, ADR-0066), for the
-      # reviewer to look at. Main's load-screenshots.sh copies only plainly named PNGs, capped:
-      # the artifact was written by the pull request's code. None when CI had no browser job.
+      # reviewer to look at. Main's load-screenshots.sh copies only plainly named PNGs, capped per
+      # project: the artifact was written by the pull request's code. The screenshots of the specs
+      # the pull request changed go first, so they fit under the cap (retro #422). None when CI
+      # had no browser job.
       - name: Load the browser screenshots
         env:
           GH_TOKEN: ${{ github.token }}
@@ -622,7 +624,9 @@ jobs:
           [ -n "$CI_RUN" ] || { echo "No CI run to take screenshots from."; exit 0; }
           gh run download "$CI_RUN" -R "$GITHUB_REPOSITORY" -n browser-tests -D "$RUNNER_TEMP/browser-tests" ||
             { echo "No browser-tests artifact on run $CI_RUN."; exit 0; }
-          "$RUNNER_TEMP/load-screenshots.sh" "$RUNNER_TEMP/browser-tests" screenshots
+          { gh pr diff "$PR" -R "$GITHUB_REPOSITORY" --name-only || true; } |
+            "$RUNNER_TEMP/preferred-screenshots.sh" pr >"$RUNNER_TEMP/preferred-screenshots.txt" || true
+          "$RUNNER_TEMP/load-screenshots.sh" "$RUNNER_TEMP/browser-tests" screenshots "$RUNNER_TEMP/preferred-screenshots.txt"
 
       # On a mutation ticket's pull request, what Stryker left in the ticket's file on this commit
       # (ADR-0069). Which ticket and file come from the branch and the ticket's title, not from the
