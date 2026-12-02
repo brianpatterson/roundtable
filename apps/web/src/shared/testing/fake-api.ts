@@ -29,6 +29,7 @@ import {
   DocumentEmpty,
   DraftChanged,
   ForkNotFound,
+  ForkSent,
   MAX_PREP_TASKS,
   MAX_TAGS,
   OPEN_APPLICATION_STATUSES,
@@ -310,8 +311,8 @@ export function createFakeApi() {
     forks.find((f) => f.applicationId === id && f.kind === kind);
 
   /**
-   * Application `id`, saved, with the Persona its Fork of `kind` is of, for a change to the Fork:
-   * or not found, `ApplicationSent`, or `ForkNotFound`.
+   * Application `id`'s Fork of `kind`, unsent on a saved Application, for a change to the Fork: or
+   * not found, `ApplicationSent`, `ForkNotFound`, or `ForkSent`.
    */
   const forkToChange = (id: string, kind: DocumentKind) =>
     Effect.gen(function* () {
@@ -324,6 +325,8 @@ export function createFakeApi() {
       const fork = findFork(id, kind);
 
       if (!fork) return yield* new ForkNotFound();
+
+      if (fork.sentAt) return yield* new ForkSent();
 
       return fork;
     });
@@ -1447,6 +1450,40 @@ export function createFakeApi() {
 
       return seeded;
     },
+
+    /**
+     * Gives Application `applicationId` a Fork of `kind` with `text`, tailored from Version
+     * `versionId`, every other field defaulted, and returns it. A Fork it had of that kind is
+     * replaced, one revision on, as a save from another tab would.
+     */
+    seedFork(
+      applicationId: string,
+      kind: DocumentKind,
+      versionId: string,
+      text: string,
+      fields: Partial<Fork> = {},
+    ) {
+      const stored = findFork(applicationId, kind);
+
+      const seeded: Fork = {
+        id: stored?.id ?? crypto.randomUUID(),
+        applicationId,
+        kind,
+        versionId,
+        text,
+        revision: (stored?.revision ?? 0) + 1,
+        sentAt: null,
+        updatedAt: new Date(),
+        ...fields,
+      };
+
+      forks = [...forks.filter((f) => f !== stored), seeded];
+
+      return seeded;
+    },
+
+    /** Application `applicationId`'s Fork of `kind` as the fake holds it, if it has one. */
+    fork: (applicationId: string, kind: DocumentKind) => findFork(applicationId, kind),
 
     /** Persona `personaId`'s Document of `kind` as the fake holds it, if it was ever saved. */
     document: (personaId: string, kind: DocumentKind) =>

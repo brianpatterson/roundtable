@@ -344,6 +344,48 @@ describe('the web client', () => {
     await expect(api.getVersion(crypto.randomUUID())).rejects.toThrow('Version not found.');
   });
 
+  it('tailors, reads, saves and discards an Application’s Fork, and says when it’s gone or sent', async () => {
+    const persona = await api.createPersona({ name: 'Backend engineer' });
+
+    await api.putDocument(persona.id, 'resume', { text: 'Ada', revision: 0 });
+
+    const application = await api.createApplication({
+      company: 'Acme',
+      jobTitle: 'SWE',
+      status: 'saved',
+      personaId: persona.id,
+    });
+
+    const fork = await api.tailorFork(application.id, 'resume');
+    const [version] = await api.listVersions(persona.id, 'resume');
+
+    expect(fork).toMatchObject({ kind: 'resume', text: 'Ada', revision: 1, sentAt: null });
+    expect(fork.versionId).toBe(version?.id);
+    expect(fork.updatedAt).toBeInstanceOf(Date);
+    expect(await api.getFork(application.id, 'resume')).toEqual(fork);
+
+    const saved = await api.putFork(application.id, 'resume', {
+      text: 'Ada, for Acme',
+      revision: 1,
+    });
+
+    expect(saved).toMatchObject({ text: 'Ada, for Acme', revision: 2 });
+    await expect(
+      api.putFork(application.id, 'resume', { text: 'Stale', revision: 1 }),
+    ).rejects.toThrow('This document changed in another tab or device. Reload to see the latest.');
+
+    await api.discardFork(application.id, 'resume');
+    await expect(api.getFork(application.id, 'resume')).rejects.toThrow(
+      'That tailored document no longer exists.',
+    );
+
+    await api.tailorFork(application.id, 'resume');
+    await api.updateApplication(application.id, { status: 'applied' });
+    await expect(
+      api.putFork(application.id, 'resume', { text: 'Late', revision: 1 }),
+    ).rejects.toThrow('This application was sent, so its tailored documents can no longer change.');
+  });
+
   it('says when the user has too many Personas', async () => {
     for (let i = 0; i < MAX_PERSONAS; i++) await api.createPersona({ name: `Persona ${i}` });
 
