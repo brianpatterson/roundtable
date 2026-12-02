@@ -7,6 +7,12 @@ export { DocumentPage } from './DocumentPage';
 
 export { documentKindName, versionName, versionTitle } from './documents';
 
+// A Fork's page (applications) edits it as a Document's page edits its draft: the same autosave and
+// the same editor.
+export { DraftEditor, ReadOnlyDocument } from './DraftEditor';
+
+export { useForkDraft, useForkSaving } from './useDraft';
+
 export { PersonaPage } from './PersonaPage';
 
 export { PersonasPage } from './PersonasPage';

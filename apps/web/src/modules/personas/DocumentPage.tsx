@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import {
-  MAX_DOCUMENT_TEXT,
   MAX_VERSION_LABEL,
   isDocumentKind,
   isPersonaId,
@@ -10,20 +9,12 @@ import {
   type Persona,
   type VersionSummary,
 } from '@roundtable/contract';
-import {
-  Alert,
-  Button,
-  Link,
-  MarkdownDocument,
-  TextArea,
-  TextField,
-  useSnackbar,
-} from '../../design-system';
+import { Alert, Button, Link, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
 import { documentKindName } from './documents';
-import type { SaveStatus } from './draft';
+import { DraftEditor } from './DraftEditor';
 import { isPersonaNotFound, isUnauthorized } from './errors';
 import { useDocument, usePersonas, useVersions, versionsQueryKey } from './queries';
 import { useDraft, useDraftSaving } from './useDraft';
@@ -91,12 +82,6 @@ export function DocumentPage({
   return <DocumentEditor key={editorKey} persona={persona} kind={kind} initial={draft.data} />;
 }
 
-const statusText: Record<SaveStatus, string> = {
-  saving: 'Saving…',
-  saved: 'Saved',
-  failed: 'Not saved',
-};
-
 function DocumentEditor({
   persona,
   kind,
@@ -108,7 +93,6 @@ function DocumentEditor({
 }) {
   const showSnackbar = useSnackbar();
   const headingId = useId();
-  const editorRef = useRef<HTMLTextAreaElement>(null);
   const name = documentKindName[kind];
 
   // Every save is the Draft's (`draft.ts`); the editor shows its state and tells it what changed.
@@ -116,43 +100,6 @@ function DocumentEditor({
     onSaveFailed: (error) => {
       if (!isUnauthorized(error)) showSnackbar(error.message);
     },
-  });
-
-  const { text, status, changedElsewhere } = state;
-
-  const flush = useEffectEvent(draft.flush);
-
-  const unsaved = useEffectEvent(draft.hasUnsavedChanges);
-
-  // Leaving: another page of the app saves first (as the editor unmounts), and so does hiding the
-  // tab. Closing or reloading it can't wait for a request, so the browser asks instead.
-  useEffect(() => {
-    const onHide = () => {
-      if (window.document.visibilityState === 'hidden') flush();
-    };
-
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (unsaved()) event.preventDefault();
-    };
-
-    window.document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('beforeunload', onBeforeUnload);
-
-    return () => {
-      window.document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('beforeunload', onBeforeUnload);
-      flush();
-    };
-  }, []);
-
-  // Reload: the latest draft replaces the edit here, and autosave starts again from it.
-  const reload = useMutation({
-    mutationFn: draft.reload,
-    onSuccess: () => {
-      // The Reload button goes with the alert: the editor takes focus instead.
-      editorRef.current?.focus();
-    },
-    meta: { errorSnackbar: true },
   });
 
   return (
@@ -165,50 +112,13 @@ function DocumentEditor({
       <h2 id={headingId} className={styles.heading}>
         {name} · {persona.name}
       </h2>
-      {changedElsewhere && (
-        <Alert tone="error">
-          This {name.toLowerCase()} changed in another tab or device, so it isn't saved here. Reload
-          to see the latest: your edit here will be discarded.{' '}
-          <Button
-            variant="outlined"
-            onClick={() => {
-              if (!reload.isPending) reload.mutate();
-            }}
-          >
-            Reload
-          </Button>
-        </Alert>
-      )}
-      <div className={styles.toolbar}>
-        <Button variant="outlined" onClick={() => window.print()}>
-          Download PDF
-        </Button>
-        <p className={styles.hint}>In the print dialog, choose “Save as PDF”.</p>
-        <p role="status" className={styles.status}>
-          {status && statusText[status]}
-        </p>
-      </div>
-      <div className={styles.columns}>
-        <TextArea
-          ref={editorRef}
-          label={name}
-          value={text}
-          onChange={(event) => draft.edit(event.target.value)}
-          maxLength={MAX_DOCUMENT_TEXT}
-          rows={20}
-        />
-        <section aria-label="Preview" className={styles.preview}>
-          {text === '' ? (
-            <p className={styles.placeholder}>
-              Nothing here yet. Write in Markdown <span className={styles.wide}>on the left</span>
-              <span className={styles.narrow}>above</span>.
-            </p>
-          ) : (
-            <MarkdownDocument text={text} />
-          )}
-        </section>
-      </div>
-      <DocumentVersions persona={persona} kind={kind} empty={text === ''} saveNow={draft.saveNow} />
+      <DraftEditor draft={draft} state={state} name={name} />
+      <DocumentVersions
+        persona={persona}
+        kind={kind}
+        empty={state.text === ''}
+        saveNow={draft.saveNow}
+      />
     </section>
   );
 }
