@@ -83,6 +83,10 @@ mark, the code is what's true.
 - **Self-rating**: the user's own score for a Round, given right after it, from 1 (went badly) to
   5 (went well), with a note on what went wrong (up to 2000 characters). Both are optional and
   can be changed or cleared. Immediate and per Round, where the Outcome is late and coarse.
+- **Sending** (an Application): moving it out of saved. Personas first marks its Forks sent and
+  freezes the draft of each kind without one; the Application then records them with its applied
+  date. Moving back to saved undoes both in the same order: personas first, then the
+  Application. A send that fails between the two is finished by sending again.
 - **Session expiry**: the moment the API answers `Unauthorized` for a user the web app still
   shows as signed in. Owned by the identity module, which returns the user to sign-in with a
   notice ([ADR-0032](docs/adr/0032-web-identity-owns-session-expiry.md)).

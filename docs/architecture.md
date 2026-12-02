@@ -783,6 +783,16 @@ that failed leaves Forks marked sent on a saved Application (`ForkSent` to edit;
 records them), and a move back that failed leaves unmarked Forks on a sent one (`ApplicationSent`
 to edit; moving back again clears the record).
 
+This protocol lives in the applications module's sending (`sending.ts`, plain functions over the
+`Database` and personas' `Documents`, not exported from its `index.ts`, like `rounds.ts`).
+`sendOnCreate` gives a create its columns. An update calls `prepareUpdate` before its
+transaction: it reads the row once, refuses a Persona change while the Application has Forks
+(`ApplicationHasForks`), then freezes on a send or unmarks on a move back to saved, and answers
+what it froze. Inside the transaction, `recordOnUpdate` gives the columns to record for the row
+it holds (the applied date and the sent ids, or their clearing), checking again against that row.
+`documentsOf` answers what an Application sends or sent, for `listDocuments`. The handlers never
+call `freezeForSend`, `unmarkSent`, `hasForks`, `toSend` or `findSent` themselves.
+
 `GET /api/applications/:id/documents` says what an Application sends, or sent, one
 `ApplicationDocument` per kind in `DOCUMENT_KINDS` order, told apart by `source`: `fork` (a saved
 Application's Fork or the one a sent one recorded, with the number of its Version), `version` (the
