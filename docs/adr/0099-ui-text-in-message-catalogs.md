@@ -54,8 +54,9 @@ forms, and the browser tests screenshot and axe-scan Fantasy too.
 Fantasy renames only nouns people navigate by: Agenda, Application, Round and Prep. Statuses,
 Outcomes, Interview types and error messages stay plain everywhere: they are where a misreading
 costs most, and analytics compares them. Each renamed term carries its Fantasy label in
-`GLOSSARY.md`. The contract's error messages (`client/errors.ts`) move into the catalogs too;
-emails stay plain for now, since they leave the app.
+`GLOSSARY.md`. The contract's error messages move into the catalogs too: `client/errors.ts` maps
+each error to a catalog key, and the web app owns the catalogs, so `@roundtable/contract` never
+depends on i18next. Emails stay plain for now, since they leave the app.
 
 The bundle size is measured before the dependency is added, and recorded with it in
 `docs/dependencies.md`.

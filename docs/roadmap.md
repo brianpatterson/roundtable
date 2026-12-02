@@ -318,7 +318,7 @@ Designed 2026-12-02. A new layout, creation in dialogs, and two Themes, Fantasy 
 in light and dark ([ADR-0098](adr/0098-theme-and-mode-are-separate-axes.md)), with the UI's text in
 message catalogs ([ADR-0099](adr/0099-ui-text-in-message-catalogs.md)). The words are in
 [`GLOSSARY.md`](../GLOSSARY.md) (Theme, Mode, and the _Fantasy:_ labels). It pauses Phase 4 after
-step 5: Analytics and the AI Suggestions step wait for it. Each step leaves a working app:
+step 5: Analytics (step 6) waits for it, as does the AI Suggestions step designed in #433. Each step leaves a working app:
 
 1. **Shell** (by hand): in the design system, generic `TopAppBar`, `NavigationDrawer` (permanent
    on wide screens, a modal drawer from a menu button on phones), `Menu`, `IconButton`, `Avatar`
@@ -333,6 +333,8 @@ step 5: Analytics and the AI Suggestions step wait for it. Each step leaves a wo
    picker, and `/skills` opens it. Prep tasks and Tags stay inline.
 3. **Text in catalogs** (factory): every user-facing string, the contract's error messages
    included, moves into the English catalog. No visible change; tests still ask for the plain words.
+   It also updates `CLAUDE.md`'s rules 6 and 12 and the reviewer's checklist so an inline string
+   is a finding (by hand: Owner paths).
 4. **Theme and Mode** (factory): the Theme column in identity, the Appearance controls, the
    rename from `theme` to `mode` in the code, and `screenshotThemes` covering Theme × Mode. Its
    identity and `e2e/support.ts` changes are Owner paths.
