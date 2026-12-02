@@ -12,7 +12,7 @@
 #
 # On the owner's own pull requests (not FACTORY), a `ready` review with minor findings also posts
 # a short new comment, marked `<!-- factory-review-minor -->`, so Auto-fix fixes them too
-# (ADR-0099); on the factory's, Rework's minor pass does. Only once in a row: when the review it
+# (ADR-0101); on the factory's, Rework's minor pass does. Only once in a row: when the review it
 # replaces was already ready with minor findings, Auto-fix has had its pass, and what's left is
 # filed as a follow-up ticket when the pull request merges (file-review-follow-up.sh). A first
 # review with minor findings gets one too, so the comment Auto-fix sees says there's work.
@@ -29,7 +29,7 @@
 # its blocking findings, and this script also counts the findings the review marks **blocking**
 # (`1. **blocking**:`) and takes the larger, so a miscount can't turn a blocker into "ready".
 # The minor findings (`1. **minor**:`) are counted for Rework's one minor pass (ADR-0053). Nits
-# (`1. **nit**:`) are optional and never counted (ADR-0099).
+# (`1. **nit**:`) are optional and never counted (ADR-0101).
 #
 # The caller has already passed RESULT through guard-secrets.sh.
 set -euo pipefail
@@ -68,7 +68,7 @@ existing=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | fi
 previous=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .body // empty' <<<"$comments")
 nudges=$(jq -r --arg m "$nudge_marker" --arg n "$minor_marker" 'select(.body | startswith($m) or startswith($n)) | .id' <<<"$comments")
 
-# The short comment for minor findings on the owner's pull request (ADR-0099), unless the review
+# The short comment for minor findings on the owner's pull request (ADR-0101), unless the review
 # this one replaces was already ready with minor findings: one Auto-fix pass in a row.
 minor_nudge() {
   [ "$verdict" = ready ] && [ "$minor" -gt 0 ] && [ "${FACTORY:-}" != true ] || return 0

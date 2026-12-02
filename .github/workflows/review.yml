@@ -703,7 +703,7 @@ jobs:
 
       # One review comment per pull request, updated in place on every new commit, plus a short new
       # comment when a re-review asks for changes, which Auto-fix can see (ADR-0046), or, on the
-      # owner's own pull requests, when a ready review has minor findings (ADR-0099). The script
+      # owner's own pull requests, when a ready review has minor findings (ADR-0101). The script
       # sets the verdict from the blocking findings, not the reviewer (ADR-0053).
       - name: Post the review
         id: post

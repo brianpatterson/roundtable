@@ -1,5 +1,5 @@
 # Files the minor findings a merged pull request's factory review still lists as one follow-up
-# ticket, labeled `review-follow-up` for the owner to read and label `ready` (ADR-0099). No agent
+# ticket, labeled `review-follow-up` for the owner to read and label `ready` (ADR-0101). No agent
 # runs here: file-review-follow-up.sh reads the review comment and opens the issue.
 #
 # `pull_request`, not `pull_request_target`: only this repository's own branches (the owner's and

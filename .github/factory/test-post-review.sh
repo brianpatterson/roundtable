@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks what the reviewer posts (ADR-0026, ADR-0046, ADR-0053, ADR-0099), against a stand-in gh that answers from
+# Checks what the reviewer posts (ADR-0026, ADR-0046, ADR-0053, ADR-0101), against a stand-in gh that answers from
 # canned comments and logs every call that changes something. Run from anywhere:
 # .github/factory/test-post-review.sh
 # shellcheck source=.github/factory/testlib.sh
@@ -117,12 +117,12 @@ post_result prose "$(result 0 $'**Findings**\nNone.\n\nNothing here is **blockin
 post_result follow-ups "$(result 0 $'**Findings**\nNone.\n\n**Follow-ups**\n- **Plain reset message**: `Page.tsx:9` shows "Invalid token".\n- **Split the bucket**: `h.ts:51` shares it.')" "$new"
 [ "$output" = $'verdict=ready\nminor=0' ] || fail "follow-ups count as no finding: [$output]"
 
-# Nits are optional (ADR-0099): never counted as minor, so they start no pass and no ticket.
+# Nits are optional (ADR-0101): never counted as minor, so they start no pass and no ticket.
 post_result nits "$(result 0 $'**Findings**\n1. **minor**: `a.ts:1` leaks a timer.\n2. **nit**: `b.ts:2` reads better as `count`.')" "$new"
 [ "$output" = $'verdict=ready\nminor=1' ] || fail "a nit isn't a minor finding: [$output]"
 
 # On the owner's pull requests, a ready review with minor findings posts a short new comment for
-# Auto-fix (ADR-0099), once in a row; the factory's get Rework's minor pass instead.
+# Auto-fix (ADR-0101), once in a row; the factory's get Rework's minor pass instead.
 minor_nudge() { printf '<!-- factory-review-minor -->\nReviewed %s: ✅ ready, with 1 minor finding(s).\n' "$1"; }
 ready_minor() { printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n**Findings**\n1. **minor**: `a.ts:1` x.\n\n<sub>Commit %s, reviewed</sub>\n' "$1"; }
 

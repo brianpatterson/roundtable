@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Files the minor findings a merged pull request's factory review still lists as one follow-up
-# ticket, so none is lost after the merge (ADR-0099). Rework's minor pass fixes the first ones on
+# ticket, so none is lost after the merge (ADR-0101). Rework's minor pass fixes the first ones on
 # the factory's pull requests (ADR-0053), and Auto-fix those on the owner's (post-review.sh); what
 # is left when it merges comes here. Nits are optional and never filed; blocking findings the owner
 # merged over were the owner's call.
@@ -57,7 +57,7 @@ filed=$(jq -r --arg t "$title" '[.[] | select(.title == $t) | .number] | first /
 [ -z "$filed" ] || { echo "#$PR's follow-ups are already #$filed."; exit 0; }
 
 # shellcheck disable=SC2016 # backticks are Markdown
-body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) still listed these minor findings when it merged. Each is a change the reviewer asked for that needn'"'"'t have held up the merge ([ADR-0099](%s/%s/blob/main/docs/adr/0099-review-findings-get-fixed.md)). Paths and lines are as of that commit: the code may have moved.\n\n### Findings\n\n%s\n\n### Acceptance criteria\n\n- Given each finding above, then the change it asks for is made, or the pull request says why the finding is wrong, with `file:line`, as a rework would.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the findings name.\n\n### Out of scope\n\nAnything the findings don'"'"'t name.\n\n### Docs impact\n\nWhat the findings name, if any.\n\n<sub>Filed when #%s merged (ADR-0099). The findings are the reviewer agent'"'"'s, so read them first: label this `ready` to have the factory build it, or close it as not planned.</sub>\n' \
+body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) still listed these minor findings when it merged. Each is a change the reviewer asked for that needn'"'"'t have held up the merge ([ADR-0101](%s/%s/blob/main/docs/adr/0101-review-findings-get-fixed.md)). Paths and lines are as of that commit: the code may have moved.\n\n### Findings\n\n%s\n\n### Acceptance criteria\n\n- Given each finding above, then the change it asks for is made, or the pull request says why the finding is wrong, with `file:line`, as a rework would.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the findings name.\n\n### Out of scope\n\nAnything the findings don'"'"'t name.\n\n### Docs impact\n\nWhat the findings name, if any.\n\n<sub>Filed when #%s merged (ADR-0101). The findings are the reviewer agent'"'"'s, so read them first: label this `ready` to have the factory build it, or close it as not planned.</sub>\n' \
   "$PR" "${SHA:0:7}" "${GITHUB_SERVER_URL:-https://github.com}" "$repo" "$findings" "$PR")
 
 if [ "${DRY_RUN:-}" = true ]; then
@@ -65,5 +65,5 @@ if [ "${DRY_RUN:-}" = true ]; then
   exit 0
 fi
 "$GH" label create review-follow-up -R "$repo" --force --color C5DEF5 \
-  --description "Minor findings still open when a pull request merged (ADR-0099)" >/dev/null
+  --description "Minor findings still open when a pull request merged (ADR-0101)" >/dev/null
 "$GH" issue create -R "$repo" --title "$title" --label review-follow-up --body "$body"

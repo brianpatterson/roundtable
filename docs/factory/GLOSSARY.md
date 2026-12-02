@@ -68,7 +68,7 @@ workflows are what's true.
   findings) or **changes**. A pull request whose head has a ready Review is **reviewed**. Not an
   Approval.
 - **Review follow-up**: the issue the factory files when a pull request merges with minor
-  findings its last Review still lists (ADR-0099). Labeled `review-follow-up`, not `ready`: the
+  findings its last Review still lists (ADR-0101). Labeled `review-follow-up`, not `ready`: the
   Owner reads it and approves it, or closes it.
 - **Rework**: the implementer answering a changes Review on one of the factory's pull requests.
 - **Run limits**: what the Executors' guards allow before calling it a loop (ADR-0093): the same

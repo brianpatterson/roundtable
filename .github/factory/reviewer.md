@@ -129,7 +129,7 @@ preferences the linters don't enforce; at most, they're nits.
 
 A pull request that adds or changes a spec, an ADR or tickets, and little or no code, still
 decides what gets built: the implementer builds what it says, and disputes a later finding that
-contradicts its ticket ([ADR-0099](../../docs/adr/0099-review-findings-get-fixed.md)). So review
+contradicts its ticket ([ADR-0101](../../docs/adr/0101-review-findings-get-fixed.md)). So review
 the design as if it were built. For each finding, ask: **if a ticket built exactly what this
 says, would that code's review mark it blocking?** If so, it's **blocking** here too, even though
 no code has it yet: an endpoint without the `Authorization` middleware, a query that doesn't
@@ -218,7 +218,7 @@ the full name, never the number alone: the owner reads these to learn the list.
 
 Return the structured output: `blocking` is the number of **blocking** findings, and `review` is
 Markdown for the pull request. Each finding has one of three severities
-([ADR-0099](../../docs/adr/0099-review-findings-get-fixed.md)):
+([ADR-0101](../../docs/adr/0101-review-findings-get-fixed.md)):
 
 - **blocking**: must be fixed before the owner merges.
 - **minor**: should be fixed, but needn't hold up the merge. These get fixed: by a rework pass on

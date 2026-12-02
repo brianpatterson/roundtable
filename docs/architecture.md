@@ -1104,7 +1104,7 @@ once in a row. Whatever minor findings a pull request's last review still lists 
 Review follow-up workflow (no agent) files as one `review-follow-up` issue for the owner to read and
 label `ready`. Findings are **blocking**, **minor** or **nit**; nits are optional and never chased.
 On a pull request that designs work, a finding the built code's review would block is blocking
-already ([ADR-0099](adr/0099-review-findings-get-fixed.md)).
+already ([ADR-0101](adr/0101-review-findings-get-fixed.md)).
 
 Whether the factory is done with a pull request shows as one line on its page, the `factory` commit
 status on the latest commit ([ADR-0063](adr/0063-factory-status-check.md)). It's pending ("Working:

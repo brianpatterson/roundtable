@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks which minor findings a merged pull request's review files as a follow-up ticket
-# (ADR-0099), against a stand-in gh that answers from canned comments and issues and logs every
+# (ADR-0101), against a stand-in gh that answers from canned comments and issues and logs every
 # call that changes something. Run from anywhere: .github/factory/test-file-review-follow-up.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
