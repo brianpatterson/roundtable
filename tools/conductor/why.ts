@@ -1,5 +1,5 @@
 // why <n>: one Work item's state, action and reason, the facts they came from, and how close it is
-// to the dispatch budget, as lines for the Owner's terminal (README.md). Pure: it prints what
+// to the run limits (ADR-0093), as lines for the Owner's terminal (README.md). Pure: it prints what
 // `observe` and `decide` made, and writes nothing.
 
 import type { Action, Decision } from './decide.ts';
@@ -154,10 +154,17 @@ export function why(decision: Decision, state: WorkItemState, policy: Policy): s
     return `running ${list(active)}; finished in 24 hours ${list(finished)}`;
   });
 
-  const budget = told(
-    runs,
-    (value) =>
-      `${value.startedLastDay.item} of ${policy.budget.item} Executor starts for this Work item, and ${value.startedLastDay.all} of ${policy.budget.all} in all, in 24 hours`,
+  const limits = told(runs, ({ started }) => {
+    const repeat =
+      started.repeat === null
+        ? 'no step repeated on one commit'
+        : `\`${started.repeat.name}\` ${started.repeat.count} of ${policy.limits.repeat}`;
+
+    return `${started.item} of ${policy.limits.item} for this Work item in 24 hours, ${repeat}, since it was last handed back; ${started.hour} of ${policy.limits.hour} in 60 minutes and ${started.day} of ${policy.limits.day} in 24 hours for the factory, since the last stop`;
+  });
+
+  const stopped = told(state.stopped, (value) =>
+    value === null ? 'no' : `yes, until the Owner closes #${value}`,
   );
 
   return [
@@ -174,6 +181,7 @@ export function why(decision: Decision, state: WorkItemState, policy: Policy): s
       ? pullRequestLines(state.pullRequest.value)
       : [`Pull request: unknown (${state.pullRequest.missing})`]),
     `Executor runs: ${executorRuns}`,
-    `Dispatch budget: ${budget}`,
+    `Run limits: ${limits}`,
+    `Factory stopped: ${stopped}`,
   ];
 }

@@ -73,7 +73,7 @@ jobs:
       pull-requests: read
       issues: write # the Executor's guards hand a refused Work item over
       statuses: write # the factory status (ADR-0063)
-      actions: read # which CI run passed on the commit, for its screenshots (ADR-0066); the dispatch budget
+      actions: read # which CI run passed on the commit, for its screenshots (ADR-0066); the run limits
     outputs:
       pr: ${{ steps.pick.outputs.pr }}
       sha: ${{ steps.pick.outputs.sha }}

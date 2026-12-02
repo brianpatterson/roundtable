@@ -184,10 +184,11 @@ function inFlight(number: number, at: string, nightly: boolean): WorkItemState {
       batch: null,
     }),
     pullRequest: known(null),
-    runs: known({ active: [], finished: [], startedLastDay: { item: 0, all: 0 } }),
+    runs: known({ active: [], finished: [], started: { item: 0, hour: 0, day: 0, repeat: null } }),
     main: { known: false, missing: 'it is another Work item' },
     mainCi: { known: false, missing: 'it is another Work item' },
     batch: known(null),
+    stopped: known(null),
   };
 }
 

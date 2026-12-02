@@ -39,7 +39,9 @@ current state as a whole.
   ([ADR-0060](../adr/0060-factory-clock.md)).
 - The `FACTORY_CONDUCTOR` repository variable, `on`, replaces all that deciding with the Conductor
   (`tools/conductor/`, run by `.github/workflows/conductor.yml`): it starts each workflow by
-  `workflow_dispatch`, which first runs `.github/factory/executor-guard.sh`;
+  `workflow_dispatch`, which first runs `.github/factory/executor-guard.sh`, whose run limits
+  (`limits.sh`) hand a looping Work item over or stop the factory with a `factory-stopped` issue
+  ([ADR-0093](../adr/0093-run-limits-by-what-is-abnormal.md));
   `test-conductor-wiring.sh` keeps the two in step ([ADR-0075](../adr/0075-factory-conductor.md),
   [ADR-0077](../adr/0077-wire-the-conductor.md)).
 - `FACTORY_BATCHES=on` builds a spec's tickets into a `batch/<spec>` branch:

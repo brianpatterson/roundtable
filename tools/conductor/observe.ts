@@ -56,7 +56,8 @@ import type {
   WorkItemState,
 } from './state.ts';
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 const iso = (time: number): string => new Date(time).toISOString();
 
@@ -653,11 +654,21 @@ function pullRequestAt(
   };
 }
 
-function runsAt(raw: RawWorkItem, when: number): RunsState {
+/**
+ * The runs before `when`, counted as the guard counts them (ADR-0093): the Work item's since it was
+ * last handed back (`handedBack`, the latest of the Work item's and its pull request's), and the
+ * factory's since the last stop ended.
+ */
+function runsAt(raw: RawWorkItem, when: number, handedBack: number | null): RunsState {
   const active: ActiveRun[] = [];
   const finishedRuns: FinishedRun[] = [];
+  const stopEnded = stopEndedAt(raw, when);
+  const sinceHandBack = (at: number) => handedBack === null || at >= handedBack;
+  const sinceStop = (at: number) => stopEnded === null || at >= stopEnded;
+  const names = new Map<string, number>();
   let item = 0;
-  let all = 0;
+  let hour = 0;
+  let day = 0;
 
   for (const run of readRuns(raw)) {
     if (run.at > when) continue;
@@ -665,11 +676,18 @@ function runsAt(raw: RawWorkItem, when: number): RunsState {
     const mine = run.item === raw.number;
     const lastDay = run.at > when - DAY;
 
-    if (lastDay) {
-      all += 1;
+    if (lastDay && sinceStop(run.at)) day += 1;
 
-      if (mine) item += 1;
+    if (lastDay && mine && sinceHandBack(run.at)) {
+      item += 1;
+
+      // A mention, or a run named before there's a commit, repeats its name in normal work.
+      if (run.kind !== 'mention' && run.sha !== null) {
+        names.set(run.name, (names.get(run.name) ?? 0) + 1);
+      }
     }
+
+    if (run.at > when - HOUR && sinceStop(run.at)) hour += 1;
 
     const finished = run.finishedAt !== null && run.finishedAt <= when;
 
@@ -690,7 +708,54 @@ function runsAt(raw: RawWorkItem, when: number): RunsState {
     }
   }
 
-  return { active, finished: finishedRuns, startedLastDay: { item, all } };
+  let repeat: { name: string; count: number } | null = null;
+
+  for (const [name, count] of names) {
+    if (repeat === null || count > repeat.count) repeat = { name, count };
+  }
+
+  return { active, finished: finishedRuns, started: { item, hour, day, repeat } };
+}
+
+/** When the last `factory-stopped` issue closed by `when`, where the factory's counts restart. */
+function stopEndedAt(raw: RawWorkItem, when: number): number | null {
+  if (raw.stops === undefined) return null;
+
+  const ends = new Read(raw.stops, 'stops')
+    .items()
+    .map((issue) => issue.field('closed_at').optionalTime())
+    .filter((closed): closed is number => closed !== null && closed <= when);
+
+  return ends.length === 0 ? null : Math.max(...ends);
+}
+
+/** The latest of the times a Work item, its pull request or its Batch's Spec was handed back. */
+function latestHandBack(
+  ...facts: Fact<{ readonly handedBack: string | null } | null>[]
+): number | null {
+  const times = facts.flatMap((f) =>
+    f.known && f.value !== null && f.value.handedBack !== null
+      ? [Date.parse(f.value.handedBack)]
+      : [],
+  );
+
+  return times.length === 0 ? null : Math.max(...times);
+}
+
+/**
+ * The `factory-stopped` issue open at `when` (ADR-0093), or `null`. A fixture recorded before stops
+ * were read has none: there were none then.
+ */
+function stoppedAt(raw: RawWorkItem, when: number): number | null {
+  if (raw.stops === undefined) return null;
+
+  const open = new Read(raw.stops, 'stops').items().find((issue) => {
+    const closedAt = issue.field('closed_at').optionalTime();
+
+    return issue.field('created_at').time() <= when && (closedAt === null || closedAt > when);
+  });
+
+  return open === undefined ? null : open.field('number').number();
 }
 
 /** The Work item's state as it was at `at`, from events at or before it only. */
@@ -709,20 +774,26 @@ export function observe(raw: RawWorkItem, at: Date): WorkItemState {
       main: missing,
       mainCi: missing,
       batch: missing,
+      stopped: missing,
     };
   }
 
   const deployments = fact(() => readDeployments(raw));
   const now = when >= latestEvent(raw);
 
+  const ticket = fact(() => ticketAt(raw, deployments, when));
+  const pullRequest = fact(() => pullRequestAt(raw, deployments, when, now));
+  const batch = fact(() => batchAt(raw, when));
+
   return {
     number: raw.number,
     at: iso(when),
-    ticket: fact(() => ticketAt(raw, deployments, when)),
-    pullRequest: fact(() => pullRequestAt(raw, deployments, when, now)),
-    runs: fact(() => runsAt(raw, when)),
+    ticket,
+    pullRequest,
+    runs: fact(() => runsAt(raw, when, latestHandBack(ticket, pullRequest, batch))),
     main: fact(() => mainAt(raw, when)),
     mainCi: fact(() => mainCiAt(raw, when)),
-    batch: fact(() => batchAt(raw, when)),
+    batch,
+    stopped: fact(() => stoppedAt(raw, when)),
   };
 }

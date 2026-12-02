@@ -127,6 +127,7 @@ async function conduct(gh: GitHub, at: Date, rules: Policy): Promise<Decided[]> 
       main: missing,
       mainCi: missing,
       batch: missing,
+      stopped: missing,
     };
   });
 

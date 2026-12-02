@@ -49,6 +49,8 @@ interface World {
   readonly checks: Map<string, Json[]>;
   readonly statuses: Map<string, JsonObject[]>;
   readonly runs: JsonObject[];
+  /** The `factory-stopped` issues (ADR-0093), as GitHub lists them. */
+  stops: JsonObject[];
   /** Every request, as `METHOD path`. */
   readonly requests: string[];
   /** Every write: a request that isn't a GET and isn't a GraphQL read. */
@@ -72,6 +74,7 @@ function world(): World {
     checks: new Map(),
     statuses: new Map(),
     runs: [],
+    stops: [],
     requests: [],
     writes: [],
     fail: () => false,
@@ -219,6 +222,8 @@ function answerRead(w: World, path: string): Json | undefined {
   if (path === '/repos/o/r/actions/workflows/deploy.yml/runs') return { workflow_runs: [] };
 
   if (path === '/repos/o/r/actions/workflows/ci.yml/runs') return { workflow_runs: [] };
+
+  if (path === '/repos/o/r/issues') return w.stops;
 
   if (path === '/repos/o/r/actions/runs')
     return { total_count: w.runs.length, workflow_runs: w.runs };
@@ -489,6 +494,18 @@ describe('run', () => {
     assert.ok(out.includes('Write #10: label #10 building'));
   });
 
+  test('while a `factory-stopped` issue is open, it starts nothing and says why (ADR-0093)', async () => {
+    const w = approvedTicket();
+
+    w.stops.push({ number: 77, created_at: ago(10), closed_at: null });
+
+    const { code, out } = await conductor(w, ['run']);
+
+    assert.equal(code, 0);
+    assert.ok(writesOf(w).every((write) => !write.includes('/dispatches')));
+    assert.ok(out.some((line) => line.includes('the factory is stopped (#77)')));
+  });
+
   test('--dry-run prints each write it would make, one per line, and makes none', async () => {
     const w = approvedTicket();
     const { code, out } = await conductor(w, ['run', '--dry-run']);
@@ -580,7 +597,7 @@ describe('run', () => {
     assert.equal(comments.length, 2);
     assert.match(
       comments[0] ?? '',
-      /^<!-- factory-conductor -->\nThe factory started building it 120 minutes ago/,
+      /^<!-- factory-conductor -->\n@o The factory started building it 120 minutes ago/,
     );
     // The state comment keeps the reason it was handed over for.
     assert.match(
@@ -689,7 +706,7 @@ describe('run', () => {
 });
 
 describe('why', () => {
-  test("prints the Work item's state, action, reason, the facts and its budget count, and writes nothing", async () => {
+  test("prints the Work item's state, action, reason, the facts and its run counts, and writes nothing", async () => {
     const w = threeItems();
     const { code, out } = await conductor(w, ['why', '40']);
 
@@ -709,9 +726,10 @@ describe('why', () => {
     assert.ok(out.includes('Executor runs: running none; finished in 24 hours none'));
     assert.ok(
       out.includes(
-        'Dispatch budget: 0 of 20 Executor starts for this Work item, and 0 of 60 in all, in 24 hours',
+        'Run limits: 0 of 20 for this Work item in 24 hours, no step repeated on one commit, since it was last handed back; 0 of 25 in 60 minutes and 0 of 150 in 24 hours for the factory, since the last stop',
       ),
     );
+    assert.ok(out.includes('Factory stopped: no'));
     assert.ok(out.includes('Writes `run` would make:'));
     assert.ok(out.includes('  label #40 needs-human'));
   });

@@ -43,8 +43,9 @@ workflows are what's true.
   whether to. It refuses a step that would do harm on its own, whatever the Conductor decided.
 - **Factory**: the agents and workflows that build Approved Tickets into pull requests, review
   and repair them, and learn from each Batch. The Owner merges.
-- **Hand-over**: the factory giving a Work item to the Owner, saying why (`needs-human`). Nothing
-  in the factory acts on it until the Owner hands it back by removing the label.
+- **Hand-over**: the factory giving a Work item to the Owner, saying why (`needs-human`) in a
+  comment that mentions them. Nothing in the factory acts on it until the Owner hands it back by
+  removing the label.
 - **Minor pass**: Rework's one try at a Review whose findings are all minor. It isn't an
   Attempt, and pushing nothing just leaves the findings to the Owner.
 - **Mutation ticket**: a tests-only Ticket the nightly mutation run files and approves itself,
@@ -64,8 +65,13 @@ workflows are what's true.
   findings) or **changes**. A pull request whose head has a ready Review is **reviewed**. Not an
   Approval.
 - **Rework**: the implementer answering a changes Review on one of the factory's pull requests.
+- **Run limits**: what the Executors' guards allow before calling it a loop (ADR-0093): the same
+  step on one commit twice, 20 runs for one Work item in 24 hours, and 25 runs in an hour or 150
+  in a day for the factory. Past a Work item's limit it's handed over; past the factory's, a Stop.
 - **Spec**: the issue that holds a roadmap step's design. Its sub-issues are the Tickets of its
   Batch.
+- **Stop**: the factory stopped by its guards for starting too many Executor runs, shown by an open
+  `factory-stopped` issue. Nothing starts until the Owner closes it (ADR-0093).
 - **Ticket**: an issue the factory can build: a feature or a bug, written with the issue forms'
   headings, built into one pull request that closes it.
 - **User report**: a Ticket filed from a user's report in the app. The report itself stays

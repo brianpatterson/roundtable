@@ -74,7 +74,7 @@ const blocker = (number: number, patch: Partial<BlockerState> = {}): BlockerStat
 const runs = (patch: Partial<RunsState> = {}): RunsState => ({
   active: [],
   finished: [],
-  startedLastDay: { item: 0, all: 0 },
+  started: { item: 0, hour: 0, day: 0, repeat: null },
   ...patch,
 });
 
@@ -135,6 +135,7 @@ const item = (patch: Partial<WorkItemState> = {}): WorkItemState => ({
   main: known(MAIN),
   mainCi: known('passed'),
   batch: known(null),
+  stopped: known(null),
   ...patch,
 });
 
@@ -480,24 +481,16 @@ describe('two lanes (ADR-0080)', () => {
     assert.match(ownersWaits?.reason ?? '', /#10 is in flight until it is Deployed/);
   });
 
-  test("past the nightly share of the budget, Mutation tickets start nothing and the Owner's still do", () => {
-    const spent = known(runs({ startedLastDay: { item: 0, all: policy.nightlyBudget } }));
+  test('however many runs the factory has made, Mutation tickets still start: no share holds them back (ADR-0093)', () => {
+    const busy = known(runs({ started: { item: 0, hour: 20, day: 140, repeat: null } }));
 
-    const [mutationWaits, ownersStarts] = all([
-      item({ number: 40, ticket: known(mutation()), runs: spent }),
-      item({ number: 12, ticket: known(ticket({ number: 12 })), runs: spent }),
+    const [mutationStarts, ownersStarts] = all([
+      item({ number: 40, ticket: known(mutation()), runs: busy }),
+      item({ number: 12, ticket: known(ticket({ number: 12 })), runs: busy }),
     ]);
 
-    assert.equal(mutationWaits && outcome(mutationWaits), 'waiting: nothing');
-    assert.match(mutationWaits?.reason ?? '', /Mutation tickets get only the first 40/);
+    assert.equal(mutationStarts && outcome(mutationStarts), 'building: start build');
     assert.equal(ownersStarts && outcome(ownersStarts), 'building: start build');
-
-    const reviewing = onPr(
-      { review: known(null) },
-      { ticket: known(mutation({ labels: ['ready', 'mutation', 'building'] })), runs: spent },
-    );
-
-    assert.equal(outcome(one(reviewing)), 'reviewing: nothing');
   });
 
   test("a Mutation ticket the Owner labeled `ready` is in the Owner's lane", () => {
@@ -876,7 +869,7 @@ describe("a pull request: attempt.sh's and sweep-prs.sh's cases", () => {
   });
 });
 
-describe('Executors, the budget and mentions', () => {
+describe('Executors, the run limits, the stop and mentions', () => {
   test('an Executor queued or running: nothing more starts, and the state names it', () => {
     const running = (kind: RunKind, state: WorkItemState) =>
       outcome(one({ ...state, runs: known(runs({ active: [active(kind, 'queued')] })) }));
@@ -895,40 +888,48 @@ describe('Executors, the budget and mentions', () => {
     assert.match(decision.reason, /mention Executor/);
   });
 
-  test("at or past the dispatch budget, its own or everyone's: it starts nothing and says so, without a hand-over", () => {
-    const spent = (item: number, all: number) =>
-      one({
-        ...onPr({ review: known(null) }),
-        runs: known(runs({ startedLastDay: { item, all } })),
-      });
+  test('at or past a run limit it still asks, so the guard refuses the run past it and the loop stays stopped (ADR-0093)', () => {
+    const counted = (started: RunsState['started']) =>
+      one({ ...onPr({ review: known(null) }), runs: known(runs({ started })) });
 
-    assert.equal(outcome(spent(19, 59)), 'reviewing: start review');
-
-    for (const decision of [spent(20, 20), spent(1, 60)]) {
-      assert.equal(outcome(decision), 'reviewing: nothing');
-      assert.match(decision.reason, /dispatch budget/);
+    for (const started of [
+      { item: policy.limits.item, hour: 0, day: 0 },
+      { item: 0, hour: policy.limits.hour, day: 0 },
+      { item: 0, hour: 0, day: policy.limits.day },
+    ].map((counts) => ({ ...counts, repeat: null }))) {
+      assert.equal(outcome(counted(started)), 'reviewing: start review');
     }
-
-    const ticketSpent = one({
-      ...item(),
-      runs: known(runs({ startedLastDay: { item: 20, all: 20 } })),
-    });
-
-    assert.equal(outcome(ticketSpent), 'waiting: nothing');
-    assert.match(ticketSpent.reason, /dispatch budget/);
   });
 
-  test('a Ticket past the budget leaves the build slot to the next', () => {
-    const spent = item({ runs: known(runs({ startedLastDay: { item: 20, all: 20 } })) });
+  test('while the factory is stopped nothing starts, and it says which issue to close', () => {
+    const stopped = one({ ...onPr({ review: known(null) }), stopped: known(77) });
 
+    assert.equal(outcome(stopped), 'reviewing: nothing');
+    assert.match(stopped.reason, /the factory is stopped \(#77\)/);
+
+    const ticketWaits = one(item({ stopped: known(77) }));
+
+    assert.equal(outcome(ticketWaits), 'waiting: nothing');
+    assert.match(ticketWaits.reason, /closes that issue/);
+  });
+
+  test("a stop that can't be read: nothing starts", () => {
+    const decision = one(item({ stopped: unknown }));
+
+    assert.equal(outcome(decision), 'waiting: nothing');
+    assert.match(decision.reason, /whether the factory is stopped couldn't be read/);
+  });
+
+  test('a stopped Ticket leaves the build slot to no one: the next waits too', () => {
     const next = item({
       number: 12,
       ticket: known(ticket({ number: 12, ready: { ...approval, at: ago(10) } })),
+      stopped: known(77),
     });
 
-    assert.deepEqual(all([spent, next]).map(outcome), [
+    assert.deepEqual(all([item({ stopped: known(77) }), next]).map(outcome), [
       'waiting: nothing',
-      'building: start build',
+      'waiting: nothing',
     ]);
   });
 

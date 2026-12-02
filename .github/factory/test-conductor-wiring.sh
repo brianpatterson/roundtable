@@ -2,8 +2,8 @@
 # Checks the Owner's wiring of the Conductor (ADR-0075, ADR-0077) against the Conductor itself, so
 # the two can't drift apart: every workflow act.ts starts an Executor through takes its five inputs
 # and names its run from `name` (gather finds queued and running Executors by those names), runs
-# the Executor's guards and wakes the Conductor when it ends; the dispatch budget the guards enforce
-# is the one policy.ts stops asking at; and the one switch turns the Conductor on and today's
+# the Executor's guards and wakes the Conductor when it ends; the run limits the guards enforce
+# are the ones policy.ts shows in `why`; and the one switch turns the Conductor on and today's
 # deciding paths off. Run from anywhere: .github/factory/test-conductor-wiring.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
@@ -32,7 +32,7 @@ for file in $table; do
   grep -q 'gh workflow run conductor.yml' "$path" || fail "$file doesn't wake the Conductor when it ends"
 done
 
-# The kinds: the guard counts the budget by the run names run-name.ts makes, every kind of them.
+# The kinds: the guard counts the run limits by the run names run-name.ts makes, every kind of them.
 kinds=$(sed -n '/^export const RUN_KINDS = \[/,/\] as const;/p' "$conductor/run-name.ts" | grep -oE "'[a-z-]+'" | tr -d "'" | sort)
 guarded=$(grep -oE "^pattern='\^\([a-z|-]+\)" "$here/executor-guard.sh" | sed -E "s/^pattern='\^\(//; s/\)$//" | tr '|' '\n' | sort)
 expect "the guard's run names are run-name.ts's kinds" "$kinds" "$guarded"
@@ -43,11 +43,11 @@ grep -q 'run: gh workflow run mutation-merge.yml' "$workflows/conductor.yml" || 
 sed -n '/^  mutation-merge:/,/^  [a-z]/p' "$workflows/conductor.yml" | grep -qx '    if: always()' || fail "conductor.yml's mutation-merge job doesn't run after every pass (if: always())"
 grep -q '^  workflow_run:' "$workflows/mutation-merge.yml" && fail "mutation-merge.yml still has a workflow_run trigger, which would run it twice after a pass a human's event started"
 
-# The budget: budget.sh against policy.ts's `budget`.
-# shellcheck source=.github/factory/budget.sh
-. "$here/budget.sh"
-policy=$(grep -oE 'budget: \{ item: [0-9]+, all: [0-9]+ \}' "$conductor/policy.ts")
-expect "the guards' budget is policy.ts's" "budget: { item: $BUDGET_ITEM, all: $BUDGET_ALL }" "$policy"
+# The run limits: limits.sh against policy.ts's `limits` (ADR-0093).
+# shellcheck source=.github/factory/limits.sh
+. "$here/limits.sh"
+policy=$(grep -oE 'limits: \{ repeat: [0-9]+, item: [0-9]+, hour: [0-9]+, day: [0-9]+ \}' "$conductor/policy.ts")
+expect "the guards' run limits are policy.ts's" "limits: { repeat: $LIMIT_REPEAT, item: $LIMIT_ITEM, hour: $LIMIT_HOUR, day: $LIMIT_DAY }" "$policy"
 
 # The switch: the Conductor runs only when it's on.
 grep -q "if: vars.FACTORY_CONDUCTOR == 'on'" "$workflows/conductor.yml" || fail "conductor.yml runs whatever FACTORY_CONDUCTOR says"

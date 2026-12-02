@@ -698,6 +698,8 @@ const closingOf = (issue: Read): { commit: string; at: number } | null =>
 interface Shared {
   readonly main: Json[];
   readonly mainCi: Json[];
+  /** The `factory-stopped` issues (ADR-0093): `{number, created_at, closed_at}`. */
+  readonly stops: Json[];
   readonly deploys: Json[];
   readonly runs: Json[];
   /** The same Executor runs as `act` reads them: `{display_title, id, conclusion, created_at}`. */
@@ -944,6 +946,7 @@ async function readWorkItem(
     mentions,
     main: shared.main,
     mainCi: shared.mainCi,
+    stops: shared.stops,
     deploys: shared.deploys,
     inclusions: await readInclusions(github, shared, merges),
     runs: shared.runs,
@@ -1141,7 +1144,16 @@ async function readShared(github: GitHub, options: GatherOptions): Promise<Share
       updated_at: run.field('updated_at').text(),
     }));
 
-  return { main, mainCi, deploys, runs, executorRuns, compared: new Map() };
+  // The stops (ADR-0093): nothing starts while a `factory-stopped` issue is open.
+  const stops = (
+    await rest(github, `/repos/${repo}/issues?labels=factory-stopped&state=all&per_page=100`, null)
+  ).map((issue) => ({
+    number: issue.field('number').number(),
+    created_at: issue.field('created_at').text(),
+    closed_at: issue.field('closed_at').optionalText(),
+  }));
+
+  return { main, mainCi, stops, deploys, runs, executorRuns, compared: new Map() };
 }
 
 /** Why a Work item couldn't be read: GitHub's answer, or what it lacked. */
@@ -1218,13 +1230,13 @@ export async function gatherWorkItem(github: GitHub, number: number): Promise<Ga
       commits: 'all',
     };
 
-    // A fixture holds what `observe` reads, not the surface `act` reads now.
-    const { surface: _surface, ...raw } = await readWorkItem(
-      github,
-      ref,
-      options,
-      await readShared(github, options),
-    );
+    // A fixture holds what `observe` reads, not the surface `act` reads now, nor today's stops: a
+    // stop is the factory's, not the Work item's history, and a fixture reads as none (raw.ts).
+    const {
+      surface: _surface,
+      stops: _stops,
+      ...raw
+    } = await readWorkItem(github, ref, options, await readShared(github, options));
 
     return raw;
   } catch (error) {

@@ -58,7 +58,7 @@ const state = (
   active: WorkItemState['runs'] = known({
     active: [],
     finished: [],
-    startedLastDay: { item: 0, all: 0 },
+    started: { item: 0, hour: 0, day: 0, repeat: null },
   }),
 ): WorkItemState => ({
   number: t?.number ?? pr?.number ?? 0,
@@ -69,6 +69,7 @@ const state = (
   main: known('main'),
   mainCi: known('passed'),
   batch: known(null),
+  stopped: known(null),
 });
 
 const surface = (patch: Partial<Surface> = {}): Surface => ({
@@ -206,7 +207,7 @@ describe('starting an Executor', () => {
 describe('a Hand-over and a withdrawn Approval', () => {
   const handOver: Action = { type: 'hand-over', reason: 'It is yours.' };
 
-  test('a pull request with no Ticket is labeled `needs-human` itself, with the reason', () => {
+  test('a pull request with no Ticket is labeled `needs-human` itself, with the reason, mentioning the Owner', () => {
     const writes = planned(
       decision(11, 'needs-human', handOver, 'It is yours.'),
       state(null, pullRequest()),
@@ -217,24 +218,29 @@ describe('a Hand-over and a withdrawn Approval', () => {
       'label #11 needs-human',
       'comment on #11: It is yours.',
     ]);
-    assert.deepEqual(bodyOf(writes[1]), { body: '<!-- factory-conductor -->\nIt is yours.' });
+    assert.deepEqual(bodyOf(writes[1]), { body: '<!-- factory-conductor -->\n@o It is yours.' });
   });
 
-  test('the same reason is not posted twice in a row', () => {
-    const writes = planned(
-      decision(10, 'needs-human', handOver, 'It is yours.'),
-      state(ticket({ labels: ['ready', 'building'] }), null),
-      surface({ said: '<!-- factory-conductor -->\nIt is yours.' }),
-    );
+  test('the same reason is not posted twice in a row, with the mention or from before it', () => {
+    for (const said of [
+      '<!-- factory-conductor -->\n@o It is yours.',
+      '<!-- factory-conductor -->\nIt is yours.',
+    ]) {
+      const writes = planned(
+        decision(10, 'needs-human', handOver, 'It is yours.'),
+        state(ticket({ labels: ['ready', 'building'] }), null),
+        surface({ said }),
+      );
 
-    assert.deepEqual(
-      writes.map((write) => write.what),
-      [
-        'label #10 needs-human',
-        'unlabel #10 building',
-        'post the state comment on #10: needs-human',
-      ],
-    );
+      assert.deepEqual(
+        writes.map((write) => write.what),
+        [
+          'label #10 needs-human',
+          'unlabel #10 building',
+          'post the state comment on #10: needs-human',
+        ],
+      );
+    }
   });
 
   test("a withdrawn Approval takes the Owner's `ready` off and says why", () => {

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Asks the factory's Conductor why a Work item is where it is (ADR-0075): runs
 # `node tools/conductor/main.ts why <n>` for this repository, with the token from `gh auth token`.
-# It prints the Work item's state, action and reason, the facts they came from and its dispatch
-# budget count, and writes nothing to GitHub. See tools/conductor/README.md.
+# It prints the Work item's state, action and reason, the facts they came from, its run counts
+# beside the run limits (ADR-0093) and whether the factory is stopped, and writes nothing to GitHub. See tools/conductor/README.md.
 #
 #   scripts/factory-why.sh <n>    the Ticket's number, or its pull request's
 #

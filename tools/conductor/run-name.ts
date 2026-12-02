@@ -1,5 +1,5 @@
 // Executor run names (ADR-0076): `<kind> #<item> <sha7>`. The Conductor reads them to see what is
-// queued or running for each Work item and to count the dispatch budget, and each Executor names
+// queued or running for each Work item and to count the run limits, and each Executor names
 // its run the same way, so both sides use these two functions.
 
 export const RUN_KINDS = [

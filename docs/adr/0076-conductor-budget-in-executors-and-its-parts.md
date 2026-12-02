@@ -1,6 +1,6 @@
 # 0076. Enforce the conductor's dispatch budget in the executors, and settle the conductor's parts
 
-- **Status:** Accepted
+- **Status:** Accepted; its dispatch budget's limits and the Conductor's quiet refusal are amended by [ADR-0093](0093-run-limits-by-what-is-abnormal.md)
 - **Date:** 2026-11-27
 
 ## Context
