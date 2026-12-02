@@ -335,9 +335,12 @@ step 5: Analytics (step 6) waits for it, as does the AI Suggestions step designe
    included, moves into the English catalog. No visible change; tests still ask for the plain words.
    It also updates `CLAUDE.md`'s rules 6 and 12 and the reviewer's checklist so an inline string
    is a finding (by hand: Owner paths).
-4. **Theme and Mode** (factory): the Theme column in identity, the Appearance controls, the
-   rename from `theme` to `mode` in the code, and `screenshotThemes` covering Theme × Mode. Its
-   identity and `e2e/support.ts` changes are Owner paths.
+4. **Theme and Mode** (factory): the Theme column in identity, nullable with no default (null is
+   "the default Theme", Corporate until step 5, so nobody is stored as Corporate by accident), the
+   Appearance controls, the rename from `theme` to `mode` in the code, and `screenshotThemes`
+   covering Theme × Mode. The saved Mode moves once from `roundtable.theme` to
+   `roundtable.mode`, and the Theme's cache gets a new key (`roundtable.look`) that never reads an
+   old light or dark value. Its identity and `e2e/support.ts` changes are Owner paths.
 5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
    prototype); Fantasy's heraldic palette, a serif for headings, its framed placeholders and its
    labels (Adventure Log, Quest, Trial, Training). Fantasy becomes the default here, not before.

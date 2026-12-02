@@ -36,9 +36,12 @@ and every Theme defines both Modes.
   change. A Theme may also change typography, shape, density and the art (`Illustration` slots),
   never a component's structure or behavior.
 - **Storage:** the Theme is a column on the user, owned by identity, read with the session and
-  set from the account menu. The browser caches it so the next visit paints in it before the
-  session loads, and the signed-out pages use that cache, or Fantasy without one. The Mode stays in
-  `localStorage`, as now.
+  set from the account menu. It is null until the user picks one, and null means the default
+  Theme, so changing the default later reaches everyone who never chose. The browser caches it so
+  the next visit paints in it before the session loads, and the signed-out pages use that cache,
+  or the default without one. The Mode stays in `localStorage`; its value moves once from the old
+  `roundtable.theme` key to `roundtable.mode`, and the Theme's cache uses a key that never held a
+  Mode, so a saved `dark` is never read as a Theme.
 - **Default:** Fantasy, and a new user isn't asked. A Theme choice can join a first-run flow when
   there is one.
 - **Corporate** is ADR-0024's Material look, refreshed through tokens only (flatter, denser, a
