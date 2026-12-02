@@ -129,7 +129,7 @@ report() {
   : "${PR:?}" "${SHA:?}" "${BRANCH:?}"
   [ "$kind:${PASS:-}" = rework:minor ] || : "${ATTEMPT:?}"
   [ "$kind" != conflict ] || : "${MAIN:?}"
-  local result outcome summary base against code head to_human title extra='' mention='' context compared=true
+  local result outcome summary base against code head to_human title extra='' mention='' context compared=true labelled=true
 
   result=${RESULT:-}
   [ -n "$result" ] || result='{}'
@@ -213,7 +213,9 @@ report() {
       ;;
     *) head="over to you" ;;
   esac
-  [ "$to_human" = false ] || hand_to_human
+  # A label GitHub refuses fails the step, but only after the comment: the mention is what tells
+  # the Owner (ADR-0094).
+  [ "$to_human" = false ] || hand_to_human || labelled=false
   publish_body
 
   # Never publish what looks like a credential (ADR-0029).
@@ -239,6 +241,7 @@ report() {
   echo "outcome=$outcome" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "#$PR: $outcome"
   [ "$outcome" != protected ] || exit 1
+  [ "$labelled" = true ] || exit 1
 }
 
 hand_to_human() { label_needs_human "$PR"; }
