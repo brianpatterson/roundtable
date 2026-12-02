@@ -110,10 +110,15 @@ count() {
     END { print n + 0 }' <<<"$runs"
 }
 
-# Stops the factory: one `factory-stopped` issue, mentioning the Owner, and a failed run.
+# Stops the factory: one `factory-stopped` issue, mentioning the Owner, and a failed run. Guards
+# run at once in a loop across Work items, so it looks again just before opening one: if another
+# guard has just stopped the factory, this run is the race, and the Owner gets one issue to close.
 stop() {
+  local again listing
+  again=$("$GH" api "repos/$repo/issues?labels=factory-stopped&state=open&per_page=100" \
+    --jq '[.[] | select(.state == "open")][0].number // empty') || again=
+  [ -z "$again" ] || skip "the factory has just been stopped (#$again); the Owner closes that issue to start it again"
   echo "::error::Stopped the factory: $1"
-  local listing
   listing=$(awk -F'\t' -v since="$hour_since" '$1 >= since { printf "- `%s` at %s\n", $2, $1 }' <<<"$runs")
   "$GH" label create factory-stopped -R "$repo" --color B60205 \
     --description "The factory started too many Executor runs; close to start it again (ADR-0093)" >/dev/null 2>&1 || true

@@ -11,6 +11,7 @@ moved=fedcba9876543210fedcba9876543210fedcba98
 
 fake_gh <<'ROUTES'
   "api repos/o/r/actions/runs"*) answer runs.json ;;
+  "api repos/o/r/issues?labels=factory-stopped&state=open"*) answer stopped-since.json ;;
   "api repos/o/r/issues?labels=factory-stopped"*) answer stops.json ;;
   "api repos/o/r/issues/"*"/events"*) answer events.json ;;
   "api repos/o/r/pulls/9 "*) answer pull.json ;;
@@ -73,6 +74,7 @@ reset() {
   echo '[]' >"$work/open.json"
   echo "{\"sha\": \"$moved\"}" >"$work/main.json"
   echo '[]' >"$work/stops.json"
+  echo '[]' >"$work/stopped-since.json"
   echo '[]' >"$work/events.json"
   rm -f "$work/pull.json"
   for f in calls attempt-calls dispatch-calls out; do : >"$work/$f"; done
@@ -120,7 +122,11 @@ expect "and nothing is handed over" no "$(yes_no handed_over)"
 reset
 rm "$work/stops.json"
 guard build 5 '' 1 >/dev/null
-expect "stop issues it can't list fail the run" 1 "$(status)"
+expect "stop issues it can't list fail the run, and hand it over" "1 yes" "$(status) $(yes_no handed_over)"
+reset
+rm "$work/events.json"
+guard build 5 '' 1 >/dev/null
+expect "a hand-back time it can't read fails the run, and hands it over" "1 yes" "$(status) $(yes_no handed_over)"
 
 # --- a Work item's limits ---
 
@@ -172,6 +178,11 @@ expect "the twenty-sixth stops the factory" "1 yes" "$(status) $(yes_no stopped)
 expect_in "naming the limit" "$(cat "$work/log")" "26 Executor runs in 60 minutes, past the limit of 25"
 expect_in "mentioning the Owner" "$(cat "$work/calls")" "--body @o, the factory's guards stopped the factory"
 expect "without handing the Work item over" no "$(yes_no handed_over)"
+reset
+many 26 'review #7 0123456' | runs
+echo '[{"number": 78, "state": "open", "closed_at": null}]' >"$work/stopped-since.json"
+out=$(guard build 5 '' 1)
+expect "past the limit, a stop another guard has just opened is left as the only one, and nothing fails" "0  no" "$(status) $out $(yes_no stopped)"
 reset
 many 26 '@70 review #7 0123456' | runs
 expect_in "runs older than 60 minutes don't count toward the hour" "$(guard build 5 '' 1)" ok=true

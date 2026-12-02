@@ -334,7 +334,7 @@ update_branch() {
     later "#$spec: skip (batch/$spec already contains main)"
   fi
   # Any commit main brings in that changes a workflow, renames by both names: GitHub would refuse
-  # the push (see the header), and the Conductor would retry it until its budget ran out.
+  # the push (see the header), and the Conductor would retry it until the run limits handed it over.
   workflows=$(git log --no-renames --name-only --format= HEAD..origin/main -- .github/workflows/ |
     sed '/^$/d' | sort -u | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
   if [ -n "$workflows" ]; then

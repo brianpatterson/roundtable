@@ -107,7 +107,7 @@ Ticket at a time (ADR-0080), which is what keeps the Mutation lane small: a few 
 GitHub notifies a mention whatever the Owner watches, and emails it under the default
 notification settings. A failed run or a label alone isn't how the Owner is told.
 
-The numbers stay in `.github/factory/budget.sh`, read by the guard; `policy.ts` mirrors them for
+The numbers live in `.github/factory/limits.sh` (which replaces `budget.sh`), read by the guard; `policy.ts` mirrors them for
 `why`, and `test-conductor-wiring.sh` still fails if the two differ.
 
 ## Consequences
