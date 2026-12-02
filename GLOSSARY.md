@@ -109,7 +109,8 @@ mark, the code is what's true.
   true. A Fork can have several, which the user accepts or dismisses one at a time or all at
   once. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no longer
   in the Fork exactly once **no longer fits** and can only be dismissed. It never changes the Fork
-  by itself.
+  by itself. Suggestions exist only while the Application is saved, and sending deletes them; a
+  resume's Fork holds at most 10 pending and a cover letter's 5.
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.

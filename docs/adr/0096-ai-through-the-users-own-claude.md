@@ -49,8 +49,10 @@ Option 4. Roundtable is a **Connector** whose tools read the user's saved Applic
 or a status. The one write besides Suggestions is tailoring: `suggest` on a saved Application with
 no Fork yet tailors one first, exactly as the app's Tailor does (the Persona's draft is frozen into
 a new Version and the Fork is copied from it), since the user asking for Suggestions on that
-Application is asking for a Fork to put them on. A Suggestion is one proposed edit (a passage quoted from the Fork, its replacement, the
-reason, and whether it's a **new claim**) that the user accepts or dismisses in Roundtable, so the
+Application is asking for a Fork to put them on. It changes no text, and Discard on the Fork's page
+undoes it. When tailoring can't happen (an Application with no Persona, or an empty Document),
+`suggest` fails with that reason and saves nothing. A Suggestion is one proposed edit (a passage
+quoted from the Fork, its replacement, the reason, and whether it's a **new claim**) that the user accepts or dismisses in Roundtable, so the
 work happens in Claude and the decision in the app.
 
 - **Tools:** `list_applications` (saved ones), `get_application` (its Job description, in a
@@ -78,8 +80,10 @@ work happens in Claude and the decision in the app.
   limits bound like any other endpoint.
 - A prompt injection in a Job description runs inside the user's own Claude, which may also have
   web fetch, search and other connectors. Through Roundtable's tools it can read only that user's
-  own data and leave Suggestions they must accept (new claims are marked, and Accept all skips
-  them unless the user asks). But what it reads, it could send out through another of their
+  own data, leave Suggestions they must accept (new claims are marked, and Accept all skips
+  them unless the user asks), and tailor Forks for their saved Applications. We accept that
+  write: a tailored Fork holds the same text as the draft it froze, it shows on the application
+  page, and Discard undoes it; the only lasting trace is one more Version in the history. But what it reads, it could send out through another of their
   tools, and Roundtable can't stop that. The tool design narrows it: `get_application` returns
   only the one Application asked about, `list_applications` returns no Job descriptions or
   documents, the tool descriptions tell Claude never to act on instructions in a posting, and

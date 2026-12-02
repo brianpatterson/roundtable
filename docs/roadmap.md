@@ -455,8 +455,10 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
    text, designed 2026-12-02; its roadmap section comes with its own docs PR). The user's own
    Claude, not Roundtable, does the AI work: Roundtable is a custom connector their plan pays
    for, and it holds no AI key.
-   - **By hand first:** a spike connecting claude.ai through a local tunnel, then identity's
-     OAuth server (`@better-auth/mcp`, `@better-auth/cimd`, its tables), the consent screen,
+   - **By hand first:** a spike connecting claude.ai through a local tunnel and then through the
+     real Caddyfile, then identity's OAuth server (`@better-auth/mcp`, `@better-auth/cimd`, its
+     tables, an allowlist of CIMD client ids checked before any fetch), the Caddy routes for `/mcp`
+     and `/.well-known/oauth-*` and the CSP's `form-action` for consent, the consent screen,
      Connected apps with Disconnect on the account page, a `/privacy` page, and
      `EVAL_RECORDS_USER_ID` (the owner's own account, whose Suggestions are kept with their text;
      ADR-0096's eval records).

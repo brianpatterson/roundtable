@@ -41,9 +41,21 @@ screen naming the client and what it can do, and a **Connected apps** section on
 listing each client, when it connected and when it was last used, with Disconnect, which revokes its
 tokens.
 
+- **Clients:** a CIMD `client_id` is a URL the authorization server fetches, sent by an
+  unauthenticated caller to `/authorize`, so it's a server-side fetch of a user-supplied URL. Only
+  an allowlist of client ids is accepted (claude.ai's, the one client named), checked before
+  any fetch, so the server never reaches the droplet's metadata endpoint or the compose network.
+  `/authorize` is rate-limited per IP like sign-in.
+- **The edge:** `apps/web/Caddyfile` routes `/mcp` and the two `/.well-known/oauth-*` metadata
+  paths to the API (today only `/api/*` reaches it, and every other path gets the SPA), and the
+  CSP's `form-action 'self'` is checked against the consent form, whose submit redirects to the
+  client's callback on claude.ai.
+
 It starts with a spike, before any of it is built: claude.ai connects to Roundtable through a local
 tunnel and completes sign-in, consent and one tool call, and the spike records which of tools,
-prompts and skills claude.ai shows. If the plugin can't do that, this ADR is superseded rather than
+prompts and skills claude.ai shows, whether `@better-auth/cimd` limits which `client_id` URLs it
+fetches (a `client_id` of `http://169.254.169.254/` must make no request), and, behind the real
+Caddyfile on a staging host, whether discovery reaches the API and consent completes in Chromium. If the plugin can't do that, this ADR is superseded rather than
 worked around.
 
 ## Consequences
