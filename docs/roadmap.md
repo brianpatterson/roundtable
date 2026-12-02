@@ -451,13 +451,15 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
 8. **AI Suggestions through a Connector** (designed 2026-12-02; terms in `GLOSSARY.md`;
    [ADR-0096](adr/0096-ai-through-the-users-own-claude.md),
    [ADR-0097](adr/0097-oauth-authorization-server-for-the-connector.md)). Numbered last but **built
-   before Analytics (step 6)**, after the UX rework the owner builds by hand. The user's own
+   before Analytics (step 6)**, after the UX rework (the layout, dialogs, Themes and translatable
+   text, designed 2026-12-02; its roadmap section comes with its own docs PR). The user's own
    Claude, not Roundtable, does the AI work: Roundtable is a custom connector their plan pays
    for, and it holds no AI key.
    - **By hand first:** a spike connecting claude.ai through a local tunnel, then identity's
      OAuth server (`@better-auth/mcp`, `@better-auth/cimd`, its tables), the consent screen,
      Connected apps with Disconnect on the account page, a `/privacy` page, and
-     `EVAL_RECORDS_USER_ID` (the one account whose Suggestions are kept with their text).
+     `EVAL_RECORDS_USER_ID` (the owner's own account, whose Suggestions are kept with their text;
+     ADR-0096's eval records).
    - **A factory Spec, filed once that's merged:** the Job description on an Application
      (pasted text up to 20,000 characters, editable at any status, never fetched from the
      job's link); Suggestions in personas, one quoted-passage replacement each with a reason, an

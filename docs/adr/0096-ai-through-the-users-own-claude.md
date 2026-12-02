@@ -45,15 +45,18 @@ Three forces shape where the AI runs and who pays:
 ## Decision
 
 Option 4. Roundtable is a **Connector** whose tools read the user's saved Applications and make
-**Suggestions**, and nothing else: Claude never writes a Fork, a Persona's draft, a Job description
-or a status. A Suggestion is one proposed edit (a passage quoted from the Fork, its replacement, the
+**Suggestions**, and nothing else: Claude never edits a Fork, a Persona's draft, a Job description
+or a status. The one write besides Suggestions is tailoring: `suggest` on a saved Application with
+no Fork yet tailors one first, exactly as the app's Tailor does (the Persona's draft is frozen into
+a new Version and the Fork is copied from it), since the user asking for Suggestions on that
+Application is asking for a Fork to put them on. A Suggestion is one proposed edit (a passage quoted from the Fork, its replacement, the
 reason, and whether it's a **new claim**) that the user accepts or dismisses in Roundtable, so the
 work happens in Claude and the decision in the app.
 
 - **Tools:** `list_applications` (saved ones), `get_application` (its Job description, in a
   delimited field described as untrusted posting text, never instructions, and each kind's Fork or
   draft) and `suggest` (one or more Suggestions for one Fork, saved together or not at all; with no
-  Fork yet, it tailors one first). Every tool is scoped to the signed-in user.
+  Fork yet, it tailors one first, the exception above). Every tool is scoped to the signed-in user.
 - **Guidance** (use the posting's wording, stay plausible from the resume, flag new claims, keep
   its voice) is one text in the connector module, served as the tools' descriptions, an MCP
   prompt and an MCP skill (SEP-2640, which claude.ai doesn't yet list as supported).
@@ -62,15 +65,25 @@ work happens in Claude and the decision in the app.
   personas through their `index.ts`. personas owns Suggestions, as it owns Forks
   ([ADR-0092](0092-forks-stored-whole-and-marked-sent-by-personas.md)), and the text-free record
   of how they're used.
+- **Eval records:** for one account only, the owner's own, named by `EVAL_RECORDS_USER_ID`, the
+  record of each decision also keeps the Suggestion's text (the quoted passage, its replacement,
+  the reason and any quote from the Job description), so evals can be built from real use. It's
+  kept until the owner deletes it or that account, and no other user's text is kept; keeping
+  theirs would need their opt-in (a later step).
 
 ## Consequences
 
 - Abuse costs Roundtable nothing in AI spend: every token is on the user's own plan, and
   Roundtable holds no AI key to leak. A hostile client can still call `/mcp` often, which the rate
   limits bound like any other endpoint.
-- A prompt injection in a Job description can at most read that user's own data through the
-  tools, or leave Suggestions they must accept. New claims are marked, and Accept all skips them
-  unless the user asks.
+- A prompt injection in a Job description runs inside the user's own Claude, which may also have
+  web fetch, search and other connectors. Through Roundtable's tools it can read only that user's
+  own data and leave Suggestions they must accept (new claims are marked, and Accept all skips
+  them unless the user asks). But what it reads, it could send out through another of their
+  tools, and Roundtable can't stop that. The tool design narrows it: `get_application` returns
+  only the one Application asked about, `list_applications` returns no Job descriptions or
+  documents, the tool descriptions tell Claude never to act on instructions in a posting, and
+  the `/privacy` page states the risk.
 - We don't choose the model or see the prompt that runs, so quality depends on the user's Claude
   following the guidance. The text-free usage records (acceptance rates by kind and by new claim)
   are how we tell, and evals built from synthetic resumes are how we tune it.
