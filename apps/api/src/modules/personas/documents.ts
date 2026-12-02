@@ -1,11 +1,14 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import {
+  DOCUMENT_KINDS,
   DocumentEmpty,
   DraftChanged,
   ForkNotFound,
+  ForkSent,
   PersonaNotFound,
   VersionNotFound,
+  type ApplicationDocument,
   type CreateVersion,
   type Document,
   type DocumentKind,
@@ -58,6 +61,12 @@ const forkColumns = {
   updatedAt: documentForks.updatedAt,
 };
 
+/**
+ * A Fork's `updatedAt` as it is: it's when its text was last saved, so marking it sent or unsent
+ * doesn't move it.
+ */
+const keepUpdatedAt = sql`${documentForks.updatedAt}`;
+
 /** Application `applicationId`'s Fork of `kind`, strays included. */
 const forkOf = (applicationId: string, kind: DocumentKind) =>
   and(eq(documentForks.applicationId, applicationId), eq(documentForks.kind, kind));
@@ -68,6 +77,38 @@ const forkOf = (applicationId: string, kind: DocumentKind) =>
  */
 const namedFork = (personaId: string, applicationId: string, kind: DocumentKind) =>
   and(forkOf(applicationId, kind), eq(documentForks.personaId, personaId));
+
+/**
+ * A Fork as `ApplicationDocument` names it, without its text: with the number of the Version it
+ * was tailored from. Selected from `document_forks` joined to its Version.
+ */
+const forkSummaryColumns = {
+  kind: documentForks.kind,
+  fork: {
+    id: documentForks.id,
+    versionId: documentForks.versionId,
+    versionNumber: documentVersions.number,
+    sentAt: documentForks.sentAt,
+    updatedAt: documentForks.updatedAt,
+  },
+};
+
+/**
+ * The Fork `where` names, if there is one, as `ApplicationDocument` names it, read through
+ * `reader`. `where` may also filter on its Persona: `findSent` and `toSend` both read through it,
+ * so the two can't drift.
+ */
+const findForkSummary = (reader: Reader, where: SQL | undefined) =>
+  reader
+    .select(forkSummaryColumns)
+    .from(documentForks)
+    .innerJoin(documentVersions, eq(documentVersions.id, documentForks.versionId))
+    .innerJoin(personas, eq(personas.id, documentForks.personaId))
+    .where(where)
+    .pipe(
+      Effect.orDie,
+      Effect.map(([fork]) => (fork ? { ...fork, source: 'fork' as const } : undefined)),
+    );
 
 /** The Fork `namedFork` names, if there is one, read through `reader`. */
 const findFork = (
@@ -83,6 +124,28 @@ const findFork = (
     .pipe(
       Effect.orDie,
       Effect.map(([fork]) => fork),
+    );
+
+/**
+ * What freezing a draft's `text` makes of it (GLOSSARY.md), given the Document's latest Version,
+ * read through `reader`: that Version, `unchanged`, when the text equals it, otherwise a new one
+ * numbered one more (1 for the first). `freezeDraft` and `toSend`'s would-be number both decide
+ * through it, so what the web app is told a send records is what it does record.
+ */
+const frozenAs = (reader: Reader, personaId: string, kind: DocumentKind, text: string) =>
+  reader
+    .select(versionColumns)
+    .from(documentVersions)
+    .where(versionsOf(personaId, kind))
+    .orderBy(desc(documentVersions.number))
+    .limit(1)
+    .pipe(
+      Effect.orDie,
+      Effect.map(([latest]) =>
+        latest && latest.text === text
+          ? { latest, unchanged: true as const, number: latest.number }
+          : { latest: undefined, unchanged: false as const, number: (latest?.number ?? 0) + 1 },
+      ),
     );
 
 /**
@@ -113,19 +176,13 @@ export const freezeDraft = (
 
     if (!draft || draft.text === '') return null;
 
-    const [latest] = yield* tx
-      .select(versionColumns)
-      .from(documentVersions)
-      .where(versionsOf(personaId, kind))
-      .orderBy(desc(documentVersions.number))
-      .limit(1)
-      .pipe(Effect.orDie);
+    const frozen = yield* frozenAs(tx, personaId, kind, draft.text);
 
-    if (latest && latest.text === draft.text) return latest;
+    if (frozen.latest) return frozen.latest;
 
     const [created] = yield* tx
       .insert(documentVersions)
-      .values({ personaId, kind, number: (latest?.number ?? 0) + 1, label, text: draft.text })
+      .values({ personaId, kind, number: frozen.number, label, text: draft.text })
       .returning(versionColumns)
       .pipe(Effect.orDie);
 
@@ -134,11 +191,17 @@ export const freezeDraft = (
     return created;
   });
 
-/** The Versions an Application is sent with: their ids, `null` for an empty Document. */
+/**
+ * What an Application is sent with, of each kind: a Fork's id or a Version's (ADR-0092), `null`
+ * for an empty Document with no Fork.
+ */
 export interface SentVersions {
   readonly resume: string | null;
   readonly coverLetter: string | null;
 }
+
+/** What a sent Application recorded of one kind, as `ApplicationDocument` says it. */
+export type SentDocument = Extract<ApplicationDocument, { readonly source: 'fork' | 'version' }>;
 
 /**
  * A Persona's Documents (GLOSSARY.md): its resume and cover letter, each a draft saved as the next
@@ -188,14 +251,39 @@ export class Documents extends Context.Service<
     /** The user's Version `id`, with its text; another user's, or a missing one, is not found. */
     readonly getVersion: (userId: string, id: string) => Effect.Effect<Version, VersionNotFound>;
     /**
-     * Freezes the resume and the cover letter of the user's Persona `personaId` (archived or not)
-     * for an Application being sent, in one transaction: each `freezeDraft`, unlabeled. Answers the
-     * two Versions' ids, `null` for an empty draft, which freezes nothing.
+     * For the Application `applicationId` being sent with the user's Persona `personaId` (archived
+     * or not), in one transaction holding the rows: marks its Fork of each kind sent (`sentAt`, kept
+     * if it's marked already), and freezes the draft of each kind without one (`freezeDraft`,
+     * unlabeled). Answers each kind's Fork's or Version's id, `null` for an empty draft, which
+     * freezes nothing. Strays are neither marked nor answered. A new Application, with no Forks
+     * yet, passes the id it will be created with.
      */
     readonly freezeForSend: (
       userId: string,
       personaId: string,
+      applicationId: string,
     ) => Effect.Effect<SentVersions, PersonaNotFound>;
+    /**
+     * For an Application moving back to saved: clears `sentAt` on every Fork of the user's filed
+     * under `applicationId`, so they can be edited again. Applications clears its record after it
+     * (ADR-0092), so a retry after a failure in between finishes it.
+     */
+    readonly unmarkSent: (userId: string, applicationId: string) => Effect.Effect<void>;
+    /**
+     * The Fork or the Version with the id `id`, of the user's, as a sent Application recorded it
+     * (ADR-0092: one column holds either): without text. Undefined if it's neither.
+     */
+    readonly findSent: (userId: string, id: string) => Effect.Effect<SentDocument | undefined>;
+    /**
+     * What the saved Application `applicationId` would send with the user's Persona `personaId`, one
+     * entry per kind in `DOCUMENT_KINDS` order: its Fork; else the non-empty draft, with the number
+     * of the Version freezing it would record (`freezeDraft`'s rule, nothing written); else none.
+     */
+    readonly toSend: (
+      userId: string,
+      personaId: string,
+      applicationId: string,
+    ) => Effect.Effect<readonly ApplicationDocument[], PersonaNotFound>;
 
     // Forks (GLOSSARY.md, ADR-0092): an Application's own copy of a Version of its Persona's
     // Document. Only applications calls these, after checking the Application is the user's: it
@@ -226,7 +314,8 @@ export class Documents extends Context.Service<
     ) => Effect.Effect<Fork, PersonaNotFound | DocumentEmpty>;
     /**
      * Saves the Fork as `revision + 1`, if it's at `revision`; at any other, `DraftChanged` and it's
-     * unchanged. Of two saves from the same revision, exactly one succeeds.
+     * unchanged. Of two saves from the same revision, exactly one succeeds. A Fork marked sent is
+     * `ForkSent`, and unchanged.
      */
     readonly putFork: (
       userId: string,
@@ -234,14 +323,14 @@ export class Documents extends Context.Service<
       applicationId: string,
       kind: DocumentKind,
       draft: PutDocument,
-    ) => Effect.Effect<Fork, ForkNotFound | DraftChanged>;
-    /** Deletes the Fork. The Version it came from stays. */
+    ) => Effect.Effect<Fork, ForkNotFound | ForkSent | DraftChanged>;
+    /** Deletes the Fork. The Version it came from stays. A Fork marked sent is `ForkSent`. */
     readonly discardFork: (
       userId: string,
       personaId: string,
       applicationId: string,
       kind: DocumentKind,
-    ) => Effect.Effect<void, ForkNotFound>;
+    ) => Effect.Effect<void, ForkNotFound | ForkSent>;
     /** Whether the Application has a Fork of either kind; strays don't count. */
     readonly hasForks: (
       userId: string,
@@ -268,6 +357,10 @@ export class Documents extends Context.Service<
         revision: documents.revision,
         updatedAt: documents.updatedAt,
       };
+
+      /** The ids of the user's Personas, as a subquery: whose Forks are, strays included. */
+      const usersPersonas = (userId: string) =>
+        db.select({ id: personas.id }).from(personas).where(eq(personas.userId, userId));
 
       /** Checks Persona `personaId` is the user's, as a Fork's owner: one that isn't has none. */
       const forkOwner = (userId: string, personaId: string) =>
@@ -377,19 +470,112 @@ export class Documents extends Context.Service<
         freezeForSend: Effect.fn('Documents.freezeForSend')(function* (
           userId: string,
           personaId: string,
+          applicationId: string,
         ) {
           yield* owned.findOwned(userId, personaId);
 
           return yield* db
             .transaction((tx) =>
               Effect.gen(function* () {
-                const resume = yield* freezeDraft(tx, personaId, 'resume', null);
-                const coverLetter = yield* freezeDraft(tx, personaId, 'cover-letter', null);
+                // The Fork's row is held from here, in the order tailoring takes its locks (the
+                // Fork, then the draft), so an edit or a discard waits for the send and then finds
+                // the Fork marked.
+                const sendKind = (kind: DocumentKind) =>
+                  Effect.gen(function* () {
+                    const [marked] = yield* tx
+                      .update(documentForks)
+                      .set({
+                        sentAt: sql`coalesce(${documentForks.sentAt}, now())`,
+                        updatedAt: keepUpdatedAt,
+                      })
+                      .where(namedFork(personaId, applicationId, kind))
+                      .returning({ id: documentForks.id })
+                      .pipe(Effect.orDie);
 
-                return { resume: resume?.id ?? null, coverLetter: coverLetter?.id ?? null };
+                    if (marked) return marked.id;
+
+                    const frozen = yield* freezeDraft(tx, personaId, kind, null);
+
+                    return frozen?.id ?? null;
+                  });
+
+                const resume = yield* sendKind('resume');
+                const coverLetter = yield* sendKind('cover-letter');
+
+                return { resume, coverLetter };
               }),
             )
             .pipe(Effect.catchTag('SqlError', Effect.die));
+        }),
+
+        unmarkSent: Effect.fn('Documents.unmarkSent')(function* (
+          userId: string,
+          applicationId: string,
+        ) {
+          yield* db
+            .update(documentForks)
+            .set({ sentAt: null, updatedAt: keepUpdatedAt })
+            .where(
+              and(
+                eq(documentForks.applicationId, applicationId),
+                inArray(documentForks.personaId, usersPersonas(userId)),
+              ),
+            )
+            .pipe(Effect.orDie);
+        }),
+
+        findSent: Effect.fn('Documents.findSent')(function* (userId: string, id: string) {
+          const fork = yield* findForkSummary(
+            db,
+            and(eq(documentForks.id, id), eq(personas.userId, userId)),
+          );
+
+          if (fork) return fork;
+
+          const [version] = yield* db
+            .select(summaryColumns)
+            .from(documentVersions)
+            .innerJoin(personas, eq(personas.id, documentVersions.personaId))
+            .where(and(eq(documentVersions.id, id), eq(personas.userId, userId)));
+
+          if (!version) return undefined;
+
+          return { kind: version.kind, source: 'version' as const, version };
+        }, Effect.orDie),
+
+        toSend: Effect.fn('Documents.toSend')(function* (
+          userId: string,
+          personaId: string,
+          applicationId: string,
+        ) {
+          yield* owned.findOwned(userId, personaId);
+
+          const toSendKind = (kind: DocumentKind) =>
+            Effect.gen(function* () {
+              const fork = yield* findForkSummary(db, namedFork(personaId, applicationId, kind));
+
+              if (fork) return fork;
+
+              const [draft] = yield* db
+                .select({ text: documents.text })
+                .from(documents)
+                .where(namedDocument(personaId, kind))
+                .pipe(Effect.orDie);
+
+              if (!draft || draft.text === '') return { kind, source: 'none' as const };
+
+              const frozen = yield* frozenAs(db, personaId, kind, draft.text);
+
+              return {
+                kind,
+                source: 'draft' as const,
+                personaId,
+                versionNumber: frozen.number,
+                unchanged: frozen.unchanged,
+              };
+            });
+
+          return yield* Effect.forEach(DOCUMENT_KINDS, toSendKind);
         }),
 
         getFork: Effect.fn('Documents.getFork')(function* (
@@ -493,7 +679,8 @@ export class Documents extends Context.Service<
         ) {
           yield* forkOwner(userId, personaId);
 
-          // One statement that checks the revision as it writes, as a draft's save does.
+          // One statement that checks the revision and that it isn't sent as it writes, as a
+          // draft's save does: one waiting on a send's lock finds it marked.
           const [saved] = yield* db
             .update(documentForks)
             .set({ text: draft.text, revision: sql`${documentForks.revision} + 1` })
@@ -501,6 +688,7 @@ export class Documents extends Context.Service<
               and(
                 namedFork(personaId, applicationId, kind),
                 eq(documentForks.revision, draft.revision),
+                isNull(documentForks.sentAt),
               ),
             )
             .returning(forkColumns)
@@ -508,9 +696,11 @@ export class Documents extends Context.Service<
 
           if (saved) return saved;
 
-          if (!(yield* findFork(db, personaId, applicationId, kind))) {
-            return yield* new ForkNotFound();
-          }
+          const stored = yield* findFork(db, personaId, applicationId, kind);
+
+          if (!stored) return yield* new ForkNotFound();
+
+          if (stored.sentAt) return yield* new ForkSent();
 
           return yield* new DraftChanged();
         }),
@@ -525,11 +715,15 @@ export class Documents extends Context.Service<
 
           const [deleted] = yield* db
             .delete(documentForks)
-            .where(namedFork(personaId, applicationId, kind))
+            .where(and(namedFork(personaId, applicationId, kind), isNull(documentForks.sentAt)))
             .returning({ id: documentForks.id })
             .pipe(Effect.orDie);
 
-          if (!deleted) return yield* new ForkNotFound();
+          if (deleted) return;
+
+          if (yield* findFork(db, personaId, applicationId, kind)) return yield* new ForkSent();
+
+          return yield* new ForkNotFound();
         }),
 
         hasForks: Effect.fn('Documents.hasForks')(function* (
@@ -558,17 +752,12 @@ export class Documents extends Context.Service<
           userId: string,
           applicationId: string,
         ) {
-          const usersPersonas = db
-            .select({ id: personas.id })
-            .from(personas)
-            .where(eq(personas.userId, userId));
-
           yield* db
             .delete(documentForks)
             .where(
               and(
                 eq(documentForks.applicationId, applicationId),
-                inArray(documentForks.personaId, usersPersonas),
+                inArray(documentForks.personaId, usersPersonas(userId)),
               ),
             )
             .pipe(Effect.orDie);

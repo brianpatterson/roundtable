@@ -793,6 +793,7 @@ describe('expected errors stay out of Sentry', () => {
       'DocumentEmpty',
       'DraftChanged',
       'ForkNotFound',
+      'ForkSent',
       'PersonaArchived',
       'PersonaNameTaken',
       'PersonaNotFound',
@@ -813,8 +814,9 @@ describe('expected errors stay out of Sentry', () => {
     ]);
   });
 
-  it('ForkNotFound (404), ApplicationSent, ApplicationHasNoPersona and ApplicationHasForks (409) set ErrorReporter.ignore', () => {
+  it('ForkNotFound (404), ForkSent, ApplicationSent, ApplicationHasNoPersona and ApplicationHasForks (409) set ErrorReporter.ignore', () => {
     expect(new contract.ForkNotFound()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.ForkSent()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.ApplicationSent()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.ApplicationHasNoPersona()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.ApplicationHasForks()[ErrorReporter.ignore]).toBe(true);

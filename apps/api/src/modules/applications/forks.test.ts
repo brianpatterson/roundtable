@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Schema } from 'effect';
 import {
+  ApplicationDocument,
   ApplicationHasForks,
   ApplicationHasNoPersona,
   ApplicationNotFound,
@@ -14,6 +15,8 @@ import {
   DraftChanged,
   Fork,
   ForkNotFound,
+  ForkSent,
+  VersionSummary,
   type DocumentKind,
 } from '@roundtable/contract';
 import { setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
@@ -87,7 +90,7 @@ const draft = async (personaId: string, kind: DocumentKind) =>
 /** The Versions of the Persona's Document, newest first, through personas' endpoint. */
 const versionsOf = async (personaId: string, kind: DocumentKind) =>
   (await request('GET', `${documentUrl(personaId, kind)}/versions`)).json<
-    { id: string; number: number; label: string | null }[]
+    (typeof VersionSummary.Encoded)[]
   >();
 
 /** A Persona with a resume and a cover letter, named after the resume (names are unique). */
@@ -289,7 +292,7 @@ describe('reading a Fork', () => {
     expectError(await request('GET', forkUrl(applicationId, 'resume')), 404, ForkNotFound);
   });
 
-  it('still reads once the Application is sent', async () => {
+  it('still reads once the Application is sent, marked sent and otherwise unchanged', async () => {
     const personaId = await personaWithDocuments();
     const applicationId = await createApplication({ personaId });
     const fork = await tailored(applicationId);
@@ -299,7 +302,10 @@ describe('reading a Fork', () => {
         .statusCode,
     ).toBe(200);
 
-    expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual(fork);
+    expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual({
+      ...fork,
+      sentAt: expect.any(String),
+    });
   });
 });
 
@@ -422,7 +428,232 @@ describe('a sent Application’s Forks', () => {
     expectError(await putFork(applicationId, 'resume', 'Late', 1), 409, ApplicationSent);
     expectError(await request('DELETE', forkUrl(applicationId, 'resume')), 409, ApplicationSent);
     expectError(await tailor(applicationId, 'cover-letter'), 409, ApplicationSent);
-    expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual(fork);
+    expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual({
+      ...fork,
+      sentAt: expect.any(String),
+    });
+  });
+});
+
+const send = async (applicationId: string, status = 'applied') => {
+  const res = await request('PATCH', `/api/applications/${applicationId}`, { status });
+
+  expect(res.statusCode).toBe(200);
+
+  return res.json<{ sentResumeId: string | null; sentCoverLetterId: string | null }>();
+};
+
+const forkOf = async (applicationId: string, kind: DocumentKind = 'resume') =>
+  (await request('GET', forkUrl(applicationId, kind))).json<ForkJson>();
+
+describe('sending an Application with Forks', () => {
+  it('records the Fork and marks it sent, and freezes the cover letter draft as today', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    const fork = await tailored(applicationId);
+    await putFork(applicationId, 'resume', 'For Acme', 1);
+
+    const sent = await send(applicationId);
+    const [letter] = await versionsOf(personaId, 'cover-letter');
+
+    expect(sent.sentResumeId).toBe(fork.id);
+    expect(sent.sentCoverLetterId).toBe(letter?.id);
+    expect((await forkOf(applicationId)).sentAt).toEqual(expect.any(String));
+    // Only the Version tailoring froze: the Fork's kind freezes nothing more.
+    expect(await versionsOf(personaId, 'resume')).toHaveLength(1);
+  });
+
+  it('records the Fork once when two sends race', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    const fork = await tailored(applicationId, 'cover-letter');
+
+    await Promise.all([send(applicationId), send(applicationId, 'interviewing')]);
+
+    const final = (await request('GET', `/api/applications/${applicationId}`)).json<{
+      sentCoverLetterId: string;
+    }>();
+
+    expect(final.sentCoverLetterId).toBe(fork.id);
+    expect((await forkOf(applicationId, 'cover-letter')).sentAt).toEqual(expect.any(String));
+  });
+
+  it('sends an edit made at once whole or refuses it, never changing a Fork it marked', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    const fork = await tailored(applicationId);
+
+    const [edit, sent] = await Promise.all([
+      putFork(applicationId, 'resume', 'Edited while sending', 1),
+      send(applicationId),
+    ]);
+
+    const final = await forkOf(applicationId);
+
+    expect(sent.sentResumeId).toBe(fork.id);
+    expect(final.sentAt).toEqual(expect.any(String));
+
+    if (edit.statusCode === 200) {
+      // Saved before the send took the Fork's lock: the send recorded the edited Fork.
+      expect(final).toMatchObject({ text: 'Edited while sending', revision: 2 });
+    } else {
+      // Waited for the send, then found the Fork marked (or the Application sent): unchanged.
+      expect(edit.statusCode).toBe(409);
+      expect(() =>
+        Schema.decodeUnknownSync(Schema.Union([ForkSent, ApplicationSent]))(edit.json()),
+      ).not.toThrow();
+      expect(final).toMatchObject({ text: 'My resume', revision: 1 });
+    }
+  });
+
+  it('keeps the Fork marked and recorded between sent statuses', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    const fork = await tailored(applicationId);
+    const sent = await send(applicationId);
+    const { sentAt } = await forkOf(applicationId);
+
+    for (const status of ['interviewing', 'offer', 'rejected']) {
+      expect(await send(applicationId, status)).toMatchObject({ sentResumeId: fork.id });
+    }
+
+    expect(sent.sentResumeId).toBe(fork.id);
+    expect((await forkOf(applicationId)).sentAt).toBe(sentAt);
+  });
+
+  it('unmarks the Forks and clears the record when it moves back to saved, so they can be edited', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    await tailored(applicationId);
+    await tailored(applicationId, 'cover-letter');
+    await send(applicationId);
+
+    expect(await send(applicationId, 'saved')).toMatchObject({
+      sentResumeId: null,
+      sentCoverLetterId: null,
+    });
+    expect((await forkOf(applicationId)).sentAt).toBeNull();
+    expect((await forkOf(applicationId, 'cover-letter')).sentAt).toBeNull();
+    expect((await putFork(applicationId, 'resume', 'Edited again', 1)).statusCode).toBe(200);
+  });
+});
+
+type DocumentsJson = (typeof ApplicationDocument.Encoded)[];
+
+const documentsOf = async (applicationId: string, as = cookie) => {
+  const res = await request('GET', `/api/applications/${applicationId}/documents`, undefined, as);
+
+  expect(res.statusCode).toBe(200);
+
+  const listed = res.json<DocumentsJson>();
+
+  expect(() => Schema.decodeSync(Schema.Array(ApplicationDocument))(listed)).not.toThrow();
+
+  return listed;
+};
+
+describe('what an Application sends', () => {
+  it('is none of each kind without a Persona, saved or sent', async () => {
+    const none = [
+      { kind: 'resume', source: 'none' },
+      { kind: 'cover-letter', source: 'none' },
+    ];
+
+    expect(await documentsOf(await createApplication())).toEqual(none);
+    expect(await documentsOf(await createApplication({ status: 'applied' }))).toEqual(none);
+  });
+
+  it('is a saved Application’s Fork, and the draft with the Version sending would record', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    const fork = await tailored(applicationId);
+
+    expect(await documentsOf(applicationId)).toEqual([
+      {
+        kind: 'resume',
+        source: 'fork',
+        fork: {
+          id: fork.id,
+          versionId: fork.versionId,
+          versionNumber: 1,
+          sentAt: null,
+          updatedAt: fork.updatedAt,
+        },
+      },
+      { kind: 'cover-letter', source: 'draft', personaId, versionNumber: 1, unchanged: false },
+    ]);
+  });
+
+  it('numbers the draft as the latest Version when it’s unchanged, else one more', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+
+    for (const label of ['v1', 'v2']) {
+      await write(personaId, 'cover-letter', `Letter ${label}`);
+      await request('POST', `${documentUrl(personaId, 'cover-letter')}/versions`, { label });
+    }
+
+    const coverLetter = async () => (await documentsOf(applicationId))[1];
+
+    expect(await coverLetter()).toMatchObject({ versionNumber: 2, unchanged: true });
+
+    await write(personaId, 'cover-letter', 'Letter v3');
+
+    expect(await coverLetter()).toMatchObject({ versionNumber: 3, unchanged: false });
+
+    // What sending records is what the entry said.
+    const sent = await send(applicationId);
+    const [latest] = await versionsOf(personaId, 'cover-letter');
+
+    expect(latest).toMatchObject({ id: sent.sentCoverLetterId, number: 3 });
+  });
+
+  it('is none for an empty draft', async () => {
+    const personaId = await createPersona();
+    await write(personaId, 'resume', 'Resume');
+    await write(personaId, 'cover-letter', 'Emptied');
+    await write(personaId, 'cover-letter', '');
+
+    expect((await documentsOf(await createApplication({ personaId })))[1]).toEqual({
+      kind: 'cover-letter',
+      source: 'none',
+    });
+  });
+
+  it('is a sent Application’s recorded Fork and Version, and none for what it recorded nothing of', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    const fork = await tailored(applicationId, 'cover-letter');
+    const sent = await send(applicationId);
+    const [resume] = await versionsOf(personaId, 'resume');
+    const { sentAt } = await forkOf(applicationId, 'cover-letter');
+
+    expect(resume?.id).toBe(sent.sentResumeId);
+
+    // Changed since: a sent Application shows what it recorded, not the draft.
+    await write(personaId, 'resume', 'Changed since');
+
+    expect(await documentsOf(applicationId)).toEqual([
+      { kind: 'resume', source: 'version', version: resume },
+      {
+        kind: 'cover-letter',
+        source: 'fork',
+        fork: {
+          id: fork.id,
+          versionId: fork.versionId,
+          versionNumber: 1,
+          sentAt,
+          updatedAt: expect.any(String),
+        },
+      },
+    ]);
+
+    const letterOnly = await createPersona('Letter only');
+    await write(letterOnly, 'cover-letter', 'Dear Globex');
+
+    expect(
+      (await documentsOf(await createApplication({ personaId: letterOnly, status: 'applied' })))[0],
+    ).toEqual({ kind: 'resume', source: 'none' });
   });
 });
 
@@ -504,6 +735,21 @@ describe('another user’s Application', () => {
     }
 
     expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual(fork);
+  });
+
+  it('is ApplicationNotFound for what it sends, as a missing one is', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    await tailored(applicationId);
+    const other = await signUp(t, 'other@example.com');
+
+    for (const id of [applicationId, MISSING_ID]) {
+      expectError(
+        await request('GET', `/api/applications/${id}/documents`, undefined, other.cookie),
+        404,
+        ApplicationNotFound,
+      );
+    }
   });
 
   it('is ApplicationNotFound when changing its Persona, before Forks are checked', async () => {

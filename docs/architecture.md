@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-02_
 
 ## 1. What the system does
 
@@ -76,7 +76,7 @@ flowchart TB
   subgraph api[apps/api/src]
     server[server.ts: the App<br/>assembles modules, owns pools,<br/>Sentry, observability] --> applications & personas & identity & email & support
     applications[modules/applications<br/>CRUD, Prep, Agenda,<br/>applications, rounds, prep_tasks] --> identity
-    applications -- "Skills.findOwned,<br/>Personas.findOwned,<br/>Documents.freezeForSend,<br/>Documents' Fork methods" --> personas
+    applications -- "Skills.findOwned,<br/>Personas.findOwned,<br/>Documents.freezeForSend,<br/>Documents' Fork methods,<br/>toSend, findSent" --> personas
     personas[modules/personas<br/>skill library, Personas and<br/>their Documents,<br/>exports Skills.findOwned,<br/>Personas.findOwned, Documents and<br/>PersonasServices,<br/>skills, personas, persona_skills,<br/>documents, document_versions,<br/>document_forks tables] --> identity
     personas --> platform
     support[modules/support<br/>problem reports, GitHub issues,<br/>user_reports] --> email
@@ -277,16 +277,22 @@ the `Documents` service (`documents.ts`), which checks the Persona through `Pers
 and so do their Versions. Freezing a draft is one function there, `freezeDraft(tx, personaId,
 kind, label)`, which takes a transaction and answers `null` for an empty draft, so a caller that
 freezes several Documents at once can skip the empty ones. `Documents.freezeForSend(userId,
-personaId)` is that caller: applications runs it when an Application is sent, before its own
-transaction (no transaction spans two modules), and it freezes the resume and the cover letter in
-one personas transaction, answering `{ resume, coverLetter }` Version ids, `null` for an empty one.
+personaId, applicationId)` is that caller: applications runs it when an Application is sent, before
+its own transaction (no transaction spans two modules), and in one personas transaction it marks
+the Application's Fork of each kind sent (`sent_at`) and freezes the draft for each kind without
+one, answering `{ resume, coverLetter }`: a Fork's id or a Version's, `null` for an empty draft.
 Forks ([ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)) are `Documents`
-methods too: `getFork`, `tailor`, `putFork`, `discardFork` and `hasForks` take the user, the
-Application's Persona and the Application's id (an opaque key personas files Forks under and never
-resolves, ADR-0044 rule 4) and ignore strays, Forks of another Persona than the one passed;
-`deleteForks(userId, applicationId)` deletes them all, strays included. `tailor` calls
-`freezeDraft` and creates the Fork in one personas transaction, replacing a stray of that kind.
-Applications checks the Application (the user's, saved, with a Persona) before calling any of them.
+methods too: `getFork`, `tailor`, `putFork`, `discardFork`, `hasForks` and `toSend` take the user,
+the Application's Persona and the Application's id (an opaque key personas files Forks under and
+never resolves, ADR-0044 rule 4) and ignore strays, Forks of another Persona than the one passed;
+`deleteForks(userId, applicationId)` deletes them all, strays included, and
+`unmarkSent(userId, applicationId)` clears their `sent_at`. `tailor` calls `freezeDraft` and
+creates the Fork in one personas transaction, replacing a stray of that kind. `putFork` and
+`discardFork` refuse a Fork marked sent (`ForkSent`). `toSend` answers what a saved Application
+would send, the draft's would-be Version number decided by the same rule as `freezeDraft`
+(`frozenAs`), and `findSent(userId, id)` resolves a sent Application's recorded id, a Fork's or a
+Version's. Applications checks the Application (the user's, saved, with a Persona) before calling
+any of them.
 
 **Identity** gives the App one layer, `IdentityLive`: its endpoint (`/api/auth-config`), the
 `Authorization` middleware every protected group relies on, and Better Auth's `/api/auth/*`
@@ -408,8 +414,8 @@ erDiagram
     application_status status "NOT NULL DEFAULT 'applied'"
     timestamptz applied_at "when it was sent; null while saved; DEFAULT now()"
     uuid persona_id "nullable, a Persona's id, no FK"
-    uuid sent_resume_id "nullable, a Version's id, no FK"
-    uuid sent_cover_letter_id "nullable, a Version's id, no FK"
+    uuid sent_resume_id "nullable, a Version's or a Fork's id, no FK"
+    uuid sent_cover_letter_id "nullable, a Version's or a Fork's id, no FK"
     timestamptz created_at
     timestamptz updated_at "bumped on every update"
   }
@@ -524,12 +530,15 @@ erDiagram
 - `persona_id` names the Persona an Application is made as, one of personas' `personas`, by a plain
   id with no foreign key ([ADR-0044](adr/0044-links-between-modules.md)), checked through
   `Personas.findOwned` before it's stored. Nullable: none, and every Application from before it.
-- `sent_resume_id` and `sent_cover_letter_id` name the Versions of its Persona's resume and cover
-  letter an Application was sent with, personas' `document_versions`, by plain ids with no foreign
-  key (ADR-0044). Set through `Documents.freezeForSend` by the create or update that sends it
-  (any status but `saved`, where `applied_at` is set), only if the row is still `saved` when the
-  update's transaction reads it; kept while it moves between sent statuses or changes Persona;
-  cleared when it moves back to `saved`. Null for an empty Document, no Persona, and every
+- `sent_resume_id` and `sent_cover_letter_id` name the resume and cover letter an Application was
+  sent with: its Fork of that kind (personas' `document_forks`) or, without one, the Version of its
+  Persona's Document (`document_versions`), by plain ids with no foreign key (ADR-0044); one column
+  holds either, and only personas tells which
+  ([ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)). Set through
+  `Documents.freezeForSend` by the create or update that sends it (any status but `saved`, where
+  `applied_at` is set), only if the row is still `saved` when the update's transaction reads it;
+  kept while it moves between sent statuses or changes Persona; cleared when it moves back to
+  `saved`, after personas unmarks its Forks. Null for an empty Document, no Persona, and every
   Application sent before them (not backfilled).
 - Index `applications_user_id_updated_at_idx (user_id, updated_at DESC)` serves the only list
   query: one user's applications, newest first.
@@ -614,8 +623,11 @@ erDiagram
   `document_forks_application_id_kind_key` keeps one per Application and kind, so two tailorings at
   once create one. `revision` counts saves as a draft's does (`document_forks_revision_check`),
   and `document_forks_text_check` holds the 50,000-character limit. `sent_at` is null until it's
-  sent with its Application. A Fork whose Persona isn't its Application's (a Persona change racing
-  a tailoring) is a stray: lookups ignore it, and tailoring that kind replaces it.
+  sent with its Application, set by `freezeForSend` and cleared when the Application moves back to
+  `saved`; while it's set, the Fork can't be edited or discarded (`ForkSent`), and marking doesn't
+  move `updated_at`, the time of its last save. A Fork whose Persona isn't its Application's (a
+  Persona change racing a tailoring) is a stray: lookups ignore it, sending neither marks nor
+  records it, and tailoring that kind replaces it.
 - `user_reports` holds problem reports ([ADR-0038](adr/0038-user-problem-reports.md)). Its
   `user_id` has no foreign key (a module queries only its own tables, and a report outlives the
   account). The description and reply email never leave the database except in the owner's
@@ -653,10 +665,11 @@ are rejected at the API rather than left to React and the CSP.
 | POST     | `/api/applications`                                        | session                   | 201               | 400, 401, 404 (`PersonaNotFound`), 409 (`PersonaArchived`)                                                                                                    |
 | PATCH    | `/api/applications/:id`                                    | session                   | 200               | 400 (body, e.g. an unknown `timeZone`, or id), 401, 404 (also `PersonaNotFound`), 409 (`PersonaArchived`; `ApplicationHasForks`: a Persona change with Forks) |
 | DELETE   | `/api/applications/:id`                                    | session                   | 204               | 400 (malformed id), 401, 404 (then its Forks are deleted)                                                                                                     |
+| GET      | `/api/applications/:id/documents`                          | session                   | 200 (per kind)    | 400 (malformed id), 401, 404 (`ApplicationNotFound`)                                                                                                          |
 | POST     | `/api/applications/:id/documents/:kind/fork`               | session                   | 201 (the Fork)    | 400 (params), 401, 404 (`ApplicationNotFound`), 409 (`ApplicationSent`, `ApplicationHasNoPersona`, `DocumentEmpty`) (one it has: answered unchanged)          |
 | GET      | `/api/applications/:id/documents/:kind/fork`               | session                   | 200 (the Fork)    | 400 (params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`)                                                                                                |
-| PUT      | `/api/applications/:id/documents/:kind/fork`               | session                   | 200 (the Fork)    | 400 (body: as a Document's; or params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`), 409 (`ApplicationSent`, `DraftChanged`)                             |
-| DELETE   | `/api/applications/:id/documents/:kind/fork`               | session                   | 204               | 400 (params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`), 409 (`ApplicationSent`)                                                                       |
+| PUT      | `/api/applications/:id/documents/:kind/fork`               | session                   | 200 (the Fork)    | 400 (body: as a Document's; or params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`), 409 (`ApplicationSent`, `ForkSent`, `DraftChanged`)                 |
+| DELETE   | `/api/applications/:id/documents/:kind/fork`               | session                   | 204               | 400 (params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`), 409 (`ApplicationSent`, `ForkSent`)                                                           |
 | GET      | `/api/applications/:id/rounds`                             | session                   | 200               | 400 (malformed id), 401, 404 (application unknown or not yours)                                                                                               |
 | POST     | `/api/applications/:id/rounds`                             | session                   | 201               | 400 (body, e.g. an unknown interview type or `timeZone`, or id), 401, 404                                                                                     |
 | PUT      | `/api/applications/:id/rounds/:roundId/schedule`           | session                   | 200 (the Round)   | 400 (body: a start and a due date, a duration without a start or outside 5–480; or id), 401, 404 (`RoundNotFound`)                                            |
@@ -743,12 +756,27 @@ the signed-in user before the write's transaction: another user's, or a missing 
 from the one stored: newly picking an archived Persona is a 409 `PersonaArchived`, while an
 Application keeps one archived since, updated without `personaId` or with the same one.
 
-It also carries `sentResumeId` and `sentCoverLetterId`: the Versions of its Persona's Documents it
-was sent with (null while saved, for an empty Document, with no Persona, and from a server before
-the fields). The request that sends it, a create or a `PATCH` out of `saved`, freezes the Persona's
-Documents (the one it picks, or the one it has) through personas' `Documents.freezeForSend` before
-its own transaction, which records them only if the row is still `saved`: of two sends at once,
-the first records its Versions and the other's stay, unused. Moving back to `saved` clears both.
+It also carries `sentResumeId` and `sentCoverLetterId`: the Fork or the Version of its Persona's
+Document of each kind it was sent with (null while saved, for an empty Document, with no Persona,
+and from a server before the fields). The request that sends it, a create or a `PATCH` out of
+`saved`, asks personas' `Documents.freezeForSend` first, for the Persona it picks or the one it
+has: it marks the Application's Forks sent and freezes the draft of each kind without one. Then
+its own transaction records the ids, only if the row is still `saved`: of two sends at once, the
+first records its ids and the other's Versions stay, unused. Moving back to `saved` asks personas
+to unmark its Forks first (`unmarkSent`, only if it reads as sent), then clears both ids. Each
+direction writes personas first, so a retry finishes one that failed in between (ADR-0092): a send
+that failed leaves Forks marked sent on a saved Application (`ForkSent` to edit; sending again
+records them), and a move back that failed leaves unmarked Forks on a sent one (`ApplicationSent`
+to edit; moving back again clears the record).
+
+`GET /api/applications/:id/documents` says what an Application sends, or sent, one
+`ApplicationDocument` per kind in `DOCUMENT_KINDS` order, told apart by `source`: `fork` (a saved
+Application's Fork or the one a sent one recorded, with the number of its Version), `version` (the
+Version a sent one recorded), `draft` (a saved Application's Persona's non-empty draft with no Fork
+of that kind, with `versionNumber`, the Version sending would record, and `unchanged`, whether
+that's the latest Version reused; no text) or `none`. A saved Application's come from personas'
+`Documents.toSend`, a sent one's from `Documents.findSent` for each recorded id: applications never
+reads personas' tables.
 
 A saved Application with a Persona can have a Fork of each kind (`GLOSSARY.md`,
 [ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md)), at
@@ -761,10 +789,11 @@ way, so the web app autosaves a Fork as it does a draft; `DELETE` discards it, a
 stays. Applications checks the Application first (another user's or a missing one is
 `ApplicationNotFound`, and personas is never asked): tailoring, editing and discarding need it
 `saved` (`ApplicationSent`), tailoring needs a Persona (`ApplicationHasNoPersona`), and with no
-Persona there's no Fork to find (`ForkNotFound`). An Application with Forks can't change or clear
-its Persona (`ApplicationHasForks`), checked before the update's transaction; deleting an
-Application deletes its row first, then asks personas to delete its Forks. Sending ignores Forks
-for now: it freezes the draft as before.
+Persona there's no Fork to find (`ForkNotFound`). Personas then refuses an edit or a discard of a
+Fork marked sent (`ForkSent`). An Application with Forks can't change or clear its Persona
+(`ApplicationHasForks`), checked before the update's transaction; deleting an Application deletes
+its row first, then asks personas to delete its Forks. Sending records the Fork of each kind that
+has one, as above.
 
 ## 6. Request flows
 

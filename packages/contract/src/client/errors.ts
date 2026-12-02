@@ -17,6 +17,7 @@ import {
   DocumentEmpty,
   DraftChanged,
   ForkNotFound,
+  ForkSent,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
   MAX_SKILLS,
@@ -84,6 +85,8 @@ const isDocumentEmpty = Schema.is(DocumentEmpty);
 const isVersionNotFound = Schema.is(VersionNotFound);
 
 const isForkNotFound = Schema.is(ForkNotFound);
+
+const isForkSent = Schema.is(ForkSent);
 
 // Support
 const isReportRateLimited = Schema.is(ReportRateLimited);
@@ -187,6 +190,13 @@ export function toApiError(cause: unknown): ApiError {
 
   if (isForkNotFound(cause)) {
     return new ApiError('That tailored document no longer exists.', { cause });
+  }
+
+  if (isForkSent(cause)) {
+    return new ApiError(
+      'This tailored document was sent with the application, so it can no longer change.',
+      { cause },
+    );
   }
 
   if (isReportRateLimited(cause)) {

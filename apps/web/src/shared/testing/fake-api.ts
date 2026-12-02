@@ -25,6 +25,7 @@ import {
   ApplicationSent,
   Authorization,
   CurrentUser,
+  DOCUMENT_KINDS,
   DocumentEmpty,
   DraftChanged,
   ForkNotFound,
@@ -50,6 +51,7 @@ import {
   type AddPersonaSkill,
   type AgendaQuery,
   type Application,
+  type ApplicationDocument,
   type ApplicationStatus,
   type AuthProvider,
   type CreateApplication,
@@ -168,6 +170,7 @@ export interface Received {
   'applications.create': CreateApplication;
   'applications.update': UpdateApplication;
   'applications.delete': Params;
+  'applications.listDocuments': Params;
   'applications.tailorFork': DocumentParams;
   'applications.getFork': DocumentParams;
   'applications.putFork': PutDocument;
@@ -524,6 +527,80 @@ export function createFakeApi() {
               forks = forks.filter((f) => f.applicationId !== params.id);
 
               return Effect.void;
+            }),
+          ),
+
+        // Like the API: a saved Application's Fork, or its Persona's draft with the number freezing
+        // it would give, or none; a sent one's recorded Fork or Version, or none.
+        listDocuments: ({ params }) =>
+          answer(
+            'applications.listDocuments',
+            params,
+            Effect.gen(function* () {
+              const existing = findApplication(params.id);
+
+              if (!existing) return yield* notFound();
+
+              return DOCUMENT_KINDS.map((kind): ApplicationDocument => {
+                const recordedId =
+                  kind === 'resume' ? existing.sentResumeId : existing.sentCoverLetterId;
+
+                const fork =
+                  existing.status === 'saved'
+                    ? findFork(params.id, kind)
+                    : forks.find((f) => f.id === recordedId);
+
+                if (fork) {
+                  const number = versions.find((v) => v.id === fork.versionId)?.number ?? 1;
+
+                  return {
+                    kind,
+                    source: 'fork',
+                    fork: {
+                      id: fork.id,
+                      versionId: fork.versionId,
+                      versionNumber: number,
+                      sentAt: fork.sentAt,
+                      updatedAt: fork.updatedAt,
+                    },
+                  };
+                }
+
+                if (existing.status !== 'saved') {
+                  const sent = versions.find((v) => v.id === recordedId);
+
+                  if (!sent) return { kind, source: 'none' };
+
+                  const { text: _text, ...version } = sent;
+
+                  return { kind, source: 'version', version };
+                }
+
+                const personaId = existing.personaId;
+                const draft = documents.find((d) => d.personaId === personaId && d.kind === kind);
+
+                if (personaId === null || !draft || draft.text === '') {
+                  return { kind, source: 'none' };
+                }
+
+                const [latest] = versionsOf({ id: personaId, kind });
+
+                return latest && latest.text === draft.text
+                  ? {
+                      kind,
+                      source: 'draft',
+                      personaId,
+                      versionNumber: latest.number,
+                      unchanged: true,
+                    }
+                  : {
+                      kind,
+                      source: 'draft',
+                      personaId,
+                      versionNumber: (latest?.number ?? 0) + 1,
+                      unchanged: false,
+                    };
+              });
             }),
           ),
 

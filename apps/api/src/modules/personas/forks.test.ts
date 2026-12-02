@@ -6,7 +6,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { Schema } from 'effect';
-import { ForkNotFound, MAX_DOCUMENT_TEXT, type DocumentKind } from '@roundtable/contract';
+import {
+  ApplicationSent,
+  ForkNotFound,
+  ForkSent,
+  MAX_DOCUMENT_TEXT,
+  type DocumentKind,
+} from '@roundtable/contract';
 import { setupTestApp, signUp, type Json } from '#test/helpers';
 import { documentForks } from './schema.js';
 
@@ -243,6 +249,167 @@ describe('a stray', () => {
 
     expect((await request('POST', forkUrl(applicationId, 'resume'))).statusCode).toBe(409);
     expect(await storedForks(applicationId)).toEqual([expect.objectContaining({ id: stray?.id })]);
+  });
+});
+
+describe('a stray, when sending', () => {
+  it('is neither marked nor recorded: the Persona’s draft is frozen instead', async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+    const stray = await leaveStray(applicationId, former);
+
+    const res = await request('PATCH', `/api/applications/${applicationId}`, {
+      status: 'applied',
+    });
+
+    expect(res.statusCode).toBe(200);
+
+    const { sentResumeId } = res.json<{ sentResumeId: string }>();
+    const version = await request('GET', `/api/versions/${sentResumeId}`);
+
+    expect(version.json()).toMatchObject({ personaId: current, text: "Current's resume" });
+    expect(await storedForks(applicationId)).toEqual([
+      expect.objectContaining({ id: stray?.id, sentAt: null }),
+    ]);
+  });
+
+  it('isn’t listed in what the Application sends', async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+    await leaveStray(applicationId, former);
+
+    const res = await request('GET', `/api/applications/${applicationId}/documents`);
+
+    expect(res.json<unknown[]>()[0]).toEqual({
+      kind: 'resume',
+      source: 'draft',
+      personaId: current,
+      versionNumber: 1,
+      unchanged: false,
+    });
+  });
+});
+
+/** Marks the Application's Forks sent directly, as a send that failed after personas would. */
+const markSent = (applicationId: string, sentAt: Date | null) =>
+  t.db.update(documentForks).set({ sentAt }).where(eq(documentForks.applicationId, applicationId));
+
+const expectError = (
+  res: Awaited<ReturnType<typeof request>>,
+  status: number,
+  error: typeof ForkSent | typeof ApplicationSent,
+) => {
+  expect(res.statusCode).toBe(status);
+  expect(() => Schema.decodeUnknownSync(error)(res.json())).not.toThrow();
+};
+
+describe('a send that failed after personas marked the Forks (ADR-0092)', () => {
+  it('leaves them ForkSent to edit or discard on the saved Application, unchanged', async () => {
+    const personaId = await personaWithResume('Backend');
+    const applicationId = await createApplication(personaId);
+    await tailored(applicationId);
+    await markSent(applicationId, new Date('2026-12-01T00:00:00Z'));
+
+    expectError(
+      await request('PUT', forkUrl(applicationId, 'resume'), { text: 'Late', revision: 1 }),
+      409,
+      ForkSent,
+    );
+    expectError(await request('DELETE', forkUrl(applicationId, 'resume')), 409, ForkSent);
+    expect(await storedForks(applicationId)).toEqual([
+      expect.objectContaining({ text: "Backend's resume", revision: 1 }),
+    ]);
+  });
+
+  it('is finished by sending again, which records the Fork and keeps when it was marked', async () => {
+    const personaId = await personaWithResume('Backend');
+    const applicationId = await createApplication(personaId);
+    const fork = await tailored(applicationId);
+    const markedAt = new Date('2026-12-01T00:00:00Z');
+    await markSent(applicationId, markedAt);
+
+    const res = await request('PATCH', `/api/applications/${applicationId}`, {
+      status: 'applied',
+    });
+
+    expect(res.json()).toMatchObject({ status: 'applied', sentResumeId: fork.id });
+    expect(await storedForks(applicationId)).toEqual([
+      expect.objectContaining({ id: fork.id, sentAt: markedAt }),
+    ]);
+  });
+
+  it('isn’t undone by a move to saved on the Application that reads as saved', async () => {
+    const personaId = await personaWithResume('Backend');
+    const applicationId = await createApplication(personaId);
+    await tailored(applicationId);
+    const markedAt = new Date('2026-12-01T00:00:00Z');
+    await markSent(applicationId, markedAt);
+
+    const res = await request('PATCH', `/api/applications/${applicationId}`, { status: 'saved' });
+
+    expect(res.statusCode).toBe(200);
+    expect(await storedForks(applicationId)).toEqual([
+      expect.objectContaining({ sentAt: markedAt }),
+    ]);
+  });
+});
+
+describe('a move back to saved that failed after personas unmarked the Forks (ADR-0092)', () => {
+  it('leaves them ApplicationSent to edit, and moving back to saved again finishes it', async () => {
+    const personaId = await personaWithResume('Backend');
+    const applicationId = await createApplication(personaId);
+    const fork = await tailored(applicationId);
+
+    const sent = await request('PATCH', `/api/applications/${applicationId}`, {
+      status: 'applied',
+    });
+
+    expect(sent.json()).toMatchObject({ sentResumeId: fork.id });
+
+    await markSent(applicationId, null);
+
+    expectError(
+      await request('PUT', forkUrl(applicationId, 'resume'), { text: 'Late', revision: 1 }),
+      409,
+      ApplicationSent,
+    );
+
+    const saved = await request('PATCH', `/api/applications/${applicationId}`, {
+      status: 'saved',
+    });
+
+    expect(saved.json()).toMatchObject({ sentResumeId: null, sentCoverLetterId: null });
+    expect(await storedForks(applicationId)).toEqual([expect.objectContaining({ sentAt: null })]);
+    expect(
+      (await request('PUT', forkUrl(applicationId, 'resume'), { text: 'Edited', revision: 1 }))
+        .statusCode,
+    ).toBe(200);
+  });
+});
+
+describe('another user’s sent Application', () => {
+  it('is a 404 to move back to saved, and its Forks stay marked', async () => {
+    const other = await signUp(t, 'other@example.com');
+    const theirPersona = await personaWithResume('Theirs', other.cookie);
+    const theirs = await createApplication(theirPersona, other.cookie);
+    await tailored(theirs, other.cookie);
+
+    const sent = await request(
+      'PATCH',
+      `/api/applications/${theirs}`,
+      { status: 'applied' },
+      other.cookie,
+    );
+
+    expect(sent.statusCode).toBe(200);
+    expect(
+      (await request('PATCH', `/api/applications/${theirs}`, { status: 'saved' })).statusCode,
+    ).toBe(404);
+    expect(await storedForks(theirs)).toEqual([
+      expect.objectContaining({ sentAt: expect.any(Date) }),
+    ]);
   });
 });
 
