@@ -126,11 +126,14 @@ stop() {
   listing=$(awk -F'\t' -v since="$hour_since" '$1 >= since { printf "- `%s` at %s\n", $2, $1 }' <<<"$runs")
   "$GH" label create factory-stopped -R "$repo" --color B60205 \
     --description "The factory started too many Executor runs; close to start it again (ADR-0093)" >/dev/null 2>&1 || true
+  # Without the issue nothing latches the stop, and the factory would start again quietly once the
+  # runs age out: hand this Work item over instead, so the Owner is still told.
   "$GH" issue create -R "$repo" --label factory-stopped --title "The factory stopped: $1" --body "$(owner_mention), the factory's guards stopped the factory: $1. Nothing starts while this issue is open; close it to start the factory again, and its counts start again from then. If this was real work, raise the limits in \`.github/factory/limits.sh\` (ADR-0093).
 
 The Executor runs of the last 60 minutes:
 
-$listing" >/dev/null || true
+$listing" >/dev/null ||
+    refuse "the guards stopped the factory ($1), but GitHub couldn't open the \`factory-stopped\` issue that keeps it stopped, so nothing holds the stop: open one by hand (ADR-0093)"
   exit 1
 }
 
@@ -160,10 +163,29 @@ item_limits() {
 
 labels_of() { "$GH" issue view "$1" -R "$repo" --json labels --jq '[.labels[].name] | join(" ")'; }
 
+# The latest open pull request on a branch the factory names for Work item <n>: a Ticket's
+# `claude/issue-<n>-…`, or a Spec's Batch, `batch/<n>`, in this repository (tools/conductor/gather.ts).
+branch_pr() {
+  "$GH" api "repos/$repo/pulls?state=open&per_page=100" --paginate \
+    --jq ".[] | select(.head.repo.full_name == \"$repo\" and (.head.ref == \"batch/$1\" or (.head.ref | startswith(\"claude/issue-$1-\")))) | .number" |
+    sort -n | tail -1
+}
+
+# Counts from the later hand-back of the Work item and of pull request <pr>, as the Conductor does.
+add_pr_hand_back() {
+  local back
+  [ -n "$1" ] && [ "$1" != "$item" ] || return 0
+  back=$(handed_back_at "$1") ||
+    refuse "GitHub couldn't say when pull request #$1 was last handed back, so its run limits can't be counted"
+  handed_back=$(later "$handed_back" "$back")
+}
+
 # The batch merger's steps: it reads its gates itself (batch-merge.sh).
 case "$kind" in
   batch-*)
     [ -z "$attempt" ] || refuse "a $kind Executor isn't an Attempt"
+    batch_pr=$(branch_pr "$item") || refuse "GitHub couldn't list the open pull requests"
+    add_pr_hand_back "$batch_pr"
     item_limits
     case " $(labels_of "$item") " in *" needs-human "*) skip "it's waiting for the Owner (\`needs-human\`)" ;; esac
     output ok=true
@@ -202,17 +224,11 @@ else
     }' --jq '[.data.repository.issue.closedByPullRequestsReferences.nodes[].number] | max // empty') ||
     refuse "GitHub couldn't say which pull request closes it"
   if [ -z "$pr" ]; then
-    pr=$("$GH" api "repos/$repo/pulls?state=open&per_page=100" --paginate \
-      --jq ".[] | select(.head.repo.full_name == \"$repo\" and (.head.ref | startswith(\"claude/issue-$item-\"))) | .number" |
-      sort -n | tail -1) || refuse "GitHub couldn't list the open pull requests"
+    pr=$(branch_pr "$item") || refuse "GitHub couldn't list the open pull requests"
   fi
-  [ -n "$pr" ] || refuse "no open pull request closes it, and none is on a \`claude/issue-$item-\` branch"
+  [ -n "$pr" ] || refuse "no open pull request closes it, and none is on a \`claude/issue-$item-\` or \`batch/$item\` branch"
 fi
-if [ "$pr" != "$item" ]; then
-  pr_handed_back=$(handed_back_at "$pr") ||
-    refuse "GitHub couldn't say when pull request #$pr was last handed back, so its run limits can't be counted"
-  handed_back=$(later "$handed_back" "$pr_handed_back")
-fi
+add_pr_hand_back "$pr"
 item_limits
 
 info=$("$GH" pr view "$pr" -R "$repo" --json state,headRefOid,headRefName,isCrossRepository,labels) ||

@@ -14,6 +14,8 @@ fake_gh <<'ROUTES'
   "api repos/o/r/issues?labels=factory-stopped&state=open"*) answer stopped-since.json ;;
   "api repos/o/r/issues?labels=factory-stopped"*) answer stops.json ;;
   "api repos/o/r/issues/9/events"*) answer events-9.json ;;
+  "api repos/o/r/issues/12/events"*) answer events-12.json ;;
+  "issue create "*) if [ -e "$GH_FIXTURES/create-fails" ]; then refuse; else record; fi ;;
   "api repos/o/r/issues/"*"/events"*) answer events.json ;;
   "api repos/o/r/pulls/9 "*) answer pull.json ;;
   "api repos/o/r/pulls?"*) answer open.json ;;
@@ -79,6 +81,8 @@ reset() {
   echo '[]' >"$work/stopped-since.json"
   echo '[]' >"$work/events.json"
   echo '[]' >"$work/events-9.json"
+  echo '[]' >"$work/events-12.json"
+  rm -f "$work/create-fails"
   rm -f "$work/pull.json"
   for f in calls attempt-calls dispatch-calls out; do : >"$work/$f"; done
 }
@@ -205,6 +209,12 @@ many 26 'review #7 0123456' | runs
 echo '[{"number": 78, "state": "open", "closed_at": null}]' >"$work/stopped-since.json"
 out=$(guard build 5 '' 1)
 expect "past the limit, a stop another guard has just opened is left as the only one, and nothing fails" "0  no" "$(status) $out $(yes_no stopped)"
+reset
+many 26 'review #7 0123456' | runs
+touch "$work/create-fails"
+guard build 5 '' 1 >/dev/null
+expect "a stop whose issue can't be opened hands the Work item over instead" "1 yes" "$(status) $(yes_no handed_over)"
+expect_in "saying the stop isn't held" "$(cat "$work/calls")" "couldn't open the \`factory-stopped\` issue"
 reset
 many 26 '@70 review #7 0123456' | runs
 expect_in "runs older than 60 minutes don't count toward the hour" "$(guard build 5 '' 1)" ok=true
@@ -367,5 +377,23 @@ reset
 many 21 'batch-update #5 0123456' | runs
 guard batch-update 5 "$head" '' >/dev/null
 expect "the batch merger's runs count toward the limits" 1 "$(status)"
+
+reset
+echo '[{"number": 12, "head": {"ref": "batch/50", "repo": {"full_name": "o/r"}}}]' >"$work/open.json"
+many 21 '@30 batch-update #50 0123456' | runs
+handed_back 10 12
+guard batch-update 50 "$head" '' >/dev/null
+expect "a hand-back on the Batch pull request restarts the Spec's counts" 0 "$(status)"
+reset
+echo '[{"number": 9, "head": {"ref": "claude/issue-5-x", "repo": {"full_name": "o/r"}}}]' >"$work/open.json"
+many 21 '@30 batch-merge #5 0123456' | runs
+handed_back 10 9
+guard batch-merge 5 "$head" '' >/dev/null
+expect "and one on a Ticket's pull request into its Batch restarts the Ticket's" 0 "$(status)"
+reset
+echo '[{"number": 12, "head": {"ref": "batch/50", "repo": {"full_name": "o/r"}}}]' >"$work/open.json"
+rm "$work/events-12.json"
+guard batch-update 50 "$head" '' >/dev/null
+expect "a Batch pull request's hand-back time it can't read fails the run" 1 "$(status)"
 
 finish "executor-guard.sh: all checks passed"

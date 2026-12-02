@@ -824,8 +824,86 @@ describe('Executor runs', () => {
   });
 
   test("the runs started before `at`: this Work item's in 24 hours, and all in 60 minutes and 24 hours", () => {
-    assert.deepEqual(runsAt(45).started, { item: 2, hour: 3, day: 3 });
-    assert.deepEqual(runsAt(-5).started, { item: 1, hour: 0, day: 1 });
+    assert.deepEqual(runsAt(45).started, {
+      item: 2,
+      hour: 3,
+      day: 3,
+      repeat: { name: 'ci-fix #10 abcdef0', count: 1 },
+    });
+    assert.deepEqual(runsAt(-5).started, {
+      item: 1,
+      hour: 0,
+      day: 1,
+      repeat: { name: 'rework #10 abcdef0', count: 1 },
+    });
+  });
+
+  const repeated = with_({
+    runs: [
+      run('review #10 abcdef0', 10, 'completed', 11),
+      run('review #10 abcdef0', 20, 'completed', 21),
+      run('ci-fix #10 abcdef0', 30, 'completed', 31),
+      run('build #10 -', 31, 'completed', 32),
+      run('build #10 -', 32, 'completed', 33),
+      run('mention #10 abcdef0', 33, 'completed', 34),
+      run('mention #10 abcdef0', 34, 'completed', 35),
+      run('mention #10 abcdef0', 35, 'completed', 36),
+    ],
+  });
+
+  test('its most repeated step on one commit, leaving out builds and mentions, as the guard does', () => {
+    assert.deepEqual(known(observe(repeated, at(40)).runs).started.repeat, {
+      name: 'review #10 abcdef0',
+      count: 2,
+    });
+    assert.equal(known(observe(with_({}), at(40)).runs).started.repeat, null);
+  });
+
+  test("the Work item's counts restart when it was last handed back, the Ticket or its pull request", () => {
+    const back = (timeline: Json[]): Json => ({
+      number: 11,
+      createdAt: time(0),
+      author: { login: 'claude' },
+      mergeable: 'MERGEABLE',
+      mergeCommit: null,
+      commits: [],
+      timeline,
+    });
+
+    const onTicket = {
+      ...repeated,
+      ticket: ticket({
+        timeline: [
+          labeled(0, 'ready', 'o'),
+          labeled(14, 'needs-human', 'x'),
+          unlabeled(15, 'needs-human', 'o'),
+        ],
+      }),
+    };
+
+    const onPullRequest = {
+      ...repeated,
+      pullRequest: back([labeled(24, 'needs-human', 'x'), unlabeled(25, 'needs-human', 'o')]),
+    };
+
+    assert.deepEqual(known(observe(onTicket, at(40)).runs).started.item, 7);
+    assert.deepEqual(known(observe(onTicket, at(40)).runs).started.repeat?.count, 1);
+    assert.deepEqual(known(observe(onPullRequest, at(40)).runs).started.item, 6);
+    assert.deepEqual(known(observe(onPullRequest, at(40)).runs).started.repeat, {
+      name: 'ci-fix #10 abcdef0',
+      count: 1,
+    });
+  });
+
+  test("the factory's counts restart when the last stop ended", () => {
+    const stopped = {
+      ...repeated,
+      stops: [{ number: 77, created_at: time(5), closed_at: time(25) }],
+    };
+
+    const { hour, day, item } = known(observe(stopped, at(40)).runs).started;
+
+    assert.deepEqual({ hour, day, item }, { hour: 6, day: 6, item: 8 });
   });
 
   test("those finished by `at` are this Work item's, of the last 24 hours, with when each was asked for", () => {

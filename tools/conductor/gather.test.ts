@@ -960,7 +960,7 @@ test('what gather reads, observe reads', async () => {
     value: {
       active: [],
       finished: [{ name: 'build #10 -', kind: 'build', sha: null, createdAt: time(-60) }],
-      started: { item: 1, hour: 0, day: 1 },
+      started: { item: 1, hour: 0, day: 1, repeat: null },
     },
   });
   assert.deepEqual(state.main, { known: true, value: 'main2' });

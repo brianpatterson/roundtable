@@ -74,7 +74,7 @@ const blocker = (number: number, patch: Partial<BlockerState> = {}): BlockerStat
 const runs = (patch: Partial<RunsState> = {}): RunsState => ({
   active: [],
   finished: [],
-  started: { item: 0, hour: 0, day: 0 },
+  started: { item: 0, hour: 0, day: 0, repeat: null },
   ...patch,
 });
 
@@ -482,7 +482,7 @@ describe('two lanes (ADR-0080)', () => {
   });
 
   test('however many runs the factory has made, Mutation tickets still start: no share holds them back (ADR-0093)', () => {
-    const busy = known(runs({ started: { item: 0, hour: 20, day: 140 } }));
+    const busy = known(runs({ started: { item: 0, hour: 20, day: 140, repeat: null } }));
 
     const [mutationStarts, ownersStarts] = all([
       item({ number: 40, ticket: known(mutation()), runs: busy }),
@@ -896,7 +896,7 @@ describe('Executors, the run limits, the stop and mentions', () => {
       { item: policy.limits.item, hour: 0, day: 0 },
       { item: 0, hour: policy.limits.hour, day: 0 },
       { item: 0, hour: 0, day: policy.limits.day },
-    ]) {
+    ].map((counts) => ({ ...counts, repeat: null }))) {
       assert.equal(outcome(counted(started)), 'reviewing: start review');
     }
   });
