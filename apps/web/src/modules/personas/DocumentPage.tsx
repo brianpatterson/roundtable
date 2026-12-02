@@ -8,6 +8,7 @@ import {
   type Document,
   type DocumentKind,
   type Persona,
+  type VersionSummary,
 } from '@roundtable/contract';
 import {
   Alert,
@@ -19,6 +20,7 @@ import {
   useSnackbar,
 } from '../../design-system';
 import { api } from '../../shared/api';
+import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
 import { documentKindName } from './documents';
 import type { SaveStatus } from './draft';
@@ -229,6 +231,7 @@ function DocumentVersions({
 }) {
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
+  const navigate = useNavigate();
   const headingId = useId();
   const versions = useVersions(persona.id, kind);
   const queryKey = versionsQueryKey(persona.id, kind);
@@ -270,6 +273,22 @@ function DocumentVersions({
     meta: { errorSnackbar: true },
   });
 
+  // The history is newest first.
+  const latest = versions.data?.[0];
+
+  // Compare with the latest Version: the pending edit is saved first, so the Comparison shows
+  // what the editor holds. A failed save has said why already, and stays here.
+  const compare = useMutation({
+    mutationFn: async (version: VersionSummary) => {
+      if (!(await saveNow())) return;
+
+      await navigate({
+        to: '/personas/$personaId/documents/$kind/compare/$versionId',
+        params: { personaId: persona.id, kind, versionId: version.id },
+      });
+    },
+  });
+
   return (
     <section className={styles.versions} aria-labelledby={headingId}>
       <h3 id={headingId} className={styles.subheading}>
@@ -300,17 +319,31 @@ function DocumentVersions({
       ) : versions.data.length === 0 ? (
         <p>No versions yet.</p>
       ) : (
-        <ul className={styles.history} aria-labelledby={headingId}>
-          {versions.data.map((version) => (
-            <li key={version.id}>
-              <Link to="/versions/$versionId" params={{ versionId: version.id }}>
-                {[`v${version.number}`, version.label, version.createdAt.toLocaleDateString()]
-                  .filter((part) => part !== null)
-                  .join(' · ')}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className={styles.history} aria-labelledby={headingId}>
+            {versions.data.map((version) => (
+              <li key={version.id}>
+                <Link to="/versions/$versionId" params={{ versionId: version.id }}>
+                  {[`v${version.number}`, version.label, version.createdAt.toLocaleDateString()]
+                    .filter((part) => part !== null)
+                    .join(' · ')}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {latest && (
+            <p>
+              <Button
+                variant="outlined"
+                onClick={() => {
+                  if (!compare.isPending) compare.mutate(latest);
+                }}
+              >
+                Compare with v{latest.number}
+              </Button>
+            </p>
+          )}
+        </>
       )}
     </section>
   );

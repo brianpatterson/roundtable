@@ -9,6 +9,12 @@ export { Checkbox, type CheckboxProps } from './components/Checkbox/Checkbox';
 
 export { Chip, type ChipProps } from './components/Chip/Chip';
 
+export {
+  Comparison,
+  type ComparisonProps,
+  type ComparisonSide,
+} from './components/Comparison/Comparison';
+
 export { Dialog, type DialogProps } from './components/Dialog/Dialog';
 
 export { Link } from './components/Link/Link';

@@ -9,10 +9,12 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { AgendaPage, ApplicationPage, ApplicationsPage } from '../modules/applications';
 import {
   DocumentPage,
+  DraftComparisonPage,
   PersonaPage,
   PersonasPage,
   SkillsPage,
   VersionPage,
+  VersionsComparisonPage,
 } from '../modules/personas';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -100,6 +102,28 @@ const versionRoute = createRoute({
   },
 });
 
+// A Comparison of a Version with its Document's draft.
+const draftComparisonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/personas/$personaId/documents/$kind/compare/$versionId',
+  component: function DraftComparisonRoute() {
+    const { personaId, kind, versionId } = draftComparisonRoute.useParams();
+
+    return <DraftComparisonPage personaId={personaId} kind={kind} versionId={versionId} />;
+  },
+});
+
+// A Comparison of two Versions of one Document.
+const versionsComparisonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/versions/$versionId/compare/$otherId',
+  component: function VersionsComparisonRoute() {
+    const { versionId, otherId } = versionsComparisonRoute.useParams();
+
+    return <VersionsComparisonPage versionId={versionId} otherId={otherId} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   agendaRoute,
   applicationsRoute,
@@ -107,7 +131,9 @@ const routeTree = rootRoute.addChildren([
   personasRoute,
   personaRoute,
   documentRoute,
+  draftComparisonRoute,
   versionRoute,
+  versionsComparisonRoute,
   skillsRoute,
 ]);
 
