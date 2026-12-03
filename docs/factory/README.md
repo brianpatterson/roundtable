@@ -84,7 +84,8 @@ current state as a whole.
 - `.github/workflows/review-follow-up.yml` (no agent, `.github/factory/file-review-follow-up.sh`)
   files the minor findings a merged pull request's last review still lists as one
   `review-follow-up` issue, which the owner reads and labels `ready`
-  ([ADR-0101](../adr/0101-review-findings-get-fixed.md)).
+  ([ADR-0101](../adr/0101-review-findings-get-fixed.md)), all but those the reviewer marked
+  `(no ticket)` ([ADR-0106](../adr/0106-file-only-minor-findings-worth-a-ticket.md)).
 - Review, Rework and the sweeper set the `factory` commit status through
   `.github/factory/factory-status.sh`: pending while the factory works on a commit, success when
   it's the owner's turn ([ADR-0063](../adr/0063-factory-status-check.md)).

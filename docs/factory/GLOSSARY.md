@@ -50,7 +50,8 @@ workflows are what's true.
   Attempt, and pushing nothing just leaves the findings to the Owner, until the pull request
   merges and they become a Review follow-up.
 - **Nit**: a Review finding that is optional. Nothing fixes or files it on its own; a **minor**
-  finding is a change the reviewer asks for, and is always followed up.
+  finding is a change the reviewer asks for, fixed before the merge where it can be, and filed
+  after unless the reviewer marked it `(no ticket)` (ADR-0106).
 - **Mutation ticket**: a tests-only Ticket the nightly mutation run files and approves itself,
   for one file whose mutants no test kills. Built in its own lane, beside the Owner's Tickets; its
   pull request merges itself when it changes only test files (ADR-0080), and removes no test
@@ -68,7 +69,7 @@ workflows are what's true.
   findings) or **changes**. A pull request whose head has a ready Review is **reviewed**. Not an
   Approval.
 - **Review follow-up**: the issue the factory files when a pull request merges with minor
-  findings its last Review still lists (ADR-0101). Labeled `review-follow-up`, not `ready`: the
+  findings its last Review still lists (ADR-0101), except those marked `(no ticket)` (ADR-0106). Labeled `review-follow-up`, not `ready`: the
   Owner reads it and approves it, or closes it.
 - **Rework**: the implementer answering a changes Review on one of the factory's pull requests.
 - **Run limits**: what the Executors' guards allow before calling it a loop (ADR-0093): the same

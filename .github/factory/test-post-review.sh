@@ -121,6 +121,10 @@ post_result follow-ups "$(result 0 $'**Findings**\nNone.\n\n**Follow-ups**\n- **
 post_result nits "$(result 0 $'**Findings**\n1. **minor**: `a.ts:1` leaks a timer.\n2. **nit**: `b.ts:2` reads better as `count`.')" "$new"
 [ "$output" = $'verdict=ready\nminor=1' ] || fail "a nit isn't a minor finding: [$output]"
 
+# A minor finding marked (no ticket) still gets its passes before the merge (ADR-0106).
+post_result no-ticket "$(result 0 $'**Findings**\n1. **minor** (no ticket): `a.ts:1` pins a config.')" "$new"
+[ "$output" = $'verdict=ready\nminor=1' ] || fail "a no-ticket finding is still minor: [$output]"
+
 # On the owner's pull requests, a ready review with minor findings posts a short new comment for
 # Auto-fix (ADR-0101), numbered, up to three in a row (ADR-0104); the factory's get Rework's minor
 # pass instead.

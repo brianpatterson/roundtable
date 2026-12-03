@@ -47,8 +47,24 @@ case "$calls" in *"a.ts:1"* | *"c.ts:3"*) fail "blocking findings and nits aren'
 case "$calls" in *"--label ready"*) fail "the ticket waits for the owner's ready label: [$calls]" ;; esac
 expect_in "it names the commit" "$calls" "(commit 2222222)"
 
+case "$calls" in *"It also listed"*) fail "with nothing marked no ticket, the ticket mentions none: [$calls]" ;; esac
+
 run none '[]' "$(comment "$(review "$head" '1. **nit**: `c.ts:3` x.')")"
 expect "nits alone file nothing" 0 "$(created)"
+
+# ADR-0106: a minor finding marked (no ticket) is fixed before the merge like any, but not filed.
+run no-ticket '[]' "$(comment "$(review "$head" \
+  '1. **minor** (no ticket): `e.ts:5` pins a config nobody will change.' \
+  '   Add a type test.' \
+  '2. **minor**: `b.ts:2` leaks a timer.')")"
+expect "one ticket" 1 "$(created)"
+expect_in "the unmarked minor finding, renumbered" "$calls" $'1. **minor**: `b.ts:2` leaks a timer.'
+case "$calls" in *"e.ts:5"* | *"Add a type test"*) fail "a no-ticket finding and its continuation aren't filed: [$calls]" ;; esac
+expect_in "the ticket counts what it left out" "$calls" "It also listed 1 marked (no ticket)"
+
+run all-no-ticket '[]' "$(comment "$(review "$head" '1. **minor** (no ticket): `e.ts:5` x.' '2. **nit**: `c.ts:3` y.')")"
+expect "only no-ticket findings file nothing" 0 "$(created)"
+expect_in "it says why" "$out" "1 marked no ticket"
 
 run stale '[]' "$(comment "$(review 1111111aaaa '1. **minor**: `b.ts:2` x.')")"
 expect "a review of an earlier commit files nothing" 0 "$(created)"
