@@ -11,6 +11,7 @@ import {
 import { ApiError } from '@roundtable/contract/client';
 import { Alert, Button, Dialog, Select } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import styles from './Rounds.module.css';
 import {
   EMPTY_SCHEDULE,
@@ -65,6 +66,7 @@ export function Rounds({
   personaId: string | null;
 }) {
   const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const headingId = useId();
 
@@ -146,7 +148,7 @@ export function Rounds({
   };
 
   const save = () => {
-    const result = scheduleOf(draft);
+    const result = scheduleOf(draft, t);
 
     setEditError(result.ok ? undefined : result.error);
 
@@ -158,19 +160,19 @@ export function Rounds({
     }
   };
 
-  const editMessage = editError ?? reschedule.error?.message;
+  const editMessage = editError ?? (reschedule.error && errorText(reschedule.error));
 
   // Stryker disable next-line ArrayDeclaration: names are read only while rounds.data is set
   const names = rounds.data ? roundNames(rounds.data, t) : [];
 
   return (
     <section className={styles.rounds} aria-labelledby={headingId}>
-      <h3 id={headingId}>Rounds</h3>
-      {rounds.isPending && <p>Loading rounds…</p>}
-      {rounds.isError && <Alert tone="error">{rounds.error.message}</Alert>}
-      {rounds.data?.length === 0 && <p>No rounds yet.</p>}
+      <h3 id={headingId}>{t('rounds.title')}</h3>
+      {rounds.isPending && <p>{t('rounds.loading')}</p>}
+      {rounds.isError && <Alert tone="error">{errorText(rounds.error)}</Alert>}
+      {rounds.data?.length === 0 && <p>{t('rounds.empty')}</p>}
       {rounds.data && rounds.data.length > 0 && (
-        <ol className={styles.list} aria-label="Rounds">
+        <ol className={styles.list} aria-label={t('rounds.title')}>
           {rounds.data.map((round, i) => {
             // Stryker disable next-line StringLiteral: roundNames names every Round, so the fallback is never used
             const name = names[i] ?? '';
@@ -180,22 +182,22 @@ export function Rounds({
                 <div className={styles.heading}>
                   <span className={styles.summary}>
                     <span>{name}</span>
-                    <span className={styles.when}>{scheduleLabel(round)}</span>
+                    <span className={styles.when}>{scheduleLabel(round, t)}</span>
                   </span>
                   <span className={styles.actions}>
                     <Button
                       variant="text"
-                      aria-label={`Edit schedule of ${name}`}
+                      aria-label={t('rounds.editScheduleOf', { name })}
                       onClick={() => askToEdit({ round, name })}
                     >
-                      Edit schedule
+                      {t('rounds.editSchedule')}
                     </Button>
                     <Button
                       variant="text"
-                      aria-label={`Delete ${name}`}
+                      aria-label={t('rounds.deleteRound', { name })}
                       onClick={() => askToDelete({ round, name })}
                     >
-                      Delete
+                      {t('common.delete')}
                     </Button>
                   </span>
                 </div>
@@ -210,11 +212,11 @@ export function Rounds({
       )}
       <form
         className={styles.add}
-        aria-label="Add a round"
+        aria-label={t('rounds.addRound')}
         onSubmit={(e) => {
           e.preventDefault();
 
-          const result = scheduleOf(schedule);
+          const result = scheduleOf(schedule, t);
 
           setAddError(result.ok ? undefined : result.error);
 
@@ -222,33 +224,36 @@ export function Rounds({
         }}
       >
         <Select
-          label="Interview type"
+          label={t('rounds.interviewType')}
           options={typeOptions}
           value={interviewType}
           onValueChange={setInterviewType}
         />
         <ScheduleFields draft={schedule} onChange={setSchedule} />
         <Button type="submit" variant="outlined" disabled={add.isPending}>
-          Add round
+          {t('rounds.add')}
         </Button>
       </form>
       {addError && <Alert tone="error">{addError}</Alert>}
-      {!addError && add.isError && <Alert tone="error">{add.error.message}</Alert>}
+      {!addError && add.isError && <Alert tone="error">{errorText(add.error)}</Alert>}
       <Dialog
         open={editing}
         onOpenChange={(open) => {
           if (!open) closeEditor();
         }}
-        // Stryker disable next-line StringLiteral: the title shows only while open, and toEdit is set before it opens
-        title={toEdit ? `Schedule ${toEdit.name}` : 'Schedule'}
-        description="When it happens, when it’s due, or not scheduled yet."
+        title={
+          toEdit
+            ? t('rounds.scheduleTitle', { name: toEdit.name })
+            : t('rounds.scheduleTitleFallback')
+        }
+        description={t('rounds.scheduleDescription')}
         actions={
           <>
             <Button variant="text" disabled={reschedule.isPending} onClick={closeEditor}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button disabled={reschedule.isPending} onClick={save}>
-              Save
+              {t('common.save')}
             </Button>
           </>
         }
@@ -261,12 +266,12 @@ export function Rounds({
         onOpenChange={(open) => {
           if (!open) closeDialog();
         }}
-        title="Delete round?"
-        description={toDelete && <>{toDelete.name} will be deleted. You can’t undo this.</>}
+        title={t('rounds.deleteTitle')}
+        description={toDelete && t('rounds.deleteDescription', { name: toDelete.name })}
         actions={
           <>
             <Button variant="text" disabled={remove.isPending} onClick={closeDialog}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               disabled={remove.isPending}
@@ -276,12 +281,12 @@ export function Rounds({
                 }
               }}
             >
-              Delete
+              {t('common.delete')}
             </Button>
           </>
         }
       >
-        {remove.error && <Alert tone="error">{remove.error.message}</Alert>}
+        {remove.error && <Alert tone="error">{errorText(remove.error)}</Alert>}
       </Dialog>
     </section>
   );

@@ -1,8 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Persona, PrepTask, Round, Skill } from '@roundtable/contract';
 import { Alert, Button, Checkbox, Dialog, Select, TextField } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { NO_SKILL, skillGroups, skillIdOf, skillLabel, titleProblem, useRefreshPrep } from './prep';
 import styles from './Rounds.module.css';
 
@@ -20,6 +22,8 @@ interface PrepTaskItemProps {
  * dialog or delete it.
  */
 export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const refresh = useRefreshPrep(round.applicationId);
   const skill = skills?.find((s) => s.id === task.skillId);
 
@@ -66,7 +70,7 @@ export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps
   };
 
   const save = () => {
-    const why = titleProblem(title);
+    const why = titleProblem(title, t);
 
     setProblem(why);
 
@@ -89,45 +93,49 @@ export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps
             }}
           />
         </div>
-        {skill && <span className={styles.skill}>{skillLabel(skill)}</span>}
+        {skill && <span className={styles.skill}>{skillLabel(skill, t)}</span>}
         <span className={styles.actions}>
-          <Button variant="text" aria-label={`Edit task ${task.title}`} onClick={openDialog}>
-            Edit
+          <Button
+            variant="text"
+            aria-label={t('prepTaskItem.editTask', { title: task.title })}
+            onClick={openDialog}
+          >
+            {t('prepTaskItem.edit')}
           </Button>
           <Button
             variant="text"
-            aria-label={`Delete task ${task.title}`}
+            aria-label={t('prepTaskItem.deleteTask', { title: task.title })}
             disabled={remove.isPending}
             onClick={() => {
               toggle.reset();
               remove.mutate();
             }}
           >
-            Delete
+            {t('common.delete')}
           </Button>
         </span>
       </div>
-      {error && <Alert tone="error">{error.message}</Alert>}
+      {error && <Alert tone="error">{errorText(error)}</Alert>}
       <Dialog
         open={open}
         onOpenChange={(next) => {
           if (!next) close();
         }}
-        title="Edit prep task"
-        description="What to do, and the Skill it practices."
+        title={t('prepTaskItem.title')}
+        description={t('prepTaskItem.description')}
         actions={
           <>
             <Button variant="text" disabled={edit.isPending} onClick={close}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button disabled={edit.isPending} onClick={save}>
-              Save
+              {t('common.save')}
             </Button>
           </>
         }
       >
         <TextField
-          label="Title"
+          label={t('prepTaskItem.titleLabel')}
           value={title}
           error={problem}
           onChange={(e) => {
@@ -136,13 +144,13 @@ export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps
           }}
         />
         <Select
-          label="Skill"
+          label={t('common.skill')}
           // Stryker disable next-line ArrayDeclaration: skillGroups lists no entry without an id or archivedAt, so any filler acts as []
-          groups={skillGroups(skills ?? [], persona, task.skillId)}
+          groups={skillGroups(skills ?? [], persona, task.skillId, t)}
           value={choice}
           onValueChange={setChoice}
         />
-        {edit.error && <Alert tone="error">{edit.error.message}</Alert>}
+        {edit.error && <Alert tone="error">{errorText(edit.error)}</Alert>}
       </Dialog>
     </li>
   );

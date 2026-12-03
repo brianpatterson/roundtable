@@ -1,18 +1,21 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MAX_TAG_LENGTH, type Round } from '@roundtable/contract';
 import { Alert, Button, Chip, TextField } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { roundsQueryKey } from './queries';
 import styles from './Rounds.module.css';
 
 /** Why a Tag can't be added before it's sent, in plain words: blank or too long. */
-function tagProblem(value: string) {
+function tagProblem(value: string, t: TFunction<'applications'>) {
   const length = value.trim().length;
 
-  if (length === 0) return 'Enter a tag.';
+  if (length === 0) return t('roundTags.enterTag');
 
-  return length > MAX_TAG_LENGTH ? `A tag can be at most ${MAX_TAG_LENGTH} characters.` : undefined;
+  return length > MAX_TAG_LENGTH ? t('roundTags.tooLong', { max: MAX_TAG_LENGTH }) : undefined;
 }
 
 /**
@@ -21,6 +24,8 @@ function tagProblem(value: string) {
  * one too many. A message shows until the user types again, or a Tag is added.
  */
 export function RoundTags({ round, name }: { round: Round; name: string }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const [tag, setTag] = useState('');
   const [problem, setProblem] = useState<string>();
@@ -45,28 +50,28 @@ export function RoundTags({ round, name }: { round: Round; name: string }) {
   });
 
   return (
-    <div role="group" aria-label={`${name} tags`} className={styles.tags}>
+    <div role="group" aria-label={t('roundTags.group', { name })} className={styles.tags}>
       {round.tags.length > 0 && (
-        <ul className={styles.chips} aria-label="Tags">
+        <ul className={styles.chips} aria-label={t('roundTags.tags')}>
           {round.tags.map((value) => (
             <li key={value}>
               <Chip
                 label={value}
                 disabled={remove.isPending}
                 onRemove={() => remove.mutate(value)}
-                removeLabel={`Remove ${value}`}
+                removeLabel={t('roundTags.remove', { tag: value })}
               />
             </li>
           ))}
         </ul>
       )}
-      {remove.isError && <Alert tone="error">{remove.error.message}</Alert>}
+      {remove.isError && <Alert tone="error">{errorText(remove.error)}</Alert>}
       <form
         className={styles.add}
         onSubmit={(e) => {
           e.preventDefault();
 
-          const why = tagProblem(tag);
+          const why = tagProblem(tag, t);
 
           setProblem(why);
 
@@ -74,9 +79,9 @@ export function RoundTags({ round, name }: { round: Round; name: string }) {
         }}
       >
         <TextField
-          label="Tag"
+          label={t('roundTags.tag')}
           value={tag}
-          error={problem ?? add.error?.message}
+          error={problem ?? (add.error ? errorText(add.error) : undefined)}
           onChange={(e) => {
             setProblem(undefined);
             add.reset();
@@ -85,7 +90,7 @@ export function RoundTags({ round, name }: { round: Round; name: string }) {
           }}
         />
         <Button type="submit" variant="text" disabled={add.isPending}>
-          Add tag
+          {t('roundTags.add')}
         </Button>
       </form>
     </div>
