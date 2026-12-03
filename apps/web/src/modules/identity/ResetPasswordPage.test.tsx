@@ -139,7 +139,9 @@ describe('ResetPasswordPage: submitting', () => {
 
     await choosePassword('correct horse battery');
 
-    expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong');
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
