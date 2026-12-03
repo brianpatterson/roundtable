@@ -40,7 +40,9 @@ Options 2 and 4.
 
 - **Catalogs:** each module of the web app owns `modules/<name>/en.ts`, one namespace named after
   the module, exported from its `index.ts`. The shell assembles them, with a catalog of its own for
-  its own text, and one for errors. A module keeps every word it shows in its own namespace,
+  its own text. The `errors` namespace is the exception: its `en.ts`, `errorText` and their test
+  live in `apps/web/src/shared/i18n/`, since every module shows errors and modules never import
+  the shell; the shell only adds that namespace to the resources it assembles. A module keeps every word it shows in its own namespace,
   including what it passes to a design-system component (a Snackbar's Dismiss, a Chip's Remove),
   so no module depends on the shell's words. The Fantasy variant (ADR-0100) will be a
   sibling file per module that overrides only what it renames.

@@ -21,7 +21,8 @@ browser tests will call the same path to put each test account in Corporate (UX 
    client, and the value's check is whatever Better Auth's field config allows, not our schemas.
 2. **The column declared to Better Auth with `input: false`, set by identity's own endpoint.**
    Better Auth returns the Theme with the session but refuses it through `updateUser`.
-   `PUT /api/me/theme` in identity's contract group, behind `Authorization`, takes a body
+   `PUT /api/me/theme` in a new identity group of the contract, behind `Authorization` (identity's
+   one group today is public), takes a body
    decoded by Effect Schema (`{ theme: 'fantasy' | 'corporate' | null }`) and writes only the
    caller's own row.
 3. **A preferences table of identity's own.** Room for more settings later, but a second read per
@@ -31,10 +32,13 @@ browser tests will call the same path to put each test account in Corporate (UX 
 
 Option 2. The Theme is a nullable `theme` column on `users`, declared to Better Auth as an
 additional field it returns with the session and never accepts from `updateUser`. Only
-`PUT /api/me/theme` sets it: in identity's contract, validated by the schema before the handler
+`PUT /api/me/theme` sets it: in a new identity group of the contract behind `Authorization`, validated by the schema before the handler
 runs, for the `CurrentUser` only, with a typed-client call and its `client.test.ts` case. Its
-tests show a signed-out call is a 401, a value outside the literal is a 400, and one user's change
-leaves another user's Theme as it was (CLAUDE.md's cross-user rule). The body is a struct,
+tests show a signed-out call is a 401, a value outside the literal is a 400, one user's change
+leaves another user's Theme as it was (CLAUDE.md's cross-user rule), and Better Auth's own
+`update-user` and sign-up, sent a `theme`, leave the column as it was: the field's `input: false`
+is what keeps unchecked values out, and the web app's fallback to the default would hide its
+loss. The body is a struct,
 `{ theme: … }`, like every other endpoint's, so it can grow. The migration adds a nullable column,
 which the previous release ignores.
 
