@@ -23,4 +23,9 @@ export const en = {
     light: 'Light',
     dark: 'Dark',
   },
+  notFoundPage: {
+    title: 'Page not found',
+    description: 'There’s no page at this address.',
+    backToAgenda: 'Back to the agenda',
+  },
 };

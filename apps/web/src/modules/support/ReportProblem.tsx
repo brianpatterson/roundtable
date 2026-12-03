@@ -1,9 +1,11 @@
 import { useId, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { REPORT_DESCRIPTION_MAX } from '@roundtable/contract';
 import { Alert, Button, Dialog, TextArea, TextField } from '../../design-system';
 import { api } from '../../shared/api';
 import { collectDiagnostics } from '../../shared/diagnostics';
+import { useErrorText } from '../../shared/i18n';
 import styles from './ReportProblem.module.css';
 
 export interface ReportProblemProps {
@@ -34,6 +36,8 @@ export function useReportProblem({
   defaultReplyEmail,
   returnFocusTo,
 }: ReportProblemOptions): ReportProblemDialog {
+  const { t } = useTranslation('support');
+  const errorText = useErrorText();
   const formId = useId();
   const [open, setOpen] = useState(false);
   const [description, setDescription] = useState('');
@@ -69,48 +73,46 @@ export function useReportProblem({
         open={open}
         onOpenChange={setOpen}
         returnFocusTo={returnFocusTo}
-        title="Report a problem"
-        description={
-          sent
-            ? 'Thanks: your report reached us.'
-            : 'Tell us what went wrong, in a few words. What you write, and the recent errors we attach, stay private: only the people who run Roundtable and the AI assistant that helps them fix bugs read them.'
-        }
+        title={t('reportProblem.title')}
+        description={sent ? t('reportProblem.sentDescription') : t('reportProblem.description')}
         actions={
           sent ? (
-            <Button onClick={() => setOpen(false)}>Close</Button>
+            <Button onClick={() => setOpen(false)}>{t('reportProblem.close')}</Button>
           ) : (
             <>
               <Button variant="text" onClick={() => setOpen(false)}>
-                Cancel
+                {t('reportProblem.cancel')}
               </Button>
               <Button type="submit" form={formId} disabled={send.isPending}>
-                Send report
+                {t('reportProblem.send')}
               </Button>
             </>
           )
         }
       >
         {sent ? (
-          <Alert>Report {send.data.id}. Quote it if you write to us about this.</Alert>
+          <Alert>{t('reportProblem.sent', { id: send.data.id })}</Alert>
         ) : (
           <form id={formId} className={styles.form} onSubmit={onSubmit}>
             <TextArea
-              label="What went wrong?"
-              description={`Up to ${REPORT_DESCRIPTION_MAX.toLocaleString('en')} characters`}
+              label={t('reportProblem.whatWentWrong')}
+              description={t('reportProblem.descriptionHint', {
+                max: REPORT_DESCRIPTION_MAX.toLocaleString('en'),
+              })}
               maxLength={REPORT_DESCRIPTION_MAX}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               required
             />
             <TextField
-              label="Reply email"
-              description="Optional: only if you'd like an answer"
+              label={t('reportProblem.replyEmail')}
+              description={t('reportProblem.replyEmailHint')}
               type="email"
               autoComplete="email"
               value={replyEmail}
               onChange={(e) => setReplyEmail(e.target.value)}
             />
-            {send.isError && <Alert tone="error">{send.error.message}</Alert>}
+            {send.isError && <Alert tone="error">{errorText(send.error)}</Alert>}
           </form>
         )}
       </Dialog>
@@ -120,12 +122,13 @@ export function useReportProblem({
 
 /** "Report a problem" as a link-style button, for the signed-out pages' footer. */
 export function ReportProblem(props: ReportProblemProps) {
+  const { t } = useTranslation('support');
   const report = useReportProblem(props);
 
   return (
     <>
       <Button variant="text" onClick={report.open}>
-        Report a problem
+        {t('reportProblem.title')}
       </Button>
       {report.dialog}
     </>

@@ -1,4 +1,73 @@
+import type { AuthError } from './auth-errors';
+
 // The identity module's English catalog, the `identity` namespace (ADR-0100, ADR-0102): every word the
-// module shows, read with `useTranslation('identity')`. Conventions are in CLAUDE.md's rule 12. Empty
-// until UX rework step 3's ticket for this module moves its text here.
-export const en = {};
+// module shows, read with `useTranslation('identity')`. Conventions are in CLAUDE.md's rule 12. The
+// provider buttons' names (GitHub, Google) stay in `SignInPage.tsx`: they're names, not words.
+export const en = {
+  common: {
+    // The heading on identity's pages: identity's own, as modules never share keys.
+    appName: 'Roundtable',
+    // A new password's rule, under the field. `{{min}}` is a limit, always above one: no plural.
+    passwordHint: 'At least {{min}} characters',
+    // Better Auth's errors, keyed by its codes as they are (`auth-errors.ts` maps them), with its
+    // own English. Any other code shows the `errors` namespace's `generic`.
+    authError: {
+      INVALID_EMAIL_OR_PASSWORD: 'Invalid email or password',
+      PASSWORD_TOO_SHORT: 'Password too short',
+      PASSWORD_TOO_LONG: 'Password too long',
+      INVALID_EMAIL: 'Invalid email',
+      INVALID_TOKEN: 'Invalid token',
+      // Any 429: identity's rate limits, whatever the code.
+      tooManyRequests: 'Too many requests. Please try again later.',
+    } satisfies Record<AuthError, string>,
+  },
+  signInPage: {
+    title: {
+      signIn: 'Sign in',
+      signUp: 'Create an account',
+      forgot: 'Reset password',
+    },
+    submit: {
+      signIn: 'Sign in',
+      signUp: 'Create account',
+      forgot: 'Send reset link',
+    },
+    continueWith: 'Continue with {{provider}}',
+    // Between the provider buttons and the form.
+    or: 'or',
+    name: 'Name',
+    email: 'Email',
+    password: 'Password',
+    createAccount: 'Create an account',
+    forgotPassword: 'Forgot password?',
+    backToSignIn: 'Back to sign in',
+    notice: {
+      // The API stopped accepting the session, so the user knows why they're here.
+      sessionEnded: 'You were signed out. Sign in again.',
+      emailNotVerified: 'Confirm your email first: check {{email}} (and spam) for the link.',
+      checkEmail: 'Check {{email}} for a link to finish creating your account.',
+      resetSent: 'If that email has an account, a reset link is on its way.',
+    },
+    // A failed redirect from the API, landing on /?error=… (`redirectErrorKey`).
+    redirectError: {
+      invalidToken: 'That confirmation link is invalid or has expired. Sign in to get a new one.',
+      // The email already has an account that either isn't confirmed or wasn't confirmed by the
+      // provider, so the two aren't joined automatically (apps/api/src/modules/identity/better-auth.ts).
+      accountNotLinked:
+        "That email already has an account here. Sign in with your email and password instead (confirm your email first if you haven't).",
+      other: "Sign-in didn't complete. Please try again.",
+    },
+  },
+  resetPasswordPage: {
+    title: 'Choose a new password',
+    invalidLink: 'This reset link is invalid or has expired.',
+    // `<signIn>` is the link to the sign-in page.
+    done: 'Password updated. <signIn>Sign in</signIn>',
+    newPassword: 'New password',
+    submit: 'Update password',
+  },
+  authGate: {
+    loading: 'Loading…',
+    signOutFailed: "Couldn't sign out. Check your connection and try again.",
+  },
+};

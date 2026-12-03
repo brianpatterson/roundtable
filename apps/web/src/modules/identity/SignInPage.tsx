@@ -1,20 +1,46 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { PASSWORD_MIN_LENGTH, type AuthProvider } from '@roundtable/contract';
 import { Alert, Button, TextField } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
+import {
+  authErrorKey,
+  isEmailNotVerified,
+  redirectErrorKey,
+  type AuthErrorKey,
+  type RedirectErrorKey,
+} from './auth-errors';
 import { authClient } from './auth-client';
 import styles from './auth.module.css';
 
 type Mode = 'sign-in' | 'sign-up' | 'forgot';
 
+const modeKey = { 'sign-in': 'signIn', 'sign-up': 'signUp', forgot: 'forgot' } as const;
+
+// Names, not words to translate.
 const providerLabels: Record<AuthProvider, string> = { github: 'GitHub', google: 'Google' };
 
-/** Shown when the API stopped accepting the session, so the user knows why they're here. */
-const SESSION_ENDED_NOTICE = 'You were signed out. Sign in again.';
+/**
+ * What went wrong, kept as a key or the error itself and translated when rendering, so the text
+ * follows a language change: one identity has words for, or any other (the `errors` namespace's
+ * `generic`).
+ */
+type Problem = AuthErrorKey | RedirectErrorKey | Error;
+
+/** A notice and the email it names, if any: the one typed when the form was sent. */
+type Notice =
+  | { readonly key: 'signInPage.notice.sessionEnded' | 'signInPage.notice.resetSent' }
+  | {
+      readonly key: 'signInPage.notice.emailNotVerified' | 'signInPage.notice.checkEmail';
+      readonly email: string;
+    };
 
 /** `sessionEnded`: the user is here because their session expired, not because they signed out. */
 export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
+  const { t } = useTranslation('identity');
+  const errorText = useErrorText();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -22,11 +48,15 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
 
   // Failed redirects from the API land on /?error=…: a bad confirmation link, or a GitHub/Google
   // sign-in that couldn't complete.
-  const [error, setError] = useState<string | null>(() =>
-    redirectErrorMessage(new URLSearchParams(window.location.search).get('error')),
+  const [error, setError] = useState<Problem | null>(() =>
+    redirectErrorKey(new URLSearchParams(window.location.search).get('error')),
   );
 
-  const [notice, setNotice] = useState<string | null>(sessionEnded ? SESSION_ENDED_NOTICE : null);
+  // Shown when the API stopped accepting the session, so the user knows why they're here.
+  const [notice, setNotice] = useState<Notice | null>(
+    sessionEnded ? { key: 'signInPage.notice.sessionEnded' } : null,
+  );
+
   const [pending, setPending] = useState(false);
 
   useEffect(
@@ -58,19 +88,22 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
     setPending(false);
 
     if (result.error) {
-      if (result.error.code === 'EMAIL_NOT_VERIFIED') {
-        return setNotice(`Confirm your email first: check ${email} (and spam) for the link.`);
+      if (isEmailNotVerified(result.error)) {
+        return setNotice({ key: 'signInPage.notice.emailNotVerified', email });
       }
 
-      return setError(result.error.message ?? 'Something went wrong');
+      return setError(
+        authErrorKey(result.error) ??
+          new Error(result.error.message ?? `Better Auth error ${result.error.status}`),
+      );
     }
 
     if (mode === 'sign-up') {
       setPassword('');
-      setNotice(`Check ${email} for a link to finish creating your account.`);
+      setNotice({ key: 'signInPage.notice.checkEmail', email });
     }
 
-    if (mode === 'forgot') setNotice('If that email has an account, a reset link is on its way.');
+    if (mode === 'forgot') setNotice({ key: 'signInPage.notice.resetSent' });
   }
 
   function switchMode(next: Mode) {
@@ -81,14 +114,8 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
 
   return (
     <main className={styles.page}>
-      <h1>Roundtable</h1>
-      <h2>
-        {mode === 'sign-in'
-          ? 'Sign in'
-          : mode === 'sign-up'
-            ? 'Create an account'
-            : 'Reset password'}
-      </h2>
+      <h1>{t('common.appName')}</h1>
+      <h2>{t(`signInPage.title.${modeKey[mode]}`)}</h2>
 
       {mode !== 'forgot' && config.data && config.data.providers.length > 0 && (
         <>
@@ -107,18 +134,18 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
                   })
                 }
               >
-                Continue with {providerLabels[provider]}
+                {t('signInPage.continueWith', { provider: providerLabels[provider] })}
               </Button>
             ))}
           </div>
-          <p className={styles.divider}>or</p>
+          <p className={styles.divider}>{t('signInPage.or')}</p>
         </>
       )}
 
       <form className={styles.stack} onSubmit={onSubmit}>
         {mode === 'sign-up' && (
           <TextField
-            label="Name"
+            label={t('signInPage.name')}
             autoComplete="name"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -126,7 +153,7 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
           />
         )}
         <TextField
-          label="Email"
+          label={t('signInPage.email')}
           type="email"
           autoComplete="email"
           value={email}
@@ -135,9 +162,11 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
         />
         {mode !== 'forgot' && (
           <TextField
-            label="Password"
+            label={t('signInPage.password')}
             description={
-              mode === 'sign-up' ? `At least ${PASSWORD_MIN_LENGTH} characters` : undefined
+              mode === 'sign-up'
+                ? t('common.passwordHint', { min: PASSWORD_MIN_LENGTH })
+                : undefined
             }
             type="password"
             autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
@@ -148,48 +177,34 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
           />
         )}
         <Button type="submit" disabled={pending}>
-          {mode === 'sign-in'
-            ? 'Sign in'
-            : mode === 'sign-up'
-              ? 'Create account'
-              : 'Send reset link'}
+          {t(`signInPage.submit.${modeKey[mode]}`)}
         </Button>
-        {error && <Alert tone="error">{error}</Alert>}
-        {notice && <Alert>{notice}</Alert>}
+        {error && (
+          <Alert tone="error">{error instanceof Error ? errorText(error) : t(error)}</Alert>
+        )}
+        {notice && (
+          <Alert>
+            {'email' in notice ? t(notice.key, { email: notice.email }) : t(notice.key)}
+          </Alert>
+        )}
       </form>
 
       <p className={styles.links}>
         {mode === 'sign-in' ? (
           <>
             <Button variant="text" onClick={() => switchMode('sign-up')}>
-              Create an account
+              {t('signInPage.createAccount')}
             </Button>
             <Button variant="text" onClick={() => switchMode('forgot')}>
-              Forgot password?
+              {t('signInPage.forgotPassword')}
             </Button>
           </>
         ) : (
           <Button variant="text" onClick={() => switchMode('sign-in')}>
-            Back to sign in
+            {t('signInPage.backToSignIn')}
           </Button>
         )}
       </p>
     </main>
   );
-}
-
-function redirectErrorMessage(code: string | null): string | null {
-  if (!code) return null;
-
-  if (code === 'INVALID_TOKEN' || code === 'TOKEN_EXPIRED') {
-    return 'That confirmation link is invalid or has expired. Sign in to get a new one.';
-  }
-
-  if (code === 'account_not_linked') {
-    // The email already has an account that either isn't confirmed or wasn't confirmed by the
-    // provider, so the two aren't joined automatically (see apps/api/src/modules/identity/better-auth.ts).
-    return "That email already has an account here. Sign in with your email and password instead (confirm your email first if you haven't).";
-  }
-
-  return "Sign-in didn't complete. Please try again.";
 }
