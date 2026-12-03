@@ -173,39 +173,56 @@ describe('email verification', () => {
   });
 
   // Account enumeration: only `requireEmailVerification` makes Better Auth answer a duplicate
-  // sign-up like a new one, instead of with USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL. This pins it.
-  it('answers a sign-up with a taken email like a new one, and emails no one', async () => {
-    const signUpAs = (email: string) =>
-      t.inject({
-        method: 'POST',
-        url: '/api/auth/sign-up/email',
-        headers: { origin: env.BETTER_AUTH_URL },
-        payload: { email, password: 'another horse battery', name: 'Someone Else' },
-      });
+  // sign-up like a new one, instead of with USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL. This pins it,
+  // for the verified account an attacker wants to confirm as well as for an unverified one.
+  it.each([
+    {
+      account: 'verified',
+      existing: async () => (await signUp(t)).email,
+    },
+    {
+      account: 'unverified',
+      existing: async () => {
+        const { email } = await signUpUnverified(t);
+        await takeEmail(t, email, 'Confirm your email');
 
-    const { email } = await signUpUnverified(t);
-    await takeEmail(t, email, 'Confirm your email');
-
-    const duplicate = await signUpAs(email);
-    const fresh = await signUpAs(`user-${crypto.randomUUID()}@example.com`);
-    const freshBody = fresh.json<SignUpJson>();
-
-    expect(duplicate.statusCode).toBe(fresh.statusCode);
-    // The same fields and values, except those that differ for any two sign-ups.
-    expect(duplicate.json()).toEqual({
-      ...freshBody,
-      user: {
-        ...freshBody.user,
-        id: expect.any(String),
-        email,
-        createdAt: expect.any(String),
-        updatedAt: expect.any(String),
+        return email;
       },
-    });
-    expect(duplicate.cookies.map((c) => c.name)).toEqual(fresh.cookies.map((c) => c.name));
-    await t.settled();
-    expect(t.sentEmails.filter((e) => e.to === email)).toEqual([]);
-  });
+    },
+  ])(
+    'answers a sign-up with a $account account’s email like a new one, and emails no one',
+    async ({ existing }) => {
+      const signUpAs = (email: string) =>
+        t.inject({
+          method: 'POST',
+          url: '/api/auth/sign-up/email',
+          headers: { origin: env.BETTER_AUTH_URL },
+          payload: { email, password: 'another horse battery', name: 'Someone Else' },
+        });
+
+      const email = await existing();
+
+      const duplicate = await signUpAs(email);
+      const fresh = await signUpAs(`user-${crypto.randomUUID()}@example.com`);
+      const freshBody = fresh.json<SignUpJson>();
+
+      expect(duplicate.statusCode).toBe(fresh.statusCode);
+      // The same fields and values, except those that differ for any two sign-ups.
+      expect(duplicate.json()).toEqual({
+        ...freshBody,
+        user: {
+          ...freshBody.user,
+          id: expect.any(String),
+          email,
+          createdAt: expect.any(String),
+          updatedAt: expect.any(String),
+        },
+      });
+      expect(duplicate.cookies.map((c) => c.name)).toEqual(fresh.cookies.map((c) => c.name));
+      await t.settled();
+      expect(t.sentEmails.filter((e) => e.to === email)).toEqual([]);
+    },
+  );
 
   it('redirects with an error for a bad link', async () => {
     const res = await t.inject({
