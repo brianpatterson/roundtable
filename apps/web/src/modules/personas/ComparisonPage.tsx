@@ -79,6 +79,7 @@ function VersionsComparison({
         <Link
           to="/personas/$personaId/documents/$kind"
           params={{ personaId: before.personaId, kind: before.kind }}
+          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows at /versions/…, never under the Document's path, so the link is never current either way
           activeOptions={{ exact: true }}
         >
           Back to {documentKindName[before.kind]}
@@ -128,9 +129,11 @@ export function DraftComparisonPage({
   const matches = version.data?.personaId === personaId && version.data.kind === kind;
 
   // The draft is read once the Version shows the Persona is the user's.
+  // Stryker disable next-line StringLiteral: an unknown kind shows "not found" before the draft is read, so the stand-in kind is never used
   const draft = useDocument(personaId, known ? kind : 'resume', valid && matches);
 
   // A save sent as the editor closed lands in the cached draft: until then, it's the older text.
+  // Stryker disable next-line StringLiteral: an unknown kind shows "not found" before `saving` is read, so the stand-in kind is never used
   const saving = useDraftSaving(personaId, known ? kind : 'resume');
 
   if (
@@ -184,6 +187,7 @@ function DraftComparison({
         <Link
           to="/versions/$versionId"
           params={{ versionId: version.id }}
+          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows under /personas/…, never under the Version's path, so the link is never current either way
           activeOptions={{ exact: true }}
         >
           {versionName(version)}
