@@ -26,17 +26,20 @@ review, and an endless fix-and-review loop costs both.
 2. **A fresh comment on every ready review with minor findings, without a limit.** Simple, but the
    loop never ends while the reviewer keeps finding small things.
 3. **A fresh comment on each one, numbered, up to three in a row.** The comment says "Auto-fix pass
-   N of 3", read back from the earlier minor comment before it's deleted. After the third, the
-   next review posts nothing and what's left is filed at merge as now.
+   N of 3". After the third, the next review posts nothing and what's left is filed at merge as
+   now.
 
 ## Decision
 
 Option 3. This amends ADR-0101's "once in a row" for the owner's pull requests only; factory pull
 requests keep Rework's one Minor pass. The count runs while each review replaces one that was ready
 with minor findings, and starts again at 1 after any other review (a first review, changes needed,
-ready with none). The pass is read from the earlier minor comment ("Auto-fix pass N of"); a minor
-comment from before the passes were numbered, or none at all after a ready review with minor
-findings (deleted by hand), counts as pass 1. The cap is `max_minor_passes` in `post-review.sh`.
+ready with none). Each such review records its pass on a hidden last line of the main review,
+`<!-- factory-review-pass N -->`, including past the cap, where it stops at 4: the minor comment is
+deleted on every re-review, so it can't carry the count, and a capped run would otherwise start
+again at the next push. A re-run on the same commit keeps its pass. A review from before that line
+reads the pass from the minor comment ("Auto-fix pass N of"), 1 when that is unnumbered or gone.
+The cap is `max_minor_passes` in `post-review.sh`.
 
 ## Consequences
 

@@ -57,9 +57,6 @@ fi
 marker='<!-- factory-review -->'
 nudge_marker='<!-- factory-review-changes -->'
 minor_marker='<!-- factory-review-minor -->'
-body=$(printf '%s\n### Factory review: %s\n\n%s\n\n<sub>Commit %s, reviewed by the factory'"'"'s reviewer agent (ADR-0026). It never approves; the owner merges.</sub>\n' \
-  "$marker" "$heading" "$review" "$SHA")
-
 # Only the workflow's own comments: anyone can comment on a pull request in a public repository.
 comments=$("$GH" api "repos/$repo/issues/$PR/comments" --paginate \
   --jq '.[] | select(.user.login == "github-actions[bot]") | {id, body}')
@@ -68,25 +65,43 @@ comments=$("$GH" api "repos/$repo/issues/$PR/comments" --paginate \
 existing=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .id // empty' <<<"$comments")
 previous=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .body // empty' <<<"$comments")
 nudges=$(jq -r --arg m "$nudge_marker" --arg n "$minor_marker" 'select(.body | startswith($m) or startswith($n)) | .id' <<<"$comments")
-# The pass the earlier minor comment was ("Auto-fix pass N of"), read before it's deleted; 1 for
-# one from before the passes were numbered.
-previous_pass=$(jq -rs --arg n "$minor_marker" \
-  '[.[] | select(.body | startswith($n)) | (.body | capture("Auto-fix pass (?<n>[0-9]+) of").n // "1")] | first // empty' <<<"$comments")
-
 # Auto-fix passes on minor findings in a row, before what's left waits for the follow-up ticket.
 max_minor_passes=3
+pass_marker='<!-- factory-review-pass'
 
-# The short comment for minor findings on the owner's pull request (ADR-0101): one per ready review
-# with minor findings, numbered, while the run of them in a row is within max_minor_passes
-# (ADR-0104). A run starts at 1 after any review that wasn't ready with minor findings.
-minor_nudge() {
-  [ "$verdict" = ready ] && [ "$minor" -gt 0 ] && [ "${FACTORY:-}" != true ] || return 0
-  local pass=1
+# This review's place in a run of ready reviews with minor findings on the owner's pull request
+# (ADR-0104), or empty when it isn't in one. A run starts at 1 after any review that wasn't ready
+# with minor findings. The review records its pass on a hidden last line, which outlives the minor
+# comment and keeps counting past the cap, so a capped run stays capped. A review from before that
+# line reads the pass from the minor comment ("Auto-fix pass N of"), 1 when that is unnumbered or
+# gone.
+pass=
+if [ "$verdict" = ready ] && [ "$minor" -gt 0 ] && [ "${FACTORY:-}" != true ]; then
+  pass=1
   case "$previous" in
     "$marker"$'\n'"### Factory review: ✅ Ready for you"*)
-      [ "$(finding minor "$previous")" -eq 0 ] || pass=$((${previous_pass:-1} + 1)) ;;
+      if [ "$(finding minor "$previous")" -gt 0 ]; then
+        last=$(sed -nE 's/^<!-- factory-review-pass ([0-9]+) -->$/\1/p' <<<"$previous" | tail -n 1)
+        [ -n "$last" ] || last=$(jq -rs --arg n "$minor_marker" \
+          '[.[] | select(.body | startswith($n)) | (.body | capture("Auto-fix pass (?<n>[0-9]+) of").n // "1")] | first // "1"' <<<"$comments")
+        # A re-run on the same commit keeps its pass. Past the cap the count stops growing: one
+        # more than the cap is enough to stay quiet.
+        case "$previous" in
+          *"<sub>Commit $SHA,"*) pass=$last ;;
+          *) pass=$((last < max_minor_passes ? last + 1 : max_minor_passes + 1)) ;;
+        esac
+      fi ;;
   esac
-  [ "$pass" -le "$max_minor_passes" ] || return 0
+fi
+
+body=$(printf '%s\n### Factory review: %s\n\n%s\n\n<sub>Commit %s, reviewed by the factory'"'"'s reviewer agent (ADR-0026). It never approves; the owner merges.</sub>\n' \
+  "$marker" "$heading" "$review" "$SHA")
+[ -z "$pass" ] || body+=$'\n'"$pass_marker $pass -->"
+
+# The short comment for minor findings on the owner's pull request (ADR-0101), while this review's
+# pass is within max_minor_passes (ADR-0104).
+minor_nudge() {
+  [ -n "$pass" ] && [ "$pass" -le "$max_minor_passes" ] || return 0
   local link="${GITHUB_SERVER_URL:-https://github.com}/$repo/pull/$PR"
   [ -z "$existing" ] || link="$link#issuecomment-$existing"
   "$GH" pr comment "$PR" -R "$repo" --body "$(printf '%s\nReviewed %s: ✅ ready, with %s minor finding(s) to fix before merging (Auto-fix pass %s of %s). See [the factory review](%s). Whatever is still open when this merges is filed as a follow-up ticket.\n' \
