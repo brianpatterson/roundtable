@@ -40,18 +40,22 @@ Options 2 and 4.
 
 - **Catalogs:** each module of the web app owns `modules/<name>/en.ts`, one namespace named after
   the module, exported from its `index.ts`. The shell assembles them, with a catalog of its own for
-  its text and the design system's, and one for errors. The Fantasy variant (ADR-0100) will be a
+  its own text, and one for errors. A module keeps every word it shows in its own namespace,
+  including what it passes to a design-system component (a Snackbar's Dismiss, a Chip's Remove),
+  so no module depends on the shell's words. The Fantasy variant (ADR-0100) will be a
   sibling file per module that overrides only what it renames.
 - **Errors:** `ApiError` gains `key` and `values`, set by `toApiError` for every error the
   contract knows. The web app never shows `error.message`: `errorText(error)` translates the key,
-  and falls back to the generic "Something went wrong" key for an error with none. The contract's
-  test checks that every key `toApiError` can return exists in the errors catalog.
+  and falls back to the generic "Something went wrong" key for an error with none. A test in the web
+  app, beside `errorText`, checks that every key `toApiError` can return (imported from
+  `@roundtable/contract/client`) exists in the errors catalog: the contract ships to the browser
+  and never imports the app.
 - **The design system** stays language-free: any text a component shows by itself (Snackbar's
   Dismiss, Comparison's Removed and Added, Chip's Remove) becomes a required prop, which its
   callers fill from a catalog.
 
 This amends ADR-0100's "the web app owns the catalogs" to "each module owns its own"; the rest of
-ADR-0100 stands.
+ADR-0100 stands. ADR-0100 is marked as amended when this is accepted.
 
 ## Consequences
 

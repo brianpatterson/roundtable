@@ -359,9 +359,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    light, dark and system, the saved Mode moves once from `roundtable.theme` to
    `roundtable.mode`, and the Theme's cache gets a new key (`roundtable.look`) that never reads an
    old light or dark value. The design system lists the available Themes, Corporate alone until
-   step 5, and the account menu's Appearance shows a Theme choice only once there are two. The
-   problem report's `theme` diagnostic is renamed `mode` (the API accepts the old name for one
-   release). `screenshotThemes` and `expectAccessible` cover each available Theme × Mode. Three
+   step 5, and the account menu's Appearance shows a Theme choice only once there are two. The web
+   app decodes the session's Theme and its cache against the available Themes; anything else is
+   the default. The problem report's `theme` diagnostic is renamed `mode`, with nothing kept for the old name: the one report stored before it is the only one that loses its diagnostics (decided 2026-12-02). `screenshotThemes` and `expectAccessible` cover each available Theme × Mode. Three
    tickets: the API (identity, an Owner path), the web app, then the browser tests' support (an
    Owner path).
 5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
@@ -370,7 +370,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    so the browser tests' `signUp` first sets each test account's Theme to Corporate through the
    same endpoint the account menu uses (an Owner path, `e2e/support.ts`); only the Fantasy
    screenshot and axe runs leave it. Fantasy joins the available Themes, which shows the Theme choice in
-   the account menu, and the problem report's diagnostics gain the Theme beside the Mode.
+   the account menu, and the problem report's diagnostics gain the Theme beside the Mode, as `theme`.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots. A Theme choice joins a first-run flow when one is built.
 

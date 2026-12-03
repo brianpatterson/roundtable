@@ -1,6 +1,6 @@
 # 0100. Put the UI's text in i18next message catalogs, with Fantasy as a variant of a language
 
-- **Status:** Accepted, amended by [ADR-0102](0102-each-module-owns-its-catalog.md)
+- **Status:** Accepted
 - **Date:** 2026-12-02
 
 ## Context

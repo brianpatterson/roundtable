@@ -21,8 +21,9 @@ browser tests will call the same path to put each test account in Corporate (UX 
    client, and the value's check is whatever Better Auth's field config allows, not our schemas.
 2. **The column declared to Better Auth with `input: false`, set by identity's own endpoint.**
    Better Auth returns the Theme with the session but refuses it through `updateUser`.
-   `PUT /api/me/theme` in identity's contract group, behind `Authorization`, takes an Effect
-   Schema literal (`fantasy`, `corporate` or `null`) and writes only the caller's own row.
+   `PUT /api/me/theme` in identity's contract group, behind `Authorization`, takes a body
+   decoded by Effect Schema (`{ theme: 'fantasy' | 'corporate' | null }`) and writes only the
+   caller's own row.
 3. **A preferences table of identity's own.** Room for more settings later, but a second read per
    session for one value, and nothing else needs it yet.
 
@@ -33,8 +34,15 @@ additional field it returns with the session and never accepts from `updateUser`
 `PUT /api/me/theme` sets it: in identity's contract, validated by the schema before the handler
 runs, for the `CurrentUser` only, with a typed-client call and its `client.test.ts` case. Its
 tests show a signed-out call is a 401, a value outside the literal is a 400, and one user's change
-leaves another user's Theme as it was (CLAUDE.md's cross-user rule). The migration adds a nullable
-column, which the previous release ignores.
+leaves another user's Theme as it was (CLAUDE.md's cross-user rule). The body is a struct,
+`{ theme: … }`, like every other endpoint's, so it can grow. The migration adds a nullable column,
+which the previous release ignores.
+
+The session's Theme reaches the web app through Better Auth's client, outside our typed client, and
+the browser's cached copy can be stale or edited. The web app decodes both with Effect Schema
+against the Themes the design system has, and treats anything else (a value from a later release,
+`fantasy` before its tokens exist, garbage) as null, the default Theme. The endpoint accepts every
+Theme the product defines, so step 5 needs no API change to offer Fantasy.
 
 ## Consequences
 
