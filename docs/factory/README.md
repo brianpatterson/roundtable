@@ -78,7 +78,9 @@ current state as a whole.
   app's text comes from catalogs ([ADR-0100](../adr/0100-ui-text-in-message-catalogs.md),
   [ADR-0102](../adr/0102-each-module-owns-its-catalog.md)), with the scale it reviews
   at: `docs/architecture.md` §2 and §8
-  ([ADR-0105](../adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)).
+  ([ADR-0105](../adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)), where only
+  capacity and performance concerns defer and no correctness bug does
+  ([ADR-0106](../adr/0106-scale-deferral-covers-capacity-only.md)).
   `/plan-step` runs the same prompt on a docs branch before its pull request opens, after a cold
   read by an agent playing the implementer.
 - `.github/workflows/review-follow-up.yml` (no agent, `.github/factory/file-review-follow-up.sh`)
