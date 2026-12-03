@@ -479,10 +479,12 @@ describe('ForkComparisonPage', () => {
 
 describe('Fork names', () => {
   it('name the Document and the Version it was tailored from', () => {
-    expect(forkName({ kind: 'resume', versionNumber: 3 })).toBe('Resume, tailored from v3');
-    expect(forkName({ kind: 'cover-letter', versionNumber: 1 })).toBe(
+    expect(forkName({ kindName: 'Resume', versionNumber: 3 })).toBe('Resume, tailored from v3');
+    expect(forkName({ kindName: 'Cover letter', versionNumber: 1 })).toBe(
       'Cover letter, tailored from v1',
     );
-    expect(forkComparisonTitle({ kind: 'resume', versionNumber: 3 })).toBe('Resume v3 → tailored');
+    expect(forkComparisonTitle({ kindName: 'Resume', versionNumber: 3 })).toBe(
+      'Resume v3 → tailored',
+    );
   });
 });

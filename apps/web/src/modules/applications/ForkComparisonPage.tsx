@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Comparison, Link } from '../../design-system';
-import { versionName } from '../personas';
+import { useDocumentKindName, useVersionName } from '../personas';
 import { forkComparisonTitle, forkName } from './documents';
 import styles from './ForkPage.module.css';
 import { useLoadedFork } from './useLoadedFork';
@@ -18,12 +18,14 @@ export function ForkComparisonPage({
   readonly kind: string;
 }) {
   const headingId = useId();
+  const documentKindName = useDocumentKindName();
+  const versionName = useVersionName();
   const { loaded, instead } = useLoadedFork(applicationId, kind);
 
   if (!loaded) return instead;
 
   const { fork, version } = loaded;
-  const naming = { kind: fork.kind, versionNumber: version.number };
+  const naming = { kindName: documentKindName(fork.kind), versionNumber: version.number };
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>

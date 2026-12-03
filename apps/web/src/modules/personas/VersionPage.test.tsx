@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { VersionPage, useVersion, versionName, versionTitle } from './index';
+import { VersionPage, useVersion, useVersionName } from './index';
 import { documentQueryKey, versionQueryKey } from './queries';
 import { VersionNotFound } from './VersionPage';
 
@@ -439,6 +439,7 @@ describe('VersionPage: Compare with…', () => {
 describe('useVersion', () => {
   function VersionText({ id }: { readonly id: string }) {
     const version = useVersion(id);
+    const versionName = useVersionName();
 
     if (version.data === null) return <p>Not the user’s</p>;
 
@@ -469,22 +470,5 @@ describe('useVersion', () => {
     // A failure would be retried a second later.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(fake.received('versions.get')).toHaveLength(1);
-  });
-});
-
-describe('versionName', () => {
-  it('names a Version by its kind and number, with its label after a dash', () => {
-    expect(versionName({ kind: 'resume', number: 3, label: null })).toBe('Resume v3');
-    expect(versionName({ kind: 'cover-letter', number: 1, label: 'Final' })).toBe(
-      'Cover letter v1 – Final',
-    );
-  });
-});
-
-describe('versionTitle', () => {
-  it('names a Version, then its Persona after a dot', () => {
-    expect(
-      versionTitle({ kind: 'resume', number: 3, label: 'Final' }, { name: 'Backend focus' }),
-    ).toBe('Resume v3 – Final · Backend focus');
   });
 });

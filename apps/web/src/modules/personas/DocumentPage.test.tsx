@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button, SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { DocumentPage, documentKindName } from './index';
+import { DocumentPage } from './index';
 import { documentQueryKey } from './queries';
 
 // The page calls the real typed client, answered by the in-memory API (ADR-0071), which keeps
@@ -798,11 +798,5 @@ describe('DocumentPage: Compare with the latest Version', () => {
       'Something went wrong. Please try again.',
     );
     expect(router.state.location.pathname).toBe(`/personas/${persona.id}/documents/resume`);
-  });
-});
-
-describe('documentKindName', () => {
-  it('names each kind of Document', () => {
-    expect(documentKindName).toEqual({ resume: 'Resume', 'cover-letter': 'Cover letter' });
   });
 });

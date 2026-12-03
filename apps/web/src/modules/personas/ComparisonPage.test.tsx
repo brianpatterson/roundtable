@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { draftComparisonTitle, versionsComparisonTitle } from './documents';
 import { DraftComparisonPage, VersionsComparisonPage } from './index';
 
 // The pages call the real typed client, answered by the in-memory API (ADR-0071).
@@ -342,17 +341,6 @@ describe('DraftComparisonPage', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
-    );
-  });
-});
-
-describe('comparison titles', () => {
-  it('name the Document, then each Version’s number, or the draft', () => {
-    expect(versionsComparisonTitle({ kind: 'resume', number: 2 }, { number: 3 })).toBe(
-      'Resume v2 → v3',
-    );
-    expect(draftComparisonTitle({ kind: 'cover-letter', number: 3 })).toBe(
-      'Cover letter v3 → draft',
     );
   });
 });

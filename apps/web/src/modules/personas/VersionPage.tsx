@@ -1,10 +1,17 @@
 import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { isVersionId, type Persona, type Version, type VersionSummary } from '@roundtable/contract';
 import { Alert, Button, Dialog, Link, MarkdownDocument, Select } from '../../design-system';
+import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
-import { documentKindName, versionName, versionTitle } from './documents';
+import {
+  documentKindName,
+  documentKindNameInSentence,
+  versionName,
+  versionTitle,
+} from './documents';
 import { usePersonas, useVersion, useVersions } from './queries';
 import { useDrafts } from './useDraft';
 
@@ -14,6 +21,8 @@ import { useDrafts } from './useDraft';
  * malformed one, a missing Version and another user's all show "not found".
  */
 export function VersionPage({ versionId }: { readonly versionId: string }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const valid = isVersionId(versionId);
   const version = useVersion(versionId, valid);
   const personas = usePersonas();
@@ -28,25 +37,27 @@ export function VersionPage({ versionId }: { readonly versionId: string }) {
   if (error) {
     return (
       <section className={styles.page}>
-        <Alert tone="error">{error.message}</Alert>
+        <Alert tone="error">{errorText(error)}</Alert>
       </section>
     );
   }
 
-  if (!version.data || !persona) return <p>Loading…</p>;
+  if (!version.data || !persona) return <p>{t('common.loading')}</p>;
 
   return <VersionDetails version={version.data} persona={persona} />;
 }
 
 /** What a page shows for a Version that isn't the user's, a missing one or a malformed id. */
 export function VersionNotFound() {
+  const { t } = useTranslation('personas');
+
   return (
     <section className={styles.page}>
-      <h2>Version not found</h2>
-      <p>The link may be wrong, or the version may belong to another account.</p>
+      <h2>{t('versionPage.notFound')}</h2>
+      <p>{t('versionPage.elsewhere')}</p>
       <p>
         <Link to="/personas" activeOptions={{ exact: true }}>
-          Back to my personas
+          {t('common.backToPersonas')}
         </Link>
       </p>
     </section>
@@ -60,10 +71,11 @@ function VersionDetails({
   readonly version: Version;
   readonly persona: Persona;
 }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const drafts = useDrafts();
   const navigate = useNavigate();
   const headingId = useId();
-  const documentName = documentKindName[version.kind];
   const [confirming, setConfirming] = useState(false);
 
   // Replaces the draft with this Version's text through the Drafts (`draft.ts`), which retry once
@@ -91,18 +103,20 @@ function VersionDetails({
           to="/personas/$personaId/documents/$kind"
           params={{ personaId: persona.id, kind: version.kind }}
         >
-          Back to {documentName}
+          {t('common.backTo', { name: documentKindName(version.kind, t) })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {versionTitle(version, persona)}
+        {versionTitle(version, persona, t)}
       </h2>
-      <p className={styles.hint}>Saved {version.createdAt.toLocaleDateString()}</p>
+      <p className={styles.hint}>
+        {t('versionPage.saved', { date: version.createdAt.toLocaleDateString() })}
+      </p>
       <div className={styles.toolbar}>
         <Button variant="outlined" onClick={() => window.print()}>
-          Download PDF
+          {t('common.downloadPdf')}
         </Button>
-        <p className={styles.hint}>In the print dialog, choose “Save as PDF”.</p>
+        <p className={styles.hint}>{t('common.printHint')}</p>
         <Button
           variant="outlined"
           onClick={() => {
@@ -110,11 +124,11 @@ function VersionDetails({
             setConfirming(true);
           }}
         >
-          Copy to draft
+          {t('versionPage.copyToDraft')}
         </Button>
       </div>
       <CompareWith version={version} />
-      <section aria-label="Text" className={styles.preview}>
+      <section aria-label={t('common.text')} className={styles.preview}>
         <MarkdownDocument text={version.text} />
       </section>
       <Dialog
@@ -122,12 +136,14 @@ function VersionDetails({
         onOpenChange={(open) => {
           if (!open) close();
         }}
-        title={`Copy v${version.number} to the draft?`}
-        description={`This replaces the current draft of the ${documentName.toLowerCase()} with this version's text.`}
+        title={t('versionPage.copyTitle', { number: version.number })}
+        description={t('versionPage.copyDescription', {
+          name: documentKindNameInSentence(version.kind, t),
+        })}
         actions={
           <>
             <Button variant="text" disabled={copy.isPending} onClick={close}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               disabled={copy.isPending}
@@ -135,12 +151,12 @@ function VersionDetails({
                 if (!copy.isPending) copy.mutate();
               }}
             >
-              Copy to draft
+              {t('versionPage.copyToDraft')}
             </Button>
           </>
         }
       >
-        {copy.error && <Alert tone="error">{copy.error.message}</Alert>}
+        {copy.error && <Alert tone="error">{errorText(copy.error)}</Alert>}
       </Dialog>
     </section>
   );
@@ -154,9 +170,10 @@ const CURRENT_DRAFT = 'draft';
  * a Comparison with this one. Shown once the history has loaded, since it picks the default.
  */
 function CompareWith({ version }: { readonly version: Version }) {
+  const errorText = useErrorText();
   const versions = useVersions(version.personaId, version.kind);
 
-  if (versions.isError) return <Alert tone="error">{versions.error.message}</Alert>;
+  if (versions.isError) return <Alert tone="error">{errorText(versions.error)}</Alert>;
 
   if (versions.isPending) return null;
 
@@ -170,6 +187,7 @@ function CompareForm({
   readonly version: Version;
   readonly versions: readonly VersionSummary[];
 }) {
+  const { t } = useTranslation('personas');
   const navigate = useNavigate();
   const others = versions.filter((other) => other.id !== version.id);
   // The history is newest first, so the first older one is the Version before this.
@@ -177,8 +195,8 @@ function CompareForm({
   const [chosen, setChosen] = useState(previous?.id ?? CURRENT_DRAFT);
 
   const options = [
-    { value: CURRENT_DRAFT, label: 'Current draft' },
-    ...others.map((other) => ({ value: other.id, label: versionName(other) })),
+    { value: CURRENT_DRAFT, label: t('versionPage.currentDraft') },
+    ...others.map((other) => ({ value: other.id, label: versionName(other, t) })),
   ];
 
   return (
@@ -200,9 +218,14 @@ function CompareForm({
         }
       }}
     >
-      <Select label="Compare with…" options={options} value={chosen} onValueChange={setChosen} />
+      <Select
+        label={t('versionPage.compareWith')}
+        options={options}
+        value={chosen}
+        onValueChange={setChosen}
+      />
       <Button type="submit" variant="outlined">
-        Compare
+        {t('versionPage.compare')}
       </Button>
     </form>
   );

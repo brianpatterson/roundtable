@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   DOCUMENT_KINDS,
   MAX_PERSONA_NAME,
@@ -10,17 +11,22 @@ import {
 } from '@roundtable/contract';
 import { Alert, Button, Checkbox, Dialog, Link, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { personaNameProblem } from './AddPersonaForm';
-import { documentKindName } from './documents';
+import { useDocumentKindName } from './documents';
 import styles from './Personas.module.css';
 import { personaListQueryKey, usePersonas, useSkills } from './queries';
 
-// Exact, or the router would mark it as the current page on every page below /personas.
-const backLink = (
-  <Link to="/personas" activeOptions={{ exact: true }}>
-    Back to my personas
-  </Link>
-);
+function BackLink() {
+  const { t } = useTranslation('personas');
+
+  // Exact, or the router would mark it as the current page on every page below /personas.
+  return (
+    <Link to="/personas" activeOptions={{ exact: true }}>
+      {t('common.backToPersonas')}
+    </Link>
+  );
+}
 
 /**
  * A Persona's own page: its name, Rename and Archive (or Restore), and its Skills as checkboxes.
@@ -28,15 +34,19 @@ const backLink = (
  * `GET /api/personas/:id`. A malformed id, a missing one and another user's all show "not found".
  */
 export function PersonaPage({ personaId }: { readonly personaId: string }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const personas = usePersonas();
   const persona = personas.data?.find((p) => p.id === personaId);
 
   if (!isPersonaId(personaId) || (personas.data && !persona)) {
     return (
       <section className={styles.page}>
-        <h2>Persona not found</h2>
-        <p>The link may be wrong, or the persona may belong to another account.</p>
-        <p>{backLink}</p>
+        <h2>{t('personaPage.notFound')}</h2>
+        <p>{t('common.personaElsewhere')}</p>
+        <p>
+          <BackLink />
+        </p>
       </section>
     );
   }
@@ -44,18 +54,22 @@ export function PersonaPage({ personaId }: { readonly personaId: string }) {
   if (personas.isError) {
     return (
       <section className={styles.page}>
-        <Alert tone="error">{personas.error.message}</Alert>
-        <p>{backLink}</p>
+        <Alert tone="error">{errorText(personas.error)}</Alert>
+        <p>
+          <BackLink />
+        </p>
       </section>
     );
   }
 
-  if (!persona) return <p>Loading…</p>;
+  if (!persona) return <p>{t('common.loading')}</p>;
 
   return <PersonaDetails persona={persona} />;
 }
 
 function PersonaDetails({ persona }: { readonly persona: Persona }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
   const headingId = useId();
@@ -77,7 +91,10 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
     onSuccess: async (updated, archive) => {
       await refresh();
       setFocusMoves((moves) => moves + 1);
-      showSnackbar(`${archive ? 'Archived' : 'Restored'} ${updated.name}.`, 'status');
+      showSnackbar(
+        t(archive ? 'common.archivedName' : 'common.restoredName', { name: updated.name }),
+        'status',
+      );
     },
     meta: { errorSnackbar: true },
   });
@@ -92,7 +109,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
     onSuccess: async (updated) => {
       await refresh();
       setRenaming(false);
-      showSnackbar(`Renamed to ${updated.name}.`, 'status');
+      showSnackbar(t('personaPage.renamedTo', { name: updated.name }), 'status');
     },
   });
 
@@ -109,7 +126,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
   };
 
   const save = () => {
-    const why = personaNameProblem(newName);
+    const why = personaNameProblem(newName, t);
 
     setRenameProblem(why);
 
@@ -119,18 +136,16 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
-      <p>{backLink}</p>
+      <p>
+        <BackLink />
+      </p>
       <h2 id={headingId} className={styles.heading}>
         {persona.name}
       </h2>
-      {archived && (
-        <p>
-          This persona is archived: it can't be picked for an application. Restore it to use it.
-        </p>
-      )}
+      {archived && <p>{t('personaPage.archivedNotice')}</p>}
       <div className={styles.actions}>
         <Button variant="outlined" onClick={askToRename}>
-          Rename
+          {t('common.rename')}
         </Button>
         {/* Not disabled while the request runs: a disabled button loses focus, and the browser
             would drop it before it could move to Restore (or Archive). A second press waits. */}
@@ -141,7 +156,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
             if (!setArchived.isPending) setArchived.mutate(!archived);
           }}
         >
-          {archived ? 'Restore' : 'Archive'}
+          {archived ? t('common.restore') : t('common.archive')}
         </Button>
       </div>
       <PersonaDocuments persona={persona} />
@@ -151,21 +166,21 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
         onOpenChange={(open) => {
           if (!open) closeRename();
         }}
-        title={`Rename ${persona.name}`}
-        description="The new name shows wherever this persona is named."
+        title={t('common.renameName', { name: persona.name })}
+        description={t('personaPage.renameDescription')}
         actions={
           <>
             <Button variant="text" disabled={rename.isPending} onClick={closeRename}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button disabled={rename.isPending} onClick={save}>
-              Save
+              {t('common.save')}
             </Button>
           </>
         }
       >
         <TextField
-          label="Name"
+          label={t('common.name')}
           value={newName}
           onChange={(e) => {
             setNewName(e.target.value);
@@ -174,7 +189,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
           }}
           maxLength={MAX_PERSONA_NAME}
           required
-          error={renameProblem ?? rename.error?.message}
+          error={renameProblem ?? (rename.error ? errorText(rename.error) : undefined)}
         />
       </Dialog>
     </section>
@@ -183,11 +198,13 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
 
 /** Links to the Persona's Documents, each to its own page, archived Personas' included. */
 function PersonaDocuments({ persona }: { readonly persona: Persona }) {
+  const { t } = useTranslation('personas');
+  const documentKindName = useDocumentKindName();
   const headingId = useId();
 
   return (
     <section className={styles.skills} aria-labelledby={headingId}>
-      <h3 id={headingId}>Documents</h3>
+      <h3 id={headingId}>{t('personaPage.documents')}</h3>
       <ul className={styles.documents} aria-labelledby={headingId}>
         {DOCUMENT_KINDS.map((kind) => (
           <li key={kind}>
@@ -195,7 +212,7 @@ function PersonaDocuments({ persona }: { readonly persona: Persona }) {
               to="/personas/$personaId/documents/$kind"
               params={{ personaId: persona.id, kind }}
             >
-              {documentKindName[kind]}
+              {documentKindName(kind)}
             </Link>
           </li>
         ))}
@@ -210,6 +227,8 @@ function PersonaDocuments({ persona }: { readonly persona: Persona }) {
  * box shows the change at once, and a failure puts it back and shows why in a snackbar.
  */
 function PersonaSkills({ persona }: { readonly persona: Persona }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const skills = useSkills();
   const headingId = useId();
@@ -243,9 +262,9 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
     toggle.mutate({ skill, checked });
   };
 
-  if (skills.isPending) return <p>Loading…</p>;
+  if (skills.isPending) return <p>{t('common.loading')}</p>;
 
-  if (skills.isError) return <Alert tone="error">{skills.error.message}</Alert>;
+  if (skills.isError) return <Alert tone="error">{errorText(skills.error)}</Alert>;
 
   // Every active Skill, and the archived ones the Persona has, in the library's order.
   const listed = skills.data.filter(
@@ -257,19 +276,17 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
 
   return (
     <section className={styles.skills} aria-labelledby={headingId}>
-      <h3 id={headingId}>Skills</h3>
+      <h3 id={headingId}>{t('personaPage.skills')}</h3>
       {!anyActive && (
         <p>
-          Your skill library has no skills to pick from yet.{' '}
-          <Link to="/skills">Add skills on the Skills page</Link>
+          <Trans
+            t={t}
+            i18nKey="personaPage.noSkills"
+            components={{ library: <Link to="/skills" /> }}
+          />
         </p>
       )}
-      {full && (
-        <p>
-          This persona has {MAX_PERSONA_SKILLS} skills, the most it can have. Untick one to pick
-          another.
-        </p>
-      )}
+      {full && <p>{t('personaPage.full', { count: MAX_PERSONA_SKILLS })}</p>}
       {listed.length > 0 && (
         <div role="group" aria-labelledby={headingId} className={styles.checkboxes}>
           {listed.map((skill) => {
@@ -278,7 +295,11 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
             return (
               <Checkbox
                 key={skill.id}
-                label={skill.archivedAt === null ? skill.name : `${skill.name} (archived)`}
+                label={
+                  skill.archivedAt === null
+                    ? skill.name
+                    : t('personaPage.archivedSkill', { name: skill.name })
+                }
                 checked={checked}
                 disabled={full && !checked}
                 onCheckedChange={(next) => onCheckedChange(skill, next)}

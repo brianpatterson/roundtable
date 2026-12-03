@@ -3,7 +3,13 @@ import { useId, useState } from 'react';
 import type { Fork } from '@roundtable/contract';
 import { Button, Link, useSnackbar } from '../../design-system';
 import { useNavigate } from '../../shared/navigate';
-import { DraftEditor, ReadOnlyDocument, documentKindName, useForkDraft } from '../personas';
+import {
+  DraftEditor,
+  ReadOnlyDocument,
+  useDocumentKindName,
+  useDocumentKindNameInSentence,
+  useForkDraft,
+} from '../personas';
 import { DiscardForkDialog } from './DiscardForkDialog';
 import { forkName } from './documents';
 import { isUnauthorized } from './errors';
@@ -50,6 +56,8 @@ function ForkHeader({
   version,
   headingId,
 }: LoadedFork & { readonly headingId: string }) {
+  const documentKindName = useDocumentKindName();
+
   return (
     <>
       <p>
@@ -62,7 +70,8 @@ function ForkHeader({
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {forkName({ kind: fork.kind, versionNumber: version.number })} · {application.company}
+        {forkName({ kindName: documentKindName(fork.kind), versionNumber: version.number })} ·{' '}
+        {application.company}
       </h2>
     </>
   );
@@ -112,6 +121,7 @@ function ForkEditor(loaded: LoadedFork) {
   const navigate = useNavigate();
   const headingId = useId();
   const [discarding, setDiscarding] = useState(false);
+  const inSentence = useDocumentKindNameInSentence()(fork.kind);
 
   // Every save is the Draft's (`draft.ts`), as a Document's draft's are; a sent Fork locks it.
   const { draft, state } = useForkDraft(fork, forkQueryKey(application.id, fork.kind), {
@@ -126,7 +136,8 @@ function ForkEditor(loaded: LoadedFork) {
       <DraftEditor
         draft={draft}
         state={state}
-        name={`Tailored ${documentKindName[fork.kind].toLowerCase()}`}
+        name={`Tailored ${inSentence}`}
+        nameInSentence={`tailored ${inSentence}`}
         actions={
           <>
             {/* A locked Draft saves nothing more: the Comparison shows the Fork as last saved. */}

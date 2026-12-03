@@ -4,7 +4,13 @@ import type { Application, ApplicationDocument, DocumentKind } from '@roundtable
 import { Alert, Button, Link } from '../../design-system';
 import { api } from '../../shared/api';
 import { useNavigate } from '../../shared/navigate';
-import { documentKindName, usePersonas, versionName, versionTitle } from '../personas';
+import {
+  useDocumentKindName,
+  useDocumentKindNameInSentence,
+  usePersonas,
+  useVersionName,
+  useVersionTitle,
+} from '../personas';
 import styles from './ApplicationPage.module.css';
 import { DiscardForkDialog } from './DiscardForkDialog';
 import { forkName } from './documents';
@@ -91,6 +97,8 @@ function WillSendLine({
   readonly personaId: string;
   readonly document: ApplicationDocument;
 }) {
+  const inSentence = useDocumentKindNameInSentence();
+
   // A sent Application's Version can't be a saved one's: the list is a step behind its status.
   if (document.source === 'version') return null;
 
@@ -102,7 +110,7 @@ function WillSendLine({
     return <DraftLine applicationId={applicationId} document={document} />;
   }
 
-  const name = documentKindName[document.kind].toLowerCase();
+  const name = inSentence(document.kind);
 
   return (
     <>
@@ -123,7 +131,7 @@ function ForkLine({
   readonly document: ForkDocument;
 }) {
   const [discarding, setDiscarding] = useState(false);
-  const name = documentKindName[document.kind].toLowerCase();
+  const name = useDocumentKindNameInSentence()(document.kind);
 
   return (
     <>
@@ -160,7 +168,8 @@ function DraftLine({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const personas = usePersonas();
-  const kindName = documentKindName[document.kind];
+  const kindName = useDocumentKindName()(document.kind);
+  const kindNameInSentence = useDocumentKindNameInSentence()(document.kind);
 
   const tailor = useMutation({
     mutationFn: () => api.tailorFork(applicationId, document.kind),
@@ -202,7 +211,7 @@ function DraftLine({
       , {sentAs}
       <Button
         variant="text"
-        aria-label={`Tailor ${kindName.toLowerCase()}`}
+        aria-label={`Tailor ${kindNameInSentence}`}
         disabled={tailor.isPending}
         onClick={() => {
           if (!tailor.isPending) tailor.mutate();
@@ -259,12 +268,17 @@ function ForkLink({
   readonly applicationId: string;
   readonly document: ForkDocument;
 }) {
+  const documentKindName = useDocumentKindName();
+
   return (
     <Link
       to="/applications/$applicationId/documents/$kind"
       params={{ applicationId, kind: document.kind }}
     >
-      {forkName({ kind: document.kind, versionNumber: document.fork.versionNumber })}
+      {forkName({
+        kindName: documentKindName(document.kind),
+        versionNumber: document.fork.versionNumber,
+      })}
     </Link>
   );
 }
@@ -275,6 +289,8 @@ function ForkLink({
  */
 function SentVersion({ document }: { readonly document: VersionDocument }) {
   const personas = usePersonas();
+  const versionName = useVersionName();
+  const versionTitle = useVersionTitle();
   const { version } = document;
 
   // Waits for the Personas too, so the link's name doesn't change once they arrive.
