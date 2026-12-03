@@ -143,8 +143,7 @@ page is linked from the Personas page ("Skill library"). The frame's text is in 
 catalog, `shell/en.ts` ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)). Each module owns
 a catalog of its own, `modules/<name>/en.ts`, one i18next namespace exported from its `index.ts`,
 and `shared/i18n/en.ts` holds the `errors` namespace; `shell/i18n.ts` assembles them all and types
-their keys, with no default namespace ([ADR-0102](adr/0102-each-module-owns-its-catalog.md)). The
-modules' catalogs stay empty until UX rework step 3 moves their text in.
+their keys, with no default namespace ([ADR-0102](adr/0102-each-module-owns-its-catalog.md)).
 An API error carries a catalog key: `toApiError` (`client/errors.ts` in the contract) builds
 every `ApiError` from one record keyed by each error's tag, giving it a `key` in the `errors`
 namespace and `values` for its numbers (`{ max }`), with `message` kept in English for logs and

@@ -20,7 +20,7 @@ export function inUserTimeZone(): { timeZone?: string } {
   return isTimeZone(timeZone) ? { timeZone } : {};
 }
 
-// How the table and an application's page show an application's fields. Each function that builds
+// How the table, an application's page and its Rounds show an application's fields. Each function that builds
 // text takes applications' `t` last: its words are in `en.ts`.
 
 /** `system_design` → `System design`. */
@@ -65,7 +65,10 @@ export const inLocalOrder = (rounds: readonly Round[]): Round[] =>
  * When a Round happens or is due: its start (to its end, when it has a duration) in the user's
  * time zone, "Due" and its date, or "Not scheduled yet".
  */
-export function scheduleLabel({ startsAt, durationMinutes, dueOn }: Round) {
+export function scheduleLabel(
+  { startsAt, durationMinutes, dueOn }: Pick<Round, 'startsAt' | 'durationMinutes' | 'dueOn'>,
+  t: TFunction<'applications'>,
+) {
   if (startsAt) {
     if (durationMinutes === null) return dateTime.format(startsAt);
 
@@ -75,14 +78,19 @@ export function scheduleLabel({ startsAt, durationMinutes, dueOn }: Round) {
     );
   }
 
-  return dueOn ? `Due ${formatCalendarDate(dueOn)}` : 'Not scheduled yet';
+  return dueOn
+    ? t('format.dueOn', { date: formatCalendarDate(dueOn) })
+    : t('common.notScheduledYet');
 }
 
 /**
  * Each Round's name, in the order given: its type and which of that type it is, `Coding 2`. A
  * name follows the list's order, so rescheduling a Round can rename the others of its type.
  */
-export const roundNames = (rounds: readonly Round[], t: TFunction<'applications'>) => {
+export const roundNames = (
+  rounds: readonly Pick<Round, 'interviewType'>[],
+  t: TFunction<'applications'>,
+) => {
   const counts = new Map<InterviewType, number>();
 
   return rounds.map(({ interviewType }) => {
@@ -90,7 +98,7 @@ export const roundNames = (rounds: readonly Round[], t: TFunction<'applications'
 
     counts.set(interviewType, count);
 
-    return `${interviewTypeLabel(interviewType, t)} ${count}`;
+    return t('format.roundName', { type: interviewTypeLabel(interviewType, t), number: count });
   });
 };
 

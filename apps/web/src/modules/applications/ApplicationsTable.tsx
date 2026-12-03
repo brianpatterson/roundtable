@@ -121,7 +121,7 @@ export function ApplicationsTable() {
                 <td>{formatDate(a.updatedAt)}</td>
                 <td>
                   <Button variant="text" onClick={() => askToDelete(a)}>
-                    {t('applicationsTable.delete')}
+                    {t('common.delete')}
                   </Button>
                 </td>
               </tr>
@@ -153,7 +153,7 @@ export function ApplicationsTable() {
                 if (toDelete) remove.mutate(toDelete.id, { onSuccess: () => setConfirming(false) });
               }}
             >
-              {t('applicationsTable.delete')}
+              {t('common.delete')}
             </Button>
           </>
         }

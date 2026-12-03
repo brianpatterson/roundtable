@@ -66,7 +66,7 @@ export function NewApplicationForm() {
       />
       <TextField
         label={t('newApplicationForm.jobLink')}
-        description={t('newApplicationForm.optional')}
+        description={t('common.optional')}
         type="url"
         value={jobUrl}
         onChange={(e) => setJobUrl(e.target.value)}

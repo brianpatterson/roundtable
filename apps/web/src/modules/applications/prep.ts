@@ -1,26 +1,29 @@
 import { useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { MAX_PREP_TASK_TITLE, type Persona, type Skill } from '@roundtable/contract';
 import type { SelectGroup, SelectOption } from '../../design-system';
 import { agendaQueryKey, roundsQueryKey } from './queries';
 
 // What a Round's Prep (GLOSSARY.md) and each of its prep tasks share: the Skill picker's options,
-// the title rule, and what to refresh after a change.
+// the title rule, and what to refresh after a change. Each function that builds text takes
+// applications' `t` last: its words are in `en.ts`.
 
 /** The Skill picker's value for a task that names no Skill: never a Skill's id, which is a UUID. */
 export const NO_SKILL = 'none';
 
 /** A Skill's name as a prep task shows it, marked when it's archived. */
-export const skillLabel = (skill: Skill) =>
-  skill.archivedAt === null ? skill.name : `${skill.name} (archived)`;
+export const skillLabel = (skill: Skill, t: TFunction<'applications'>) =>
+  skill.archivedAt === null ? skill.name : t('prep.archived', { name: skill.name });
 
-const optionOf = (skill: Skill): SelectOption<string> => ({
+const skillOption = (skill: Skill, t: TFunction<'applications'>): SelectOption<string> => ({
   value: skill.id,
-  label: skillLabel(skill),
+  label: skillLabel(skill, t),
 });
 
 /**
  * The Skill picker's options, for the add and the edit form alike: "No skill", then the active
- * Skills. `keep` is the Skill a task already names, which stays selectable if archived.
+ * Skills. `keep` is the Skill a task already names, which stays selectable if archived; null for a
+ * new task.
  *
  * When the Application's Persona has active Skills (archived or not, the Application still uses
  * it), they come first in a group named after it, in the Persona's order, and the rest follow in
@@ -30,9 +33,11 @@ const optionOf = (skill: Skill): SelectOption<string> => ({
 export function skillGroups(
   skills: readonly Skill[],
   persona: Persona | undefined,
-  keep: string | null = null,
+  keep: string | null,
+  t: TFunction<'applications'>,
 ): readonly SelectGroup<string>[] {
-  const none = { options: [{ value: NO_SKILL, label: 'No skill' }] };
+  const none = { options: [{ value: NO_SKILL, label: t('prep.noSkill') }] };
+  const optionOf = (skill: Skill) => skillOption(skill, t);
   const listed = skills.filter((skill) => skill.archivedAt === null || skill.id === keep);
   const ownIds = new Set(persona?.skillIds);
 
@@ -46,7 +51,7 @@ export function skillGroups(
     none,
     { label: persona.name, options: own.map(optionOf) },
     {
-      label: 'Other skills',
+      label: t('prep.otherSkills'),
       options: listed.flatMap((skill) => (ownIds.has(skill.id) ? [] : [optionOf(skill)])),
     },
   ];
@@ -56,14 +61,12 @@ export function skillGroups(
 export const skillIdOf = (choice: string) => (choice === NO_SKILL ? null : choice);
 
 /** Why a task's title can't be sent, in plain words: blank or too long. */
-export function titleProblem(value: string) {
+export function titleProblem(value: string, t: TFunction<'applications'>) {
   const length = value.trim().length;
 
-  if (length === 0) return 'Enter a task.';
+  if (length === 0) return t('prep.enterTask');
 
-  return length > MAX_PREP_TASK_TITLE
-    ? `A task can be at most ${MAX_PREP_TASK_TITLE} characters.`
-    : undefined;
+  return length > MAX_PREP_TASK_TITLE ? t('prep.tooLong', { max: MAX_PREP_TASK_TITLE }) : undefined;
 }
 
 /**
