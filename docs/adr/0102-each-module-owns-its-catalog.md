@@ -47,11 +47,14 @@ Options 2 and 4.
   so no module depends on the shell's words. The Fantasy variant (ADR-0100) will be a
   sibling file per module that overrides only what it renames.
 - **Errors:** `ApiError` gains `key` and `values`, set by `toApiError` for every error the
-  contract knows. The web app never shows `error.message`: `errorText(error)` translates the key,
-  and falls back to the generic "Something went wrong" key for an error with none. A test in the web
-  app, beside `errorText`, checks that every key `toApiError` can return (imported from
-  `@roundtable/contract/client`) exists in the errors catalog: the contract ships to the browser
-  and never imports the app.
+  contract knows. `client/errors.ts` keeps that mapping as data: a record keyed by each error's tag,
+  holding its key (two for `SkillNameTaken`, archived or not), from which both `toApiError` and an
+  exported list of every key are built. The web app never shows `error.message`:
+  `errorText(error)` translates the key, and falls back to the generic "Something went wrong" key
+  for an error with none. A test in the web app, beside `errorText`, checks that every key in that
+  exported list (imported from `@roundtable/contract/client`) exists in the errors catalog: the
+  contract ships to the browser and never imports the app, and a key typed by hand into the test
+  could miss a new error.
 - **Better Auth's errors** reach only identity's pages, through Better Auth's client rather than
   `toApiError`, so they carry Better Auth's English and a `code` (`INVALID_EMAIL_OR_PASSWORD`,
   `EMAIL_NOT_VERIFIED`). Identity never shows that English either: it maps each code its pages
