@@ -244,7 +244,8 @@ export function Rounds({
         title={
           toEdit
             ? t('rounds.scheduleTitle', { name: toEdit.name })
-            : t('rounds.scheduleTitleFallback')
+            : // Stryker disable next-line StringLiteral: the title shows only while open, and toEdit is set before it opens
+              t('rounds.scheduleTitleFallback')
         }
         description={t('rounds.scheduleDescription')}
         actions={
