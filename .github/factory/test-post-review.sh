@@ -121,7 +121,7 @@ post_result follow-ups "$(result 0 $'**Findings**\nNone.\n\n**Follow-ups**\n- **
 post_result nits "$(result 0 $'**Findings**\n1. **minor**: `a.ts:1` leaks a timer.\n2. **nit**: `b.ts:2` reads better as `count`.')" "$new"
 [ "$output" = $'verdict=ready\nminor=1' ] || fail "a nit isn't a minor finding: [$output]"
 
-# A minor finding marked (no ticket) still gets its passes before the merge (ADR-0106).
+# A minor finding marked (no ticket) still gets its passes before the merge (ADR-0107).
 post_result no-ticket "$(result 0 $'**Findings**\n1. **minor** (no ticket): `a.ts:1` pins a config.')" "$new"
 [ "$output" = $'verdict=ready\nminor=1' ] || fail "a no-ticket finding is still minor: [$output]"
 

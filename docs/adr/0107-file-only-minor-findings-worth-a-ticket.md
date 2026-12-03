@@ -1,4 +1,4 @@
-# 0106. File only the minor findings worth a ticket of their own
+# 0107. File only the minor findings worth a ticket of their own
 
 - **Status:** Accepted
 - **Date:** 2026-12-03

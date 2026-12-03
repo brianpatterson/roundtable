@@ -1118,7 +1118,7 @@ requests, a ready review with minor findings posts a short new comment so Auto-f
 up to three times in a row ([ADR-0104](adr/0104-auto-fix-up-to-three-minor-passes.md)). Whatever minor findings a pull request's last review still lists when it merges, the
 Review follow-up workflow (no agent) files as one `review-follow-up` issue for the owner to read and
 label `ready`, except those the reviewer marked `(no ticket)`, not worth a ticket of their own
-([ADR-0106](adr/0106-file-only-minor-findings-worth-a-ticket.md)). Findings are **blocking**, **minor** or **nit**; nits are optional and never chased.
+([ADR-0107](adr/0107-file-only-minor-findings-worth-a-ticket.md)). Findings are **blocking**, **minor** or **nit**; nits are optional and never chased.
 On a pull request that designs work, a finding the built code's review would block is blocking
 already ([ADR-0101](adr/0101-review-findings-get-fixed.md)).
 

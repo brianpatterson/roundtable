@@ -52,7 +52,7 @@ case "$calls" in *"It also listed"*) fail "with nothing marked no ticket, the ti
 run none '[]' "$(comment "$(review "$head" '1. **nit**: `c.ts:3` x.')")"
 expect "nits alone file nothing" 0 "$(created)"
 
-# ADR-0106: a minor finding marked (no ticket) is fixed before the merge like any, but not filed.
+# ADR-0107: a minor finding marked (no ticket) is fixed before the merge like any, but not filed.
 run no-ticket '[]' "$(comment "$(review "$head" \
   '1. **minor** (no ticket): `e.ts:5` pins a config nobody will change.' \
   '   Add a type test.' \

@@ -257,7 +257,7 @@ Markdown for the pull request. Each finding has one of three severities
   of its own if it's still open at merge: it only guards against an unlikely later edit, it's
   polish, or the next change to that code will fix it anyway. It's still fixed before the merge
   like any minor finding; it just isn't filed after
-  ([ADR-0106](../../docs/adr/0106-file-only-minor-findings-worth-a-ticket.md)). Leave the mark off
+  ([ADR-0107](../../docs/adr/0107-file-only-minor-findings-worth-a-ticket.md)). Leave the mark off
   when the finding lets a bug, a security gap or a wrong decision through that nothing else would
   catch, or leaves text an agent will read and act on wrongly (a stale ADR, doc or prompt). When
   you can't tell, leave it off.

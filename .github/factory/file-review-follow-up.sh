@@ -4,7 +4,7 @@
 # the factory's pull requests (ADR-0053), and Auto-fix those on the owner's (post-review.sh); what
 # is left when it merges comes here. Nits are optional and never filed; blocking findings the owner
 # merged over were the owner's call. Nor is a minor finding the reviewer marked `(no ticket)`
-# (`1. **minor** (no ticket):`, the mark bold or not): not worth a ticket of its own (ADR-0106).
+# (`1. **minor** (no ticket):`, the mark bold or not): not worth a ticket of its own (ADR-0107).
 # The ticket counts them, and the review still lists them.
 #
 # The ticket gets the `review-follow-up` label, not `ready`: the review is a model's text about the
@@ -59,7 +59,7 @@ findings=$(awk '
 }
 note=''
 [ "$unfiled" -eq 0 ] ||
-  note=$(printf ' It also listed %s marked (no ticket), not filed here ([ADR-0106](%s/%s/blob/main/docs/adr/0106-file-only-minor-findings-worth-a-ticket.md)): see its review.' \
+  note=$(printf ' It also listed %s marked (no ticket), not filed here ([ADR-0107](%s/%s/blob/main/docs/adr/0107-file-only-minor-findings-worth-a-ticket.md)): see its review.' \
     "$unfiled" "${GITHUB_SERVER_URL:-https://github.com}" "$repo")
 
 # A rerun files nothing twice. Before the first ticket the label doesn't exist yet, and the list

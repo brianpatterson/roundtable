@@ -16,7 +16,7 @@
 # one, numbered "Auto-fix pass N of 3", up to three (ADR-0104): a reviewer nearly always finds
 # something minor, so the cap ends the fix-and-review loop, and what's left after the third is
 # filed as a follow-up ticket when the pull request merges (file-review-follow-up.sh), except
-# findings marked (no ticket) (ADR-0106). A first
+# findings marked (no ticket) (ADR-0107). A first
 # review with minor findings gets one too, so the comment Auto-fix sees says there's work.
 #
 #   GITHUB_REPOSITORY  owner/name
@@ -67,7 +67,7 @@ existing=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | fi
 previous=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .body // empty' <<<"$comments")
 nudges=$(jq -r --arg m "$nudge_marker" --arg n "$minor_marker" 'select(.body | startswith($m) or startswith($n)) | .id' <<<"$comments")
 # Auto-fix passes on minor findings in a row, before what's left waits for the follow-up ticket
-# (all but findings marked (no ticket), ADR-0106).
+# (all but findings marked (no ticket), ADR-0107).
 max_minor_passes=3
 pass_marker='<!-- factory-review-pass'
 

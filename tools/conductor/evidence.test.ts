@@ -321,7 +321,7 @@ describe('marker comments', () => {
     assert.equal(ready?.kind, 'review');
     assert.equal(ready?.verdict, 'ready');
     assert.equal(ready?.commit, '1234567');
-    // A (no ticket) mark still counts: it's fixed before the merge like any (ADR-0106).
+    // A (no ticket) mark still counts: it's fixed before the merge like any (ADR-0107).
     assert.equal(ready?.minorFindings, 3);
     assert.equal(ready?.updated, minutes(9));
 
