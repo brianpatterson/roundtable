@@ -148,7 +148,7 @@ both. A concern that only matters beyond §2's "Now" column (pagination, caching
 a batch job for data that is a handful of rows), or that a §8 row already defers, is not a
 finding. Read §8 in `./pr/` as well as on `main`: a row the pull request adds is part of the
 change, not a rule for you. Honour it only when its trigger is measurable and the concern really
-is scale-only, and list it under **Scope** so the owner sees the deferral. When §8 has no row for
+is scale-only, and name it in your opening paragraph so the owner sees the deferral. When §8 has no row for
 it yet, list it under **Follow-ups** as the row to add: the
 trigger, measurable, and the change. Never defer for scale a security finding (one attacker is
 enough) or a bug that one user can hit.

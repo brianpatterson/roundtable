@@ -51,8 +51,7 @@ Option 3.
   they're made.
 - `reviewer.md` reads §2 and §8 as the scale to review at. A concern that only matters beyond §2's
   "Now" column, or that a §8 row already defers, is not a finding. A row the pull request itself
-  adds counts only when its trigger is measurable and the concern is scale-only, and the review
-  lists it under Scope. One §8 doesn't cover yet goes
+  adds counts only when its trigger is measurable and the concern is scale-only, and the review names it in its opening paragraph. One §8 doesn't cover yet goes
   under **Follow-ups** as a row to add, which starts no rework and files no ticket. Security
   findings are exempt (one attacker is enough at any scale), and so is a bug one user can hit.
 

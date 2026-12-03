@@ -47,8 +47,7 @@ found, recommend **building by hand** when any of these hold:
   owner reviews each pull request line by line anyway.
 - It's small: about two tickets at most, or under a day's work.
 
-Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips
-steps 4–6. It still grills (step 2) and lands every decision in the docs (step 3), but in the
+Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips sections 4–6 (Draft the batch, File, Label). It still grills (step 2) and lands every decision in the docs (step 3), but in the
 hand-built pull requests rather than a docs PR of their own, and its roadmap entry says "Built by
 hand rather than as a factory Spec (<date>): <reason>".
 
