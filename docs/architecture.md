@@ -145,6 +145,12 @@ a catalog of its own, `modules/<name>/en.ts`, one i18next namespace exported fro
 and `shared/i18n/en.ts` holds the `errors` namespace; `shell/i18n.ts` assembles them all and types
 their keys, with no default namespace ([ADR-0102](adr/0102-each-module-owns-its-catalog.md)). The
 modules' catalogs stay empty until UX rework step 3 moves their text in.
+An API error carries a catalog key: `toApiError` (`client/errors.ts` in the contract) builds
+every `ApiError` from one record keyed by each error's tag, giving it a `key` in the `errors`
+namespace and `values` for its numbers (`{ max }`), with `message` kept in English for logs and
+Sentry only. The web app shows an error only through `shared/i18n/`'s `errorText(error, t)`, or
+`useErrorText()` in a component, which translates the key and shows `generic` for any error
+without one; the shell's error snackbar calls `errorText` when it shows the error.
 The Personas pages read Personas through personas' `usePersonas()`, under
 `['personas', 'list']`: every Persona, archived ones included, each with its `skillIds`. A
 Persona's page finds its Persona there (there's no `GET /api/personas/:id`) and names its Skills

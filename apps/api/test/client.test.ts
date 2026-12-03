@@ -84,9 +84,13 @@ describe('the web client', () => {
 
     for (let i = 2; i <= MAX_TAGS; i++) await api.addTag(application.id, round.id, `tag ${i}`);
 
-    await expect(api.addTag(application.id, round.id, 'one more')).rejects.toThrow(
-      'A round can have at most 10 tags.',
-    );
+    const tooMany = api.addTag(application.id, round.id, 'one more');
+
+    await expect(tooMany).rejects.toThrow('A round can have at most 10 tags.');
+    await expect(tooMany).rejects.toMatchObject({
+      key: 'tooManyTags',
+      values: { max: MAX_TAGS },
+    });
     await expect(api.addTag(application.id, crypto.randomUUID(), 'SQL')).rejects.toThrow(
       'That round no longer exists.',
     );
@@ -223,6 +227,22 @@ describe('the web client', () => {
     await expect(api.updateSkill(crypto.randomUUID(), { archived: true })).rejects.toThrow(
       'That skill no longer exists.',
     );
+  });
+
+  it('gives a taken Skill name the key for an active or an archived one', async () => {
+    const skill = await api.createSkill({ name: 'System design' });
+
+    await expect(api.createSkill({ name: 'system design' })).rejects.toMatchObject({
+      key: 'skillNameTaken.active',
+      values: {},
+    });
+
+    await api.updateSkill(skill.id, { archived: true });
+
+    await expect(api.createSkill({ name: 'system design' })).rejects.toMatchObject({
+      key: 'skillNameTaken.archived',
+      values: {},
+    });
   });
 
   it('says when the user has too many Skills', async () => {
@@ -452,6 +472,7 @@ describe('the web client', () => {
 
     await expect(missing).rejects.toThrow(ApiError);
     await expect(missing).rejects.toThrow('That application no longer exists.');
+    await expect(missing).rejects.toMatchObject({ key: 'applicationNotFound', values: {} });
     await expect(api.getApplication(crypto.randomUUID())).rejects.toHaveProperty(
       'cause',
       expect.any(ApplicationNotFound),
@@ -494,6 +515,10 @@ describe('the web client', () => {
 
     await expect(signedOut).rejects.toThrow(ApiError);
     await expect(signedOut).rejects.toHaveProperty('cause', expect.any(Unauthorized));
+    await expect(signedOut).rejects.toMatchObject({
+      key: 'generic',
+      message: 'Something went wrong. Please try again.',
+    });
   });
 
   it('sends a report signed out, without its query string, and says when the hour’s limit is reached', async () => {
@@ -529,6 +554,7 @@ describe('the web client', () => {
         if (!(error instanceof ApiError)) return expect.fail(`expected an ApiError, got ${error}`);
 
         expect(error.message).toBe('Check what you entered and try again.');
+        expect(error.key).toBe('invalidInput');
         expect(Schema.isSchemaError(error.cause)).toBe(true);
 
         return;
