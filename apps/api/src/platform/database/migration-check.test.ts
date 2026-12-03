@@ -843,6 +843,25 @@ describe('checkMigrations', () => {
       expect((await check(folder)).code).toBe(0);
     });
 
+    it.each([
+      ['retypes', 'ALTER TABLE "rounds" ALTER COLUMN "required" SET DATA TYPE varchar;'],
+      ['makes NOT NULL again', 'ALTER TABLE "rounds" ALTER COLUMN "required" SET NOT NULL;'],
+    ])(
+      'passes a post-deploy migration that %s a column still required, which it does not drop',
+      async (_, sql) => {
+        const { folder, add } = repository({ '20270101000000_create_rounds': createRequired });
+
+        add('20270102000000_required_postdeploy', sql);
+
+        expect(await check(folder)).toEqual({
+          code: 0,
+          output:
+            "Migration check: 1 new migration, nothing the previous release can't live with, " +
+            'and the deploy applies them pre then post.',
+        });
+      },
+    );
+
     it('runs post after pre, so a post-deploy migration sees what pre added', async () => {
       const { folder, add } = repository({ '20270101000000_create_rounds': createRounds });
 

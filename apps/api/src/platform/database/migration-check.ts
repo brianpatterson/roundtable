@@ -330,6 +330,7 @@ function judgeChange(change: Change, main: Schema, postDeploy: boolean): string 
         ? preDeployOnly(`Adds a unique index to table ${change.table}`)
         : undefined;
     // Stryker disable ConditionalExpression: a kind no case matches also falls out of the switch and returns undefined
+    // Stryker disable StringLiteral: a kind no case matches also falls out of the switch and returns undefined
     case 'create-table':
     case 'create-type':
       return undefined;
@@ -337,6 +338,7 @@ function judgeChange(change: Change, main: Schema, postDeploy: boolean): string 
 }
 
 // Stryker restore ConditionalExpression
+// Stryker restore StringLiteral
 
 /** The tables, columns and enum types in `public`, as the check compares them. */
 export async function readSchema(pool: pg.Pool): Promise<Schema> {
