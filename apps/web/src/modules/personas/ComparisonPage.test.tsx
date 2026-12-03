@@ -12,17 +12,45 @@ const fake = setUpFakeApi();
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000009';
 
-const renderPage = (page: ReactNode) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// `path` is where the page shows, as the shell routes it; pass the last render's `queryClient` to
+// open another page in the same app, with what it has already read.
+const renderPage = (
+  page: ReactNode,
+  { path = '/here', queryClient: reused }: { path?: string; queryClient?: QueryClient } = {},
+) => {
+  const queryClient = reused ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-  render(
+  const rendered = render(
     <QueryClientProvider client={queryClient}>
-      <TestRouterProvider router={createTestRouter(page, '/here')} />
+      <TestRouterProvider router={createTestRouter(page, path)} />
     </QueryClientProvider>,
   );
+
+  return { ...rendered, queryClient };
+};
+
+// Holds an endpoint's answers until `release` is called.
+const hold = () => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return {
+    release,
+    override: async () => {
+      await held;
+
+      return undefined;
+    },
+  };
 };
 
 const linkTo = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+
+const isCurrent = (name: string) =>
+  screen.getByRole('link', { name }).getAttribute('aria-current') === 'page';
 
 const expectNotFound = async () => {
   expect(await screen.findByRole('heading', { name: 'Version not found' })).toBeDefined();
@@ -101,12 +129,47 @@ describe('VersionsComparisonPage', () => {
         return [v1.id, fake.seedVersion(fake.seedPersona().id, 'resume', 'Other').id];
       },
     ],
+    ['a missing first Version (or another user’s)', () => [MISSING_ID, seed().v1.id]],
   ])('says the Version is not found for %s', async (_, ids) => {
     const [versionId = '', otherId = ''] = ids();
 
     renderPage(<VersionsComparisonPage versionId={versionId} otherId={otherId} />);
 
     await expectNotFound();
+  });
+
+  it('shows Loading… until the other Version comes, when one was already read', async () => {
+    const { v1, v2, v3 } = seed();
+
+    const earlier = renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />);
+
+    await screen.findByRole('heading', { name: 'Resume v1 → v2' });
+    earlier.unmount();
+
+    const third = hold();
+
+    fake.on('versions.get', third.override);
+
+    renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v3.id} />, {
+      queryClient: earlier.queryClient,
+    });
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    third.release();
+    expect(await screen.findByRole('heading', { name: 'Resume v1 → v3' })).toBeDefined();
+  });
+
+  it('marks neither Version’s link as the current page', async () => {
+    const { v1, v2 } = seed();
+
+    renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />, {
+      path: `/versions/${v1.id}/compare/${v2.id}`,
+    });
+
+    await screen.findByRole('heading', { name: 'Resume v1 → v2' });
+
+    expect(isCurrent('Resume v1')).toBe(false);
+    expect(isCurrent('Resume v2 – Sent to Acme')).toBe(false);
   });
 
   it('asks the API nothing for a malformed id', async () => {
@@ -120,6 +183,24 @@ describe('VersionsComparisonPage', () => {
     const { v1, v2 } = seed();
 
     fake.on('versions.get', serverError);
+    renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+  });
+
+  it.each([
+    ['the first', 0],
+    ['the second', 1],
+  ])('shows why %s Version couldn’t load when the other did', async (_, failing) => {
+    const { v1, v2 } = seed();
+    const failingId = [v1.id, v2.id][failing] ?? '';
+
+    fake.on('versions.get', (request) =>
+      request.url.endsWith(failingId) ? serverError() : undefined,
+    );
+
     renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />);
 
     expect((await screen.findByRole('alert')).textContent).toBe(
@@ -206,6 +287,51 @@ describe('DraftComparisonPage', () => {
     renderPage(<DraftComparisonPage {...props()} />);
 
     await expectNotFound();
+  });
+
+  it.each([
+    ['an unknown kind', () => ({ personaId: seed().persona.id, kind: 'portfolio' })],
+    ['a malformed Persona id', () => ({ personaId: 'not-an-id', kind: 'resume' })],
+  ])('says the Version is not found for %s without waiting for the Version', async (_, props) => {
+    const { v1 } = seed();
+    const version = hold();
+
+    fake.on('versions.get', version.override);
+    renderPage(<DraftComparisonPage {...props()} versionId={v1.id} />);
+
+    await expectNotFound();
+    version.release();
+  });
+
+  it('reads no draft of a Persona the Version isn’t of', async () => {
+    const { persona } = seed();
+    const other = fake.seedVersion(fake.seedPersona().id, 'resume', 'Other');
+
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={other.id} />);
+
+    await expectNotFound();
+    expect(fake.received('documents.get')).toEqual([]);
+  });
+
+  it('says the Version is not found when the API doesn’t find the draft’s Persona', async () => {
+    const { persona, v1 } = seed();
+
+    fake.on('documents.get', () => Response.json({ _tag: 'PersonaNotFound' }, { status: 404 }));
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v1.id} />);
+
+    await expectNotFound();
+  });
+
+  it('marks the link back to the Document as not the current page', async () => {
+    const { persona, v1 } = seed();
+
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v1.id} />, {
+      path: `/personas/${persona.id}/documents/resume/compare/${v1.id}`,
+    });
+
+    await screen.findByRole('heading', { name: 'Resume v1 → draft' });
+
+    expect(isCurrent('Back to Resume')).toBe(false);
   });
 
   it('shows why the draft couldn’t load', async () => {
