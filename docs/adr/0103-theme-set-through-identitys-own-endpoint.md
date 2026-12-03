@@ -54,5 +54,5 @@ Theme the product defines, so step 5 needs no API change to offer Fantasy.
   contract, the typed client and its tests.
 - The browser tests' `signUp` and the account menu use one path.
 - It is identity code and an identity table, so its ticket and migration go to the owner
-  ([ADR-0073](0073-post-deploy-migrations.md), [ADR-0074](0074-batch-merges.md)).
+  ([ADR-0074](0074-batch-merges.md), [ADR-0082](0082-batch-branches-through-the-conductor.md)).
 - A second per-user setting would revisit option 3 rather than add another column and endpoint.
