@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Comparison, Link } from '../../design-system';
 import { useDocumentKindName, useVersionName } from '../personas';
 import { forkComparisonTitle, forkName } from './documents';
@@ -17,6 +18,7 @@ export function ForkComparisonPage({
   readonly applicationId: string;
   readonly kind: string;
 }) {
+  const { t } = useTranslation('applications');
   const headingId = useId();
   const documentKindName = useDocumentKindName();
   const versionName = useVersionName();
@@ -35,11 +37,11 @@ export function ForkComparisonPage({
           params={{ applicationId: fork.applicationId, kind: fork.kind }}
           activeOptions={{ exact: true }}
         >
-          Back to {forkName(naming)}
+          {t('common.backTo', { name: forkName(naming, t) })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {forkComparisonTitle(naming)}
+        {forkComparisonTitle(naming, t)}
       </h2>
       <p>
         <Link
@@ -52,8 +54,12 @@ export function ForkComparisonPage({
       </p>
       <Comparison
         before={{ label: versionName(version), text: version.text }}
-        after={{ label: 'Tailored', text: fork.text }}
-        labels={{ removed: 'Removed:', added: 'Added:', noDifferences: 'No differences' }}
+        after={{ label: t('forkComparisonPage.tailored'), text: fork.text }}
+        labels={{
+          removed: t('forkComparisonPage.removed'),
+          added: t('forkComparisonPage.added'),
+          noDifferences: t('forkComparisonPage.noDifferences'),
+        }}
       />
     </section>
   );

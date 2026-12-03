@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { prepProgress, type AgendaRound } from '@roundtable/contract';
 import { Alert, Link } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import styles from './AgendaPage.module.css';
 import {
   agendaTime,
@@ -35,18 +37,21 @@ function useNow() {
  * every task is, so complete reads differently in words as well as color. Nothing without tasks.
  */
 function PrepProgress({ round }: { round: AgendaRound }) {
+  const { t } = useTranslation('applications');
   const progress = prepProgress(round);
 
   if (!progress) return null;
 
   return progress.done === progress.total ? (
     <span className={styles.prepDone}>
-      <span aria-hidden="true">✓ </span>Prep done
+      <Trans
+        t={t}
+        i18nKey="agendaPage.prepDone"
+        components={{ check: <span aria-hidden="true" /> }}
+      />
     </span>
   ) : (
-    <span>
-      Prep {progress.done} of {progress.total} done
-    </span>
+    <span>{t('agendaPage.prepProgress', { done: progress.done, total: progress.total })}</span>
   );
 }
 
@@ -55,6 +60,8 @@ function PrepProgress({ round }: { round: AgendaRound }) {
  * applications, grouped by day in the API's order, each with how long is left.
  */
 export function AgendaPage() {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const now = useNow();
   const timeZone = userTimeZone();
 
@@ -65,13 +72,16 @@ export function AgendaPage() {
 
   return (
     <section className={styles.page} aria-labelledby="agenda-heading">
-      <h2 id="agenda-heading">Agenda</h2>
-      {agenda.isPending && <p>Loading…</p>}
-      {agenda.isError && <Alert tone="error">{agenda.error.message}</Alert>}
+      <h2 id="agenda-heading">{t('agendaPage.title')}</h2>
+      {agenda.isPending && <p>{t('common.loading')}</p>}
+      {agenda.isError && <Alert tone="error">{errorText(agenda.error)}</Alert>}
       {agenda.data?.length === 0 && (
         <p>
-          Nothing coming up. Rounds you add to an application show here.{' '}
-          <Link to="/applications">Go to my applications</Link>
+          <Trans
+            t={t}
+            i18nKey="agendaPage.empty"
+            components={{ applications: <Link to="/applications" /> }}
+          />
         </p>
       )}
       {agenda.data &&
@@ -80,26 +90,29 @@ export function AgendaPage() {
 
           return (
             <section key={headingId} className={styles.day} aria-labelledby={headingId}>
-              <h3 id={headingId}>{dayHeading(day, now, timeZone)}</h3>
+              <h3 id={headingId}>{dayHeading(day, now, timeZone, t)}</h3>
               <ul className={styles.rounds}>
                 {rounds.map((round) => (
                   <li key={round.id} className={styles.round}>
                     <span className={styles.when}>
                       {round.startsAt ? (
-                        <time dateTime={round.startsAt.toISOString()}>{agendaTime(round)}</time>
+                        <time dateTime={round.startsAt.toISOString()}>{agendaTime(round, t)}</time>
                       ) : (
-                        agendaTime(round)
+                        agendaTime(round, t)
                       )}
                     </span>
-                    <span className={styles.left}>{timeLeft(round, now, timeZone)}</span>
+                    <span className={styles.left}>{timeLeft(round, now, timeZone, t)}</span>
                     <span className={styles.what}>
                       <Link
                         to="/applications/$applicationId"
                         params={{ applicationId: round.applicationId }}
                       >
-                        {round.company} – {round.jobTitle}
+                        {t('agendaPage.application', {
+                          company: round.company,
+                          jobTitle: round.jobTitle,
+                        })}
                       </Link>
-                      <span>{interviewTypeLabel(round.interviewType)}</span>
+                      <span>{interviewTypeLabel(round.interviewType, t)}</span>
                       <PrepProgress round={round} />
                     </span>
                   </li>

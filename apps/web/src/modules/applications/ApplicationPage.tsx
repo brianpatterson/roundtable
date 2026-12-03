@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Trans, useTranslation } from 'react-i18next';
 import { isApplicationId, type Application } from '@roundtable/contract';
 import { Alert, Link, Select, useSnackbar, type SelectOption } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { usePersonas } from '../personas';
 import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
@@ -15,33 +17,35 @@ import {
 } from './queries';
 import { Rounds } from './Rounds';
 
-const backLink = <Link to="/applications">Back to my applications</Link>;
-
 /**
  * An application's own page (ADR-0049). The shell passes the id from the URL. A malformed id is
  * never sent to the server: it shows the same "not found" as a missing one.
  */
 export function ApplicationPage({ applicationId }: { applicationId: string }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const wellFormed = isApplicationId(applicationId);
 
   const application = useApplication(applicationId, wellFormed);
 
+  const backLink = <Link to="/applications">{t('common.backToApplications')}</Link>;
+
   if (!wellFormed || application.data === null) {
     return (
       <section className={styles.page}>
-        <h2>Application not found</h2>
-        <p>It may have been deleted, or the link may be wrong.</p>
+        <h2>{t('applicationPage.notFound')}</h2>
+        <p>{t('applicationPage.notFoundDescription')}</p>
         <p>{backLink}</p>
       </section>
     );
   }
 
-  if (application.isPending) return <p>Loading…</p>;
+  if (application.isPending) return <p>{t('common.loading')}</p>;
 
   if (application.isError) {
     return (
       <section className={styles.page}>
-        <Alert tone="error">{application.error.message}</Alert>
+        <Alert tone="error">{errorText(application.error)}</Alert>
         <p>{backLink}</p>
       </section>
     );
@@ -54,11 +58,11 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
       <p>{backLink}</p>
       <h2>{company}</h2>
       <dl className={styles.fields}>
-        <dt>Job title</dt>
+        <dt>{t('common.jobTitle')}</dt>
         <dd>{jobTitle}</dd>
         {jobUrl && (
           <>
-            <dt>Job link</dt>
+            <dt>{t('applicationPage.jobLink')}</dt>
             <dd>
               <a href={jobUrl} target="_blank" rel="noreferrer">
                 {jobUrl}
@@ -66,11 +70,11 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
             </dd>
           </>
         )}
-        <dt>Status</dt>
-        <dd>{statusLabel(status)}</dd>
-        <dt>Applied</dt>
-        <dd>{appliedLabel(appliedAt)}</dd>
-        <dt>Persona</dt>
+        <dt>{t('common.status')}</dt>
+        <dd>{statusLabel(status, t)}</dd>
+        <dt>{t('common.applied')}</dt>
+        <dd>{appliedLabel(appliedAt, t)}</dd>
+        <dt>{t('common.persona')}</dt>
         <dd className={styles.persona}>
           <PersonaField application={application.data} />
         </dd>
@@ -88,6 +92,8 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
  * says why (one with tailored Documents keeps its Persona until they're discarded).
  */
 function PersonaField({ application }: { readonly application: Application }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
   const personas = usePersonas();
@@ -98,7 +104,9 @@ function PersonaField({ application }: { readonly application: Application }) {
     onSuccess: (updated, picked) => {
       queryClient.setQueryData(applicationQueryKey(application.id), updated);
       showSnackbar(
-        updated.personaId === null ? 'Persona cleared.' : `Persona set to ${picked.label}.`,
+        updated.personaId === null
+          ? t('applicationPage.personaCleared')
+          : t('applicationPage.personaSet', { name: picked.label }),
         'status',
       );
     },
@@ -118,25 +126,27 @@ function PersonaField({ application }: { readonly application: Application }) {
       ]),
   });
 
-  if (personas.isPending) return 'Loading…';
+  if (personas.isPending) return t('common.loading');
 
-  if (personas.isError) return personas.error.message;
+  if (personas.isError) return errorText(personas.error);
 
   // Nothing to pick: point the way to adding a Persona instead.
   if (personas.data.length === 0 && application.personaId === null) {
     return (
-      <>
-        None. <Link to="/personas">Add a persona</Link>
-      </>
+      <Trans
+        t={t}
+        i18nKey="applicationPage.noPersonas"
+        components={{ personas: <Link to="/personas" /> }}
+      />
     );
   }
 
-  const options = personaOptions(personas.data, application.personaId);
+  const options = personaOptions(personas.data, application.personaId, t);
 
   return (
     <>
       <Select
-        label="Persona"
+        label={t('common.persona')}
         hideLabel
         options={options}
         value={update.isPending ? update.variables.value : personaChoice(application.personaId)}
@@ -146,7 +156,7 @@ function PersonaField({ application }: { readonly application: Application }) {
           if (picked) update.mutate(picked);
         }}
       />
-      {update.error && <Alert tone="error">{update.error.message}</Alert>}
+      {update.error && <Alert tone="error">{errorText(update.error)}</Alert>}
     </>
   );
 }
