@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { closeNavigation, expectAccessible, openNavigation, screenshotThemes } from './support';
 
 test('adds a Persona, ticks a Skill on its page and archives it', async ({ page }, testInfo) => {
   // Each project and each retry adds its own, so no attempt finds another's (the database is
@@ -17,13 +17,14 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   await skillField.press('Enter');
   await expect(page.getByRole('list', { name: 'Skills' }).getByText(skillName)).toBeVisible();
 
-  // The Personas page, from the header.
-  const nav = page.getByRole('navigation', { name: 'Pages' });
-
-  await nav.getByRole('link', { name: 'Personas' }).click();
+  // The Personas page, from the navigation.
+  await (await openNavigation(page)).getByRole('link', { name: 'Personas' }).click();
   await expect(page).toHaveURL('/personas');
   await expect(page.getByRole('heading', { name: 'Personas', level: 2 })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Personas' })).toHaveAttribute('aria-current', 'page');
+  await expect(
+    (await openNavigation(page)).getByRole('link', { name: 'Personas' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await closeNavigation(page);
 
   // Add.
   const field = page.getByRole('textbox', { name: 'Persona name' });

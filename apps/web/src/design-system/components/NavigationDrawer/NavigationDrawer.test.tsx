@@ -1,0 +1,104 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { describe, expect, it } from 'vitest';
+import { NavigationDrawer, NavigationItem } from './NavigationDrawer';
+
+/** The drawer over two pages, in a router of its own (the app's routes are the shell's). */
+function Pages({ modal }: { modal: boolean }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open navigation
+      </button>
+      <NavigationDrawer label="Pages" modal={modal} open={open} onOpenChange={setOpen}>
+        <NavigationItem to="/" icon={<svg />} activeOptions={{ exact: true }}>
+          Agenda
+        </NavigationItem>
+        <NavigationItem to="/personas" icon={<svg />} activeOptions={{ exact: true }}>
+          Personas
+        </NavigationItem>
+      </NavigationDrawer>
+    </>
+  );
+}
+
+const renderDrawer = (modal: boolean) => {
+  const rootRoute = createRootRoute({ component: () => <Pages modal={modal} /> });
+  const everyPath = createRoute({ getParentRoute: () => rootRoute, path: '$' });
+
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([everyPath]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  });
+
+  render(<RouterProvider router={router} />);
+
+  return router;
+};
+
+describe('NavigationDrawer, standard', () => {
+  it('is always shown: a navigation landmark listing the pages, the current one marked', async () => {
+    const router = renderDrawer(false);
+    const nav = await screen.findByRole('navigation', { name: 'Pages' });
+
+    expect(within(nav).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(nav).getByRole('link', { name: 'Agenda' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+
+    await userEvent.click(within(nav).getByRole('link', { name: 'Personas' }));
+
+    expect(router.state.location.pathname).toBe('/personas');
+    expect(within(nav).getByRole('link', { name: 'Personas' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(
+      within(nav).getByRole('link', { name: 'Agenda' }).getAttribute('aria-current'),
+    ).toBeNull();
+  });
+});
+
+describe('NavigationDrawer, modal', () => {
+  it('is hidden until opened, then a dialog over the page', async () => {
+    renderDrawer(true);
+    await screen.findByRole('button', { name: 'Open navigation' });
+
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Pages' });
+
+    expect(within(dialog).getByRole('navigation', { name: 'Pages' })).toBeDefined();
+  });
+
+  it('closes when a link is followed, on the new page', async () => {
+    const router = renderDrawer(true);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Open navigation' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Personas' }));
+
+    expect(router.state.location.pathname).toBe('/personas');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes on Escape', async () => {
+    renderDrawer(true);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Open navigation' }));
+    await screen.findByRole('dialog', { name: 'Pages' });
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});

@@ -62,10 +62,22 @@ const expectSignedInCacheCleared = (queryClient: QueryClient) => {
   expect(queryClient.getMutationCache().getAll()).toEqual([]);
 };
 
+/** Opens the account menu (the avatar in the top bar). */
+const openAccountMenu = async () => {
+  await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+
+  return screen.findByRole('menu');
+};
+
+const signOut = async () => {
+  await openAccountMenu();
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+};
+
 const expectSignInPageWithNotice = async () => {
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
   expect(screen.getByRole('status').textContent).toBe('You were signed out. Sign in again.');
-  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
 };
 
@@ -117,11 +129,12 @@ describe('App: session expiry', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    expect(screen.getByText('Ada')).toBeDefined();
+    expect(within(await openAccountMenu()).getByText('Ada')).toBeDefined();
+    await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('status')).toBeNull();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await signOut();
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
     expect(screen.queryByRole('status')).toBeNull();
@@ -164,7 +177,7 @@ describe('App: session expiry', () => {
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
   });
 
   it('retries a read that keeps failing three times, then shows the error', async () => {
@@ -182,7 +195,7 @@ describe('App: session expiry', () => {
     // Long past any further back-off: no fifth read.
     await vi.advanceTimersByTimeAsync(60_000);
     expect(failedReads()).toBe(4);
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
   });
 
   it('keeps the user signed in, showing the error, when a sign-out fails', async () => {
@@ -191,12 +204,12 @@ describe('App: session expiry', () => {
     await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await signOut();
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       "Couldn't sign out. Check your connection and try again.",
     );
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
   });
 
@@ -213,13 +226,14 @@ describe('App: session expiry', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
     );
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
   });
 });
 
 describe('App: report a problem', () => {
-  const sendReport = async (description: string) => {
-    await userEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+  /** Sends a report through the form; `open` shows it (a button, or the account menu's item). */
+  const sendReport = async (description: string, open: () => Promise<void>) => {
+    await open();
     await screen.findByRole('alertdialog', { name: 'Report a problem' });
     await userEvent.type(screen.getByLabelText('What went wrong?'), description);
     await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
@@ -237,7 +251,9 @@ describe('App: report a problem', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Reply email').value).toBe('');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    await sendReport('GitHub sign-in failed');
+    await sendReport('GitHub sign-in failed', () =>
+      userEvent.click(screen.getByRole('button', { name: 'Report a problem' })),
+    );
     expect(fake.received('support.createReport')).toEqual([
       {
         description: 'GitHub sign-in failed',
@@ -254,15 +270,21 @@ describe('App: report a problem', () => {
     ]);
   });
 
-  it('is in the footer when signed in, with the account email as the reply email', async () => {
+  it('is in the account menu when signed in, with the account email as the reply email', async () => {
     await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    expect(
-      within(screen.getByRole('contentinfo')).getByRole('button', { name: 'Report a problem' }),
-    ).toBeDefined();
+    // Not in a footer: signed in, the account menu holds it.
+    expect(screen.queryByRole('contentinfo')).toBeNull();
 
-    await sendReport('The table is empty');
+    await sendReport('The table is empty', async () => {
+      await openAccountMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Report a problem' }));
+    });
+    // The menu's item is gone with the menu: focus returns to the button that opened it.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account' })),
+    );
     expect(fake.received('support.createReport')).toEqual([
       {
         description: 'The table is empty',
@@ -276,6 +298,6 @@ describe('App: report a problem', () => {
       },
     ]);
     // Still signed in: the report has nothing to do with the session.
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
   });
 });

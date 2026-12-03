@@ -17,7 +17,7 @@ setup('sign up and confirm the email', async ({ page }) => {
 
   // Following the link confirms the address and signs in (autoSignInAfterVerification).
   await page.goto(await confirmationLink(email));
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
 
   await page.context().storageState({ path: AUTH_STATE });
 });

@@ -320,13 +320,15 @@ message catalogs ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)). The word
 [`GLOSSARY.md`](../GLOSSARY.md) (Theme, Mode, and the _Fantasy:_ labels). It pauses Phase 4 after
 step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. Each step leaves a working app:
 
-1. **Shell** (by hand): in the design system, generic `TopAppBar`, `NavigationDrawer` (permanent
+1. ✅ **Shell** (built 2026-12-02, by hand): in the design system, generic `TopAppBar`, `NavigationDrawer` (permanent
    on wide screens, a modal drawer from a menu button on phones), `Menu`, `IconButton`, `Avatar`
    and `Illustration` (named art slots, each a framed icon placeholder for now); the shell composes
    them. The top bar holds "Roundtable", a **New application** button and the user's initials,
    which open the account menu: name and email, Appearance, Report a problem (from the footer)
    and Sign out. The left nav is Agenda, Applications and Personas. Lucide icons and i18next are
-   added here too (the factory adds no dependencies, ADR-0050).
+   added here too (the factory adds no dependencies, ADR-0050). Until step 2, New application
+   opens the Applications page and its form, and the Skills page is linked from the Personas page
+   ("Skill library") since it left the navigation.
 2. **Creation in dialogs** (factory): a new Application or Persona is a short dialog that then
    opens its page (a new Application from anywhere, through the top bar); a new Round is a dialog
    on its Application. Skills move into a dialog opened from the Personas page and a Persona's Skill

@@ -1,0 +1,117 @@
+import { Menu as BaseMenu } from '@base-ui/react/menu';
+import { Check } from 'lucide-react';
+import { useId, type ReactElement, type ReactNode } from 'react';
+import styles from './Menu.module.css';
+
+export interface MenuProps {
+  /** What opens it, usually an `IconButton`: it gets the menu's props and ref. */
+  readonly trigger: ReactElement;
+  /** `MenuItem`s, `MenuRadioGroup`s, `MenuSeparator`s and at most one `MenuHeader`, first. */
+  readonly children: ReactNode;
+}
+
+/**
+ * Material's menu: a list of actions in a popup under its trigger. Base UI opens it on click,
+ * Enter or the arrow keys, moves through the items with the arrow keys and their first letters,
+ * closes it on Escape or a click outside, and returns focus to the trigger.
+ */
+export function Menu({ trigger, children }: MenuProps) {
+  return (
+    <BaseMenu.Root>
+      <BaseMenu.Trigger render={trigger} />
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner className={styles.positioner} align="end" sideOffset={4}>
+          <BaseMenu.Popup className={styles.popup}>{children}</BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  );
+}
+
+export interface MenuItemProps {
+  /** A Lucide icon, shown before the label. */
+  readonly icon?: ReactNode;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}
+
+/** An action. Choosing it runs `onClick` and closes the menu. */
+export function MenuItem({ icon, onClick, children }: MenuItemProps) {
+  return (
+    <BaseMenu.Item className={styles.item} onClick={onClick}>
+      <span className={styles.leading} aria-hidden="true">
+        {icon}
+      </span>
+      {children}
+    </BaseMenu.Item>
+  );
+}
+
+/**
+ * Who or what the menu is about (the signed-in user's name and email), above its items. Text,
+ * not an item: the arrow keys pass over it.
+ */
+export function MenuHeader({ children }: { readonly children: ReactNode }) {
+  return <div className={styles.header}>{children}</div>;
+}
+
+export function MenuSeparator() {
+  return <BaseMenu.Separator className={styles.separator} />;
+}
+
+export interface MenuRadioGroupProps<Value extends string> {
+  /** Names the group, shown above its items: "Appearance". */
+  readonly label: string;
+  readonly value: Value;
+  readonly onValueChange: (value: Value) => void;
+  /** `MenuRadioItem`s. */
+  readonly children: ReactNode;
+}
+
+/** A choice of one among a few, made in the menu: the chosen item is checked. */
+export function MenuRadioGroup<Value extends string>({
+  label,
+  value,
+  onValueChange,
+  children,
+}: MenuRadioGroupProps<Value>) {
+  const labelId = useId();
+
+  return (
+    <BaseMenu.Group aria-labelledby={labelId}>
+      <BaseMenu.GroupLabel id={labelId} className={styles.groupLabel}>
+        {label}
+      </BaseMenu.GroupLabel>
+      {/* Base UI types values as `any`; the items are `MenuRadioItem<Value>`s, so it's a Value. */}
+      <BaseMenu.RadioGroup value={value} onValueChange={onValueChange}>
+        {children}
+      </BaseMenu.RadioGroup>
+    </BaseMenu.Group>
+  );
+}
+
+export interface MenuRadioItemProps<Value extends string> {
+  readonly value: Value;
+  /** A Lucide icon, shown before the label. */
+  readonly icon?: ReactNode;
+  readonly children: ReactNode;
+}
+
+/** One choice in a `MenuRadioGroup`. Choosing it keeps the menu open, so the change shows. */
+export function MenuRadioItem<Value extends string>({
+  value,
+  icon,
+  children,
+}: MenuRadioItemProps<Value>) {
+  return (
+    <BaseMenu.RadioItem className={styles.item} value={value} closeOnClick={false}>
+      <span className={styles.leading} aria-hidden="true">
+        {icon}
+      </span>
+      <span className={styles.label}>{children}</span>
+      <BaseMenu.RadioItemIndicator className={styles.indicator}>
+        <Check size={20} aria-hidden="true" />
+      </BaseMenu.RadioItemIndicator>
+    </BaseMenu.RadioItem>
+  );
+}

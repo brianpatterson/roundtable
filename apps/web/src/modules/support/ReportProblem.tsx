@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { REPORT_DESCRIPTION_MAX } from '@roundtable/contract';
 import { Alert, Button, Dialog, TextArea, TextField } from '../../design-system';
@@ -11,13 +11,29 @@ export interface ReportProblemProps {
   readonly defaultReplyEmail?: string;
 }
 
+export interface ReportProblemOptions extends ReportProblemProps {
+  /** Where focus goes when the dialog closes, if what opened it is gone (a menu's item). */
+  readonly returnFocusTo?: RefObject<HTMLElement | null>;
+}
+
+export interface ReportProblemDialog {
+  /** Opens the form, empty but for the reply email. */
+  readonly open: () => void;
+  /** The dialog itself: render it once, anywhere, and open it with `open`. */
+  readonly dialog: ReactNode;
+}
+
 /**
- * "Report a problem" (ADR-0038): a link-style button that opens a short form. Works signed out
- * (the sign-in page) and signed in; the API links a signed-in report to the account itself,
- * from the session cookie. Sends the page path without its query string, which can hold tokens,
- * and what the browser saw before the report (`shared/diagnostics`, ADR-0041).
+ * "Report a problem" (ADR-0038): a short form in a dialog, opened from wherever the caller puts
+ * its trigger (the account menu, signed in). Works signed out and signed in; the API links a
+ * signed-in report to the account itself, from the session cookie. Sends the page path without
+ * its query string, which can hold tokens, and what the browser saw before the report
+ * (`shared/diagnostics`, ADR-0041).
  */
-export function ReportProblem({ defaultReplyEmail }: ReportProblemProps) {
+export function useReportProblem({
+  defaultReplyEmail,
+  returnFocusTo,
+}: ReportProblemOptions): ReportProblemDialog {
   const formId = useId();
   const [open, setOpen] = useState(false);
   const [description, setDescription] = useState('');
@@ -46,14 +62,13 @@ export function ReportProblem({ defaultReplyEmail }: ReportProblemProps) {
 
   const sent = send.isSuccess;
 
-  return (
-    <>
-      <Button variant="text" onClick={openForm}>
-        Report a problem
-      </Button>
+  return {
+    open: openForm,
+    dialog: (
       <Dialog
         open={open}
         onOpenChange={setOpen}
+        returnFocusTo={returnFocusTo}
         title="Report a problem"
         description={
           sent
@@ -99,6 +114,20 @@ export function ReportProblem({ defaultReplyEmail }: ReportProblemProps) {
           </form>
         )}
       </Dialog>
+    ),
+  };
+}
+
+/** "Report a problem" as a link-style button, for the signed-out pages' footer. */
+export function ReportProblem(props: ReportProblemProps) {
+  const report = useReportProblem(props);
+
+  return (
+    <>
+      <Button variant="text" onClick={report.open}>
+        Report a problem
+      </Button>
+      {report.dialog}
     </>
   );
 }

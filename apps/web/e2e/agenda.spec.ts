@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { closeNavigation, expectAccessible, openNavigation, screenshotThemes } from './support';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -33,10 +33,11 @@ test('the Agenda shows an upcoming Round and leads to its application and back',
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Agenda' })).toBeVisible();
 
-  const nav = page.getByRole('navigation', { name: 'Pages' });
+  const nav = await openNavigation(page);
 
   await expect(nav.getByRole('link', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Applications' })).not.toHaveAttribute('aria-current');
+  await closeNavigation(page);
 
   const link = page.getByRole('link', { name: `${company} – Platform Engineer` });
 
@@ -49,15 +50,15 @@ test('the Agenda shows an upcoming Round and leads to its application and back',
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
   await expect(page).toHaveURL(`/applications/${id}`);
 
-  await nav.getByRole('link', { name: 'Applications' }).click();
+  await (await openNavigation(page)).getByRole('link', { name: 'Applications' }).click();
   await expect(page).toHaveURL('/applications');
-  await expect(nav.getByRole('link', { name: 'Applications' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  await expect(
+    (await openNavigation(page)).getByRole('link', { name: 'Applications' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await closeNavigation(page);
   await expect(page.getByRole('link', { name: company, exact: true })).toBeVisible();
 
-  await nav.getByRole('link', { name: 'Agenda' }).click();
+  await (await openNavigation(page)).getByRole('link', { name: 'Agenda' }).click();
   await expect(page).toHaveURL('/');
   await expect(link).toBeVisible();
 });
@@ -143,10 +144,7 @@ test('the Agenda shows each Round’s Prep progress, kept current from the appli
   await expect(task).toBeChecked();
   await expect(page.getByRole('region', { name: 'Coding 1 prep, 2 of 2 done' })).toBeVisible();
 
-  await page
-    .getByRole('navigation', { name: 'Pages' })
-    .getByRole('link', { name: 'Agenda' })
-    .click();
+  await (await openNavigation(page)).getByRole('link', { name: 'Agenda' }).click();
   await expect(page).toHaveURL('/');
   await expect(codingRow).toContainText('Prep done');
   await expect(codingRow).not.toContainText('of 2');

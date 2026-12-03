@@ -28,17 +28,14 @@ import { NotFoundPage } from './NotFoundPage';
 // component, with the URL's params passed as props, so no module knows the router or another
 // module. Data loads through TanStack Query, not the router's loaders.
 
-/** What every page shows above it (the header), given by `Routes`'s caller. */
-const LayoutContext = createContext<ReactNode>(null);
+/** What every page is shown in (the top bar, the navigation), given by `Routes`'s caller. */
+type Frame = (page: ReactNode) => ReactNode;
 
-/** Every page: the layout around it, inside the router, so its links know the current page. */
+const FrameContext = createContext<Frame>((page) => page);
+
+/** Every page, in its frame, inside the router, so the frame's links know the current page. */
 function Layout() {
-  return (
-    <>
-      {useContext(LayoutContext)}
-      <Outlet />
-    </>
-  );
+  return useContext(FrameContext)(<Outlet />);
 }
 
 const rootRoute = createRootRoute({ component: Layout, notFoundComponent: NotFoundPage });
@@ -177,16 +174,16 @@ declare module '@tanstack/react-router' {
 }
 
 /**
- * The signed-in pages, at the browser's URL, each below `header`. The shell renders it inside
+ * The signed-in pages, at the browser's URL, each inside `frame`. The shell renders it inside
  * `AuthGate`, so a link opened while signed out shows sign-in first and then this page, still at
  * the same URL: the router is made when it mounts, after sign-in.
  */
-export function Routes({ header }: { header?: ReactNode }) {
+export function Routes({ frame }: { frame: Frame }) {
   const [router] = useState(createAppRouter);
 
   return (
-    <LayoutContext value={header}>
+    <FrameContext value={frame}>
       <RouterProvider router={router} />
-    </LayoutContext>
+    </FrameContext>
   );
 }

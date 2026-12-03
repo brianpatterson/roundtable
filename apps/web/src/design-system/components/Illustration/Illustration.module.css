@@ -1,0 +1,12 @@
+/* The placeholder: a framed icon, the size the art will be. */
+.frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 160px;
+  height: 120px;
+  border: 1px solid var(--ds-color-outline-variant);
+  border-radius: var(--ds-shape-large);
+  background: var(--ds-color-surface-container-low);
+  color: var(--ds-color-on-surface-variant);
+}

@@ -1,20 +1,34 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ThemeProvider } from './ThemeProvider';
-import { ThemeSelect } from './ThemeSelect';
+import { THEME_PREFERENCES, ThemeProvider, useTheme } from './ThemeProvider';
+
+/** The shell's account menu offers these choices; here, a button for each. */
+function ThemeButtons() {
+  const { preference, setPreference } = useTheme();
+
+  return THEME_PREFERENCES.map((option) => (
+    <button
+      key={option}
+      type="button"
+      aria-pressed={option === preference}
+      onClick={() => setPreference(option)}
+    >
+      {option}
+    </button>
+  ));
+}
 
 function renderThemeSelect() {
   render(
     <ThemeProvider>
-      <ThemeSelect />
+      <ThemeButtons />
     </ThemeProvider>,
   );
 }
 
 async function pick(label: string) {
-  await userEvent.click(screen.getByRole('combobox', { name: 'Theme' }));
-  await userEvent.click(await screen.findByRole('option', { name: label }));
+  await userEvent.click(screen.getByRole('button', { name: label }));
 }
 
 describe('ThemeProvider', () => {
@@ -31,7 +45,9 @@ describe('ThemeProvider', () => {
 
   it('applies and remembers a picked theme', async () => {
     renderThemeSelect();
-    await pick('Dark');
+    await pick('dark');
+
+    expect(screen.getByRole('button', { name: 'dark' }).getAttribute('aria-pressed')).toBe('true');
 
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(window.localStorage.getItem('roundtable.theme')).toBe('dark');

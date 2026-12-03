@@ -9,14 +9,11 @@ test('adds, renames, archives and restores a Skill on the Skills page', async ({
   const name = `Systems ${testInfo.project.name} ${testInfo.retry}`;
   const renamed = `Distributed ${name}`;
 
-  await page.goto('/');
-
-  const nav = page.getByRole('navigation', { name: 'Pages' });
-
-  await nav.getByRole('link', { name: 'Skills' }).click();
+  // The skill library, from the Personas page (it's no longer in the navigation).
+  await page.goto('/personas');
+  await page.getByRole('link', { name: 'Skill library' }).click();
   await expect(page).toHaveURL('/skills');
   await expect(page.getByRole('heading', { name: 'Skills' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Skills' })).toHaveAttribute('aria-current', 'page');
 
   // Add.
   const field = page.getByRole('textbox', { name: 'Skill name' });

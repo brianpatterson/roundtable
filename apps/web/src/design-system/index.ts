@@ -3,6 +3,8 @@
 // tokens in tokens/. Only this folder imports @base-ui/react.
 export { Alert, type AlertProps, type AlertTone } from './components/Alert/Alert';
 
+export { Avatar, type AvatarProps } from './components/Avatar/Avatar';
+
 export { Button, type ButtonProps, type ButtonVariant } from './components/Button/Button';
 
 export { Checkbox, type CheckboxProps } from './components/Checkbox/Checkbox';
@@ -17,12 +19,39 @@ export {
 
 export { Dialog, type DialogProps } from './components/Dialog/Dialog';
 
+export { IconButton, type IconButtonProps } from './components/IconButton/IconButton';
+
+export {
+  Illustration,
+  type IllustrationName,
+  type IllustrationProps,
+} from './components/Illustration/Illustration';
+
 export { Link } from './components/Link/Link';
+
+export {
+  Menu,
+  MenuHeader,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  type MenuItemProps,
+  type MenuProps,
+  type MenuRadioGroupProps,
+  type MenuRadioItemProps,
+} from './components/Menu/Menu';
 
 export {
   MarkdownDocument,
   type MarkdownDocumentProps,
 } from './components/MarkdownDocument/MarkdownDocument';
+
+export {
+  NavigationDrawer,
+  NavigationItem,
+  type NavigationDrawerProps,
+} from './components/NavigationDrawer/NavigationDrawer';
 
 export {
   Select,
@@ -43,11 +72,13 @@ export { TextArea, type TextAreaProps } from './components/TextArea/TextArea';
 
 export { TextField, type TextFieldProps } from './components/TextField/TextField';
 
+export { TopAppBar, type TopAppBarProps } from './components/TopAppBar/TopAppBar';
+
+export { useExpandedLayout } from './layout/useExpandedLayout';
+
 export {
   THEME_PREFERENCES,
   ThemeProvider,
   useTheme,
   type ThemePreference,
 } from './theme/ThemeProvider';
-
-export { ThemeSelect } from './theme/ThemeSelect';
