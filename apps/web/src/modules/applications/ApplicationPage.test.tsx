@@ -7,8 +7,10 @@ import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { PersonaPage } from '../personas';
+import { ApplicationDocuments } from './ApplicationDocuments';
 import { ApplicationPage } from './ApplicationPage';
 import { ApplicationsTable } from './ApplicationsTable';
+import { ForkPage } from './ForkPage';
 
 // The page calls the real typed client, answered by the in-memory API. Its Rounds have their
 // own tests (Rounds.test.tsx).
@@ -428,6 +430,66 @@ describe('ApplicationPage: sent documents', () => {
     release();
     await waitFor(async () => expect(await sentLines()).toEqual(['Resume v1 · Backend focus']));
   });
+
+  it('reads Loading… while the list catches up with a move back to saved, rather than a wrong answer', async () => {
+    const { persona, resume } = seedSent();
+
+    fake.seedDocument(persona.id, 'resume', '# Ada, again');
+    fake.changeApplication(ACME_ID, { personaId: persona.id, sentResumeId: resume.id });
+
+    const { held, release } = hold();
+    let holding = false;
+
+    fake.on('applications.update', async () => {
+      holding = true;
+
+      return undefined;
+    });
+    fake.on('applications.listDocuments', async () => {
+      if (holding) await held;
+
+      return undefined;
+    });
+    renderPage(
+      ACME_ID,
+      <>
+        <ApplicationPage applicationId={ACME_ID} />
+        <ApplicationsTable />
+      </>,
+    );
+    await waitFor(async () =>
+      expect(await sentLines()).toEqual(['Resume v3 – Final · Backend focus']),
+    );
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Status for Acme' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Saved' }));
+
+    const section = await screen.findByRole('region', { name: 'Will send' });
+
+    // The list still holds the Version it was sent with: it says nothing about what it will send.
+    expect(section.textContent).toContain('Loading…');
+    expect(within(section).queryAllByRole('listitem')).toEqual([]);
+
+    release();
+    await waitFor(() =>
+      expect(within(section).getAllByRole('listitem')[0]?.textContent).toBe(
+        "Resume: Backend focus's current draft, sent as v4Tailor",
+      ),
+    );
+  });
+
+  it('names each sent Version by its own Persona, among several', async () => {
+    // First in the list of Personas, but not the one the Version is of.
+    fake.seedPersona({ name: 'Alpha' });
+    const { persona, resume } = seedSent();
+
+    fake.changeApplication(ACME_ID, { personaId: persona.id, sentResumeId: resume.id });
+    renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect(await sentLines()).toEqual(['Resume v3 – Final · Backend focus']),
+    );
+  });
 });
 
 describe('ApplicationPage: will send', () => {
@@ -517,6 +579,133 @@ describe('ApplicationPage: will send', () => {
         'No cover letter written. Write the cover letter',
       ]),
     );
+    // Only what it sends is asked again: not the Application or its Rounds.
+    expect(called().filter((endpoint) => endpoint === 'applications.get')).toHaveLength(1);
+    expect(called().filter((endpoint) => endpoint === 'applications.listRounds')).toHaveLength(1);
+  });
+
+  it('opens the new Fork’s page from what Tailor answered, without asking for it again', async () => {
+    seedSaved();
+    renderPage(
+      ACME_ID,
+      <>
+        <ApplicationPage applicationId={ACME_ID} />
+        <ForkPage applicationId={ACME_ID} kind="resume" />
+      </>,
+    );
+    // The Fork's page, open before there's a Fork, asked once and found none.
+    await waitFor(() => expect(fake.received('applications.getFork')).toHaveLength(1));
+
+    await userEvent.click(
+      await within(await willSend()).findByRole('button', { name: 'Tailor resume' }),
+    );
+
+    expect(await screen.findByRole('textbox', { name: 'Tailored resume' })).toHaveProperty(
+      'value',
+      'Third',
+    );
+    expect(fake.received('applications.getFork')).toHaveLength(1);
+  });
+
+  it('keeps its lines while the list is asked again after tailoring fails', async () => {
+    seedSaved();
+
+    const { held, release } = hold();
+    let holding = false;
+
+    fake.on('applications.tailorFork', () => {
+      holding = true;
+
+      return Response.json({ _tag: 'DocumentEmpty' }, { status: 409 });
+    });
+    fake.on('applications.listDocuments', async () => {
+      if (holding) await held;
+
+      return undefined;
+    });
+    renderPage(ACME_ID);
+
+    const section = await willSend();
+
+    await userEvent.click(await within(section).findByRole('button', { name: 'Tailor resume' }));
+    // The failure asks for the list again; what it still holds fits a saved Application.
+    await waitFor(() =>
+      expect(called().filter((endpoint) => endpoint === 'applications.listDocuments')).toHaveLength(
+        2,
+      ),
+    );
+    expect(section.textContent).not.toContain('Loading…');
+    expect(await lines()).toEqual([
+      "Resume: Backend's current draft, sent as v3Tailor",
+      'No cover letter written. Write the cover letter',
+    ]);
+
+    release();
+    expect((await within(section).findByRole('alert')).textContent).toBe(
+      "There's nothing to save yet: this document is empty.",
+    );
+  });
+
+  it('reads Loading… on a draft’s line until the Personas come, so its link’s name never changes', async () => {
+    seedSaved();
+
+    const { held, release } = hold();
+
+    fake.on('personas.list', async () => {
+      await held;
+
+      return undefined;
+    });
+    renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        'Loading…',
+        'No cover letter written. Write the cover letter',
+      ]),
+    );
+    expect(within(await willSend()).queryByRole('link', { name: /current draft/ })).toBeNull();
+
+    release();
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3Tailor"),
+    );
+  });
+
+  it('still links to the draft when the Personas fail to load, naming no Persona', async () => {
+    const { persona } = seedSaved();
+
+    fake.on('personas.list', serverError);
+    renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe("Resume: the Persona's current draft, sent as v3Tailor"),
+    );
+    expect(
+      within(await willSend())
+        .getByRole('link', { name: "the Persona's current draft" })
+        .getAttribute('href'),
+    ).toBe(`/personas/${persona.id}/documents/resume`);
+  });
+
+  it('shows nothing for a Version in the list, which only a sent Application has', async () => {
+    const { persona, v2 } = seedSaved();
+
+    // The API still has it sent with v2; the caller already has it saved again.
+    fake.changeApplication(ACME_ID, { status: 'applied', sentResumeId: v2.id });
+
+    const acme = fake.application(ACME_ID);
+
+    if (!acme) throw new Error('Acme is missing');
+
+    renderPage(
+      ACME_ID,
+      <ApplicationDocuments application={{ ...acme, status: 'saved', personaId: persona.id }} />,
+    );
+
+    await waitFor(async () =>
+      expect(await lines()).toEqual(['', 'No cover letter written. Write the cover letter']),
+    );
   });
 
   it('shows why tailoring failed on that line, and the rest of the section still works', async () => {
@@ -595,6 +784,43 @@ describe('ApplicationPage: will send', () => {
     );
     expect(fake.fork(ACME_ID, 'resume')).toBeUndefined();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('closes the confirm once the Fork is discarded, before the list is asked again', async () => {
+    const { v2 } = seedSaved();
+
+    fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
+
+    const { held, release } = hold();
+    let holding = false;
+
+    fake.on('applications.discardFork', async () => {
+      holding = true;
+
+      return undefined;
+    });
+    fake.on('applications.listDocuments', async () => {
+      if (holding) await held;
+
+      return undefined;
+    });
+    renderPage(ACME_ID);
+
+    await userEvent.click(
+      await within(await willSend()).findByRole('button', { name: 'Discard tailored resume' }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // The list hasn't answered yet, so the line still shows the Fork.
+    expect((await lines())[0]).toBe('Resume, tailored from v2Discard');
+
+    release();
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3Tailor"),
+    );
   });
 
   it('keeps the Fork when the confirm is cancelled', async () => {
