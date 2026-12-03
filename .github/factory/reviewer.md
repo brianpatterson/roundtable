@@ -148,8 +148,8 @@ for minor. A design that only leaves room for a mistake, without telling anyone 
 `docs/architecture.md` §2 states the scale it's built
 for, and §8 lists what it chose not to build until a trigger fires
 ([ADR-0105](../../docs/adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)). Read
-both. A concern that only matters beyond §2's "Now" column (an index, a cache, a queue, a read
-replica), or that a §8 row on `main` with a measurable trigger (a number someone can check, not "when
+both. A capacity or performance concern that only matters beyond §2's "Now" column (an index, a
+cache, a queue, a read replica), or that a §8 row on `main` with a measurable trigger (a number someone can check, not "when
 needed") already defers, is not a finding. A row without one defers nothing: review as if it
 weren't there, and list a measurable trigger for it under **Follow-ups**. When §8 has no row for it
 yet, list it under **Follow-ups** as the row to add: the trigger, measurable, and the change.
@@ -160,7 +160,9 @@ paragraph so the owner sees the deferral. On the factory's pull requests, the de
 to make, not the implementer's: raise the concern as you would without the row, and list the row
 under **Follow-ups**.
 
-Never defer for scale a security finding (one attacker is enough) or a bug that one user can hit.
+Never defer for scale a security finding (one attacker is enough) or a correctness bug, whether one
+user can hit it or it takes two users together (a uniqueness constraint that is global instead of per
+user fails the second user's insert).
 A06's size limits on bodies and lists and its rate limits are security, not scale: one user can
 create rows without end and make a list unbounded.
 

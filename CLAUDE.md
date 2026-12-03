@@ -98,8 +98,9 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
 4. **Architecture doc:** if a change touches components, the data model, the API surface,
    environments or scale limits, update `docs/architecture.md` (diagrams included) and its
    "Last updated" date. A row in its §8 ("Known limits") defers work, which is the owner's
-   decision (ADR-0105): never add one to settle a review finding, Auto-fix included; leave the
-   finding for the owner.
+   decision (ADR-0105): never add one on your own to settle a review finding, Auto-fix included;
+   leave the finding for the owner. The exception is `/plan-step`'s local review, where the owner
+   has triaged the finding and decided to defer it.
 5. **Schema changes:** edit the module's `schema.ts`, run `pnpm db:generate --name <what_changed>`, and commit
    the generated folder (`apps/api/drizzle/<timestamp>_<name>/`). Never edit a migration that has been merged. CI fails if the schema and migrations
    drift. Every migration must work with the **previous release's code**, because a failed deploy
