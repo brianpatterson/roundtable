@@ -342,15 +342,32 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    place; `/skills` shows the Personas page with it open. The inline forms go; buttons sit beside
    each heading at every width. Prep tasks and Tags stay inline. Five tickets: `FormDialog`, then
    New application, New persona, Add round and the skill library dialog.
-3. **Text in catalogs** (factory, first): every user-facing string, the contract's error messages
-   included, moves into catalogs. No visible change; tests still ask for the plain words. Each
-   module owns its catalog and API errors carry catalog keys
+3. **Text in catalogs** (factory, first; planned 2026-12-02): every user-facing string, the
+   contract's error messages included, moves into catalogs. No visible change; tests still ask for
+   the plain words. Each module owns its catalog and API errors carry catalog keys
    ([ADR-0102](adr/0102-each-module-owns-its-catalog.md)); dates and numbers keep the browser's
-   own locale. First, by hand (Owner paths): the shell assembles i18next from per-module
-   namespaces, the Vitest setup starts it, a test checks the catalogs, and `CLAUDE.md`'s rules 6
-   and 12 and the reviewer's checklist make an inline string a finding. Then five tickets: errors
-   (`ApiError`'s key and values, `errorText`), then identity, support and the shell (with the
-   design system's text as props), personas, and applications in two (its pages, then its Rounds).
+   own locale. The conventions (keys, `common`, plurals, `<Trans>`, `t` passed into plain
+   functions, enum labels as a `Record`) are `CLAUDE.md` rule 12's **Text**. First, by hand
+   (Owner paths, in the step's docs pull request): the shell assembles i18next from every
+   module's namespace, each an empty `en.ts` exported from its `index.ts` so no ticket edits the
+   assembly; the Vitest setup starts it; a test checks the catalogs; the design system's own
+   words (Snackbar's Dismiss, Chip's Remove, Comparison's Removed, Added and No differences)
+   become required props whose callers pass the English until their module's ticket; and
+   `CLAUDE.md`'s rules 6 and 12 and the reviewer's checklist make an inline string a finding.
+   Then five tickets, each in its own module's files:
+   - **Errors:** `ApiError` gains `key` (an `ErrorKey`, without the namespace) and `values`
+     (`{ max }` for a limit), from a record in `client/errors.ts` that also exports every key;
+     the web app's `errorText(error, t)` and `useErrorText()` show them, with `generic` for an
+     error with no key, and the shell's query cache uses it.
+   - **Identity, support and the shell's Not found page** (identity is an Owner path): Better
+     Auth's codes map to identity's keys, any other code to `generic`.
+   - **Personas**, with `documentKindName`, `versionName` and `versionTitle` taking personas' `t`
+     (and a hook for each) and applications' callers switched.
+   - **Applications' pages**, after personas.
+   - **Applications' Rounds**, prep and tags, after its pages: they share its catalog.
+
+   Each moves its module's text and switches its `error.message`s to `errorText`.
+
 4. **Theme and Mode** (factory, after step 2): a nullable Theme column on the user, returned with
    the session and set only by identity's `PUT /api/me/theme`
    ([ADR-0103](adr/0103-theme-set-through-identitys-own-endpoint.md)), null being "the default

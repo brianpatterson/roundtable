@@ -58,7 +58,9 @@ the owner always merges.
    its "Out of scope".
    An addition can be fine; the owner decides, but must see it.
 3. **`CLAUDE.md`'s rules.** Code in the right module, imports through `index.ts`, UI through the
-   design system with `--ds-*` tokens, docs and ADRs where a change needs them, the dependency
+   design system with `--ds-*` tokens, text from the module's catalog (rule 12's **Text**: a
+   string written inline in the web app, or an `error.message` shown to the user, is **minor**),
+   docs and ADRs where a change needs them, the dependency
    register, backward-compatible migrations, a cross-user test for any new resource, the Effect
    conventions. Check the ones the change touches.
 4. **Design**, in the vocabulary of `.github/factory/skills/codebase-design/SKILL.md` (read it

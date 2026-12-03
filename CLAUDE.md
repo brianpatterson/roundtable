@@ -117,7 +117,10 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
    encodes request bodies with the same schemas before sending them, so a transformation must
    work in both directions (see `Text` in `applications.ts`). `apps/api/test/contract.test.ts` pins
    what the schemas accept and fails if the endpoints differ from the routes served. A new
-   error needs a user-facing message in `client/errors.ts`.
+   error needs an entry in `client/errors.ts`'s record: its catalog key, with any numbers it shows
+   as `values`, and that key's English in the web app's `errors` catalog
+   (`apps/web/src/shared/i18n/en.ts`, [ADR-0102](docs/adr/0102-each-module-owns-its-catalog.md)).
+   `ApiError.message` stays English, for logs and Sentry, and is never shown.
 7. **Tests:** API behavior changes need a test next to the module it covers
    (`modules/<name>/*.test.ts`); only whole-app tests go in `apps/api/test/`. Tests hit the real `app_test`
    database through `t.inject()` from `setupTestApp()` in `#test/helpers`, never the server
@@ -149,6 +152,25 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
     the `--ds-*` tokens, never raw colors or font sizes, so every theme applies. A module's own
     `.module.css` handles only its layout. A new component gets a folder in
     `design-system/components/` with its CSS module and test, and an export in `index.ts`.
+
+    **Text** ([ADR-0100](docs/adr/0100-ui-text-in-message-catalogs.md), ADR-0102): every word
+    the web app shows comes from a catalog, never written inline. A module reads its own
+    namespace, `modules/<name>/en.ts`, with `useTranslation('<name>')`; the shell has
+    `shell/en.ts`, assembled with the rest in `shell/i18n.ts`. An API error is shown only through
+    `errorText` (`shared/i18n/`), never `error.message`. The design system shows no words of its
+    own: text a component shows by itself is a required prop its caller fills. In a catalog:
+    - keys grouped by page or component, camelCase after its file (`rounds.schedule.title`), and
+      the module's shared words under `common` (`common.cancel`); modules never share keys;
+    - placeholders as `{{name}}`, counts as i18next plurals (`skill_one`, `skill_other`), never a
+      ternary;
+    - a link or emphasis inside a sentence through `<Trans>` with a named component, never split
+      into two keys;
+    - an enum's labels typed `Record<Status, string>`, so a new value fails `tsc` until it has one.
+
+    A plain function that builds text takes `t: TFunction<'<name>'>` from its caller rather than
+    calling the global `i18next.t`, which wouldn't re-render when the language changes. Component
+    tests render the English catalog (`test-setup.ts`) and keep asking for the plain words.
+    Until UX rework step 3 is built, some modules still hold inline text; never add more.
 
 ## Conventions
 

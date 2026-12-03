@@ -94,7 +94,7 @@ flowchart TB
     wper --> wshared
     wid --> wshared
     wsup --> wshared
-    shell --> wi18n[shared/i18n<br/>i18next, English catalog]
+    shell --> wi18n[shell/i18n<br/>i18next: assembles every module's catalog,<br/>the shell's, and shared/i18n's errors]
     shell & wapps & wper & wid & wsup --> ds[design-system/<br/>tokens, theme, components on Base UI,<br/>Link and NavigationItem on TanStack Router]
   end
 ```
@@ -138,8 +138,11 @@ and Sign out. Beside the page, a navigation drawer named "Pages" lists "Agenda",
 (`useExpandedLayout`, Material's expanded window class) it's always shown, and narrower it's a
 modal drawer opened by a menu button, closed by following a link, Escape or a swipe. The Skills
 page is linked from the Personas page ("Skill library"). The frame's text is in the English
-catalog, `shared/i18n/en.ts` ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)); the rest of
-the app's text moves there in UX rework step 3.
+catalog, `shell/en.ts` ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)). Each module owns
+a catalog of its own, `modules/<name>/en.ts`, one i18next namespace exported from its `index.ts`,
+and `shared/i18n/en.ts` holds the `errors` namespace; `shell/i18n.ts` assembles them all and types
+their keys, with no default namespace ([ADR-0102](adr/0102-each-module-owns-its-catalog.md)). The
+modules' catalogs stay empty until UX rework step 3 moves their text in.
 The Personas pages read Personas through personas' `usePersonas()`, under
 `['personas', 'list']`: every Persona, archived ones included, each with its `skillIds`. A
 Persona's page finds its Persona there (there's no `GET /api/personas/:id`) and names its Skills
