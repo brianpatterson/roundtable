@@ -57,12 +57,16 @@ export function createSnackbars(): Snackbars {
 /**
  * Where snackbars appear. Mount it once, around the whole app (the shell does), so a message
  * outlives the view that showed it. Pass `snackbars` to show messages from outside React too.
+ * `dismissLabel` is the text of each snackbar's close button ("Dismiss"), from the caller's
+ * catalog: the design system shows no words of its own (ADR-0102).
  */
 export function SnackbarProvider({
   snackbars,
+  dismissLabel,
   children,
 }: {
   readonly snackbars?: Snackbars;
+  readonly dismissLabel: string;
   readonly children: ReactNode;
 }) {
   return (
@@ -73,21 +77,21 @@ export function SnackbarProvider({
       {children}
       <Toast.Portal>
         <Toast.Viewport className={styles.viewport}>
-          <SnackbarList />
+          <SnackbarList dismissLabel={dismissLabel} />
         </Toast.Viewport>
       </Toast.Portal>
     </Toast.Provider>
   );
 }
 
-function SnackbarList() {
+function SnackbarList({ dismissLabel }: { readonly dismissLabel: string }) {
   const { toasts, close } = Toast.useToastManager();
 
   return toasts.map((toast) => (
     <Toast.Root key={toast.id} toast={toast} className={styles.snackbar}>
       <Toast.Description className={styles.message} />
       <Button variant="text" onClick={() => close(toast.id)}>
-        Dismiss
+        {dismissLabel}
       </Button>
     </Toast.Root>
   ));

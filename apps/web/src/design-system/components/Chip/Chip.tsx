@@ -1,20 +1,34 @@
 import { Button as BaseButton } from '@base-ui/react/button';
 import styles from './Chip.module.css';
 
-export interface ChipProps {
+interface ChipBase {
   /** The chip's text. */
   readonly label: string;
+}
+
+/** A chip that is plain text. */
+interface PlainChip extends ChipBase {
+  readonly onRemove?: undefined;
+  readonly removeLabel?: undefined;
+  readonly disabled?: undefined;
+}
+
+/** A chip with a remove button after its label. */
+interface RemovableChip extends ChipBase {
+  readonly onRemove: () => void;
   /**
-   * Shows a remove button after the label, named "Remove <label>" for screen readers. Without it,
-   * the chip is plain text.
+   * The remove button's accessible name ("Remove SQL"), from the caller's catalog: the design
+   * system shows no words of its own (ADR-0102).
    */
-  readonly onRemove?: () => void;
+  readonly removeLabel: string;
   /** Disables the remove button, e.g. while a removal is in flight. */
   readonly disabled?: boolean;
 }
 
+export type ChipProps = PlainChip | RemovableChip;
+
 /** Material's input chip: a short label, optionally with a button that removes it. */
-export function Chip({ label, onRemove, disabled }: ChipProps) {
+export function Chip({ label, onRemove, removeLabel, disabled }: ChipProps) {
   return (
     <span className={styles.chip}>
       <span className={styles.label}>{label}</span>
@@ -22,7 +36,7 @@ export function Chip({ label, onRemove, disabled }: ChipProps) {
         <BaseButton
           type="button"
           className={styles.remove}
-          aria-label={`Remove ${label}`}
+          aria-label={removeLabel}
           disabled={disabled}
           onClick={onRemove}
         >

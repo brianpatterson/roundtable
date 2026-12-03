@@ -15,7 +15,7 @@ function Example({ message = "Couldn't save." }: { readonly message?: string }) 
 
 const renderExample = (message?: string) =>
   render(
-    <SnackbarProvider>
+    <SnackbarProvider dismissLabel="Dismiss">
       <Example message={message} />
     </SnackbarProvider>,
   );
@@ -53,7 +53,7 @@ describe('Snackbar', () => {
     }
 
     render(
-      <SnackbarProvider>
+      <SnackbarProvider dismissLabel="Dismiss">
         <Confirm />
       </SnackbarProvider>,
     );
@@ -104,7 +104,7 @@ describe('Snackbar', () => {
     const snackbars = createSnackbars();
 
     render(
-      <SnackbarProvider snackbars={snackbars}>
+      <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
         <Example message="From a component." />
       </SnackbarProvider>,
     );
@@ -131,8 +131,12 @@ describe('Snackbar', () => {
 
     // A lookalike would type-check if Snackbars were structural, and its messages would never
     // appear. tsc fails this file if the line below ever compiles.
-    // @ts-expect-error: only createSnackbars() makes a Snackbars.
-    const element = <SnackbarProvider snackbars={lookalike}>{null}</SnackbarProvider>;
+    const element = (
+      // @ts-expect-error: only createSnackbars() makes a Snackbars.
+      <SnackbarProvider snackbars={lookalike} dismissLabel="Dismiss">
+        {null}
+      </SnackbarProvider>
+    );
 
     expect(element.props.snackbars).toBe(lookalike);
   });

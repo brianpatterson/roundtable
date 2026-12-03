@@ -5,11 +5,15 @@ import { Comparison } from './Comparison';
 // Text as written: its spaces are part of what's compared.
 const asWritten = { normalizer: getDefaultNormalizer({ trim: false, collapseWhitespace: false }) };
 
+// The words it shows by itself come from its caller's catalog (ADR-0102).
+const labels = { removed: 'Removed', added: 'Added', noDifferences: 'No differences' };
+
 const renderComparison = (before: string, after: string) =>
   render(
     <Comparison
       before={{ label: 'Resume v1', text: before }}
       after={{ label: 'Resume v2', text: after }}
+      labels={labels}
     />,
   );
 
@@ -111,6 +115,7 @@ describe('Comparison', () => {
       <Comparison
         before={{ label: 'Resume v1', text: 'Ada' }}
         after={{ label: 'Resume v2', text: 'Grace' }}
+        labels={labels}
       />,
     );
 

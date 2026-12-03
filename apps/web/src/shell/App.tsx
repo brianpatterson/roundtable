@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Briefcase,
   CalendarDays,
@@ -31,9 +32,9 @@ import {
 } from '../design-system';
 import { AuthGate, type SignedIn } from '../modules/identity';
 import { ReportProblem, useReportProblem } from '../modules/support';
-import { useTranslation } from '../shared/i18n';
 import { useNavigate } from '../shared/navigate';
 import styles from './App.module.css';
+import './i18n';
 import { Routes } from './router';
 
 // The shell (ADR-0023): composes the modules and owns the layout around them. Modules never
@@ -64,7 +65,7 @@ const MODE_ICONS: Record<ThemePreference, ReactNode> = {
  * know the current page.
  */
 function Frame({ account, children }: { account: SignedIn; children: ReactNode }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation('shell');
   const expanded = useExpandedLayout();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -85,23 +86,23 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
       <TopAppBar
         navigation={
           !expanded && (
-            <IconButton label={t('shell.openNavigation')} onClick={() => setDrawerOpen(true)}>
+            <IconButton label={t('openNavigation')} onClick={() => setDrawerOpen(true)}>
               <MenuIcon size={24} />
             </IconButton>
           )
         }
-        title={t('shell.appName')}
+        title={t('appName')}
         actions={
           <>
             {/* UX rework step 2 makes this a dialog; until then it opens the page with the form. */}
             {expanded ? (
               <Button variant="tonal" onClick={() => void navigate({ to: '/applications' })}>
                 <Plus size={20} aria-hidden="true" />
-                {t('shell.newApplication')}
+                {t('newApplication')}
               </Button>
             ) : (
               <IconButton
-                label={t('shell.newApplication')}
+                label={t('newApplication')}
                 onClick={() => void navigate({ to: '/applications' })}
               >
                 <Plus size={24} />
@@ -109,7 +110,7 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
             )}
             <Menu
               trigger={
-                <IconButton ref={accountButton} label={t('shell.account')}>
+                <IconButton ref={accountButton} label={t('account')}>
                   <Avatar name={account.userName} />
                 </IconButton>
               }
@@ -120,26 +121,26 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
               </MenuHeader>
               <MenuSeparator />
               <MenuRadioGroup
-                label={t('shell.appearance')}
+                label={t('appearance')}
                 value={preference}
                 onValueChange={setPreference}
               >
                 <MenuRadioItem value="system" icon={MODE_ICONS.system}>
-                  {t('shell.mode.system')}
+                  {t('mode.system')}
                 </MenuRadioItem>
                 <MenuRadioItem value="light" icon={MODE_ICONS.light}>
-                  {t('shell.mode.light')}
+                  {t('mode.light')}
                 </MenuRadioItem>
                 <MenuRadioItem value="dark" icon={MODE_ICONS.dark}>
-                  {t('shell.mode.dark')}
+                  {t('mode.dark')}
                 </MenuRadioItem>
               </MenuRadioGroup>
               <MenuSeparator />
               <MenuItem icon={<Flag size={20} />} onClick={report.open}>
-                {t('shell.reportProblem')}
+                {t('reportProblem')}
               </MenuItem>
               <MenuItem icon={<LogOut size={20} />} onClick={account.signOut}>
-                {t('shell.signOut')}
+                {t('signOut')}
               </MenuItem>
             </Menu>
           </>
@@ -148,23 +149,23 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
       <div className={styles.body}>
         {/* Each page is marked (aria-current) only on its own address. */}
         <NavigationDrawer
-          label={t('shell.pages')}
+          label={t('pages')}
           modal={!expanded}
           open={drawerOpen}
           onOpenChange={setDrawerOpen}
         >
           <NavigationItem to="/" icon={<CalendarDays size={24} />} activeOptions={{ exact: true }}>
-            {t('shell.nav.agenda')}
+            {t('nav.agenda')}
           </NavigationItem>
           <NavigationItem
             to="/applications"
             icon={<Briefcase size={24} />}
             activeOptions={{ exact: true }}
           >
-            {t('shell.nav.applications')}
+            {t('nav.applications')}
           </NavigationItem>
           <NavigationItem to="/personas" icon={<Users size={24} />} activeOptions={{ exact: true }}>
-            {t('shell.nav.personas')}
+            {t('nav.personas')}
           </NavigationItem>
         </NavigationDrawer>
         <main className={styles.main}>

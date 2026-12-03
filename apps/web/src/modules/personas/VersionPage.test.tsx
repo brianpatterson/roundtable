@@ -19,7 +19,7 @@ const renderPage = (versionId: string) => {
   const router = createTestRouter(<VersionPage versionId={versionId} />, '/here');
 
   render(
-    <SnackbarProvider snackbars={createSnackbars()}>
+    <SnackbarProvider snackbars={createSnackbars()} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
         <TestRouterProvider router={router} />
       </QueryClientProvider>

@@ -14,11 +14,25 @@ export interface ComparisonSide {
   readonly text: string;
 }
 
+/**
+ * The words a comparison shows by itself, from the caller's catalog: the design system shows none
+ * of its own (ADR-0102).
+ */
+export interface ComparisonLabels {
+  /** Announced before removed text ("Removed"). */
+  readonly removed: string;
+  /** Announced before added text ("Added"). */
+  readonly added: string;
+  /** Shown instead of the texts when they're the same ("No differences"). */
+  readonly noDifferences: string;
+}
+
 export interface ComparisonProps {
   /** The older text: what was removed from it is marked. */
   readonly before: ComparisonSide;
   /** The newer text: what was added to it is marked. */
   readonly after: ComparisonSide;
+  readonly labels: ComparisonLabels;
 }
 
 type Change = 'same' | 'removed' | 'added';
@@ -124,11 +138,19 @@ const changeClass: Record<Change, string | undefined> = {
   added: styles.added,
 };
 
-function Marked({ change, text }: { readonly change: Change; readonly text: string }) {
+function Marked({
+  change,
+  text,
+  labels,
+}: {
+  readonly change: Change;
+  readonly text: string;
+  readonly labels: ComparisonLabels;
+}) {
   if (change === 'removed') {
     return (
       <>
-        <span className={styles.visuallyHidden}>Removed: </span>
+        <span className={styles.visuallyHidden}>{labels.removed}: </span>
         <del>{text}</del>
       </>
     );
@@ -136,20 +158,26 @@ function Marked({ change, text }: { readonly change: Change; readonly text: stri
 
   return (
     <>
-      <span className={styles.visuallyHidden}>Added: </span>
+      <span className={styles.visuallyHidden}>{labels.added}: </span>
       <ins>{text}</ins>
     </>
   );
 }
 
-function Cell({ line }: { readonly line: Line | undefined }) {
+function Cell({
+  line,
+  labels,
+}: {
+  readonly line: Line | undefined;
+  readonly labels: ComparisonLabels;
+}) {
   if (!line) return <div className={`${styles.cell} ${styles.empty}`} />;
 
   return (
     <div className={`${styles.cell} ${changeClass[line.change]}`}>
       {line.segments.map((segment, i) =>
         segment.marked ? (
-          <Marked key={i} change={line.change} text={segment.text} />
+          <Marked key={i} change={line.change} text={segment.text} labels={labels} />
         ) : (
           <span key={i}>{segment.text}</span>
         ),
@@ -163,12 +191,12 @@ function Cell({ line }: { readonly line: Line | undefined }) {
  * line, with the words that changed in a changed line marked. Beside each other on a wide screen,
  * `before` on the left and `after` on the right, unchanged lines aligned; one column on a phone,
  * each changed line removed then added. Removed text is a `<del>` and added text an `<ins>`, each
- * also announced as "Removed" or "Added", so color isn't the only cue.
+ * also announced with `labels.removed` or `labels.added`, so color isn't the only cue.
  */
-export function Comparison({ before, after }: ComparisonProps) {
+export function Comparison({ before, after, labels }: ComparisonProps) {
   const rows = useMemo(() => compare(before.text, after.text), [before.text, after.text]);
 
-  if (rows.length === 0) return <p className={styles.none}>No differences</p>;
+  if (rows.length === 0) return <p className={styles.none}>{labels.noDifferences}</p>;
 
   return (
     <div className={styles.comparison}>
@@ -176,8 +204,8 @@ export function Comparison({ before, after }: ComparisonProps) {
       <p className={styles.label}>{after.label}</p>
       {rows.map((row, i) => (
         <div key={i} className={styles.row}>
-          <Cell line={row.before} />
-          <Cell line={row.after} />
+          <Cell line={row.before} labels={labels} />
+          <Cell line={row.after} labels={labels} />
         </div>
       ))}
     </div>

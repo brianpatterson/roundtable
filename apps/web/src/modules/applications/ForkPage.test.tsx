@@ -36,7 +36,7 @@ const renderPage = (page: ReactNode) => {
   const router = createTestRouter(page, '/here');
 
   const rendered = render(
-    <SnackbarProvider snackbars={appSnackbars}>
+    <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
         <TestRouterProvider router={router} />
       </QueryClientProvider>

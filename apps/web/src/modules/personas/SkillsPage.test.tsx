@@ -63,7 +63,7 @@ const renderLoading = () => {
   });
 
   render(
-    <SnackbarProvider snackbars={appSnackbars}>
+    <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
         <SkillsPage />
         <SkillNames />

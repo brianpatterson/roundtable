@@ -11,10 +11,10 @@ describe('Chip', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('has a remove button named after its label that runs onRemove', async () => {
+  it('has a remove button named by removeLabel that runs onRemove', async () => {
     const onRemove = vi.fn();
 
-    render(<Chip label="SQL" onRemove={onRemove} />);
+    render(<Chip label="SQL" onRemove={onRemove} removeLabel="Remove SQL" />);
 
     const remove = screen.getByRole('button', { name: 'Remove SQL' });
 
@@ -28,7 +28,7 @@ describe('Chip', () => {
   it('ignores clicks on the remove button while disabled', async () => {
     const onRemove = vi.fn();
 
-    render(<Chip label="SQL" onRemove={onRemove} disabled />);
+    render(<Chip label="SQL" onRemove={onRemove} removeLabel="Remove SQL" disabled />);
     await userEvent.click(screen.getByRole('button', { name: 'Remove SQL' }));
 
     expect(onRemove).not.toHaveBeenCalled();

@@ -4,3 +4,6 @@
 export { AuthGate, type SignedIn } from './AuthGate';
 
 export { sessionEnded } from './session-ended';
+
+// Its words, which the shell assembles with every other module's (ADR-0102).
+export { en } from './en';

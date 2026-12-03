@@ -47,7 +47,7 @@ const renderPage = (
   );
 
   const app = (page: ReactNode) => (
-    <SnackbarProvider snackbars={appSnackbars}>
+    <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>
     </SnackbarProvider>
   );

@@ -7,3 +7,6 @@ export {
   type ReportProblemOptions,
   type ReportProblemProps,
 } from './ReportProblem';
+
+// Its words, which the shell assembles with every other module's (ADR-0102).
+export { en } from './en';

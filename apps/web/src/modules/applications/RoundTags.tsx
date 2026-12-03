@@ -54,6 +54,7 @@ export function RoundTags({ round, name }: { round: Round; name: string }) {
                 label={value}
                 disabled={remove.isPending}
                 onRemove={() => remove.mutate(value)}
+                removeLabel={`Remove ${value}`}
               />
             </li>
           ))}

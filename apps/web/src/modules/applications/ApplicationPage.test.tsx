@@ -63,7 +63,7 @@ const renderPage = (
   const router = createTestRouter(page, '/elsewhere');
 
   render(
-    <SnackbarProvider snackbars={appSnackbars}>
+    <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
         <TestRouterProvider router={router} />
       </QueryClientProvider>

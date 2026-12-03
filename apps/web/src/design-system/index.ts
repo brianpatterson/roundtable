@@ -13,6 +13,7 @@ export { Chip, type ChipProps } from './components/Chip/Chip';
 
 export {
   Comparison,
+  type ComparisonLabels,
   type ComparisonProps,
   type ComparisonSide,
 } from './components/Comparison/Comparison';

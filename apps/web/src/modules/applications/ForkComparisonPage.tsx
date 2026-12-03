@@ -51,6 +51,7 @@ export function ForkComparisonPage({
       <Comparison
         before={{ label: versionName(version), text: version.text }}
         after={{ label: 'Tailored', text: fork.text }}
+        labels={{ removed: 'Removed', added: 'Added', noDifferences: 'No differences' }}
       />
     </section>
   );

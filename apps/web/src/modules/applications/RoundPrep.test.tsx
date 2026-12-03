@@ -68,7 +68,7 @@ const renderPage = async (
   );
 
   render(
-    <SnackbarProvider snackbars={createSnackbars()}>
+    <SnackbarProvider snackbars={createSnackbars()} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
         <TestRouterProvider router={router} />
       </QueryClientProvider>
