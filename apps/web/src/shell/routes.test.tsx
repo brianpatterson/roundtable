@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setUpFakeApi } from '../shared/testing/fake-api';
@@ -18,6 +18,9 @@ beforeEach(() => {
 
 afterEach(() => {
   window.history.replaceState(null, '', '/');
+  // The Appearance test picks a Mode; whatever happens in it, no later test starts dark.
+  window.localStorage.clear();
+  delete document.documentElement.dataset.theme;
 });
 
 // Better Auth's session store unsubscribes from `window` a second after the last test unmounts
@@ -108,6 +111,43 @@ describe('App: the Agenda and the Applications table', () => {
     expect(screen.getByLabelText('Company')).toBeDefined();
   });
 
+  it('closes the phone’s drawer when the window widens, so it isn’t open again on narrowing', async () => {
+    // A window whose width the test sets: jsdom has no `matchMedia` of its own.
+    let wide = false;
+    const listeners = new Set<() => void>();
+
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return wide;
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+
+    const resize = (toWide: boolean) =>
+      act(() => {
+        wide = toWide;
+        listeners.forEach((listener) => listener());
+      });
+
+    try {
+      await openApp('/');
+      await findAgenda();
+      await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+      expect(await screen.findByRole('dialog', { name: 'Pages' })).toBeDefined();
+
+      resize(true);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
+
+      resize(false);
+      expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeDefined();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('switches light and dark from Appearance in the account menu, and remembers it', async () => {
     window.localStorage.clear();
     await openApp('/');
@@ -129,8 +169,6 @@ describe('App: the Agenda and the Applications table', () => {
 
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(window.localStorage.getItem('roundtable.theme')).toBe('dark');
-    window.localStorage.clear();
-    delete document.documentElement.dataset.theme;
   });
 
   it('shows the Skills page at /skills, linked from the Personas page', async () => {

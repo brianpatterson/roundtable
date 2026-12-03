@@ -65,7 +65,7 @@ async function expectAccessibleNow(page: Page) {
   ).toEqual([]);
 }
 
-/** Narrower than this, the navigation drawer is modal (`useExpandedLayout`): the phone project. */
+/** Narrower than this, the navigation drawer is modal: the phone project. Keep it equal to `useExpandedLayout.ts`'s. */
 const EXPANDED_WIDTH = 840;
 
 const navigationIsModal = (page: Page) => (page.viewportSize()?.width ?? 0) < EXPANDED_WIDTH;

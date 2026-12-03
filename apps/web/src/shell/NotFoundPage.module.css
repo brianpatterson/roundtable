@@ -1,0 +1,10 @@
+/* The art above the heading, with room between them; the paragraphs keep their own margins. */
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.art {
+  margin-bottom: var(--ds-space-4);
+}

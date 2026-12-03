@@ -67,6 +67,10 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
   const { t } = useTranslation();
   const expanded = useExpandedLayout();
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Widening past the breakpoint (a tablet turned) closes the modal drawer, so narrowing again
+  // doesn't bring it back open by itself.
+  if (expanded && drawerOpen) setDrawerOpen(false);
   const navigate = useNavigate();
   const { preference, setPreference } = useTheme();
   const accountButton = useRef<HTMLButtonElement>(null);

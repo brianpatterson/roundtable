@@ -20,7 +20,8 @@ test('the navigation drawer lists the pages and takes you to one', async ({ page
   await expect(page).toHaveURL('/applications');
   // On a phone, following a link closes the drawer.
   await expect(page.getByRole('dialog', { name: 'Pages' })).toBeHidden();
-  await expect(page.getByRole('table')).toBeVisible();
+  // The form, not the table: the table shows only once an application exists.
+  await expect(page.getByRole('textbox', { name: 'Company' })).toBeVisible();
 });
 
 test('the account menu works from the keyboard: Appearance and Report a problem', async ({
@@ -72,4 +73,35 @@ test('New application in the top bar opens the form from any page', async ({ pag
   await page.getByRole('button', { name: 'New application' }).click();
   await expect(page).toHaveURL('/applications');
   await expect(page.getByRole('textbox', { name: 'Company' })).toBeVisible();
+});
+
+test('on a phone, the drawer takes focus when it opens and gives it back on Escape', async ({
+  page,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 840, 'the drawer is modal only on a phone');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Agenda' })).toBeVisible();
+
+  const opener = page.getByRole('button', { name: 'Open navigation' });
+
+  await opener.focus();
+  await page.keyboard.press('Enter');
+
+  const dialog = page.getByRole('dialog', { name: 'Pages' });
+
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(() => dialog.evaluate((drawer) => drawer.contains(document.activeElement)))
+    .toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+test('an unknown address shows the not-found page in the frame', async ({ page }, testInfo) => {
+  await page.goto('/no-such-page');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'not-found');
 });
