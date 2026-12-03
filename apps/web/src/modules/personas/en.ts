@@ -49,6 +49,9 @@ export const en = {
     versionTitle: '{{version}} · {{persona}}',
     versionsComparisonTitle: '{{kind}} v{{before}} → v{{after}}',
     draftComparisonTitle: '{{kind}} v{{number}} → draft',
+    // A Fork (applications' tailored copy of a Version): its name and its Comparison's title.
+    forkName: '{{kind}}, tailored from v{{number}}',
+    forkComparisonTitle: '{{kind}} v{{number}} → tailored',
   },
   personasPage: {
     title: 'Personas',

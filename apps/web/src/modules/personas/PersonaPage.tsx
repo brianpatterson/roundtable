@@ -13,7 +13,7 @@ import { Alert, Button, Checkbox, Dialog, Link, TextField, useSnackbar } from '.
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { personaNameProblem } from './AddPersonaForm';
-import { useDocumentKindName } from './documents';
+import { useDocumentNames } from './documents';
 import styles from './Personas.module.css';
 import { personaListQueryKey, usePersonas, useSkills } from './queries';
 
@@ -199,7 +199,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
 /** Links to the Persona's Documents, each to its own page, archived Personas' included. */
 function PersonaDocuments({ persona }: { readonly persona: Persona }) {
   const { t } = useTranslation('personas');
-  const documentKindName = useDocumentKindName();
+  const names = useDocumentNames();
   const headingId = useId();
 
   return (
@@ -212,7 +212,7 @@ function PersonaDocuments({ persona }: { readonly persona: Persona }) {
               to="/personas/$personaId/documents/$kind"
               params={{ personaId: persona.id, kind }}
             >
-              {documentKindName(kind)}
+              {names.kind(kind)}
             </Link>
           </li>
         ))}

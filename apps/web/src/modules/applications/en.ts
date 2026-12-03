@@ -75,11 +75,6 @@ export const en = {
     none: 'None',
     archived: '{{name}} (archived)',
   },
-  // A Fork's names (`documents.ts`).
-  documents: {
-    forkName: '{{kind}}, tailored from v{{number}}',
-    forkComparisonTitle: '{{kind}} v{{number}} → tailored',
-  },
   agendaPage: {
     title: 'Agenda',
     empty:

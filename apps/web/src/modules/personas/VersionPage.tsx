@@ -6,12 +6,7 @@ import { Alert, Button, Dialog, Link, MarkdownDocument, Select } from '../../des
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
-import {
-  documentKindName,
-  documentKindNameInSentence,
-  versionName,
-  versionTitle,
-} from './documents';
+import { useDocumentNames } from './documents';
 import { usePersonas, useVersion, useVersions } from './queries';
 import { useDrafts } from './useDraft';
 
@@ -72,6 +67,7 @@ function VersionDetails({
   readonly persona: Persona;
 }) {
   const { t } = useTranslation('personas');
+  const names = useDocumentNames();
   const errorText = useErrorText();
   const drafts = useDrafts();
   const navigate = useNavigate();
@@ -103,11 +99,11 @@ function VersionDetails({
           to="/personas/$personaId/documents/$kind"
           params={{ personaId: persona.id, kind: version.kind }}
         >
-          {t('common.backTo', { name: documentKindName(version.kind, t) })}
+          {t('common.backTo', { name: names.kind(version.kind) })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {versionTitle(version, persona, t)}
+        {names.versionTitle(version, persona)}
       </h2>
       <p className={styles.hint}>
         {t('versionPage.saved', { date: version.createdAt.toLocaleDateString() })}
@@ -138,7 +134,7 @@ function VersionDetails({
         }}
         title={t('versionPage.copyTitle', { number: version.number })}
         description={t('versionPage.copyDescription', {
-          name: documentKindNameInSentence(version.kind, t),
+          name: names.kindInSentence(version.kind),
         })}
         actions={
           <>
@@ -188,6 +184,7 @@ function CompareForm({
   readonly versions: readonly VersionSummary[];
 }) {
   const { t } = useTranslation('personas');
+  const names = useDocumentNames();
   const navigate = useNavigate();
   const others = versions.filter((other) => other.id !== version.id);
   // The history is newest first, so the first older one is the Version before this.
@@ -196,7 +193,7 @@ function CompareForm({
 
   const options = [
     { value: CURRENT_DRAFT, label: t('versionPage.currentDraft') },
-    ...others.map((other) => ({ value: other.id, label: versionName(other, t) })),
+    ...others.map((other) => ({ value: other.id, label: names.version(other) })),
   ];
 
   return (

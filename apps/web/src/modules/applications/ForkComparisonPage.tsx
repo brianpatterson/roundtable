@@ -1,8 +1,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Comparison, Link } from '../../design-system';
-import { useDocumentKindName, useVersionName } from '../personas';
-import { forkComparisonTitle, forkName } from './documents';
+import { useDocumentNames } from '../personas';
 import styles from './ForkPage.module.css';
 import { useLoadedFork } from './useLoadedFork';
 
@@ -20,14 +19,13 @@ export function ForkComparisonPage({
 }) {
   const { t } = useTranslation('applications');
   const headingId = useId();
-  const documentKindName = useDocumentKindName();
-  const versionName = useVersionName();
+  const names = useDocumentNames();
   const { loaded, instead } = useLoadedFork(applicationId, kind);
 
   if (!loaded) return instead;
 
   const { fork, version } = loaded;
-  const naming = { kindName: documentKindName(fork.kind), versionNumber: version.number };
+  const naming = { kind: fork.kind, versionNumber: version.number };
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
@@ -37,11 +35,11 @@ export function ForkComparisonPage({
           params={{ applicationId: fork.applicationId, kind: fork.kind }}
           activeOptions={{ exact: true }}
         >
-          {t('common.backTo', { name: forkName(naming, t) })}
+          {t('common.backTo', { name: names.fork(naming) })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {forkComparisonTitle(naming, t)}
+        {names.forkComparisonTitle(naming)}
       </h2>
       <p>
         <Link
@@ -49,11 +47,11 @@ export function ForkComparisonPage({
           params={{ versionId: version.id }}
           activeOptions={{ exact: true }}
         >
-          {versionName(version)}
+          {names.version(version)}
         </Link>
       </p>
       <Comparison
-        before={{ label: versionName(version), text: version.text }}
+        before={{ label: names.version(version), text: version.text }}
         after={{ label: t('forkComparisonPage.tailored'), text: fork.text }}
         labels={{
           removed: t('forkComparisonPage.removed'),

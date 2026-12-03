@@ -2,13 +2,11 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Application, Fork } from '@roundtable/contract';
-import i18next from 'i18next';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { forkComparisonTitle, forkName } from './documents';
 import { ForkComparisonPage, ForkPage } from './index';
 import { forkQueryKey } from './queries';
 
@@ -475,19 +473,5 @@ describe('ForkComparisonPage', () => {
       await screen.findByRole('heading', { name: 'Tailored document not found' }),
     ).toBeDefined();
     expect(linkTo('Back to the application')).toBe(`/applications/${application.id}`);
-  });
-});
-
-describe('Fork names', () => {
-  it('name the Document and the Version it was tailored from', () => {
-    const t = i18next.getFixedT(null, 'applications');
-
-    expect(forkName({ kindName: 'Resume', versionNumber: 3 }, t)).toBe('Resume, tailored from v3');
-    expect(forkName({ kindName: 'Cover letter', versionNumber: 1 }, t)).toBe(
-      'Cover letter, tailored from v1',
-    );
-    expect(forkComparisonTitle({ kindName: 'Resume', versionNumber: 3 }, t)).toBe(
-      'Resume v3 → tailored',
-    );
   });
 });

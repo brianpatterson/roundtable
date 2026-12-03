@@ -5,15 +5,8 @@ import type { Fork } from '@roundtable/contract';
 import { Button, Link, useSnackbar } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
-import {
-  DraftEditor,
-  ReadOnlyDocument,
-  useDocumentKindName,
-  useDocumentKindNameInSentence,
-  useForkDraft,
-} from '../personas';
+import { DraftEditor, ReadOnlyDocument, useDocumentNames, useForkDraft } from '../personas';
 import { DiscardForkDialog } from './DiscardForkDialog';
-import { forkName } from './documents';
 import { isUnauthorized } from './errors';
 import styles from './ForkPage.module.css';
 import { forkQueryKey } from './queries';
@@ -59,12 +52,7 @@ function ForkHeader({
   headingId,
 }: LoadedFork & { readonly headingId: string }) {
   const { t } = useTranslation('applications');
-  const documentKindName = useDocumentKindName();
-
-  const name = forkName(
-    { kindName: documentKindName(fork.kind), versionNumber: version.number },
-    t,
-  );
+  const name = useDocumentNames().fork({ kind: fork.kind, versionNumber: version.number });
 
   return (
     <>
@@ -131,7 +119,7 @@ function ForkEditor(loaded: LoadedFork) {
   const navigate = useNavigate();
   const headingId = useId();
   const [discarding, setDiscarding] = useState(false);
-  const inSentence = useDocumentKindNameInSentence()(fork.kind);
+  const inSentence = useDocumentNames().kindInSentence(fork.kind);
 
   // Every save is the Draft's (`draft.ts`), as a Document's draft's are; a sent Fork locks it.
   const { draft, state } = useForkDraft(fork, forkQueryKey(application.id, fork.kind), {

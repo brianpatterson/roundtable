@@ -10,12 +10,7 @@ import {
 import { Alert, Comparison, Link } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import styles from './DocumentPage.module.css';
-import {
-  documentKindName,
-  draftComparisonTitle,
-  versionName,
-  versionsComparisonTitle,
-} from './documents';
+import { useDocumentNames } from './documents';
 import { isPersonaNotFound } from './errors';
 import { useDocument, useVersion } from './queries';
 import { useDraftSaving } from './useDraft';
@@ -76,6 +71,7 @@ function VersionsComparison({
   readonly after: Version;
 }) {
   const { t } = useTranslation('personas');
+  const names = useDocumentNames();
   const headingId = useId();
 
   return (
@@ -87,11 +83,11 @@ function VersionsComparison({
           // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows at /versions/…, never under the Document's path, so the link is never current either way
           activeOptions={{ exact: true }}
         >
-          {t('common.backTo', { name: documentKindName(before.kind, t) })}
+          {t('common.backTo', { name: names.kind(before.kind) })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {versionsComparisonTitle(before, after, t)}
+        {names.versionsComparisonTitle(before, after)}
       </h2>
       <ul className={styles.compared} aria-label={t('comparisonPage.compared')}>
         {[before, after].map((version) => (
@@ -101,14 +97,14 @@ function VersionsComparison({
               params={{ versionId: version.id }}
               activeOptions={{ exact: true }}
             >
-              {versionName(version, t)}
+              {names.version(version)}
             </Link>
           </li>
         ))}
       </ul>
       <Comparison
-        before={{ label: versionName(before, t), text: before.text }}
-        after={{ label: versionName(after, t), text: after.text }}
+        before={{ label: names.version(before), text: before.text }}
+        after={{ label: names.version(after), text: after.text }}
         labels={{
           removed: t('comparisonPage.removed'),
           added: t('comparisonPage.added'),
@@ -180,6 +176,7 @@ function DraftComparison({
   readonly draft: Document;
 }) {
   const { t } = useTranslation('personas');
+  const names = useDocumentNames();
   const headingId = useId();
 
   return (
@@ -190,11 +187,11 @@ function DraftComparison({
           params={{ personaId: version.personaId, kind: version.kind }}
           activeOptions={{ exact: true }}
         >
-          {t('common.backTo', { name: documentKindName(version.kind, t) })}
+          {t('common.backTo', { name: names.kind(version.kind) })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {draftComparisonTitle(version, t)}
+        {names.draftComparisonTitle(version)}
       </h2>
       <p>
         <Link
@@ -203,11 +200,11 @@ function DraftComparison({
           // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows under /personas/…, never under the Version's path, so the link is never current either way
           activeOptions={{ exact: true }}
         >
-          {versionName(version, t)}
+          {names.version(version)}
         </Link>
       </p>
       <Comparison
-        before={{ label: versionName(version, t), text: version.text }}
+        before={{ label: names.version(version), text: version.text }}
         after={{ label: t('comparisonPage.draft'), text: draft.text }}
         labels={{
           removed: t('comparisonPage.removed'),
