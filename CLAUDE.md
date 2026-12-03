@@ -25,14 +25,15 @@ each module is what a future service or microfrontend would become.
     `helpers.ts`, which every test imports as `#test/helpers`.
 - `apps/web/src`: React 19 + Vite SPA. TanStack Query for server state; calls `/api/*` through
   the typed client from `@roundtable/contract/client` (Vite proxies to the API).
-  - `shell/`: the host. Providers, layout, and which module shows when.
-  - `modules/<name>/`: each exports its pages and the hooks other modules use from `index.ts`, and
-    owns its own query keys. The shell maps routes to the pages (ADR-0049); `docs/architecture.md`
+  - `shell/`: the host. Providers, layout, and which module shows when, plus its own catalog
+    (`en.ts`) and `i18n.ts`, which assembles every catalog (ADR-0102).
+  - `modules/<name>/`: each exports its pages, the hooks other modules use and its catalog
+    (`en.ts`) from `index.ts`, and owns its own query keys. The shell maps routes to the pages (ADR-0049); `docs/architecture.md`
     lists both.
   - `design-system/`: our Material-style components on Base UI, styled with CSS Modules and the
     `--ds-*` tokens in `tokens/`, plus the `ThemeProvider` (light, dark, system)
     ([ADR-0024](docs/adr/0024-design-system.md)). Everything is imported from its `index.ts`.
-  - `shared/`: web-only plumbing (the API client instance).
+  - `shared/`: web-only plumbing (the API client instance, and in `i18n/` the `errors` catalog).
   - Component tests: Vitest + jsdom + Testing Library, colocated (`Button.test.tsx`). Query by
     role and label, the way a user finds things, never by class name.
   - `e2e/`: Playwright browser tests against the built app and the real API, at desktop and phone
@@ -181,7 +182,8 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
     exception is text shown outside render, such as the shell's query cache showing an error in
     a snackbar: it calls `i18next.getFixedT(null, '<name>')` when it shows it. Component
     tests render the English catalog (`test-setup.ts`) and keep asking for the plain words.
-    Until UX rework step 3 is built, some modules still hold inline text; never add more.
+    Until UX rework step 3 is built, some modules still hold inline text; never add more. Until
+    its errors ticket builds `useErrorText()`, show an API error as the module already does.
 
 ## Conventions
 

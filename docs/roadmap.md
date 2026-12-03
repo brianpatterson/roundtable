@@ -381,6 +381,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    Each moves its module's text and switches its `error.message`s to `errorText`, in its own
    module's files, apart from three named above: Errors edits the shell's query cache, the
    identity ticket the shell's Not found page and catalog, and Personas applications' callers.
+   The retro's pull request that closes the step also removes what only held while it was being
+   built: the reviewer's exemption for text already inline, and rule 12's two "until" sentences.
 
 4. **Theme and Mode** (factory, after step 2): a nullable Theme column on the user, returned with
    the session and set only by identity's `PUT /api/me/theme`
