@@ -9,20 +9,20 @@ disable-model-invocation: true
 Takes one step of `docs/roadmap.md` (or a feature the owner names) to a filed **batch**: a spec
 issue whose tickets the factory builds once the owner labels them `ready`. From there the factory
 runs on its own: dispatcher, build, review, deploy, and, when the last ticket closes, the batch
-retrospective and architecture review. A step the factory can't build well (step 1a) ends instead
+retrospective and architecture review. A step the factory can't build well (section 1a) ends instead
 at a hand build: grilled, with its decisions landed in the owner's hand-built pull requests.
 
-The owner gates four moments: the size (step 1a), the design (step 2), the docs PR's merge
-(step 3, a spec only), and the drafts (step 4). At each, stop and wait for their word. Labeling
-`ready` (step 6) is theirs too.
+The owner gates four moments: the size (section 1a), the design (section 2), the docs PR's merge
+(section 3, a spec only), and the drafts (section 4). At each, stop and wait for their word. Labeling
+`ready` (section 6) is theirs too.
 
 The retrospective opens a `retro` issue when a batch's last ticket closes, usually long after this
-session. Given a retro issue (`/plan-step 265`), go straight to step 7.
+session. Given a retro issue (`/plan-step 265`), go straight to section 7.
 
 ## 0. Apply an open retro first
 
 `gh issue list --label retro --state open`. A retro's fixes change the factory that will build the
-next batch, so they land first: tell the owner which retro is open and run step 7 on it before
+next batch, so they land first: tell the owner which retro is open and run section 7 on it before
 grounding, unless they say to leave it.
 
 ## 1. Ground
@@ -65,7 +65,7 @@ before Prep existed): settle where it moves.
 
 Build for the scale in `docs/architecture.md` §2, not for one Roundtable doesn't have. When the
 owner decides to skip something until it's needed (pagination, a cache, a queue), draft its row for
-§8, "Known limits and what changes at scale": a trigger someone can measure, and the change. Step 3
+§8, "Known limits and what changes at scale": a trigger someone can measure, and the change. Section 3
 commits it, and the reviewer then doesn't raise it (ADR-0105). A row without a measurable trigger
 defers forever, so ask for one.
 
@@ -93,7 +93,7 @@ the ADRs there.
    open PR's (`gh pr list` with their files). Other PRs land ADRs while you grill. Use
    `docs/adr/template.md` and add the row to `docs/adr/README.md`.
 3. Update `docs/roadmap.md` where the design moved scope between steps.
-4. Add step 2's §8 rows to `docs/architecture.md`, and commit the docs so far: the next two
+4. Add section 2's §8 rows to `docs/architecture.md`, and commit the docs so far: the next two
    agents read the branch.
 5. **Read it cold** (ADR-0105). You know what each sentence meant, so you can't see where a
    reader without this session would guess. Spawn a fresh subagent (not a fork) and give it only
@@ -109,7 +109,7 @@ the ADRs there.
    > glossary doesn't define, each with the file and line, the readings, and which you'd pick.
 
    Every guess is an ambiguity: fix it in the docs so the guess becomes the only reading. Where
-   the fix changes a decision the owner confirmed in step 2, bring it to them first. Show the
+   the fix changes a decision the owner confirmed in section 2, bring it to them first. Show the
    owner the guesses and what you changed.
 6. **Review it before the reviewer does.** Spawn a fresh subagent, a new one each round so it
    isn't anchored on the last:
@@ -170,14 +170,14 @@ in build order. Each draft starts with `# Title`.
   typed-client call and its `client.test.ts` case, and its Modules touched lists both files
   (the rule in `docs/agents/issue-tracker.md`, retro #422).
 
-- **As built:** spawn one fresh reviewer subagent on all the drafts, with section 3's step 6
+- **As built:** spawn one fresh reviewer subagent on all the drafts, with item 6 of section 3's
   prompt changed to: the change is the ticket drafts in `<dir>`, not a diff; the design they build
   is merged on `origin/main`; review them as "Pull requests that design work" says, asking of each
   acceptance criterion and Shared rule whether the code it describes would get a blocking finding.
   A ticket that would gets the criterion that rules it out (behind the `Authorization` middleware, a cross-user test,
   a post-deploy migration). The implementer builds what the ticket says and disputes a later
   finding that contradicts it.
-- **Cold read:** read each draft cold, as step 3 read the design: one fresh subagent per ticket,
+- **Cold read:** read each draft cold, as section 3 read the design: one fresh subagent per ticket,
   given only this task, never what the ticket means:
 
   > You're the factory's implementer: read `.github/factory/implementer.md` for your role and its

@@ -20,7 +20,7 @@ cost the owner rounds:
   a handful of rows) costs a fix the design doesn't need, and nothing records that it was skipped
   on purpose, so the next review raises it again.
 
-`/plan-step`'s step 3 already reviews the design as if built, but in the session that grilled it:
+`/plan-step`'s section 3 already reviews the design as if built, but in the session that grilled it:
 it knows what each sentence meant, so it can't see where another reader would guess.
 
 ## Options considered
@@ -40,18 +40,18 @@ it knows what each sentence meant, so it can't see where another reader would gu
 
 Option 3.
 
-- `/plan-step` step 3, before opening the docs pull request, has a fresh subagent read the design
+- `/plan-step` section 3, before opening the docs pull request, has a fresh subagent read the design
   as the implementer would (`.github/factory/implementer.md`), given only the branch and the
   roadmap step, never the grilling or what the design meant. Every guess it reports is fixed in
   the docs. Then a fresh subagent runs `reviewer.md` on the branch's diff, for up to three rounds,
   until it raises nothing blocking or minor. The owner triages each finding: fix it, defer it, or
-  decline it. Step 4 runs the cold read again on the ticket drafts.
+  decline it. Section 4 runs the cold read again on the ticket drafts.
 - A decision to skip something until the product needs it is a row in `docs/architecture.md` §8,
   "Known limits and what changes at scale": its trigger and the change. Grilling records them as
   they're made.
 - `reviewer.md` reads §2 and §8 as the scale to review at. A concern that only matters beyond §2's
-  "Now" column, or that a §8 row already defers, is not a finding. A row the pull request itself
-  adds counts only on a pull request that closes no ticket (the owner's or `/plan-step`'s), only
+  "Now" column, or that a §8 row with a measurable trigger already defers, is not a finding. A row the pull request itself
+  adds counts only on a pull request the owner opened (theirs or `/plan-step`'s), only
   when its trigger is measurable and the concern is scale-only, and the review names it in its
   opening paragraph. On a ticket's pull request the deferral isn't the implementer's to make. One §8 doesn't cover yet goes
   under **Follow-ups** as a row to add, which starts no rework and files no ticket. Security

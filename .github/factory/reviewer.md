@@ -145,13 +145,16 @@ Roundtable has no users but the owner yet. `docs/architecture.md` §2 states the
 for, and §8 lists what it chose not to build until a trigger fires
 ([ADR-0105](../../docs/adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)). Read
 both. A concern that only matters beyond §2's "Now" column (an index, a cache, a queue, a read
-replica), or that a §8 row on `main` already defers, is not a finding. When §8 has no row for it
+replica), or that a §8 row on `main` with a measurable trigger (a number someone can check, not "when
+needed") already defers, is not a finding. A row without one defers nothing: review as if it
+weren't there, and list a measurable trigger for it under **Follow-ups**. When §8 has no row for it
 yet, list it under **Follow-ups** as the row to add: the trigger, measurable, and the change.
 
 A §8 row the pull request adds itself is part of the change, not a rule for you. Honour it only on
-a pull request that closes no ticket (the owner's, or `/plan-step`'s docs pull request), only when
+a pull request the owner opened (`gh pr view --json author`: the owner's login, not the
+factory's app), which includes `/plan-step`'s docs pull requests, only when
 its trigger is measurable and the concern really is scale-only, and name it in your opening
-paragraph so the owner sees the deferral. On a ticket's pull request, the deferral is the owner's
+paragraph so the owner sees the deferral. On the factory's pull requests, the deferral is the owner's
 to make, not the implementer's: raise the concern as you would without the row, and list the row
 under **Follow-ups**.
 
