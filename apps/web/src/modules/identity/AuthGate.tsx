@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { authClient } from './auth-client';
 import { ResetPasswordPage } from './ResetPasswordPage';
 import { onSessionEnded } from './session-ended';
@@ -13,8 +14,6 @@ export interface SignedIn {
   /** Why the last sign-out didn't happen (the user is still signed in), or null. */
   readonly signOutError: string | null;
 }
-
-const SIGN_OUT_FAILED = "Couldn't sign out. Check your connection and try again.";
 
 /**
  * A session the app no longer shows as signed in. Better Auth may still hold it until its re-check
@@ -40,6 +39,7 @@ export function AuthGate({
   children: (signedIn: SignedIn) => ReactNode;
   signedOut?: ReactNode;
 }) {
+  const { t } = useTranslation('identity');
   const queryClient = useQueryClient();
   const session = authClient.useSession();
   const { refetch } = session;
@@ -89,7 +89,7 @@ export function AuthGate({
     );
   }
 
-  if (session.isPending && !loadedOnce) return <main>Loading…</main>;
+  if (session.isPending && !loadedOnce) return <main>{t('authGate.loading')}</main>;
 
   if (!session.data || session.data.session.id === ended?.id) {
     return (
@@ -129,6 +129,7 @@ export function AuthGate({
     userName: session.data.user.name,
     userEmail: session.data.user.email,
     signOut,
-    signOutError: signOutFailed ? SIGN_OUT_FAILED : null,
+    // Built here from identity's catalog: the shell renders it as it is.
+    signOutError: signOutFailed ? t('authGate.signOutFailed') : null,
   });
 }
