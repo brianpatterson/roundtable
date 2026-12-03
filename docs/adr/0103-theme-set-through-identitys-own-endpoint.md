@@ -1,6 +1,6 @@
 # 0103. Set the Theme through identity's own endpoint, not Better Auth's `updateUser`
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-02
 
 ## Context

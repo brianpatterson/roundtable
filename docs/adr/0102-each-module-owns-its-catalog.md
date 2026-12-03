@@ -1,6 +1,6 @@
 # 0102. Give each module its own message catalog, and have API errors carry catalog keys
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-02
 
 ## Context
@@ -57,7 +57,7 @@ Options 2 and 4.
   callers fill from a catalog.
 
 This amends ADR-0100's "the web app owns the catalogs" to "each module owns its own"; the rest of
-ADR-0100 stands. ADR-0100 is marked as amended when this is accepted.
+ADR-0100 stands. ADR-0100 is marked as amended by this one.
 
 ## Consequences
 
