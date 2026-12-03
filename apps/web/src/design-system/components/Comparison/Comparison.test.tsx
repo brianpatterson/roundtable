@@ -16,6 +16,12 @@ const renderComparison = (before: string, after: string) =>
 const texts = (container: HTMLElement, selector: string) =>
   Array.from(container.querySelectorAll(selector), (element) => element.textContent);
 
+// Every row is a line of `before` then the line of `after` beside it (empty if it has none).
+const rowsOf = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll(':scope > div > div'), (row) =>
+    Array.from(row.children, (cell) => cell.textContent),
+  );
+
 describe('Comparison', () => {
   it('says “No differences”, and nothing else, for equal texts', () => {
     const { container } = renderComparison('# Ada\n\nAnalyst.', '# Ada\n\nAnalyst.');
@@ -65,12 +71,7 @@ describe('Comparison', () => {
   it('puts each line of before beside the line of after it lines up with, before first', () => {
     const { container } = renderComparison('One\nTwo\nThree', 'One\nThree\nFour');
 
-    // Every row is a line of `before` then the line of `after` beside it (empty if it has none).
-    const rows = Array.from(container.querySelectorAll(':scope > div > div'), (row) =>
-      Array.from(row.children, (cell) => cell.textContent),
-    );
-
-    expect(rows).toEqual([
+    expect(rowsOf(container)).toEqual([
       ['One', 'One'],
       ['Removed: Two', ''],
       ['Three', 'Three'],
@@ -83,6 +84,37 @@ describe('Comparison', () => {
 
     expect(texts(container, 'del')).toEqual(['one', 'two', 'C three']);
     expect(texts(container, 'ins')).toEqual(['uno', 'dos']);
+  });
+
+  it('shows a changed line with only its own words on each side', () => {
+    const { container } = renderComparison('Analyst at Babbage', 'Engineer at Babbage');
+
+    expect(rowsOf(container)).toEqual([
+      ['Removed: Analyst at Babbage', 'Added: Engineer at Babbage'],
+    ]);
+  });
+
+  it('shows the added lines left over after a pair on their own, beside an empty cell', () => {
+    const { container } = renderComparison('One', 'Uno\nDos\nTres');
+
+    expect(rowsOf(container)).toEqual([
+      ['Removed: One', 'Added: Uno'],
+      ['', 'Added: Dos'],
+      ['', 'Added: Tres'],
+    ]);
+  });
+
+  it('compares the new texts when they change', () => {
+    const { container, rerender } = renderComparison('Ada', 'Ada');
+
+    rerender(
+      <Comparison
+        before={{ label: 'Resume v1', text: 'Ada' }}
+        after={{ label: 'Resume v2', text: 'Grace' }}
+      />,
+    );
+
+    expect(rowsOf(container)).toEqual([['Removed: Ada', 'Added: Grace']]);
   });
 
   it('shows every line as added when before is empty', () => {
