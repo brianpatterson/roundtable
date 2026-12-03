@@ -52,6 +52,11 @@ Options 2 and 4.
   app, beside `errorText`, checks that every key `toApiError` can return (imported from
   `@roundtable/contract/client`) exists in the errors catalog: the contract ships to the browser
   and never imports the app.
+- **Better Auth's errors** reach only identity's pages, through Better Auth's client rather than
+  `toApiError`, so they carry Better Auth's English and a `code` (`INVALID_EMAIL_OR_PASSWORD`,
+  `EMAIL_NOT_VERIFIED`). Identity never shows that English either: it maps each code its pages
+  handle to a key in its own namespace (identity owns Better Auth), and any other code to the
+  errors namespace's generic key. A test beside that mapping checks each handled code has a key.
 - **The design system** stays language-free: any text a component shows by itself (Snackbar's
   Dismiss, Comparison's Removed and Added, Chip's Remove) becomes a required prop, which its
   callers fill from a catalog.
