@@ -45,7 +45,7 @@ const renderShell = async (path = '/applications') => {
 
   render(
     <ThemeProvider>
-      <SnackbarProvider snackbars={snackbars}>
+      <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
         <QueryClientProvider client={queryClient}>
           <App />
         </QueryClientProvider>

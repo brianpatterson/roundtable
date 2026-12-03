@@ -25,14 +25,15 @@ each module is what a future service or microfrontend would become.
     `helpers.ts`, which every test imports as `#test/helpers`.
 - `apps/web/src`: React 19 + Vite SPA. TanStack Query for server state; calls `/api/*` through
   the typed client from `@roundtable/contract/client` (Vite proxies to the API).
-  - `shell/`: the host. Providers, layout, and which module shows when.
-  - `modules/<name>/`: each exports its pages and the hooks other modules use from `index.ts`, and
-    owns its own query keys. The shell maps routes to the pages (ADR-0049); `docs/architecture.md`
+  - `shell/`: the host. Providers, layout, and which module shows when, plus its own catalog
+    (`en.ts`) and `i18n.ts`, which assembles every catalog (ADR-0102).
+  - `modules/<name>/`: each exports its pages, the hooks other modules use and its catalog
+    (`en.ts`) from `index.ts`, and owns its own query keys. The shell maps routes to the pages (ADR-0049); `docs/architecture.md`
     lists both.
   - `design-system/`: our Material-style components on Base UI, styled with CSS Modules and the
     `--ds-*` tokens in `tokens/`, plus the `ThemeProvider` (light, dark, system)
     ([ADR-0024](docs/adr/0024-design-system.md)). Everything is imported from its `index.ts`.
-  - `shared/`: web-only plumbing (the API client instance).
+  - `shared/`: web-only plumbing (the API client instance, and in `i18n/` the `errors` catalog).
   - Component tests: Vitest + jsdom + Testing Library, colocated (`Button.test.tsx`). Query by
     role and label, the way a user finds things, never by class name.
   - `e2e/`: Playwright browser tests against the built app and the real API, at desktop and phone
@@ -117,7 +118,12 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
    encodes request bodies with the same schemas before sending them, so a transformation must
    work in both directions (see `Text` in `applications.ts`). `apps/api/test/contract.test.ts` pins
    what the schemas accept and fails if the endpoints differ from the routes served. A new
-   error needs a user-facing message in `client/errors.ts`.
+   error needs an entry in `client/errors.ts`'s record: its catalog key, with any numbers it shows
+   as `values`, and that key's English in the web app's `errors` catalog
+   (`apps/web/src/shared/i18n/en.ts`, [ADR-0102](docs/adr/0102-each-module-owns-its-catalog.md)).
+   `ApiError.message` stays English, for logs and Sentry, and is never shown. (UX rework step
+   3's errors ticket builds that record; until then, an error gets its message in
+   `toApiError`.)
 7. **Tests:** API behavior changes need a test next to the module it covers
    (`modules/<name>/*.test.ts`); only whole-app tests go in `apps/api/test/`. Tests hit the real `app_test`
    database through `t.inject()` from `setupTestApp()` in `#test/helpers`, never the server
@@ -149,6 +155,35 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
     the `--ds-*` tokens, never raw colors or font sizes, so every theme applies. A module's own
     `.module.css` handles only its layout. A new component gets a folder in
     `design-system/components/` with its CSS module and test, and an export in `index.ts`.
+
+    **Text** ([ADR-0100](docs/adr/0100-ui-text-in-message-catalogs.md), ADR-0102): every word
+    the web app shows comes from a catalog, never written inline. A module reads only its own
+    namespace, `modules/<name>/en.ts`, with `useTranslation('<name>')`, never
+    `useTranslation('errors')`: a component shows an API error with `useErrorText()` from
+    `shared/i18n/`, never `error.message`. ADR-0102's `errorText` takes the `errors` namespace's
+    `t` as its second argument, `errorText(error, t)`, for text shown outside render (below). The shell has `shell/en.ts`, assembled with the rest in `shell/i18n.ts`.
+    The design system shows no words of its own: text a component shows by itself, punctuation
+    included, is a required prop its caller fills. In a catalog:
+    - keys grouped by the file that shows them, camelCase after it (`Schedule.tsx`'s
+      `schedule.title`), and words two or more of the module's files show under `common`
+      (`common.cancel`); modules never share keys;
+    - an enum's labels typed `Record<Status, string>` under a camelCase group, keyed by the
+      enum's own values as they are (`interviewType.recruiter_screen`), so a new value fails
+      `tsc` until it has one;
+    - placeholders as `{{name}}`, counts as i18next plurals (`skill_one`, `skill_other`), never a
+      ternary;
+    - a link or emphasis inside a sentence through `<Trans>` with a named component, never split
+      into two keys;
+    - every form a sentence needs, never a case change in code: "the resume" mid-sentence is its
+      own key, not `toLowerCase()` of "Resume", which some languages get wrong.
+
+    A plain function that builds text takes `t: TFunction<'<name>'>` from its caller rather than
+    calling the global `i18next.t`, which wouldn't re-render when the language changes. The one
+    exception is text shown outside render, such as the shell's query cache showing an error in
+    a snackbar: it calls `i18next.getFixedT(null, '<name>')` when it shows it. Component
+    tests render the English catalog (`test-setup.ts`) and keep asking for the plain words.
+    Until UX rework step 3 is built, some modules still hold inline text; never add more. Until
+    its errors ticket builds `useErrorText()`, show an API error as the module already does.
 
 ## Conventions
 

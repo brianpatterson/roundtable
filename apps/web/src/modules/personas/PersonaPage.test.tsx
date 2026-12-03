@@ -30,7 +30,7 @@ const renderPage = (personaId: string) => {
   const router = createTestRouter(<PersonaPage personaId={personaId} />, '/elsewhere');
 
   render(
-    <SnackbarProvider snackbars={appSnackbars}>
+    <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
         <TestRouterProvider router={router} />
       </QueryClientProvider>

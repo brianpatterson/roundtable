@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { SnackbarProvider, ThemeProvider, createSnackbars, type Snackbars } from '../design-system';
 import { sessionEnded } from '../modules/identity';
 import { isUnauthorized } from '../shared/api-errors';
+import './i18n';
 
 // What a module can say about its mutation, checked wherever `useMutation` takes `meta`.
 declare module '@tanstack/react-query' {
@@ -47,9 +49,11 @@ const appQueryClient = createQueryClient(appSnackbars);
 
 /** App-wide providers every module relies on: the theme, snackbars and server-state cache. */
 export function Providers({ children }: { children: ReactNode }) {
+  const { t } = useTranslation('shell');
+
   return (
     <ThemeProvider>
-      <SnackbarProvider snackbars={appSnackbars}>
+      <SnackbarProvider snackbars={appSnackbars} dismissLabel={t('dismiss')}>
         <QueryClientProvider client={appQueryClient}>{children}</QueryClientProvider>
       </SnackbarProvider>
     </ThemeProvider>

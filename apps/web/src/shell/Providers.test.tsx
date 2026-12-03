@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Button, useSnackbar } from '../design-system';
@@ -60,6 +60,13 @@ describe('Providers', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe("Couldn't save.");
+    // Its close button's words come from the shell's catalog (the design system has none).
+    expect(
+      within(await screen.findByRole('alertdialog', { hidden: true })).getByRole('button', {
+        name: 'Dismiss',
+        hidden: true,
+      }),
+    ).toBeDefined();
   });
 });
 

@@ -10,3 +10,6 @@ export { ApplicationPage } from './ApplicationPage';
 export { ForkComparisonPage } from './ForkComparisonPage';
 
 export { ForkPage } from './ForkPage';
+
+// Its words, which the shell assembles with every other module's (ADR-0102).
+export { en } from './en';

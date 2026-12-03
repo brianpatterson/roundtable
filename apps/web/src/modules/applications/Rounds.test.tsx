@@ -62,7 +62,7 @@ const renderPage = async () => {
 
   // The shell mounts the snackbars around every page; the page's Persona picker confirms in one.
   render(
-    <SnackbarProvider>
+    <SnackbarProvider dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
         <TestRouterProvider router={router} />
       </QueryClientProvider>
@@ -1506,7 +1506,7 @@ describe('the Agenda, when a Round changes', () => {
     );
 
     render(
-      <SnackbarProvider>
+      <SnackbarProvider dismissLabel="Dismiss">
         <QueryClientProvider client={queryClient}>
           <TestRouterProvider router={router} />
         </QueryClientProvider>

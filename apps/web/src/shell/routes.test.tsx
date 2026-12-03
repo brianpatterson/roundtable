@@ -41,7 +41,7 @@ const openApp = async (path = '/') => {
 
   render(
     <ThemeProvider>
-      <SnackbarProvider snackbars={snackbars}>
+      <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
         <QueryClientProvider client={createQueryClient(snackbars)}>
           <App />
         </QueryClientProvider>
