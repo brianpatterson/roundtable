@@ -1,5 +1,24 @@
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { agendaTime, byDay, dayHeading, timeLeft } from './format';
+import {
+  agendaTime as agendaTimeIn,
+  byDay,
+  dayHeading as dayHeadingIn,
+  timeLeft as timeLeftIn,
+} from './format';
+
+// The English catalog's words, as the user reads them.
+const t = i18next.getFixedT(null, 'applications');
+
+type Scheduled = Parameters<typeof timeLeftIn>[0];
+
+const timeLeft = (round: Scheduled, now: Date, timeZone: string) =>
+  timeLeftIn(round, now, timeZone, t);
+
+const dayHeading = (day: string | null, now: Date, timeZone: string) =>
+  dayHeadingIn(day, now, timeZone, t);
+
+const agendaTime = (round: Scheduled) => agendaTimeIn(round, t);
 
 // The Agenda's rules (ADR-0070), at a fixed moment in a fixed zone. Tokyo is UTC+9 all year, so
 // its days differ from UTC's: 23:30 on Dec 1 in Tokyo is still Dec 1 at 14:30 UTC.

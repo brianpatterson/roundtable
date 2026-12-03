@@ -2,6 +2,7 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Application, Fork } from '@roundtable/contract';
+import i18next from 'i18next';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
@@ -479,11 +480,13 @@ describe('ForkComparisonPage', () => {
 
 describe('Fork names', () => {
   it('name the Document and the Version it was tailored from', () => {
-    expect(forkName({ kindName: 'Resume', versionNumber: 3 })).toBe('Resume, tailored from v3');
-    expect(forkName({ kindName: 'Cover letter', versionNumber: 1 })).toBe(
+    const t = i18next.getFixedT(null, 'applications');
+
+    expect(forkName({ kindName: 'Resume', versionNumber: 3 }, t)).toBe('Resume, tailored from v3');
+    expect(forkName({ kindName: 'Cover letter', versionNumber: 1 }, t)).toBe(
       'Cover letter, tailored from v1',
     );
-    expect(forkComparisonTitle({ kindName: 'Resume', versionNumber: 3 })).toBe(
+    expect(forkComparisonTitle({ kindName: 'Resume', versionNumber: 3 }, t)).toBe(
       'Resume v3 → tailored',
     );
   });

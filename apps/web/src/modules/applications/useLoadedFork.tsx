@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   isApplicationId,
   isDocumentKind,
@@ -7,6 +8,7 @@ import {
   type Version,
 } from '@roundtable/contract';
 import { Alert, Link } from '../../design-system';
+import { useErrorText } from '../../shared/i18n';
 import { useForkSaving, useVersion } from '../personas';
 import styles from './ForkPage.module.css';
 import { useApplication, useFork } from './queries';
@@ -33,6 +35,8 @@ export function useLoadedFork(
 ):
   | { readonly loaded: LoadedFork; readonly instead?: undefined }
   | { readonly loaded?: undefined; readonly instead: ReactNode } {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const wellFormed = isApplicationId(applicationId);
   const known = isDocumentKind(kind);
   const forkKind = known ? kind : 'resume';
@@ -49,20 +53,20 @@ export function useLoadedFork(
     return {
       instead: (
         <section className={styles.page}>
-          <Alert tone="error">{error.message}</Alert>
+          <Alert tone="error">{errorText(error)}</Alert>
         </section>
       ),
     };
   }
 
-  if (!application.data) return { instead: <p>Loading…</p> };
+  if (!application.data) return { instead: <p>{t('common.loading')}</p> };
 
   if (!known || fork.data === null || version.data === null) {
     return { instead: <ForkNotFound applicationId={applicationId} /> };
   }
 
   if (!fork.data || !version.data || (waitForSaves && saving)) {
-    return { instead: <p>Loading…</p> };
+    return { instead: <p>{t('common.loading')}</p> };
   }
 
   return { loaded: { application: application.data, fork: fork.data, version: version.data } };
@@ -70,14 +74,16 @@ export function useLoadedFork(
 
 /** What a Fork's pages show when there's no Fork: a way back to its Application, if there's one. */
 function ForkNotFound({ applicationId }: { readonly applicationId?: string }) {
+  const { t } = useTranslation('applications');
+
   return (
     <section className={styles.page}>
-      <h2>Tailored document not found</h2>
-      <p>It may have been discarded, or the link may be wrong.</p>
+      <h2>{t('useLoadedFork.notFound')}</h2>
+      <p>{t('useLoadedFork.notFoundDescription')}</p>
       <p>
         {applicationId === undefined ? (
           <Link to="/applications" activeOptions={{ exact: true }}>
-            Back to my applications
+            {t('common.backToApplications')}
           </Link>
         ) : (
           <Link
@@ -85,7 +91,7 @@ function ForkNotFound({ applicationId }: { readonly applicationId?: string }) {
             params={{ applicationId }}
             activeOptions={{ exact: true }}
           >
-            Back to the application
+            {t('useLoadedFork.backToApplication')}
           </Link>
         )}
       </p>

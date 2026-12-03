@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   INTERVIEW_TYPES,
   RoundNotFound,
@@ -30,11 +31,6 @@ import { RoundOutcome } from './RoundOutcome';
 import { RoundPrep } from './RoundPrep';
 import { RoundRating } from './RoundRating';
 import { RoundTags } from './RoundTags';
-
-const typeOptions = INTERVIEW_TYPES.map((type) => ({
-  value: type,
-  label: interviewTypeLabel(type),
-}));
 
 /** A Round with the name the list gives it (`Coding 2`), for a dialog about it. */
 interface NamedRound {
@@ -68,8 +64,14 @@ export function Rounds({
   applicationId: string;
   personaId: string | null;
 }) {
+  const { t } = useTranslation('applications');
   const queryClient = useQueryClient();
   const headingId = useId();
+
+  const typeOptions = INTERVIEW_TYPES.map((type) => ({
+    value: type,
+    label: interviewTypeLabel(type, t),
+  }));
 
   const rounds = useQuery({
     queryKey: roundsQueryKey(applicationId),
@@ -159,7 +161,7 @@ export function Rounds({
   const editMessage = editError ?? reschedule.error?.message;
 
   // Stryker disable next-line ArrayDeclaration: names are read only while rounds.data is set
-  const names = rounds.data ? roundNames(rounds.data) : [];
+  const names = rounds.data ? roundNames(rounds.data, t) : [];
 
   return (
     <section className={styles.rounds} aria-labelledby={headingId}>

@@ -1,14 +1,18 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import type { ApplicationStatus } from '@roundtable/contract';
 import { Alert, Button, Select, TextField } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { usePersonas } from '../personas';
 import styles from './NewApplicationForm.module.css';
 import { NO_PERSONA, personaIdOf, personaOptions } from './persona';
 import { applicationsQueryKey } from './queries';
 
 export function NewApplicationForm() {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const personas = usePersonas();
   const [company, setCompany] = useState('');
@@ -49,29 +53,29 @@ export function NewApplicationForm() {
   return (
     <form className={styles.form} onSubmit={onSubmit}>
       <TextField
-        label="Company"
+        label={t('common.company')}
         value={company}
         onChange={(e) => setCompany(e.target.value)}
         required
       />
       <TextField
-        label="Job title"
+        label={t('common.jobTitle')}
         value={jobTitle}
         onChange={(e) => setJobTitle(e.target.value)}
         required
       />
       <TextField
-        label="Job description link"
-        description="Optional"
+        label={t('newApplicationForm.jobLink')}
+        description={t('newApplicationForm.optional')}
         type="url"
         value={jobUrl}
         onChange={(e) => setJobUrl(e.target.value)}
       />
       {canPickPersona && (
         <Select
-          label="Persona"
+          label={t('common.persona')}
           // Stryker disable next-line ArrayDeclaration: the field shows only once Personas have loaded, so the fallback is never used
-          options={personaOptions(personas.data ?? [])}
+          options={personaOptions(personas.data ?? [], null, t)}
           value={personaChoice}
           onValueChange={setPersonaChoice}
         />
@@ -82,7 +86,7 @@ export function NewApplicationForm() {
           disabled={create.isPending}
           onClick={() => (status.current = 'applied')}
         >
-          Add as applied
+          {t('newApplicationForm.addAsApplied')}
         </Button>
         <Button
           type="submit"
@@ -90,10 +94,10 @@ export function NewApplicationForm() {
           disabled={create.isPending}
           onClick={() => (status.current = 'saved')}
         >
-          Save for later
+          {t('newApplicationForm.saveForLater')}
         </Button>
       </div>
-      {create.isError && <Alert tone="error">{create.error.message}</Alert>}
+      {create.isError && <Alert tone="error">{errorText(create.error)}</Alert>}
     </form>
   );
 }
