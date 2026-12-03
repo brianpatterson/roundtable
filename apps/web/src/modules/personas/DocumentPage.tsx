@@ -15,7 +15,7 @@ import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
-import { useDocumentKindName, useDocumentKindNameInSentence } from './documents';
+import { useDocumentNames } from './documents';
 import { DraftEditor } from './DraftEditor';
 import { isPersonaNotFound, isUnauthorized } from './errors';
 import { useDocument, usePersonas, useVersions, versionsQueryKey } from './queries';
@@ -103,8 +103,9 @@ function DocumentEditor({
   const errorText = useErrorText();
   const showSnackbar = useSnackbar();
   const headingId = useId();
-  const name = useDocumentKindName()(kind);
-  const nameInSentence = useDocumentKindNameInSentence()(kind);
+  const names = useDocumentNames();
+  const name = names.kind(kind);
+  const nameInSentence = names.kindInSentence(kind);
 
   // Every save is the Draft's (`draft.ts`); the editor shows its state and tells it what changed.
   const { draft, state } = useDraft(initial, {

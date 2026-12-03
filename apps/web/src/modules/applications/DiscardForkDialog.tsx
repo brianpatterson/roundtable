@@ -4,7 +4,7 @@ import type { DocumentKind } from '@roundtable/contract';
 import { Alert, Button, Dialog } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
-import { useDocumentKindNameInSentence } from '../personas';
+import { useDocumentNames } from '../personas';
 import { applicationDocumentsQueryKey, forkQueryKey } from './queries';
 
 /**
@@ -29,7 +29,7 @@ export function DiscardForkDialog({
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
-  const name = useDocumentKindNameInSentence()(kind);
+  const name = useDocumentNames().kindInSentence(kind);
 
   const discard = useMutation({
     mutationFn: () => api.discardFork(applicationId, kind),

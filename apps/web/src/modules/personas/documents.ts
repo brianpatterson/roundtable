@@ -1,88 +1,90 @@
-import type { DocumentKind, Persona, VersionSummary } from '@roundtable/contract';
+import type { DocumentKind, Persona } from '@roundtable/contract';
 import type { TFunction } from 'i18next';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-// A Document's and a Version's names: the one place the web app builds them. Each takes personas'
-// `t`; other modules use the hooks at the end, which bind it.
+// The names of Documents, Versions and Forks: the one place the web app builds them, from
+// personas' catalog. Every component, in this module or another, reads them through
+// `useDocumentNames()`, passing domain values (a kind, numbers), never a name already translated.
 
-type Named = Pick<VersionSummary, 'kind' | 'number' | 'label'>;
+/** What a Version is named by: its Document's kind, its number and its label, if it has one. */
+interface VersionNaming {
+  readonly kind: DocumentKind;
+  readonly number: number;
+  readonly label: string | null;
+}
 
-/** A kind of Document's name, as the user reads it on its own ("Resume"). */
-export const documentKindName = (kind: DocumentKind, t: TFunction<'personas'>) =>
-  t(`documentKind.${kind}`);
+/** What a Fork is named by: its Document's kind and the number of the Version it came from. */
+interface ForkNaming {
+  readonly kind: DocumentKind;
+  readonly versionNumber: number;
+}
 
-/** A kind of Document's name in the middle of a sentence ("resume"). */
-export const documentKindNameInSentence = (kind: DocumentKind, t: TFunction<'personas'>) =>
-  t(`documentKindInSentence.${kind}`);
+type T = TFunction<'personas'>;
 
-/**
- * A Version's name, as the user reads it wherever one is named: its Document's kind and number
- * ("Resume v3"), then its label after a dash when it has one ("Resume v3 – Final").
- */
-export const versionName = ({ kind, number, label }: Named, t: TFunction<'personas'>) =>
+const kindName = (kind: DocumentKind, t: T) => t(`documentKind.${kind}`);
+
+const versionName = ({ kind, number, label }: VersionNaming, t: T) =>
   label === null
-    ? t('documents.versionName', { kind: documentKindName(kind, t), number })
-    : t('documents.versionNameLabelled', { kind: documentKindName(kind, t), number, label });
+    ? t('documents.versionName', { kind: kindName(kind, t), number })
+    : t('documents.versionNameLabelled', { kind: kindName(kind, t), number, label });
 
-/**
- * A Comparison of two Versions of one Document, as its page heads it: the Document, then the older
- * Version's number and the newer's ("Resume v2 → v3").
- */
-export const versionsComparisonTitle = (
-  before: Pick<VersionSummary, 'kind' | 'number'>,
-  after: Pick<VersionSummary, 'number'>,
-  t: TFunction<'personas'>,
-) =>
-  t('documents.versionsComparisonTitle', {
-    kind: documentKindName(before.kind, t),
-    before: before.number,
-    after: after.number,
-  });
+const names = (t: T) => ({
+  /** A kind of Document's name, as the user reads it on its own ("Resume"). */
+  kind: (kind: DocumentKind) => kindName(kind, t),
 
-/** A Comparison of a Version with its Document's draft, as its page heads it ("Resume v3 → draft"). */
-export const draftComparisonTitle = (
-  version: Pick<VersionSummary, 'kind' | 'number'>,
-  t: TFunction<'personas'>,
-) =>
-  t('documents.draftComparisonTitle', {
-    kind: documentKindName(version.kind, t),
-    number: version.number,
-  });
+  /** A kind of Document's name in the middle of a sentence ("resume"). */
+  kindInSentence: (kind: DocumentKind) => t(`documentKindInSentence.${kind}`),
 
-/**
- * A Version's full name, as its own page heads it and other pages link to it: its name, then its
- * Persona's after a dot ("Resume v3 · Backend focus").
- */
-export const versionTitle = (
-  version: Named,
-  persona: Pick<Persona, 'name'>,
-  t: TFunction<'personas'>,
-) => t('documents.versionTitle', { version: versionName(version, t), persona: persona.name });
+  /**
+   * A Version's name, wherever one is named: its Document's kind and number ("Resume v3"), then
+   * its label after a dash when it has one ("Resume v3 – Final").
+   */
+  version: (version: VersionNaming) => versionName(version, t),
 
-/** `documentKindName` for a component, or another module: "Resume", "Cover letter". */
-export function useDocumentKindName(): (kind: DocumentKind) => string {
+  /**
+   * A Version's full name, as its own page heads it and other pages link to it: its name, then its
+   * Persona's after a dot ("Resume v3 · Backend focus").
+   */
+  versionTitle: (version: VersionNaming, persona: Pick<Persona, 'name'>) =>
+    t('documents.versionTitle', { version: versionName(version, t), persona: persona.name }),
+
+  /**
+   * A Comparison of two Versions of one Document, as its page heads it: the Document, then the
+   * older Version's number and the newer's ("Resume v2 → v3").
+   */
+  versionsComparisonTitle: (
+    before: Pick<VersionNaming, 'kind' | 'number'>,
+    after: Pick<VersionNaming, 'number'>,
+  ) =>
+    t('documents.versionsComparisonTitle', {
+      kind: kindName(before.kind, t),
+      before: before.number,
+      after: after.number,
+    }),
+
+  /** A Comparison of a Version with its Document's draft, as its page heads it ("Resume v3 → draft"). */
+  draftComparisonTitle: ({ kind, number }: Pick<VersionNaming, 'kind' | 'number'>) =>
+    t('documents.draftComparisonTitle', { kind: kindName(kind, t), number }),
+
+  /**
+   * A Fork's name (GLOSSARY.md), wherever one is named: its Document's kind, then the Version it
+   * was tailored from ("Resume, tailored from v3").
+   */
+  fork: ({ kind, versionNumber }: ForkNaming) =>
+    t('documents.forkName', { kind: kindName(kind, t), number: versionNumber }),
+
+  /**
+   * A Comparison of a Fork with the Version it came from, as its page heads it: the Version, then
+   * the Fork ("Resume v3 → tailored").
+   */
+  forkComparisonTitle: ({ kind, versionNumber }: ForkNaming) =>
+    t('documents.forkComparisonTitle', { kind: kindName(kind, t), number: versionNumber }),
+});
+
+/** Every name of a Document, a Version or a Fork, in personas' words, for a component. */
+export function useDocumentNames(): ReturnType<typeof names> {
   const { t } = useTranslation('personas');
 
-  return (kind) => documentKindName(kind, t);
-}
-
-/** `documentKindNameInSentence` for a component, or another module: "resume", "cover letter". */
-export function useDocumentKindNameInSentence(): (kind: DocumentKind) => string {
-  const { t } = useTranslation('personas');
-
-  return (kind) => documentKindNameInSentence(kind, t);
-}
-
-/** `versionName` for a component, or another module: "Resume v3", "Resume v3 – Final". */
-export function useVersionName(): (version: Named) => string {
-  const { t } = useTranslation('personas');
-
-  return (version) => versionName(version, t);
-}
-
-/** `versionTitle` for a component, or another module: "Resume v3 · Backend focus". */
-export function useVersionTitle(): (version: Named, persona: Pick<Persona, 'name'>) => string {
-  const { t } = useTranslation('personas');
-
-  return (version, persona) => versionTitle(version, persona, t);
+  return useMemo(() => names(t), [t]);
 }

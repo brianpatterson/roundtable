@@ -6,16 +6,9 @@ import { Alert, Button, Link } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
-import {
-  useDocumentKindName,
-  useDocumentKindNameInSentence,
-  usePersonas,
-  useVersionName,
-  useVersionTitle,
-} from '../personas';
+import { useDocumentNames, usePersonas } from '../personas';
 import styles from './ApplicationPage.module.css';
 import { DiscardForkDialog } from './DiscardForkDialog';
-import { forkName } from './documents';
 import { applicationDocumentsQueryKey, forkQueryKey, useApplicationDocuments } from './queries';
 
 type ForkDocument = Extract<ApplicationDocument, { source: 'fork' }>;
@@ -105,7 +98,7 @@ function WillSendLine({
   readonly document: ApplicationDocument;
 }) {
   const { t } = useTranslation('applications');
-  const inSentence = useDocumentKindNameInSentence();
+  const names = useDocumentNames();
 
   // A sent Application's Version can't be a saved one's: the list is a step behind its status.
   if (document.source === 'version') return null;
@@ -118,7 +111,7 @@ function WillSendLine({
     return <DraftLine applicationId={applicationId} document={document} />;
   }
 
-  const name = inSentence(document.kind);
+  const name = names.kindInSentence(document.kind);
 
   return (
     <>
@@ -140,7 +133,7 @@ function ForkLine({
 }) {
   const { t } = useTranslation('applications');
   const [discarding, setDiscarding] = useState(false);
-  const name = useDocumentKindNameInSentence()(document.kind);
+  const name = useDocumentNames().kindInSentence(document.kind);
 
   return (
     <>
@@ -179,8 +172,9 @@ function DraftLine({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const personas = usePersonas();
-  const kindName = useDocumentKindName()(document.kind);
-  const kindNameInSentence = useDocumentKindNameInSentence()(document.kind);
+  const names = useDocumentNames();
+  const kindName = names.kind(document.kind);
+  const kindNameInSentence = names.kindInSentence(document.kind);
 
   const tailor = useMutation({
     mutationFn: () => api.tailorFork(applicationId, document.kind),
@@ -289,21 +283,14 @@ function ForkLink({
   readonly applicationId: string;
   readonly document: ForkDocument;
 }) {
-  const { t } = useTranslation('applications');
-  const documentKindName = useDocumentKindName();
+  const names = useDocumentNames();
 
   return (
     <Link
       to="/applications/$applicationId/documents/$kind"
       params={{ applicationId, kind: document.kind }}
     >
-      {forkName(
-        {
-          kindName: documentKindName(document.kind),
-          versionNumber: document.fork.versionNumber,
-        },
-        t,
-      )}
+      {names.fork({ kind: document.kind, versionNumber: document.fork.versionNumber })}
     </Link>
   );
 }
@@ -315,8 +302,7 @@ function ForkLink({
 function SentVersion({ document }: { readonly document: VersionDocument }) {
   const { t } = useTranslation('applications');
   const personas = usePersonas();
-  const versionName = useVersionName();
-  const versionTitle = useVersionTitle();
+  const names = useDocumentNames();
   const { version } = document;
 
   // Waits for the Personas too, so the link's name doesn't change once they arrive.
@@ -326,7 +312,7 @@ function SentVersion({ document }: { readonly document: VersionDocument }) {
 
   return (
     <Link to="/versions/$versionId" params={{ versionId: version.id }}>
-      {persona ? versionTitle(version, persona) : versionName(version)}
+      {persona ? names.versionTitle(version, persona) : names.version(version)}
     </Link>
   );
 }

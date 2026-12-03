@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { VersionPage, useVersion, useVersionName } from './index';
+import { VersionPage, useDocumentNames, useVersion } from './index';
 import { documentQueryKey, versionQueryKey } from './queries';
 import { VersionNotFound } from './VersionPage';
 
@@ -439,11 +439,11 @@ describe('VersionPage: Compare with…', () => {
 describe('useVersion', () => {
   function VersionText({ id }: { readonly id: string }) {
     const version = useVersion(id);
-    const versionName = useVersionName();
+    const names = useDocumentNames();
 
     if (version.data === null) return <p>Not the user’s</p>;
 
-    return <p>{version.data ? versionName(version.data) : 'Loading'}</p>;
+    return <p>{version.data ? names.version(version.data) : 'Loading'}</p>;
   }
 
   it('reads one Version through the API', async () => {
