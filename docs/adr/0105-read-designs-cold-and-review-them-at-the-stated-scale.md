@@ -1,6 +1,6 @@
 # 0105. Read a design cold and review it at the stated scale before the docs pull request
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0106](0106-scale-deferral-covers-capacity-only.md) (only capacity and performance concerns defer for scale; every correctness bug is exempt; `/plan-step`'s owner-triaged deferral is the one time an agent adds a §8 row)
 - **Date:** 2026-12-02
 
 ## Context
