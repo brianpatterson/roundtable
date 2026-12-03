@@ -53,7 +53,9 @@ Option 3.
   "Now" column, or that a §8 row with a measurable trigger already defers, is not a finding. A row the pull request itself
   adds counts only on a pull request the owner opened (theirs or `/plan-step`'s), only
   when its trigger is measurable and the concern is scale-only, and the review names it in its
-  opening paragraph. On a ticket's pull request the deferral isn't the implementer's to make. One §8 doesn't cover yet goes
+  opening paragraph. On a ticket's pull request the deferral isn't the implementer's to make, and `CLAUDE.md`
+  forbids any agent settling a review finding, Auto-fix on the owner's pull requests included,
+  from adding a row. One §8 doesn't cover yet goes
   under **Follow-ups** as a row to add, which starts no rework and files no ticket. Security
   findings are exempt (one attacker is enough at any scale), and so is a bug one user can hit; A06's size and rate limits are security, not scale.
 

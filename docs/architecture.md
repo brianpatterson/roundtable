@@ -1153,9 +1153,11 @@ flowchart LR
 
 ## 8. Known limits and what changes at scale
 
-What Roundtable chose not to build until it's needed. Each row names a trigger someone can
-measure and the change it calls for. A design that skips something for scale adds its row here,
-and the reviewer doesn't raise what a row defers
+What Roundtable chose not to build until it's needed. Each row must name a trigger someone can
+measure (a number, not "when needed") and the change it calls for; a row without one defers
+nothing. The rows for history and analytics, one server's CPU or RAM, and multiple API instances
+predate that rule and still need one. A design that skips something for scale adds its row here,
+on the owner's decision, and the reviewer doesn't raise what a row defers
 ([ADR-0105](adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)). When a trigger
 fires, the change becomes a roadmap step.
 

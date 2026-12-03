@@ -47,10 +47,10 @@ found, recommend **building by hand** when any of these hold:
   owner reviews each pull request line by line anyway.
 - It's small: about two tickets at most, or under a day's work.
 
-Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips sections 4–6 (Draft
-the batch, File, Label). It still grills (section 2) and lands every decision in the docs
-(section 3), but in the hand-built pull requests rather than a docs PR of their own, and its roadmap entry says "Built by
-hand rather than as a factory Spec (<date>): <reason>".
+Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips
+sections 4–6 (Draft the batch, File, Label). It still grills (section 2) and lands every decision
+in the docs (section 3), but in the hand-built pull requests rather than a docs PR of their own,
+and its roadmap entry says "Built by hand rather than as a factory Spec (<date>): <reason>".
 
 Done when the owner has chosen a spec or a hand build.
 
@@ -117,8 +117,9 @@ the ADRs there.
    > Follow `.github/factory/reviewer.md`, read from `origin/main`, as your instructions, on this
    > branch's change instead of a pull request. The change is `git diff origin/main...HEAD`, its
    > files are in the working tree, and its description is: `<the PR's What and why>`. There's no
-   > `./pr/`, `./rework/`, screenshot folder or CI run; skip those parts. Return the review's
-   > Markdown.
+   > `./pr/`, `./rework/`, screenshot folder or CI run; skip those parts. The pull request will be
+   > the owner's, so §8 rows this branch adds count as "The scale to review at" says for one the
+   > owner opened. Return the review's Markdown.
 
    Its "Pull requests that design work" rule (ADR-0101) reviews the design as if built. Bring the
    owner each blocking and minor finding with your recommendation: **fix** it, **defer** it (a §8
