@@ -5,7 +5,13 @@ export { DraftComparisonPage, VersionsComparisonPage } from './ComparisonPage';
 
 export { DocumentPage } from './DocumentPage';
 
-export { documentKindName, versionName, versionTitle } from './documents';
+// A Document's and a Version's names, in personas' words: other modules never spell them.
+export {
+  useDocumentKindName,
+  useDocumentKindNameInSentence,
+  useVersionName,
+  useVersionTitle,
+} from './documents';
 
 // A Fork's page (applications) edits it as a Document's page edits its draft: the same autosave and
 // the same editor.

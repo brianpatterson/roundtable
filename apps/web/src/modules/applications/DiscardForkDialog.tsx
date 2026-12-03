@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { DocumentKind } from '@roundtable/contract';
 import { Alert, Button, Dialog } from '../../design-system';
 import { api } from '../../shared/api';
-import { documentKindName } from '../personas';
+import { useDocumentKindNameInSentence } from '../personas';
 import { applicationDocumentsQueryKey, forkQueryKey } from './queries';
 
 /**
@@ -25,7 +25,7 @@ export function DiscardForkDialog({
   readonly onDiscarded: () => void | Promise<void>;
 }) {
   const queryClient = useQueryClient();
-  const name = documentKindName[kind].toLowerCase();
+  const name = useDocumentKindNameInSentence()(kind);
 
   const discard = useMutation({
     mutationFn: () => api.discardFork(applicationId, kind),

@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   isDocumentKind,
   isPersonaId,
@@ -7,6 +8,7 @@ import {
   type Version,
 } from '@roundtable/contract';
 import { Alert, Comparison, Link } from '../../design-system';
+import { useErrorText } from '../../shared/i18n';
 import styles from './DocumentPage.module.css';
 import {
   documentKindName,
@@ -31,6 +33,8 @@ export function VersionsComparisonPage({
   readonly versionId: string;
   readonly otherId: string;
 }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const valid = isVersionId(versionId) && isVersionId(otherId);
   const first = useVersion(versionId, valid);
   const second = useVersion(otherId, valid);
@@ -51,12 +55,12 @@ export function VersionsComparisonPage({
   if (error) {
     return (
       <section className={styles.page}>
-        <Alert tone="error">{error.message}</Alert>
+        <Alert tone="error">{errorText(error)}</Alert>
       </section>
     );
   }
 
-  if (!first.data || !second.data) return <p>Loading…</p>;
+  if (!first.data || !second.data) return <p>{t('common.loading')}</p>;
 
   const [before, after] =
     first.data.number <= second.data.number ? [first.data, second.data] : [second.data, first.data];
@@ -71,6 +75,7 @@ function VersionsComparison({
   readonly before: Version;
   readonly after: Version;
 }) {
+  const { t } = useTranslation('personas');
   const headingId = useId();
 
   return (
@@ -82,13 +87,13 @@ function VersionsComparison({
           // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows at /versions/…, never under the Document's path, so the link is never current either way
           activeOptions={{ exact: true }}
         >
-          Back to {documentKindName[before.kind]}
+          {t('common.backTo', { name: documentKindName(before.kind, t) })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {versionsComparisonTitle(before, after)}
+        {versionsComparisonTitle(before, after, t)}
       </h2>
-      <ul className={styles.compared} aria-label="Compared">
+      <ul className={styles.compared} aria-label={t('comparisonPage.compared')}>
         {[before, after].map((version) => (
           <li key={version.id}>
             <Link
@@ -96,15 +101,19 @@ function VersionsComparison({
               params={{ versionId: version.id }}
               activeOptions={{ exact: true }}
             >
-              {versionName(version)}
+              {versionName(version, t)}
             </Link>
           </li>
         ))}
       </ul>
       <Comparison
-        before={{ label: versionName(before), text: before.text }}
-        after={{ label: versionName(after), text: after.text }}
-        labels={{ removed: 'Removed:', added: 'Added:', noDifferences: 'No differences' }}
+        before={{ label: versionName(before, t), text: before.text }}
+        after={{ label: versionName(after, t), text: after.text }}
+        labels={{
+          removed: t('comparisonPage.removed'),
+          added: t('comparisonPage.added'),
+          noDifferences: t('comparisonPage.noDifferences'),
+        }}
       />
     </section>
   );
@@ -124,6 +133,8 @@ export function DraftComparisonPage({
   readonly kind: string;
   readonly versionId: string;
 }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const known = isDocumentKind(kind);
   const valid = known && isPersonaId(personaId) && isVersionId(versionId);
   const version = useVersion(versionId, valid);
@@ -151,12 +162,12 @@ export function DraftComparisonPage({
   if (error) {
     return (
       <section className={styles.page}>
-        <Alert tone="error">{error.message}</Alert>
+        <Alert tone="error">{errorText(error)}</Alert>
       </section>
     );
   }
 
-  if (!version.data || !draft.data || saving) return <p>Loading…</p>;
+  if (!version.data || !draft.data || saving) return <p>{t('common.loading')}</p>;
 
   return <DraftComparison version={version.data} draft={draft.data} />;
 }
@@ -168,6 +179,7 @@ function DraftComparison({
   readonly version: Version;
   readonly draft: Document;
 }) {
+  const { t } = useTranslation('personas');
   const headingId = useId();
 
   return (
@@ -178,11 +190,11 @@ function DraftComparison({
           params={{ personaId: version.personaId, kind: version.kind }}
           activeOptions={{ exact: true }}
         >
-          Back to {documentKindName[version.kind]}
+          {t('common.backTo', { name: documentKindName(version.kind, t) })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {draftComparisonTitle(version)}
+        {draftComparisonTitle(version, t)}
       </h2>
       <p>
         <Link
@@ -191,13 +203,17 @@ function DraftComparison({
           // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows under /personas/…, never under the Version's path, so the link is never current either way
           activeOptions={{ exact: true }}
         >
-          {versionName(version)}
+          {versionName(version, t)}
         </Link>
       </p>
       <Comparison
-        before={{ label: versionName(version), text: version.text }}
-        after={{ label: 'Draft', text: draft.text }}
-        labels={{ removed: 'Removed:', added: 'Added:', noDifferences: 'No differences' }}
+        before={{ label: versionName(version, t), text: version.text }}
+        after={{ label: t('comparisonPage.draft'), text: draft.text }}
+        labels={{
+          removed: t('comparisonPage.removed'),
+          added: t('comparisonPage.added'),
+          noDifferences: t('comparisonPage.noDifferences'),
+        }}
       />
     </section>
   );
