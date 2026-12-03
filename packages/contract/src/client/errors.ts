@@ -1,5 +1,7 @@
-// What the user sees when an API call fails. The contract's errors carry no message, so the
-// wording lives here, one section per module. A new error in the contract needs a line here.
+// How an API call's failure reaches the user (ADR-0102). The contract's errors carry no message,
+// so this record gives each one a catalog key, which the web app's `errors` catalog translates,
+// and the English `message` that logs and Sentry read. A new error in the contract needs an entry
+// here, and its key's text in apps/web/src/shared/i18n/en.ts (a test there checks every key).
 import { Schema } from 'effect';
 import {
   ApplicationHasForks,
@@ -34,186 +36,253 @@ import {
 } from '../personas.js';
 import { ReportNotFound, ReportRateLimited } from '../support.js';
 
-/** A failed API call, with a message fit to show the user. `cause` is the original error. */
-export class ApiError extends Error {
-  override name = 'ApiError';
+/** The numbers a key's text shows, by placeholder name (`{ max: 10 }`). */
+export type ErrorValues = Readonly<Record<string, number>>;
+
+/** What the user is told about one failure: its catalog key, English and numbers. */
+interface Described<K extends string> {
+  readonly key: K;
+  readonly message: string;
+  readonly values: ErrorValues;
 }
 
-// Identity: Unauthorized gets no message here. The web app never shows it as an error: its shell
-// hands every Unauthorized to the identity module, which returns the user to sign-in with a notice.
+/** One error of the contract's: every key it can have, and which one a given cause gets. */
+interface Entry<K extends string> {
+  readonly keys: readonly K[];
+  /** The cause's key, English and numbers, or undefined if the cause isn't this error. */
+  readonly describe: (cause: unknown) => Described<K> | undefined;
+}
 
-// Applications
-const isNotFound = Schema.is(ApplicationNotFound);
+/** An error with one key, matched by its schema's `is`. */
+function single<const K extends string>(
+  is: (cause: unknown) => boolean,
+  key: K,
+  message: string,
+  values: ErrorValues = {},
+): Entry<K> {
+  return { keys: [key], describe: (cause) => (is(cause) ? { key, message, values } : undefined) };
+}
 
-const isRoundNotFound = Schema.is(RoundNotFound);
+/** An error whose key depends on whether the name it clashes with is archived. */
+function byArchived<const Active extends string, const Archived extends string>(
+  is: (cause: unknown) => cause is { readonly archived: boolean },
+  active: Described<Active>,
+  archived: Described<Archived>,
+): Entry<Active | Archived> {
+  return {
+    keys: [active.key, archived.key],
+    describe: (cause) => {
+      if (!is(cause)) return undefined;
 
-const isTooManyTags = Schema.is(TooManyTags);
+      return cause.archived ? archived : active;
+    },
+  };
+}
 
-const isPrepTaskNotFound = Schema.is(PrepTaskNotFound);
+// Keyed by each error's tag. Identity's Unauthorized has no entry: the web app never shows it as an
+// error (its shell hands every Unauthorized to the identity module, which returns the user to
+// sign-in with a notice), so it gets `generic` like any error the contract doesn't know.
+const errors = {
+  // Applications
+  ApplicationNotFound: single(
+    Schema.is(ApplicationNotFound),
+    'applicationNotFound',
+    'That application no longer exists.',
+  ),
+  RoundNotFound: single(Schema.is(RoundNotFound), 'roundNotFound', 'That round no longer exists.'),
+  TooManyTags: single(
+    Schema.is(TooManyTags),
+    'tooManyTags',
+    `A round can have at most ${MAX_TAGS} tags.`,
+    { max: MAX_TAGS },
+  ),
+  PrepTaskNotFound: single(
+    Schema.is(PrepTaskNotFound),
+    'prepTaskNotFound',
+    'That prep task no longer exists.',
+  ),
+  TooManyPrepTasks: single(
+    Schema.is(TooManyPrepTasks),
+    'tooManyPrepTasks',
+    `A round can have at most ${MAX_PREP_TASKS} prep tasks.`,
+    { max: MAX_PREP_TASKS },
+  ),
+  ApplicationSent: single(
+    Schema.is(ApplicationSent),
+    'applicationSent',
+    'This application was sent, so its tailored documents can no longer change.',
+  ),
+  ApplicationHasNoPersona: single(
+    Schema.is(ApplicationHasNoPersona),
+    'applicationHasNoPersona',
+    'Pick a persona for this application first, to tailor its documents.',
+  ),
+  ApplicationHasForks: single(
+    Schema.is(ApplicationHasForks),
+    'applicationHasForks',
+    'This application has tailored documents. Discard them to change its persona.',
+  ),
 
-const isTooManyPrepTasks = Schema.is(TooManyPrepTasks);
+  // Personas
+  SkillNotFound: single(Schema.is(SkillNotFound), 'skillNotFound', 'That skill no longer exists.'),
+  SkillNameTaken: byArchived(
+    Schema.is(SkillNameTaken),
+    {
+      key: 'skillNameTaken.active',
+      message: 'You already have a skill with that name.',
+      values: {},
+    },
+    {
+      key: 'skillNameTaken.archived',
+      message: 'You have an archived skill with that name. Restore it instead.',
+      values: {},
+    },
+  ),
+  TooManySkills: single(
+    Schema.is(TooManySkills),
+    'tooManySkills',
+    `You can have at most ${MAX_SKILLS} skills, archived ones included.`,
+    { max: MAX_SKILLS },
+  ),
+  SkillArchived: single(
+    Schema.is(SkillArchived),
+    'skillArchived',
+    'That skill is archived. Restore it to add it.',
+  ),
+  PersonaNotFound: single(
+    Schema.is(PersonaNotFound),
+    'personaNotFound',
+    'That persona no longer exists.',
+  ),
+  PersonaArchived: single(
+    Schema.is(PersonaArchived),
+    'personaArchived',
+    'That persona is archived. Restore it to pick it.',
+  ),
+  PersonaNameTaken: byArchived(
+    Schema.is(PersonaNameTaken),
+    {
+      key: 'personaNameTaken.active',
+      message: 'You already have a persona with that name.',
+      values: {},
+    },
+    {
+      key: 'personaNameTaken.archived',
+      message: 'You have an archived persona with that name. Restore it instead.',
+      values: {},
+    },
+  ),
+  TooManyPersonas: single(
+    Schema.is(TooManyPersonas),
+    'tooManyPersonas',
+    `You can have at most ${MAX_PERSONAS} personas, archived ones included.`,
+    { max: MAX_PERSONAS },
+  ),
+  TooManyPersonaSkills: single(
+    Schema.is(TooManyPersonaSkills),
+    'tooManyPersonaSkills',
+    `A persona can have at most ${MAX_PERSONA_SKILLS} skills.`,
+    { max: MAX_PERSONA_SKILLS },
+  ),
+  DraftChanged: single(
+    Schema.is(DraftChanged),
+    'draftChanged',
+    'This document changed in another tab or device. Reload to see the latest.',
+  ),
+  DocumentEmpty: single(
+    Schema.is(DocumentEmpty),
+    'documentEmpty',
+    "There's nothing to save yet: this document is empty.",
+  ),
+  VersionNotFound: single(Schema.is(VersionNotFound), 'versionNotFound', 'Version not found.'),
+  ForkNotFound: single(
+    Schema.is(ForkNotFound),
+    'forkNotFound',
+    'That tailored document no longer exists.',
+  ),
+  ForkSent: single(
+    Schema.is(ForkSent),
+    'forkSent',
+    'This tailored document was sent with the application, so it can no longer change.',
+  ),
 
-const isApplicationSent = Schema.is(ApplicationSent);
+  // Support
+  ReportRateLimited: single(
+    Schema.is(ReportRateLimited),
+    'reportRateLimited',
+    "We've received a lot of reports in the last hour. Please try again later.",
+  ),
+  // Only the factory reads reports back (ADR-0041); no page shows this.
+  ReportNotFound: single(
+    Schema.is(ReportNotFound),
+    'reportNotFound',
+    'That report no longer exists.',
+  ),
+};
 
-const isApplicationHasNoPersona = Schema.is(ApplicationHasNoPersona);
+// A request body the contract rejects, caught before it's sent. The schema's own text (which field
+// and why) is library wording, not for the user: it stays in `cause`, for logs and Sentry. A form
+// that wants to name a field's problem checks that field itself (RoundTags does).
+const invalidInput = {
+  key: 'invalidInput',
+  message: 'Check what you entered and try again.',
+  values: {},
+} as const satisfies Described<string>;
 
-const isApplicationHasForks = Schema.is(ApplicationHasForks);
+// Anything else: a defect, a server error, an error the contract doesn't know, Unauthorized.
+const generic = {
+  key: 'generic',
+  message: 'Something went wrong. Please try again.',
+  values: {},
+} as const satisfies Described<string>;
 
-// Personas
-const isSkillNotFound = Schema.is(SkillNotFound);
+type KeysOf<E> = E extends Entry<infer K> ? K : never;
 
-const isSkillNameTaken = Schema.is(SkillNameTaken);
+/** Every catalog key an `ApiError` can carry. */
+export type ErrorKey =
+  KeysOf<(typeof errors)[keyof typeof errors]> | typeof invalidInput.key | typeof generic.key;
 
-const isTooManySkills = Schema.is(TooManySkills);
+/** Every key once, for the web app's test that its `errors` catalog has text for each. */
+export const errorKeys: readonly ErrorKey[] = [
+  ...Object.values(errors).flatMap((entry): readonly ErrorKey[] => entry.keys),
+  invalidInput.key,
+  generic.key,
+];
 
-const isSkillArchived = Schema.is(SkillArchived);
+export interface ApiErrorOptions {
+  readonly cause: unknown;
+  readonly key: ErrorKey;
+  readonly values: ErrorValues;
+}
 
-const isPersonaNotFound = Schema.is(PersonaNotFound);
+/**
+ * A failed API call. `key` and `values` are what the web app shows, through its `errors` catalog;
+ * `message` is English for logs and Sentry, never shown. `cause` is the original error.
+ */
+export class ApiError extends Error {
+  override name = 'ApiError';
+  readonly key: ErrorKey;
+  readonly values: ErrorValues;
 
-const isPersonaArchived = Schema.is(PersonaArchived);
+  constructor(message: string, options: ApiErrorOptions) {
+    super(message, { cause: options.cause });
+    this.key = options.key;
+    this.values = options.values;
+  }
+}
 
-const isPersonaNameTaken = Schema.is(PersonaNameTaken);
+const describe = (cause: unknown): Described<ErrorKey> => {
+  for (const entry of Object.values(errors)) {
+    const described = entry.describe(cause);
 
-const isTooManyPersonas = Schema.is(TooManyPersonas);
+    if (described) return described;
+  }
 
-const isTooManyPersonaSkills = Schema.is(TooManyPersonaSkills);
-
-const isDraftChanged = Schema.is(DraftChanged);
-
-const isDocumentEmpty = Schema.is(DocumentEmpty);
-
-const isVersionNotFound = Schema.is(VersionNotFound);
-
-const isForkNotFound = Schema.is(ForkNotFound);
-
-const isForkSent = Schema.is(ForkSent);
-
-// Support
-const isReportRateLimited = Schema.is(ReportRateLimited);
-
-// Only the factory reads reports back (ADR-0041); no page shows this.
-const isReportNotFound = Schema.is(ReportNotFound);
+  return Schema.isSchemaError(cause) ? invalidInput : generic;
+};
 
 export function toApiError(cause: unknown): ApiError {
-  if (isNotFound(cause)) return new ApiError('That application no longer exists.', { cause });
+  const { key, message, values } = describe(cause);
 
-  if (isRoundNotFound(cause)) return new ApiError('That round no longer exists.', { cause });
-
-  if (isTooManyTags(cause)) {
-    return new ApiError(`A round can have at most ${MAX_TAGS} tags.`, { cause });
-  }
-
-  if (isPrepTaskNotFound(cause)) return new ApiError('That prep task no longer exists.', { cause });
-
-  if (isTooManyPrepTasks(cause)) {
-    return new ApiError(`A round can have at most ${MAX_PREP_TASKS} prep tasks.`, { cause });
-  }
-
-  if (isApplicationSent(cause)) {
-    return new ApiError(
-      'This application was sent, so its tailored documents can no longer change.',
-      { cause },
-    );
-  }
-
-  if (isApplicationHasNoPersona(cause)) {
-    return new ApiError('Pick a persona for this application first, to tailor its documents.', {
-      cause,
-    });
-  }
-
-  if (isApplicationHasForks(cause)) {
-    return new ApiError(
-      'This application has tailored documents. Discard them to change its persona.',
-      { cause },
-    );
-  }
-
-  if (isSkillNotFound(cause)) return new ApiError('That skill no longer exists.', { cause });
-
-  if (isSkillNameTaken(cause)) {
-    return new ApiError(
-      cause.archived
-        ? 'You have an archived skill with that name. Restore it instead.'
-        : 'You already have a skill with that name.',
-      { cause },
-    );
-  }
-
-  if (isTooManySkills(cause)) {
-    return new ApiError(`You can have at most ${MAX_SKILLS} skills, archived ones included.`, {
-      cause,
-    });
-  }
-
-  if (isSkillArchived(cause)) {
-    return new ApiError('That skill is archived. Restore it to add it.', { cause });
-  }
-
-  if (isPersonaNotFound(cause)) return new ApiError('That persona no longer exists.', { cause });
-
-  if (isPersonaArchived(cause)) {
-    return new ApiError('That persona is archived. Restore it to pick it.', { cause });
-  }
-
-  if (isPersonaNameTaken(cause)) {
-    return new ApiError(
-      cause.archived
-        ? 'You have an archived persona with that name. Restore it instead.'
-        : 'You already have a persona with that name.',
-      { cause },
-    );
-  }
-
-  if (isTooManyPersonas(cause)) {
-    return new ApiError(`You can have at most ${MAX_PERSONAS} personas, archived ones included.`, {
-      cause,
-    });
-  }
-
-  if (isTooManyPersonaSkills(cause)) {
-    return new ApiError(`A persona can have at most ${MAX_PERSONA_SKILLS} skills.`, { cause });
-  }
-
-  if (isDraftChanged(cause)) {
-    return new ApiError(
-      'This document changed in another tab or device. Reload to see the latest.',
-      { cause },
-    );
-  }
-
-  if (isDocumentEmpty(cause)) {
-    return new ApiError("There's nothing to save yet: this document is empty.", { cause });
-  }
-
-  if (isVersionNotFound(cause)) return new ApiError('Version not found.', { cause });
-
-  if (isForkNotFound(cause)) {
-    return new ApiError('That tailored document no longer exists.', { cause });
-  }
-
-  if (isForkSent(cause)) {
-    return new ApiError(
-      'This tailored document was sent with the application, so it can no longer change.',
-      { cause },
-    );
-  }
-
-  if (isReportRateLimited(cause)) {
-    return new ApiError(
-      "We've received a lot of reports in the last hour. Please try again later.",
-      { cause },
-    );
-  }
-
-  if (isReportNotFound(cause)) return new ApiError('That report no longer exists.', { cause });
-
-  // A request body the contract rejects, caught before it's sent. The schema's own text (which
-  // field and why) is library wording, not for the user: it stays in `cause`, for logs and Sentry.
-  // A form that wants to name a field's problem checks that field itself (RoundTags does).
-  if (Schema.isSchemaError(cause)) {
-    return new ApiError('Check what you entered and try again.', { cause });
-  }
-
-  return new ApiError('Something went wrong. Please try again.', { cause });
+  return new ApiError(message, { cause, key, values });
 }
