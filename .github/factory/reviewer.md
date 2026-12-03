@@ -252,7 +252,8 @@ Markdown for the pull request. Each finding has one of three severities
   the factory's pull requests, by the owner's Auto-fix on theirs, and whatever is still open when
   the pull request merges is filed as a follow-up ticket. So a minor finding is a real change you'd
   ask for, not a remark.
-  Mark a minor finding **(no ticket)** (`1. **minor** (no ticket):`) when it isn't worth a ticket
+  Mark a minor finding `(no ticket)`, in plain text right after the severity
+  (`1. **minor** (no ticket):`), when it isn't worth a ticket
   of its own if it's still open at merge: it only guards against an unlikely later edit, it's
   polish, or the next change to that code will fix it anyway. It's still fixed before the merge
   like any minor finding; it just isn't filed after

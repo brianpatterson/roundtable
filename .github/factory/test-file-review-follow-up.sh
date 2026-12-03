@@ -62,6 +62,10 @@ expect_in "the unmarked minor finding, renumbered" "$calls" $'1. **minor**: `b.t
 case "$calls" in *"e.ts:5"* | *"Add a type test"*) fail "a no-ticket finding and its continuation aren't filed: [$calls]" ;; esac
 expect_in "the ticket counts what it left out" "$calls" "It also listed 1 marked (no ticket)"
 
+run bold-no-ticket '[]' "$(comment "$(review "$head" '1. **minor** **(no ticket)**: `e.ts:5` x.' '2. **minor**: `b.ts:2` y.')")"
+case "$calls" in *"e.ts:5"*) fail "a bold mark counts too: [$calls]" ;; esac
+expect_in "and is counted" "$calls" "It also listed 1 marked (no ticket)"
+
 run all-no-ticket '[]' "$(comment "$(review "$head" '1. **minor** (no ticket): `e.ts:5` x.' '2. **nit**: `c.ts:3` y.')")"
 expect "only no-ticket findings file nothing" 0 "$(created)"
 expect_in "it says why" "$out" "1 marked no ticket"

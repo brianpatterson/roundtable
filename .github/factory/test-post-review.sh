@@ -157,7 +157,7 @@ has "(Auto-fix pass 3 of 3)" || fail "pass 2 is followed by pass 3: [$calls]"
 
 post_result minor-capped "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111 3)")"
 has "api -X DELETE repos/o/r/issues/comments/11" || fail "the third minor comment is deleted when capped"
-[ "$(posts)" = 0 ] || fail "after three passes in a row, the next review posts nothing: what's left waits for the follow-up ticket: [$calls]"
+[ "$(posts)" = 0 ] || fail "after three passes in a row, the next review posts nothing: what's left waits for the follow-up ticket, or is marked (no ticket): [$calls]"
 
 post_result minor-capped-records "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old" 3)")"
 has "<!-- factory-review-pass 4 -->" || fail "a capped review still records its pass, past the cap: [$calls]"

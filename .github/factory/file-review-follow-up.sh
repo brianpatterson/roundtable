@@ -4,8 +4,8 @@
 # the factory's pull requests (ADR-0053), and Auto-fix those on the owner's (post-review.sh); what
 # is left when it merges comes here. Nits are optional and never filed; blocking findings the owner
 # merged over were the owner's call. Nor is a minor finding the reviewer marked `(no ticket)`
-# (`1. **minor** (no ticket):`): not worth a ticket of its own (ADR-0106). The ticket counts them,
-# and the review still lists them.
+# (`1. **minor** (no ticket):`, the mark bold or not): not worth a ticket of its own (ADR-0106).
+# The ticket counts them, and the review still lists them.
 #
 # The ticket gets the `review-follow-up` label, not `ready`: the review is a model's text about the
 # pull request's code, so the owner reads it and labels it `ready` before the factory builds it.
@@ -43,10 +43,10 @@ section=$(awk '
   inside && (/^\*\*[A-Z]/ || /^#/) { inside = 0 }
   inside
 ' <<<"$review")
-unfiled=$(grep -cE '^[[:space:]]*([0-9]+\.|[-*]) \*\*minor\*\* \(no ticket\)' <<<"$section" || true)
+unfiled=$(grep -cE '^[[:space:]]*([0-9]+\.|[-*]) \*\*minor\*\* (\*\*)?\(no ticket\)' <<<"$section" || true)
 findings=$(awk '
   /^[[:space:]]*([0-9]+\.|[-*]) \*\*(blocking|minor|nit)\*\*/ {
-    keep = ($0 ~ /\*\*minor\*\*/ && $0 !~ /\*\*minor\*\* \(no ticket\)/)
+    keep = ($0 ~ /\*\*minor\*\*/ && $0 !~ /\*\*minor\*\* (\*\*)?\(no ticket\)/)
     if (keep) { n++; sub(/^[[:space:]]*([0-9]+\.|[-*]) /, ""); print n ". " $0 }
     next
   }
