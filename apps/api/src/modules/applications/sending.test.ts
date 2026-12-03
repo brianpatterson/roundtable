@@ -627,6 +627,43 @@ describe('what an Application sends', () => {
       (await documentsOf(await createApplication({ personaId: letterOnly, status: 'applied' })))[0],
     ).toEqual({ kind: 'resume', source: 'none' });
   });
+
+  it('is none for a record that names no Fork or Version of the user’s', async () => {
+    const other = await signUp(t, 'other@example.com');
+    const theirs = await request('POST', '/api/personas', { name: 'Theirs' }, other.cookie);
+    const theirPersona = theirs.json<{ id: string }>().id;
+
+    const theirDraft = await request(
+      'PUT',
+      documentUrl(theirPersona, 'cover-letter'),
+      { text: 'Their letter', revision: 0 },
+      other.cookie,
+    );
+
+    expect(theirDraft.statusCode).toBe(200);
+
+    const theirVersion = await request(
+      'POST',
+      `${documentUrl(theirPersona, 'cover-letter')}/versions`,
+      {},
+      other.cookie,
+    );
+
+    expect(theirVersion.statusCode).toBe(201);
+
+    const { id } = await created({ status: 'applied' });
+
+    // Sending records only the user's own, so only a direct write can name these.
+    await t.db
+      .update(applications)
+      .set({ sentResumeId: MISSING_ID, sentCoverLetterId: theirVersion.json<{ id: string }>().id })
+      .where(eq(applications.id, id));
+
+    expect(await documentsOf(id)).toEqual([
+      { kind: 'resume', source: 'none' },
+      { kind: 'cover-letter', source: 'none' },
+    ]);
+  });
 });
 
 describe('an Application’s Persona, with Forks', () => {
