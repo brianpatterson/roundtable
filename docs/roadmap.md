@@ -318,7 +318,7 @@ Designed 2026-12-02. A new layout, creation in dialogs, and two Themes, Fantasy 
 in light and dark ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md)), with the UI's text in
 message catalogs ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)). The words are in
 [`GLOSSARY.md`](../GLOSSARY.md) (Theme, Mode, and the _Fantasy:_ labels). It pauses Phase 4 after
-step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. Each step leaves a working app:
+step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build order: 3, then 2, then 4** (decided 2026-12-02). With the catalogs and the review rule in place first, the dialogs and the Appearance controls are written into the catalog from the start instead of having their text moved twice. Each is a factory Spec of its own, planned with `/plan-step` once the one before it has merged. Each step leaves a working app:
 
 1. ✅ **Shell** (built 2026-12-02, by hand): in the design system, generic `TopAppBar`, `NavigationDrawer` (permanent
    on wide screens, a modal drawer from a menu button on phones), `Menu`, `IconButton`, `Avatar`
@@ -329,26 +329,52 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. Each step le
    added here too (the factory adds no dependencies, ADR-0050). Until step 2, New application
    opens the Applications page and its form, and the Skills page is linked from the Personas page
    ("Skill library") since it left the navigation.
-2. **Creation in dialogs** (factory): a new Application or Persona is a short dialog that then
-   opens its page (a new Application from anywhere, through the top bar); a new Round is a dialog
-   on its Application. Skills move into a dialog opened from the Personas page and a Persona's Skill
-   picker, and `/skills` opens it. Prep tasks and Tags stay inline.
-3. **Text in catalogs** (factory): every user-facing string, the contract's error messages
-   included, moves into the English catalog. No visible change; tests still ask for the plain words.
-   It also updates `CLAUDE.md`'s rules 6 and 12 and the reviewer's checklist so an inline string
-   is a finding (by hand: Owner paths).
-4. **Theme and Mode** (factory): the Theme column in identity, nullable with no default (null is
-   "the default Theme", Corporate until step 5, so nobody is stored as Corporate by accident), the
-   Appearance controls, the rename from `theme` to `mode` in the code, and `screenshotThemes`
-   covering Theme × Mode. The saved Mode moves once from `roundtable.theme` to
+2. **Creation in dialogs** (factory, after step 3): a new `FormDialog` in the design system (a
+   form in Base UI's ordinary dialog; Escape and Cancel close it, a click outside never does, so
+   nothing typed is lost). A new Application (Company, Job title, link, Persona, and Add as applied
+   or Save for later) is a dialog opened from the top bar on every page and from a New application
+   button on the Applications page, and then opens its page; applications exports it and the shell
+   renders it. A new Persona is a dialog from a New persona button on the Personas page that opens
+   its page; at the limit the dialog explains it. A new Round is a dialog from an Add round button
+   on its Application, which stays on the page and confirms in a snackbar. The skill library
+   (add, rename, archive, restore) moves into personas' skill library dialog, opened from a Skill
+   library button on the Personas page and from both Skill pickers (a Persona's, a prep task's) in
+   place; `/skills` shows the Personas page with it open. The inline forms go; buttons sit beside
+   each heading at every width. Prep tasks and Tags stay inline. Five tickets: `FormDialog`, then
+   New application, New persona, Add round and the skill library dialog.
+3. **Text in catalogs** (factory, first): every user-facing string, the contract's error messages
+   included, moves into catalogs. No visible change; tests still ask for the plain words. Each
+   module owns its catalog and API errors carry catalog keys
+   ([ADR-0102](adr/0102-each-module-owns-its-catalog.md)); dates and numbers keep the browser's
+   own locale. First, by hand (Owner paths): the shell assembles i18next from per-module
+   namespaces, the Vitest setup starts it, a test checks the catalogs, and `CLAUDE.md`'s rules 6
+   and 12 and the reviewer's checklist make an inline string a finding. Then five tickets: errors
+   (`ApiError`'s key and values, `errorText`), then identity, support and the shell (with the
+   design system's text as props), personas, and applications in two (its pages, then its Rounds).
+4. **Theme and Mode** (factory, after step 2): a nullable Theme column on the user, returned with
+   the session and set only by identity's `PUT /api/me/theme`
+   ([ADR-0103](adr/0103-theme-set-through-identitys-own-endpoint.md)), null being "the default
+   Theme", Corporate until step 5, so nobody is stored as Corporate by accident. In the web app,
+   `data-theme` holds the Theme and `data-mode` the Mode, the code renames `theme` to `mode` for
+   light, dark and system, the saved Mode moves once from `roundtable.theme` to
    `roundtable.mode`, and the Theme's cache gets a new key (`roundtable.look`) that never reads an
-   old light or dark value. Its identity and `e2e/support.ts` changes are Owner paths.
+   old light or dark value. The design system lists the available Themes, Corporate alone until
+   step 5, and the account menu's Appearance shows a Theme choice only once there are two. The web
+   app decodes the session's Theme and its cache against the available Themes; anything else is
+   the default. The problem report's `theme` diagnostic is renamed `mode`; nothing reads the old name, so a stored report's `theme` is ignored. `screenshotThemes` and `expectAccessible` cover each available Theme × Mode. Three
+   tickets: the API (identity, an Owner path), the web app, then the browser tests' support (an
+   Owner path).
 5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
    prototype); Fantasy's heraldic palette, a serif for headings, its framed placeholders and its
    labels (Adventure Log, Quest, Trial, Training). Fantasy becomes the default here, not before,
    so the browser tests' `signUp` first sets each test account's Theme to Corporate through the
    same endpoint the account menu uses (an Owner path, `e2e/support.ts`); only the Fantasy
-   screenshot and axe runs leave it.
+   screenshot and axe runs leave it. Fantasy joins the available Themes, which shows the Theme choice in
+   the account menu, and the problem report's diagnostics gain the Theme beside the Mode, as `theme`. Reusing the name has two costs: any report stored before step 4
+   holds a Mode in `theme`, so it loses its diagnostics, and a browser tab still running a build
+   from before step 4 sends a Mode there, so its report is refused with a 400. The owner accepted
+   both (2026-12-02): there are no users yet, so no reports or open tabs are expected from before
+   step 4 ships.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots. A Theme choice joins a first-run flow when one is built.
 
