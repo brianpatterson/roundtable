@@ -133,7 +133,7 @@ Done when the owner says it's merged and `gh pr view` shows `MERGED`.
 
 After a hand build, write the same docs (glossary, ADRs, roadmap, §8 rows), with the same cold
 read and review, but commit them in the first hand-built pull request instead of opening this one, add the
-roadmap's "Built by hand" entry, and stop: steps 4–6 don't apply. Done when that pull request is open with the docs in it.
+roadmap's "Built by hand" entry, and stop: sections 4–6 (Draft the batch, File, Label) don't apply. Done when that pull request is open with the docs in it.
 
 ## 4. Draft the batch
 
@@ -174,10 +174,18 @@ in build order. Each draft starts with `# Title`.
   gets the criterion that rules it out (behind the `Authorization` middleware, a cross-user test,
   a post-deploy migration). The implementer builds what the ticket says and disputes a later
   finding that contradicts it.
-- **Cold read:** run step 3's cold read again on the drafts, one fresh subagent per ticket, given
-  the ticket's draft (with `{{NN}}` for its blockers' drafts, which it may read) in place of the
-  roadmap step. A ticket is all the implementer gets, so a guess here is a guess in the build:
-  fix the draft.
+- **Cold read:** read each draft cold, as step 3 read the design: one fresh subagent per ticket,
+  given only this task, never what the ticket means:
+
+  > You're the factory's implementer: read `.github/factory/implementer.md` for your role and its
+  > "First: is the ticket ready?" test. Your ticket is `<dir>/<NN-slug>.md`; `{{NN}}` in it names
+  > another draft in `<dir>`, which you may read. The design it builds on is merged: read the docs
+  > on `origin/main` and the code they touch. Don't build anything. Say which modules, files,
+  > endpoints, tables, routes and tests you'd write. Then list every place you had to guess, chose
+  > between two readings, or found the ticket and the docs disagree, each with the line, the
+  > readings, and which you'd pick.
+
+  A ticket is all the implementer gets, so a guess here is a guess in the build: fix the draft.
 
 Run `scripts/file-batch.sh --dry-run <dir>`. Show the owner its output and the draft paths, with a
 short summary of each ticket's acceptance criteria. Done when they approve the drafts.

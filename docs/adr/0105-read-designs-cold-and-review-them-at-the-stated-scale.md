@@ -50,9 +50,11 @@ Option 3.
   "Known limits and what changes at scale": its trigger and the change. Grilling records them as
   they're made.
 - `reviewer.md` reads §2 and §8 as the scale to review at. A concern that only matters beyond §2's
-  "Now" column, or that a §8 row already defers, is not a finding. One §8 doesn't cover yet goes
+  "Now" column, or that a §8 row already defers, is not a finding. A row the pull request itself
+  adds counts only when its trigger is measurable and the concern is scale-only, and the review
+  lists it under Scope. One §8 doesn't cover yet goes
   under **Follow-ups** as a row to add, which starts no rework and files no ticket. Security
-  findings are exempt: one attacker is enough at any scale.
+  findings are exempt (one attacker is enough at any scale), and so is a bug one user can hit.
 
 ## Consequences
 
