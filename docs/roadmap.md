@@ -368,8 +368,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    - **Identity, support and the shell's Not found page** (identity is an Owner path): identity
      maps Better Auth's `INVALID_EMAIL_OR_PASSWORD`, `EMAIL_NOT_VERIFIED`,
      `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`, `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_LONG`,
-     `INVALID_EMAIL` and `INVALID_TOKEN` to its own keys, each with today's English, and any
-     other code to `generic`.
+     `INVALID_EMAIL` and `INVALID_TOKEN` to its own keys, and a 429 from its rate limits, which
+     carries no code, by its status. The sign-in page's redirect errors (`INVALID_TOKEN` and
+     `TOKEN_EXPIRED`, `account_not_linked`, and the fallback for any other) become identity keys
+     too. Every one keeps today's English; any other Better Auth error shows `generic`.
    - **Personas**: `documentKindName`, `versionName` and `versionTitle` take personas' `t` (with
      a hook for each), plus a mid-sentence form of each kind's name, and it switches their
      callers in applications.

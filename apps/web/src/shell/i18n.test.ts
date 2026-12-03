@@ -26,25 +26,30 @@ const Catalog: Schema.Codec<Catalog> = Schema.Record(
 
 describe('the catalogs', () => {
   it('assemble every module’s catalog under the module’s name, as its index exports it', () => {
-    const modules = Object.keys(moduleCatalogs).map(moduleName);
+    const modules = Object.keys(moduleIndexes).map(moduleName);
 
     expect(modules.length).toBeGreaterThan(0);
 
-    for (const [path, catalog] of Object.entries(moduleCatalogs)) {
-      const name = moduleName(path);
+    for (const name of modules) {
+      const catalog = moduleCatalogs[`../modules/${name}/en.ts`]?.en;
 
-      expect(name && Object.hasOwn(resources.en, name), `${name} is assembled`).toBe(true);
-      expect(Object.entries(resources.en).find(([ns]) => ns === name)?.[1]).toBe(catalog.en);
+      expect(catalog, `${name} has an en.ts`).toBeDefined();
       expect(moduleIndexes[`../modules/${name}/index.ts`]?.en, `${name}'s index exports it`).toBe(
-        catalog.en,
+        catalog,
       );
+      expect(Object.entries(resources.en).find(([ns]) => ns === name)?.[1], name).toBe(catalog);
     }
   });
 
   it('assemble only the modules’ catalogs, the shell’s and shared errors', () => {
-    const modules = Object.keys(moduleCatalogs).map(moduleName);
+    const modules = Object.keys(moduleIndexes).map(moduleName);
 
     expect(Object.keys(resources.en).sort()).toEqual([...modules, 'errors', 'shell'].sort());
+  });
+
+  it('reject blank text at any depth', () => {
+    expect(Exit.isSuccess(Schema.decodeUnknownExit(Catalog)({ a: { b: 'Save' } }))).toBe(true);
+    expect(Exit.isSuccess(Schema.decodeUnknownExit(Catalog)({ a: { b: ' ' } }))).toBe(false);
   });
 
   it('hold only text that isn’t blank', () => {

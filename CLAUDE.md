@@ -157,10 +157,10 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
 
     **Text** ([ADR-0100](docs/adr/0100-ui-text-in-message-catalogs.md), ADR-0102): every word
     the web app shows comes from a catalog, never written inline. A module reads only its own
-    namespace, `modules/<name>/en.ts`, with `useTranslation('<name>')`, and the `errors`
-    namespace (`shared/i18n/`) only through `errorText(error, t)` or `useErrorText()`, never
-    `error.message` (ADR-0102's `errorText`, given the caller's `t: TFunction<'errors'>` like any
-    plain function). The shell has `shell/en.ts`, assembled with the rest in `shell/i18n.ts`.
+    namespace, `modules/<name>/en.ts`, with `useTranslation('<name>')`, never
+    `useTranslation('errors')`: a component shows an API error with `useErrorText()` from
+    `shared/i18n/`, never `error.message`. ADR-0102's `errorText` takes the `errors` namespace's
+    `t` as its second argument, `errorText(error, t)`, for text shown outside render (below). The shell has `shell/en.ts`, assembled with the rest in `shell/i18n.ts`.
     The design system shows no words of its own: text a component shows by itself, punctuation
     included, is a required prop its caller fills. In a catalog:
     - keys grouped by the file that shows them, camelCase after it (`Schedule.tsx`'s

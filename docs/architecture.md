@@ -90,11 +90,13 @@ flowchart TB
   subgraph web[apps/web/src]
     shell[shell/<br/>providers, frame: top bar, drawer, account menu,<br/>routes, Unauthorized → sessionEnded] --> wapps[modules/applications<br/>Agenda, table, application page] & wper[modules/personas<br/>Skills, Personas, Document and Version pages,<br/>useSkills, usePersonas, useVersion] & wid[modules/identity] & wsup[modules/support]
     wapps -->|useSkills, usePersonas, useVersion| wper
-    wapps --> wshared[shared/<br/>API client]
+    wapps --> wshared[shared/<br/>API client, errors catalog]
     wper --> wshared
     wid --> wshared
     wsup --> wshared
-    shell --> wi18n[shell/i18n<br/>i18next: assembles every module's catalog,<br/>the shell's, and shared/i18n's errors]
+    shell --- wi18n[shell/i18n<br/>i18next: assembles the catalogs]
+    wi18n -->|en.ts| wapps & wper & wid & wsup
+    wi18n -->|errors| wshared
     shell & wapps & wper & wid & wsup --> ds[design-system/<br/>tokens, theme, components on Base UI,<br/>Link and NavigationItem on TanStack Router]
   end
 ```

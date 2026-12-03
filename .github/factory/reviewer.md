@@ -59,8 +59,9 @@ the owner always merges.
    An addition can be fine; the owner decides, but must see it.
 3. **`CLAUDE.md`'s rules.** Code in the right module, imports through `index.ts`, UI through the
    design system with `--ds-*` tokens, text from the module's catalog (rule 12's **Text**: a
-   string written inline in the web app's code (not its tests), or an `error.message` shown to the
-   user, is **minor**),
+   string the change writes inline in the web app's code (not its tests), or an `error.message`
+   it shows the user, is **minor**; text already inline in a file it touches belongs to UX rework
+   step 3's tickets, not this finding),
    docs and ADRs where a change needs them, the dependency
    register, backward-compatible migrations, a cross-user test for any new resource, the Effect
    conventions. Check the ones the change touches.
