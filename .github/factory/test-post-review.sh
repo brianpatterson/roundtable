@@ -122,23 +122,64 @@ post_result nits "$(result 0 $'**Findings**\n1. **minor**: `a.ts:1` leaks a time
 [ "$output" = $'verdict=ready\nminor=1' ] || fail "a nit isn't a minor finding: [$output]"
 
 # On the owner's pull requests, a ready review with minor findings posts a short new comment for
-# Auto-fix (ADR-0101), once in a row; the factory's get Rework's minor pass instead.
-minor_nudge() { printf '<!-- factory-review-minor -->\nReviewed %s: ✅ ready, with 1 minor finding(s).\n' "$1"; }
-ready_minor() { printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n**Findings**\n1. **minor**: `a.ts:1` x.\n\n<sub>Commit %s, reviewed</sub>\n' "$1"; }
+# Auto-fix (ADR-0101), numbered, up to three in a row (ADR-0104); the factory's get Rework's minor
+# pass instead.
+minor_nudge() { # minor_nudge <sha> [pass]: the short minor comment; without a pass, as before passes were numbered
+  printf '<!-- factory-review-minor -->\nReviewed %s: ✅ ready, with 1 minor finding(s)%s.\n' "$1" "${2:+ to fix before merging (Auto-fix pass $2 of 3)}"
+}
+ready_minor() { # ready_minor <sha> [pass]: a ready review with a minor finding, and the pass it recorded
+  printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\n**Findings**\n1. **minor**: `a.ts:1` x.\n\n<sub>Commit %s, reviewed</sub>\n%s' "$1" "${2:+<!-- factory-review-pass $2 -->}"
+}
 
 post_result minor-first "$(result 0 "$findings")" "$new"
-has "<!-- factory-review-minor -->"$'\n'"Reviewed 2222222: ✅ ready, with 2 minor finding(s) to fix before merging. See [the factory review](https://github.com/o/r/pull/5)" ||
+has "<!-- factory-review-minor -->"$'\n'"Reviewed 2222222: ✅ ready, with 2 minor finding(s) to fix before merging (Auto-fix pass 1 of 3). See [the factory review](https://github.com/o/r/pull/5)" ||
   fail "a first ready review with minor findings posts the short minor comment: [$calls]"
 [ "$(posts)" = 2 ] || fail "a first review with minor findings posts the review and the short comment"
+has "reviewed by the factory's reviewer agent (ADR-0026). It never approves; the owner merges.</sub>"$'\n'"<!-- factory-review-pass 1 -->" ||
+  fail "the review records its pass on a hidden last line: [$calls]"
 
 post_result minor-after-changes "$(result 0 "$findings")" "$new" "$(comment 10 "$(review '✋ Changes needed' "$old")")" "$(comment 11 "$(nudge 1111111)")"
 has "api -X DELETE repos/o/r/issues/comments/11" || fail "the changes comment goes when the review turns ready"
-has "<!-- factory-review-minor -->"$'\n'"Reviewed 2222222: ✅ ready, with 2 minor finding(s) to fix before merging. See [the factory review](https://github.com/o/r/pull/5#issuecomment-10)" ||
-  fail "a ready re-review with minor findings links the review: [$calls]"
+has "<!-- factory-review-minor -->"$'\n'"Reviewed 2222222: ✅ ready, with 2 minor finding(s) to fix before merging (Auto-fix pass 1 of 3). See [the factory review](https://github.com/o/r/pull/5#issuecomment-10)" ||
+  fail "a ready re-review with minor findings after changes starts at pass 1 and links the review: [$calls]"
 
-post_result minor-again "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111)")"
+post_result minor-again "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111 1)")"
 has "api -X DELETE repos/o/r/issues/comments/11" || fail "the earlier minor comment is deleted"
-[ "$(posts)" = 0 ] || fail "after a ready review with minor findings, the next one posts nothing: Auto-fix had its pass: [$calls]"
+has "(Auto-fix pass 2 of 3)" || fail "the next ready review with minor findings posts a fresh comment, pass 2: [$calls]"
+[ "$(posts)" = 1 ] || fail "a re-review with minor findings posts only the fresh minor comment: [$calls]"
+
+post_result minor-third "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111 2)")"
+has "(Auto-fix pass 3 of 3)" || fail "pass 2 is followed by pass 3: [$calls]"
+
+post_result minor-capped "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111 3)")"
+has "api -X DELETE repos/o/r/issues/comments/11" || fail "the third minor comment is deleted when capped"
+[ "$(posts)" = 0 ] || fail "after three passes in a row, the next review posts nothing: what's left waits for the follow-up ticket: [$calls]"
+
+post_result minor-capped-records "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old" 3)")"
+has "<!-- factory-review-pass 4 -->" || fail "a capped review still records its pass, past the cap: [$calls]"
+[ "$(posts)" = 0 ] || fail "a review recorded as pass 3 caps the next one: [$calls]"
+
+post_result minor-after-cap "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old" 4)")"
+[ "$(posts)" = 0 ] || fail "the review after a capped one, which left no minor comment, stays capped: [$calls]"
+has "<!-- factory-review-pass 4 -->" || fail "past the cap the recorded pass stops growing: [$calls]"
+
+post_result minor-recorded "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old" 1)")"
+has "(Auto-fix pass 2 of 3)" || fail "the pass recorded in the review counts, with no minor comment: [$calls]"
+
+post_result minor-rerun "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$new" 2)")"
+has "<!-- factory-review-pass 2 -->" || fail "a re-run on the same commit keeps its pass: [$calls]"
+
+post_result minor-reset "$(result 0 "$findings")" "$new" "$(comment 10 "$(review '✋ Changes needed' "$old")"$'\n<!-- factory-review-pass 3 -->')"
+has "(Auto-fix pass 1 of 3)" || fail "a review that wasn't ready starts the run again: [$calls]"
+
+post_result clean-no-pass "$(result 0 $'**Findings**\nNone.')" "$new" "$(comment 10 "$(ready_minor "$old" 2)")"
+! has "factory-review-pass" || fail "a review without minor findings records no pass: [$calls]"
+
+post_result minor-unnumbered "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111)")"
+has "(Auto-fix pass 2 of 3)" || fail "a minor comment from before the passes were numbered counts as pass 1: [$calls]"
+
+post_result minor-no-comment "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")"
+has "(Auto-fix pass 2 of 3)" || fail "a ready review with minor findings but no minor comment (deleted by hand) counts as pass 1: [$calls]"
 
 post_result minor-after-clean "$(result 0 "$findings")" "$new" "$(comment 10 "$(review '✅ Ready for you' "$old")")"
 [ "$(posts)" = 1 ] || fail "a ready review without minor findings before doesn't use up the pass: [$calls]"

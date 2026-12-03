@@ -71,7 +71,8 @@ current state as a whole.
   ([ADR-0053](../adr/0053-review-verdict-from-blocking-findings.md)), edits its one comment on each
   re-review and posts a short new one when it asks for changes, so Auto-fix sees it
   ([ADR-0046](../adr/0046-review-posts-new-comment-on-changes.md)), and on the owner's own pull
-  requests also when a ready review has minor findings, so Auto-fix fixes them. The reviewer's
+  requests also when a ready review has minor findings, so Auto-fix fixes them, numbered and up to
+  three in a row ([ADR-0104](../adr/0104-auto-fix-up-to-three-minor-passes.md)). The reviewer's
   severities (blocking, minor, nit) and its rule for pull requests that design work are in
   `reviewer.md` ([ADR-0101](../adr/0101-review-findings-get-fixed.md)).
 - `.github/workflows/review-follow-up.yml` (no agent, `.github/factory/file-review-follow-up.sh`)
