@@ -175,6 +175,7 @@ function DraftLine({
     onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: applicationDocumentsQueryKey(applicationId),
+        // Stryker disable next-line BooleanLiteral: no other query's key starts with the documents list's, so a prefix match refreshes the same one
         exact: true,
       }),
   });

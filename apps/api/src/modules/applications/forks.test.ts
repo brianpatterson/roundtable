@@ -5,6 +5,7 @@
 // Strays and deleting an Application's Forks are in personas' forks.test.ts, which can read the
 // table.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { Schema } from 'effect';
 import {
   ApplicationHasNoPersona,
@@ -18,6 +19,7 @@ import {
   type DocumentKind,
 } from '@roundtable/contract';
 import { setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
+import { applications } from './schema.js';
 
 const t = setupTestApp();
 let cookie: string;
@@ -455,5 +457,23 @@ describe('another user’s Application', () => {
     }
 
     expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual(fork);
+  });
+});
+
+describe('an Application whose Persona isn’t the user’s', () => {
+  it('has no Fork to read, edit or discard: ForkNotFound, as a Persona with none', async () => {
+    const other = await signUp(t, 'other@example.com');
+    const theirs = await personaWithDocuments('Their resume', 'Their letter', other.cookie);
+    const applicationId = await createApplication();
+
+    // Applications checks a Persona when it's picked, so only a direct write can name theirs.
+    await t.db
+      .update(applications)
+      .set({ personaId: theirs })
+      .where(eq(applications.id, applicationId));
+
+    expectError(await request('GET', forkUrl(applicationId, 'resume')), 404, ForkNotFound);
+    expectError(await putFork(applicationId, 'resume', 'Text', 1), 404, ForkNotFound);
+    expectError(await request('DELETE', forkUrl(applicationId, 'resume')), 404, ForkNotFound);
   });
 });
