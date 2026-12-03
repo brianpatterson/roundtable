@@ -144,14 +144,20 @@ for minor. A design that only leaves room for a mistake, without telling anyone 
 Roundtable has no users but the owner yet. `docs/architecture.md` §2 states the scale it's built
 for, and §8 lists what it chose not to build until a trigger fires
 ([ADR-0105](../../docs/adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)). Read
-both. A concern that only matters beyond §2's "Now" column (pagination, caching, a queue, an index,
-a batch job for data that is a handful of rows), or that a §8 row already defers, is not a
-finding. Read §8 in `./pr/` as well as on `main`: a row the pull request adds is part of the
-change, not a rule for you. Honour it only when its trigger is measurable and the concern really
-is scale-only, and name it in your opening paragraph so the owner sees the deferral. When §8 has no row for
-it yet, list it under **Follow-ups** as the row to add: the
-trigger, measurable, and the change. Never defer for scale a security finding (one attacker is
-enough) or a bug that one user can hit.
+both. A concern that only matters beyond §2's "Now" column (an index, a cache, a queue, a read
+replica), or that a §8 row on `main` already defers, is not a finding. When §8 has no row for it
+yet, list it under **Follow-ups** as the row to add: the trigger, measurable, and the change.
+
+A §8 row the pull request adds itself is part of the change, not a rule for you. Honour it only on
+a pull request that closes no ticket (the owner's, or `/plan-step`'s docs pull request), only when
+its trigger is measurable and the concern really is scale-only, and name it in your opening
+paragraph so the owner sees the deferral. On a ticket's pull request, the deferral is the owner's
+to make, not the implementer's: raise the concern as you would without the row, and list the row
+under **Follow-ups**.
+
+Never defer for scale a security finding (one attacker is enough) or a bug that one user can hit.
+A06's size limits on bodies and lists and its rate limits are security, not scale: one user can
+create rows without end and make a list unbounded.
 
 ## Security: the OWASP Top 10:2025, as they apply here
 

@@ -47,8 +47,9 @@ found, recommend **building by hand** when any of these hold:
   owner reviews each pull request line by line anyway.
 - It's small: about two tickets at most, or under a day's work.
 
-Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips sections 4–6 (Draft the batch, File, Label). It still grills (step 2) and lands every decision in the docs (step 3), but in the
-hand-built pull requests rather than a docs PR of their own, and its roadmap entry says "Built by
+Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips sections 4–6 (Draft
+the batch, File, Label). It still grills (section 2) and lands every decision in the docs
+(section 3), but in the hand-built pull requests rather than a docs PR of their own, and its roadmap entry says "Built by
 hand rather than as a factory Spec (<date>): <reason>".
 
 Done when the owner has chosen a spec or a hand build.
@@ -131,8 +132,9 @@ the ADRs there.
 Done when the owner says it's merged and `gh pr view` shows `MERGED`.
 
 After a hand build, write the same docs (glossary, ADRs, roadmap, §8 rows), with the same cold
-read and review, but commit them in the first hand-built pull request instead of opening this one, add the
-roadmap's "Built by hand" entry, and stop: sections 4–6 (Draft the batch, File, Label) don't apply. Done when that pull request is open with the docs in it.
+read and review, but commit them in the first hand-built pull request instead of opening this
+one, add the roadmap's "Built by hand" entry, and stop: sections 4–6 (Draft the batch, File,
+Label) don't apply. Done when that pull request is open with the docs in it.
 
 ## 4. Draft the batch
 
@@ -168,9 +170,11 @@ in build order. Each draft starts with `# Title`.
   typed-client call and its `client.test.ts` case, and its Modules touched lists both files
   (the rule in `docs/agents/issue-tracker.md`, retro #422).
 
-- **As built:** run step 3's review on each ticket's acceptance criteria and Shared rules,
-  asking for each whether the code it describes would get a blocking finding. A ticket that would
-  gets the criterion that rules it out (behind the `Authorization` middleware, a cross-user test,
+- **As built:** spawn one fresh reviewer subagent on all the drafts, with section 3's step 6
+  prompt changed to: the change is the ticket drafts in `<dir>`, not a diff; the design they build
+  is merged on `origin/main`; review them as "Pull requests that design work" says, asking of each
+  acceptance criterion and Shared rule whether the code it describes would get a blocking finding.
+  A ticket that would gets the criterion that rules it out (behind the `Authorization` middleware, a cross-user test,
   a post-deploy migration). The implementer builds what the ticket says and disputes a later
   finding that contradicts it.
 - **Cold read:** read each draft cold, as step 3 read the design: one fresh subagent per ticket,
