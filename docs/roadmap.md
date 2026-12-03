@@ -343,30 +343,42 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    each heading at every width. Prep tasks and Tags stay inline. Five tickets: `FormDialog`, then
    New application, New persona, Add round and the skill library dialog.
 3. **Text in catalogs** (factory, first; planned 2026-12-02): every user-facing string, the
-   contract's error messages included, moves into catalogs. No visible change; tests still ask for
-   the plain words. Each module owns its catalog and API errors carry catalog keys
+   contract's error messages included, moves into catalogs. No visible change but one: identity's
+   "Something went wrong" becomes the shared "Something went wrong. Please try again." Tests
+   still ask for the plain words. Each module owns its catalog and API errors carry catalog keys
    ([ADR-0102](adr/0102-each-module-owns-its-catalog.md)); dates and numbers keep the browser's
    own locale. The conventions (keys, `common`, plurals, `<Trans>`, `t` passed into plain
-   functions, enum labels as a `Record`) are `CLAUDE.md` rule 12's **Text**. First, by hand
-   (Owner paths, in the step's docs pull request): the shell assembles i18next from every
-   module's namespace, each an empty `en.ts` exported from its `index.ts` so no ticket edits the
-   assembly; the Vitest setup starts it; a test checks the catalogs; the design system's own
-   words (Snackbar's Dismiss, Chip's Remove, Comparison's Removed, Added and No differences)
-   become required props whose callers pass the English until their module's ticket; and
-   `CLAUDE.md`'s rules 6 and 12 and the reviewer's checklist make an inline string a finding.
-   Then five tickets, each in its own module's files:
-   - **Errors:** `ApiError` gains `key` (an `ErrorKey`, without the namespace) and `values`
-     (`{ max }` for a limit), from a record in `client/errors.ts` that also exports every key;
-     the web app's `errorText(error, t)` and `useErrorText()` show them, with `generic` for an
-     error with no key, and the shell's query cache uses it.
-   - **Identity, support and the shell's Not found page** (identity is an Owner path): Better
-     Auth's codes map to identity's keys, any other code to `generic`.
-   - **Personas**, with `documentKindName`, `versionName` and `versionTitle` taking personas' `t`
-     (and a hook for each) and applications' callers switched.
+   functions, enum labels as a `Record`) are `CLAUDE.md` rule 12's **Text**. First, by hand (in
+   the step's docs pull request): the shell assembles i18next from every module's namespace,
+   each an empty `en.ts` exported from its `index.ts` so no ticket edits the assembly; the
+   Vitest setup starts it; a test checks the catalogs; the design system's own words (Snackbar's
+   Dismiss, Chip's Remove, Comparison's Removed:, Added: and No differences) become required
+   props whose callers pass the English until their module's ticket; and `CLAUDE.md`'s rules 6
+   and 12 and the reviewer's checklist make an inline string a finding. Then five tickets:
+   - **Errors**, first, blocking the other four: `ApiError` gains a required `key`, an
+     `ErrorKey` written without the namespace (ADR-0102's `errors.skillNameTaken.archived` is
+     `'skillNameTaken.archived'` in the `errors` namespace), and `values` (`{ max }` for a
+     limit, `{}` otherwise). `client/errors.ts` holds a record keyed by error tag
+     (`SkillNameTaken` and `PersonaNameTaken` with two keys each, archived or not), from which
+     `toApiError` and the exported list of every key are built; a schema error gets
+     `invalidInput` and anything else, Unauthorized included, `generic`. In the web app,
+     `errorText(error, t)` and `useErrorText()` show them (any `Error` that isn't an `ApiError`
+     shows `generic`), a test beside them checks every key is in the catalog, and the shell's
+     query cache uses `errorText`.
+   - **Identity, support and the shell's Not found page** (identity is an Owner path): identity
+     maps Better Auth's `INVALID_EMAIL_OR_PASSWORD`, `EMAIL_NOT_VERIFIED`,
+     `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`, `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_LONG`,
+     `INVALID_EMAIL` and `INVALID_TOKEN` to its own keys, each with today's English, and any
+     other code to `generic`.
+   - **Personas**: `documentKindName`, `versionName` and `versionTitle` take personas' `t` (with
+     a hook for each), plus a mid-sentence form of each kind's name, and it switches their
+     callers in applications.
    - **Applications' pages**, after personas.
    - **Applications' Rounds**, prep and tags, after its pages: they share its catalog.
 
-   Each moves its module's text and switches its `error.message`s to `errorText`.
+   Each moves its module's text and switches its `error.message`s to `errorText`, in its own
+   module's files, apart from three named above: Errors edits the shell's query cache, the
+   identity ticket the shell's Not found page and catalog, and Personas applications' callers.
 
 4. **Theme and Mode** (factory, after step 2): a nullable Theme column on the user, returned with
    the session and set only by identity's `PUT /api/me/theme`
@@ -383,7 +395,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    Owner path).
 5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
    prototype); Fantasy's heraldic palette, a serif for headings, its framed placeholders and its
-   labels (Adventure Log, Quest, Trial, Training). Fantasy becomes the default here, not before,
+   labels (Adventure Log, Quest, Trial, Training), a Fantasy sibling of each module's catalog
+   that overrides only the keys naming those nouns. The `errors` namespace gets none: error
+   messages stay plain (ADR-0100), even those that name a Round or an Application. Fantasy becomes the default here, not before,
    so the browser tests' `signUp` first sets each test account's Theme to Corporate through the
    same endpoint the account menu uses (an Owner path, `e2e/support.ts`); only the Fantasy
    screenshot and axe runs leave it. Fantasy joins the available Themes, which shows the Theme choice in

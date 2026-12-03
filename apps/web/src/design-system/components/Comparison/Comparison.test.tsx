@@ -6,7 +6,7 @@ import { Comparison } from './Comparison';
 const asWritten = { normalizer: getDefaultNormalizer({ trim: false, collapseWhitespace: false }) };
 
 // The words it shows by itself come from its caller's catalog (ADR-0102).
-const labels = { removed: 'Removed', added: 'Added', noDifferences: 'No differences' };
+const labels = { removed: 'Removed:', added: 'Added:', noDifferences: 'No differences' };
 
 const renderComparison = (before: string, after: string) =>
   render(
@@ -70,6 +70,30 @@ describe('Comparison', () => {
 
     expect(container.textContent).toContain('Removed: Analyst');
     expect(container.textContent).toContain('Added: Engineer');
+  });
+
+  it('has no words of its own: they come from labels', () => {
+    const own = { removed: 'Gone:', added: 'New:', noDifferences: 'Same' };
+
+    const { container, rerender } = render(
+      <Comparison
+        before={{ label: 'Resume v1', text: 'Analyst' }}
+        after={{ label: 'Resume v2', text: 'Engineer' }}
+        labels={own}
+      />,
+    );
+
+    expect(rowsOf(container)).toEqual([['Gone: Analyst', 'New: Engineer']]);
+
+    rerender(
+      <Comparison
+        before={{ label: 'Resume v1', text: 'Ada' }}
+        after={{ label: 'Resume v2', text: 'Ada' }}
+        labels={own}
+      />,
+    );
+
+    expect(container.textContent).toBe('Same');
   });
 
   it('puts each line of before beside the line of after it lines up with, before first', () => {

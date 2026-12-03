@@ -77,6 +77,19 @@ describe('Snackbar', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('names its close button with the caller’s dismissLabel, having no words of its own', async () => {
+    render(
+      <SnackbarProvider dismissLabel="Close">
+        <Example />
+      </SnackbarProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const snackbar = await findSnackbar();
+
+    expect(within(snackbar).getByRole('button', { name: 'Close', ...hidden })).toBeDefined();
+    expect(within(snackbar).queryByRole('button', { name: 'Dismiss', ...hidden })).toBeNull();
+  });
+
   it('disappears on its own after six seconds, not before', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderExample();

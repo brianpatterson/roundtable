@@ -25,6 +25,12 @@ describe('Chip', () => {
     expect(onRemove).toHaveBeenCalledOnce();
   });
 
+  it('has no name of its own for the remove button', () => {
+    render(<Chip label="SQL" onRemove={() => {}} removeLabel="Delete tag SQL" />);
+
+    expect(screen.getByRole('button', { name: 'Delete tag SQL' })).toBeDefined();
+  });
+
   it('ignores clicks on the remove button while disabled', async () => {
     const onRemove = vi.fn();
 

@@ -74,7 +74,9 @@ current state as a whole.
   requests also when a ready review has minor findings, so Auto-fix fixes them, numbered and up to
   three in a row ([ADR-0104](../adr/0104-auto-fix-up-to-three-minor-passes.md)). The reviewer's
   severities (blocking, minor, nit) and its rule for pull requests that design work are in
-  `reviewer.md` ([ADR-0101](../adr/0101-review-findings-get-fixed.md)), with the scale it reviews
+  `reviewer.md` ([ADR-0101](../adr/0101-review-findings-get-fixed.md)), its check that the web
+  app's text comes from catalogs ([ADR-0100](../adr/0100-ui-text-in-message-catalogs.md),
+  [ADR-0102](../adr/0102-each-module-owns-its-catalog.md)), with the scale it reviews
   at: `docs/architecture.md` §2 and §8
   ([ADR-0105](../adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)).
   `/plan-step` runs the same prompt on a docs branch before its pull request opens, after a cold

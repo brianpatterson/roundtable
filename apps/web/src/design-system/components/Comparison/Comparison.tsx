@@ -19,9 +19,9 @@ export interface ComparisonSide {
  * of its own (ADR-0102).
  */
 export interface ComparisonLabels {
-  /** Announced before removed text ("Removed"). */
+  /** Announced before removed text, punctuation included ("Removed:"). */
   readonly removed: string;
-  /** Announced before added text ("Added"). */
+  /** Announced before added text, punctuation included ("Added:"). */
   readonly added: string;
   /** Shown instead of the texts when they're the same ("No differences"). */
   readonly noDifferences: string;
@@ -150,7 +150,7 @@ function Marked({
   if (change === 'removed') {
     return (
       <>
-        <span className={styles.visuallyHidden}>{labels.removed}: </span>
+        <span className={styles.visuallyHidden}>{labels.removed} </span>
         <del>{text}</del>
       </>
     );
@@ -158,7 +158,7 @@ function Marked({
 
   return (
     <>
-      <span className={styles.visuallyHidden}>{labels.added}: </span>
+      <span className={styles.visuallyHidden}>{labels.added} </span>
       <ins>{text}</ins>
     </>
   );

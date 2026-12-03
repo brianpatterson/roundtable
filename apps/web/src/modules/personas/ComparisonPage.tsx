@@ -104,7 +104,7 @@ function VersionsComparison({
       <Comparison
         before={{ label: versionName(before), text: before.text }}
         after={{ label: versionName(after), text: after.text }}
-        labels={{ removed: 'Removed', added: 'Added', noDifferences: 'No differences' }}
+        labels={{ removed: 'Removed:', added: 'Added:', noDifferences: 'No differences' }}
       />
     </section>
   );
@@ -197,7 +197,7 @@ function DraftComparison({
       <Comparison
         before={{ label: versionName(version), text: version.text }}
         after={{ label: 'Draft', text: draft.text }}
-        labels={{ removed: 'Removed', added: 'Added', noDifferences: 'No differences' }}
+        labels={{ removed: 'Removed:', added: 'Added:', noDifferences: 'No differences' }}
       />
     </section>
   );

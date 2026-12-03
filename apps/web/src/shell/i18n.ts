@@ -13,11 +13,14 @@ export const resources = {
   en: { applications, errors, identity, personas, shell, support },
 } as const;
 
-// Every `t` names its namespace (`useTranslation('personas')`); there is no default one, so a key
-// can't be read from another module's catalog by accident. Keys are checked at compile time.
+// Every `t` names its namespace (`useTranslation('personas')`): there is no default one, and no
+// `ns:key` prefix, so a `t` reads only the namespace it was made for. Which namespace a module may
+// name (its own, and `errors` through `errorText`) is CLAUDE.md's rule 12, checked in review. Keys
+// are checked at compile time.
 declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: false;
+    nsSeparator: false;
     resources: (typeof resources)['en'];
   }
 }
@@ -30,6 +33,7 @@ void i18next.use(initReactI18next).init({
   fallbackLng: 'en',
   ns: Object.keys(resources.en),
   defaultNS: false,
+  nsSeparator: false,
   resources,
   // React escapes what it renders already.
   interpolation: { escapeValue: false },
