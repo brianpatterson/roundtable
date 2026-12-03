@@ -15,12 +15,12 @@ user signs in (email and password, GitHub, or Google) and only ever sees their o
 
 ## 2. Requirements and scale assumptions
 
-| Dimension      | Now                                                                  | Planned                      |
-| -------------- | -------------------------------------------------------------------- | ---------------------------- |
-| Users          | multi-user with auth ([ADR-0011](adr/0011-authentication.md))        | ~12, possibly ~1,000s        |
-| Rows per user  | hundreds                                                             | low thousands                |
-| Read/write mix | read-heavy (list view), occasional writes                            | same                         |
-| Availability   | single VPS, ~99.5–99.9% ([ADR-0012](adr/0012-hosting-single-vps.md)) | same until users demand more |
+| Dimension      | Now                                                                                       | Planned                      |
+| -------------- | ----------------------------------------------------------------------------------------- | ---------------------------- |
+| Users          | multi-user with auth ([ADR-0011](adr/0011-authentication.md)); no users but the owner yet | ~12, possibly ~1,000s        |
+| Rows per user  | hundreds                                                                                  | low thousands                |
+| Read/write mix | read-heavy (list view), occasional writes                                                 | same                         |
+| Availability   | single VPS, ~99.5–99.9% ([ADR-0012](adr/0012-hosting-single-vps.md))                      | same until users demand more |
 
 **Back-of-envelope estimate at the high end.** 5,000 users × 2,000 applications = 10M rows ×
 ~300 bytes ≈ 3 GB including indexes. Peak traffic is perhaps 5,000 users × 50 requests/day ≈
@@ -1152,6 +1152,12 @@ flowchart LR
 ```
 
 ## 8. Known limits and what changes at scale
+
+What Roundtable chose not to build until it's needed. Each row names a trigger someone can
+measure and the change it calls for. A design that skips something for scale adds its row here,
+and the reviewer doesn't raise what a row defers
+([ADR-0105](adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)). When a trigger
+fires, the change becomes a roadmap step.
 
 | Trigger                                                           | Change                                                                                                                                                                                                                                                                                              |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

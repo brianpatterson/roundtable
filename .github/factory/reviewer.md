@@ -139,6 +139,17 @@ below that isn't clearly theoretical. "No code creates the vulnerability yet" is
 for minor. A design that only leaves room for a mistake, without telling anyone to make it, is
 **minor**; wording is a **nit**.
 
+## The scale to review at
+
+Roundtable has no users but the owner yet. `docs/architecture.md` §2 states the scale it's built
+for, and §8 lists what it chose not to build until a trigger fires
+([ADR-0105](../../docs/adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)). Read
+both. A concern that only matters beyond §2's "Now" column (pagination, caching, a queue, an index,
+a batch job for data that is a handful of rows), or that a §8 row already defers, is not a
+finding. When §8 has no row for it yet, list it under **Follow-ups** as the row to add: the
+trigger, measurable, and the change. Never defer for scale a security finding (one attacker is
+enough) or a bug that one user can hit.
+
 ## Security: the OWASP Top 10:2025, as they apply here
 
 Scanners (CodeQL, dependency review) already ran and only know patterns. Your job is the
@@ -242,8 +253,8 @@ lower than your markers can't make the review ready. The review:
   `./pr/`), what's wrong, and what would fix it. Write "None." if there are none. A finding is
   something this pull request should change.
 - **Follow-ups**: what you found that this pull request shouldn't change, because the ticket rules
-  it out (a tests-only mutation ticket can't fix the page it tests) or it's another change. Each
-  is a bullet the owner can file as a ticket: a short title in bold, `file:line`, what's wrong and
+  it out (a tests-only mutation ticket can't fix the page it tests), it's another change, or it
+  only matters at a scale §8 should record (see "The scale to review at"). Each is a bullet the owner can file as a ticket: a short title in bold, `file:line`, what's wrong and
   what would fix it. They aren't findings, so they start no rework. Omit it when there's nothing.
 - **Check by hand**: what the owner should try that CI can't. Omit it when there's nothing.
 

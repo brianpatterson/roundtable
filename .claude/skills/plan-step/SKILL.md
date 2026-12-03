@@ -63,6 +63,21 @@ stands in for `CONTEXT.md` (`docs/agents/domain.md`); update it the moment a ter
 _(planned)_ on it. Watch for a step that promises something a later step builds (the Agenda's prep progress
 before Prep existed): settle where it moves.
 
+Build for the scale in `docs/architecture.md` §2, not for one Roundtable doesn't have. When the
+owner decides to skip something until it's needed (pagination, a cache, a queue), draft its row for
+§8, "Known limits and what changes at scale": a trigger someone can measure, and the change. Step 3
+commits it, and the reviewer then doesn't raise it (ADR-0105). A row without a measurable trigger
+defers forever, so ask for one.
+
+Ask the questions a low-context implementer would get wrong, because they're what the reviewer
+grades minor and the factory builds wrong anyway:
+
+- Does every term mean one thing in every step? A name that changes meaning between releases
+  (`theme` holding a Mode in one step and a Theme in the next, #445) is read by an implementer
+  that sees only one of them.
+- Does every rule two tickets share have exactly one home?
+- Is every value that crosses a ticket boundary given its exact shape?
+
 Done when the owner confirms you share the design, including how it splits into tickets and which
 decisions get an ADR (the domain-modeling skill's three tests).
 
@@ -78,19 +93,46 @@ the ADRs there.
    open PR's (`gh pr list` with their files). Other PRs land ADRs while you grill. Use
    `docs/adr/template.md` and add the row to `docs/adr/README.md`.
 3. Update `docs/roadmap.md` where the design moved scope between steps.
-4. Review the design as if it were built, before the reviewer does: the test in "Pull requests
-   that design work" in `.github/factory/reviewer.md` (ADR-0101), against its checklist and
-   OWASP list. For each endpoint, table, flow and secret the design names, ask whether a ticket
-   built exactly that would get a blocking finding. Fix the design where it would, and bring the
-   owner any fix that changes a decision they confirmed in step 2. The reviewer blocks the docs PR
-   on these anyway; finding them here saves a round.
-5. `pnpm check:adrs` and Prettier on the changed files, then commit, push and open the PR with
+4. Add step 2's §8 rows to `docs/architecture.md`, and commit the docs so far: the next two
+   agents read the branch.
+5. **Read it cold** (ADR-0105). You know what each sentence meant, so you can't see where a
+   reader without this session would guess. Spawn a fresh subagent (not a fork) and give it only
+   the branch, the roadmap step's name, and this task, never the grilling, your summary, or what
+   you think is unclear: an agent handed your reading tends to confirm it.
+
+   > You're the factory's implementer: read `.github/factory/implementer.md` for your role and its
+   > "First: is the ticket ready?" test. You'll build roadmap step `<step>` of `docs/roadmap.md`
+   > from what this branch says (`git diff origin/main...HEAD` is the new design; read the docs in
+   > full, and the code they touch). Don't build anything. For each piece of the step, say which
+   > modules, files, endpoints, tables, routes and tests you'd write. Then list every place you had
+   > to guess, chose between two readings, found two docs that disagree, or met a term the
+   > glossary doesn't define, each with the file and line, the readings, and which you'd pick.
+
+   Every guess is an ambiguity: fix it in the docs so the guess becomes the only reading. Where
+   the fix changes a decision the owner confirmed in step 2, bring it to them first. Show the
+   owner the guesses and what you changed.
+6. **Review it before the reviewer does.** Spawn a fresh subagent, a new one each round so it
+   isn't anchored on the last:
+
+   > Follow `.github/factory/reviewer.md`, read from `origin/main`, as your instructions, on this
+   > branch's change instead of a pull request. The change is `git diff origin/main...HEAD`, its
+   > files are in the working tree, and its description is: `<the PR's What and why>`. There's no
+   > `./pr/`, `./rework/`, screenshot folder or CI run; skip those parts. Return the review's
+   > Markdown.
+
+   Its "Pull requests that design work" rule (ADR-0101) reviews the design as if built. Bring the
+   owner each blocking and minor finding with your recommendation: **fix** it, **defer** it (a §8
+   row, for what only matters at scale), or **decline** it (the review is wrong; say why). Apply
+   their choices, then review again, for up to three rounds, until it raises nothing blocking or
+   minor. What's left after the third goes in the PR description under **Known findings**, with
+   why. The reviewer blocks the docs PR on these anyway; finding them here saves a round.
+7. `pnpm check:adrs` and Prettier on the changed files, then commit, push and open the PR with
    the repo's template.
 
 Done when the owner says it's merged and `gh pr view` shows `MERGED`.
 
-After a hand build, write the same docs (glossary, ADRs, roadmap), with the same as-built
-review, but commit them in the first hand-built pull request instead of opening this one, add the
+After a hand build, write the same docs (glossary, ADRs, roadmap, §8 rows), with the same cold
+read and review, but commit them in the first hand-built pull request instead of opening this one, add the
 roadmap's "Built by hand" entry, and stop: steps 4–6 don't apply. Done when that pull request is open with the docs in it.
 
 ## 4. Draft the batch
@@ -127,10 +169,15 @@ in build order. Each draft starts with `# Title`.
   typed-client call and its `client.test.ts` case, and its Modules touched lists both files
   (the rule in `docs/agents/issue-tracker.md`, retro #422).
 
-- **As built:** run step 3's as-built review on each ticket's acceptance criteria and Shared
-  rules. A ticket that would build a blocking finding gets the criterion that rules it out
-  (behind the `Authorization` middleware, a cross-user test, a post-deploy migration). The
-  implementer builds what the ticket says and disputes a later finding that contradicts it.
+- **As built:** run step 3's review on each ticket's acceptance criteria and Shared rules,
+  asking for each whether the code it describes would get a blocking finding. A ticket that would
+  gets the criterion that rules it out (behind the `Authorization` middleware, a cross-user test,
+  a post-deploy migration). The implementer builds what the ticket says and disputes a later
+  finding that contradicts it.
+- **Cold read:** run step 3's cold read again on the drafts, one fresh subagent per ticket, given
+  the ticket's draft (with `{{NN}}` for its blockers' drafts, which it may read) in place of the
+  roadmap step. A ticket is all the implementer gets, so a guess here is a guess in the build:
+  fix the draft.
 
 Run `scripts/file-batch.sh --dry-run <dir>`. Show the owner its output and the draft paths, with a
 short summary of each ticket's acceptance criteria. Done when they approve the drafts.
