@@ -113,6 +113,17 @@ async function leaveStray(applicationId: string, strayPersonaId: string) {
   return stray;
 }
 
+/** How many inserts into `document_forks` wait on another transaction's lock. */
+async function waitingInserts() {
+  const { rows } = await t.db.$client.query<{ waiting: number }>(
+    `select count(*)::int as waiting from pg_stat_activity
+     where datname = current_database() and wait_event_type = 'Lock'
+       and query ilike 'insert into "document_forks"%'`,
+  );
+
+  return rows[0]?.waiting;
+}
+
 const expectForkNotFound = (res: Awaited<ReturnType<typeof request>>) => {
   expect(res.statusCode).toBe(404);
   expect(() => Schema.decodeUnknownSync(ForkNotFound)(res.json())).not.toThrow();
@@ -223,17 +234,7 @@ describe('a stray', () => {
 
       tailoring = request('POST', forkUrl(applicationId, 'resume'));
 
-      await expect
-        .poll(async () => {
-          const { rows } = await t.db.$client.query<{ waiting: number }>(
-            `select count(*)::int as waiting from pg_stat_activity
-             where datname = current_database() and wait_event_type = 'Lock'
-               and query ilike 'insert into "document_forks"%'`,
-          );
-
-          return rows[0]?.waiting;
-        })
-        .toBe(1);
+      await expect.poll(waitingInserts).toBe(1);
     });
 
     expect((await tailoring)?.statusCode).toBe(201);
@@ -251,6 +252,50 @@ describe('a stray', () => {
 
     expect((await request('POST', forkUrl(applicationId, 'resume'))).statusCode).toBe(409);
     expect(await storedForks(applicationId)).toEqual([expect.objectContaining({ id: stray?.id })]);
+  });
+});
+
+describe('two tailorings of one Persona at once', () => {
+  it('both answer the Fork the first commits, while the other waits on it', async () => {
+    const personaId = await personaWithResume('Backend');
+    const applicationId = await createApplication(personaId);
+
+    const source = await request(
+      'POST',
+      `/api/personas/${personaId}/documents/resume/versions`,
+      {},
+    );
+
+    let tailoring: ReturnType<typeof request> | undefined;
+
+    // The first tailoring inserts its Fork and commits only once the second waits on its row.
+    const first = await t.db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(documentForks)
+        .values({
+          applicationId,
+          personaId,
+          versionId: source.json<{ id: string }>().id,
+          kind: 'resume',
+          text: "Backend's resume",
+          revision: 1,
+        })
+        .returning();
+
+      tailoring = request('POST', forkUrl(applicationId, 'resume'));
+
+      await expect.poll(waitingInserts).toBe(1);
+
+      return inserted;
+    });
+
+    const res = await tailoring;
+
+    expect(res?.statusCode).toBe(201);
+    expect(res?.json()).toMatchObject({ id: first?.id });
+    expect(await storedForks(applicationId)).toEqual([
+      expect.objectContaining({ id: first?.id, personaId }),
+    ]);
   });
 });
 

@@ -186,6 +186,7 @@ export const freezeDraft = (
       .returning(versionColumns)
       .pipe(Effect.orDie);
 
+    // Stryker disable next-line StringLiteral: an insert with returning always returns its row, so the message is never used
     if (!created) return yield* Effect.die(new Error('insert returned no row'));
 
     return created;
@@ -731,6 +732,7 @@ export class Documents extends Context.Service<
           personaId: string,
           applicationId: string,
         ) {
+          // Stryker disable ObjectLiteral: only whether a row comes back is read, and selecting no columns still returns the row
           const [fork] = yield* db
             .select({ id: documentForks.id })
             .from(documentForks)
@@ -745,6 +747,7 @@ export class Documents extends Context.Service<
             .limit(1)
             .pipe(Effect.orDie);
 
+          // Stryker restore ObjectLiteral
           return fork !== undefined;
         }),
 
