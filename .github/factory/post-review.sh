@@ -30,7 +30,7 @@
 # The reviewer doesn't choose the verdict (ADR-0053): any blocking finding means changes. It counts
 # its blocking findings, and this script also counts the findings the review marks **blocking**
 # (`1. **blocking**:`) and takes the larger, so a miscount can't turn a blocker into "ready".
-# The minor findings (`1. **minor**:`) are counted for Rework's one minor pass (ADR-0053). Nits
+# The minor findings (`1. **minor**`, marked `(no ticket)` or not) are counted for Rework's one minor pass (ADR-0053). Nits
 # (`1. **nit**:`) are optional and never counted (ADR-0101).
 #
 # The caller has already passed RESULT through guard-secrets.sh.

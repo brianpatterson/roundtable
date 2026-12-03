@@ -46,7 +46,7 @@ marked, it files nothing. The marked findings stay in the pull request's review.
 - Fewer follow-up tickets, each more likely to be labeled `ready`. A marked finding left at merge
   is dropped unless the owner files it from the review themselves.
 - The mark comes after `**minor**`, so `post-review.sh` and the Conductor's `MINOR_FINDING`, which
-  match the severity's prefix, count it as minor unchanged. `test-post-review.sh` and
-  `test-file-review-follow-up.sh` pin both.
+  match the severity's prefix, count it as minor unchanged. `test-post-review.sh` and the
+  Conductor's `evidence.test.ts` pin that, and `test-file-review-follow-up.sh` pins the filing.
 - If a closed `review-follow-up` issue turns out to be one the reviewer should have marked, or a
   marked one later causes a bug, the remedy is the criteria in `reviewer.md`.

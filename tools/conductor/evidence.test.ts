@@ -311,6 +311,7 @@ describe('marker comments', () => {
           '### Factory review: ✅ Ready for you',
           '1. **minor**: a',
           '- **minor**: b',
+          '2. **minor** (no ticket): c',
           '<sub>Commit 1234567, reviewed by the factory.</sub>',
         ],
         9,
@@ -320,7 +321,8 @@ describe('marker comments', () => {
     assert.equal(ready?.kind, 'review');
     assert.equal(ready?.verdict, 'ready');
     assert.equal(ready?.commit, '1234567');
-    assert.equal(ready?.minorFindings, 2);
+    // A (no ticket) mark still counts: it's fixed before the merge like any (ADR-0106).
+    assert.equal(ready?.minorFindings, 3);
     assert.equal(ready?.updated, minutes(9));
 
     const [changes] = read(
