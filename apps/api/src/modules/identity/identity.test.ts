@@ -5,6 +5,20 @@ import { env, linkPath, setupTestApp, signUp, signUpUnverified, takeEmail } from
 /** As it arrives on the wire (dates as strings). */
 type ApplicationJson = typeof Application.Encoded;
 
+/** Better Auth's answer to a sign-up, as it arrives on the wire. */
+interface SignUpJson {
+  token: string | null;
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    image: string | null;
+    emailVerified: boolean;
+    createdAt: string;
+    updatedAt: string;
+  };
+}
+
 const t = setupTestApp();
 
 beforeAll(() => t.migrate());
@@ -156,6 +170,41 @@ describe('email verification', () => {
     expect(res.statusCode).toBe(302);
     expect(res.headers.location).toBe('/');
     expect(res.cookies.some((c) => c.name.endsWith('session_token') && c.httpOnly)).toBe(true);
+  });
+
+  // Account enumeration: only `requireEmailVerification` makes Better Auth answer a duplicate
+  // sign-up like a new one, instead of with USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL. This pins it.
+  it('answers a sign-up with a taken email like a new one, and emails no one', async () => {
+    const signUpAs = (email: string) =>
+      t.inject({
+        method: 'POST',
+        url: '/api/auth/sign-up/email',
+        headers: { origin: env.BETTER_AUTH_URL },
+        payload: { email, password: 'another horse battery', name: 'Someone Else' },
+      });
+
+    const { email } = await signUpUnverified(t);
+    await takeEmail(t, email, 'Confirm your email');
+
+    const duplicate = await signUpAs(email);
+    const fresh = await signUpAs(`user-${crypto.randomUUID()}@example.com`);
+    const freshBody = fresh.json<SignUpJson>();
+
+    expect(duplicate.statusCode).toBe(fresh.statusCode);
+    // The same fields and values, except those that differ for any two sign-ups.
+    expect(duplicate.json()).toEqual({
+      ...freshBody,
+      user: {
+        ...freshBody.user,
+        id: expect.any(String),
+        email,
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+      },
+    });
+    expect(duplicate.cookies.map((c) => c.name)).toEqual(fresh.cookies.map((c) => c.name));
+    await t.settled();
+    expect(t.sentEmails.filter((e) => e.to === email)).toEqual([]);
   });
 
   it('redirects with an error for a bad link', async () => {
