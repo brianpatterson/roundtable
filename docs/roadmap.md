@@ -370,9 +370,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    so the browser tests' `signUp` first sets each test account's Theme to Corporate through the
    same endpoint the account menu uses (an Owner path, `e2e/support.ts`); only the Fantasy
    screenshot and axe runs leave it. Fantasy joins the available Themes, which shows the Theme choice in
-   the account menu, and the problem report's diagnostics gain the Theme beside the Mode, as `theme`. The one report
-   stored before step 4, whose `theme` holds a Mode, then no longer decodes and loses its
-   diagnostics; the owner accepted that (2026-12-02).
+   the account menu, and the problem report's diagnostics gain the Theme beside the Mode, as `look`, the name the Theme's
+   cache already uses. Not `theme`: every report stored before step 4 deploys holds a Mode there,
+   and reusing the name would make all of them fail to decode and lose their diagnostics.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots. A Theme choice joins a first-run flow when one is built.
 
