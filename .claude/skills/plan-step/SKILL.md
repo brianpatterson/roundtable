@@ -9,20 +9,20 @@ disable-model-invocation: true
 Takes one step of `docs/roadmap.md` (or a feature the owner names) to a filed **batch**: a spec
 issue whose tickets the factory builds once the owner labels them `ready`. From there the factory
 runs on its own: dispatcher, build, review, deploy, and, when the last ticket closes, the batch
-retrospective and architecture review. A step the factory can't build well (step 1a) ends instead
+retrospective and architecture review. A step the factory can't build well (section 1a) ends instead
 at a hand build: grilled, with its decisions landed in the owner's hand-built pull requests.
 
-The owner gates four moments: the size (step 1a), the design (step 2), the docs PR's merge
-(step 3, a spec only), and the drafts (step 4). At each, stop and wait for their word. Labeling
-`ready` (step 6) is theirs too.
+The owner gates four moments: the size (section 1a), the design (section 2), the docs PR's merge
+(section 3, a spec only), and the drafts (section 4). At each, stop and wait for their word. Labeling
+`ready` (section 6) is theirs too.
 
 The retrospective opens a `retro` issue when a batch's last ticket closes, usually long after this
-session. Given a retro issue (`/plan-step 265`), go straight to step 7.
+session. Given a retro issue (`/plan-step 265`), go straight to section 7.
 
 ## 0. Apply an open retro first
 
 `gh issue list --label retro --state open`. A retro's fixes change the factory that will build the
-next batch, so they land first: tell the owner which retro is open and run step 7 on it before
+next batch, so they land first: tell the owner which retro is open and run section 7 on it before
 grounding, unless they say to leave it.
 
 ## 1. Ground
@@ -48,9 +48,9 @@ found, recommend **building by hand** when any of these hold:
 - It's small: about two tickets at most, or under a day's work.
 
 Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips
-steps 4–6. It still grills (step 2) and lands every decision in the docs (step 3), but in the
-hand-built pull requests rather than a docs PR of their own, and its roadmap entry says "Built by
-hand rather than as a factory Spec (<date>): <reason>".
+sections 4–6 (Draft the batch, File, Label). It still grills (section 2) and lands every decision
+in the docs (section 3), but in the hand-built pull requests rather than a docs PR of their own,
+and its roadmap entry says "Built by hand rather than as a factory Spec (<date>): <reason>".
 
 Done when the owner has chosen a spec or a hand build.
 
@@ -62,6 +62,21 @@ questions, each with your recommendation, until the frontier is empty. The conte
 stands in for `CONTEXT.md` (`docs/agents/domain.md`); update it the moment a term settles, keeping
 _(planned)_ on it. Watch for a step that promises something a later step builds (the Agenda's prep progress
 before Prep existed): settle where it moves.
+
+Build for the scale in `docs/architecture.md` §2, not for one Roundtable doesn't have. When the
+owner decides to skip something until it's needed (pagination, a cache, a queue), draft its row for
+§8, "Known limits and what changes at scale": a trigger someone can measure, and the change. Section 3
+commits it, and the reviewer then doesn't raise it (ADR-0105). A row without a measurable trigger
+defers forever, so ask for one.
+
+Ask the questions a low-context implementer would get wrong, because they're what the reviewer
+grades minor and the factory builds wrong anyway:
+
+- Does every term mean one thing in every step? A name that changes meaning between releases
+  (`theme` holding a Mode in one step and a Theme in the next, #445) is read by an implementer
+  that sees only one of them.
+- Does every rule two tickets share have exactly one home?
+- Is every value that crosses a ticket boundary given its exact shape?
 
 Done when the owner confirms you share the design, including how it splits into tickets and which
 decisions get an ADR (the domain-modeling skill's three tests).
@@ -78,20 +93,49 @@ the ADRs there.
    open PR's (`gh pr list` with their files). Other PRs land ADRs while you grill. Use
    `docs/adr/template.md` and add the row to `docs/adr/README.md`.
 3. Update `docs/roadmap.md` where the design moved scope between steps.
-4. Review the design as if it were built, before the reviewer does: the test in "Pull requests
-   that design work" in `.github/factory/reviewer.md` (ADR-0101), against its checklist and
-   OWASP list. For each endpoint, table, flow and secret the design names, ask whether a ticket
-   built exactly that would get a blocking finding. Fix the design where it would, and bring the
-   owner any fix that changes a decision they confirmed in step 2. The reviewer blocks the docs PR
-   on these anyway; finding them here saves a round.
-5. `pnpm check:adrs` and Prettier on the changed files, then commit, push and open the PR with
+4. Add section 2's §8 rows to `docs/architecture.md`, and commit the docs so far: the next two
+   agents read the branch.
+5. **Read it cold** (ADR-0105). You know what each sentence meant, so you can't see where a
+   reader without this session would guess. Spawn a fresh subagent (not a fork) and give it only
+   the branch, the roadmap step's name, and this task, never the grilling, your summary, or what
+   you think is unclear: an agent handed your reading tends to confirm it.
+
+   > You're the factory's implementer: read `.github/factory/implementer.md` for your role and its
+   > "First: is the ticket ready?" test. You'll build roadmap step `<step>` of `docs/roadmap.md`
+   > from what this branch says (`git diff origin/main...HEAD` is the new design; read the docs in
+   > full, and the code they touch). Don't build anything. For each piece of the step, say which
+   > modules, files, endpoints, tables, routes and tests you'd write. Then list every place you had
+   > to guess, chose between two readings, found two docs that disagree, or met a term the
+   > glossary doesn't define, each with the file and line, the readings, and which you'd pick.
+
+   Every guess is an ambiguity: fix it in the docs so the guess becomes the only reading. Where
+   the fix changes a decision the owner confirmed in section 2, bring it to them first. Show the
+   owner the guesses and what you changed.
+6. **Review it before the reviewer does.** Spawn a fresh subagent, a new one each round so it
+   isn't anchored on the last:
+
+   > Follow `.github/factory/reviewer.md`, read from `origin/main`, as your instructions, on this
+   > branch's change instead of a pull request. The change is `git diff origin/main...HEAD`, its
+   > files are in the working tree, and its description is: `<the PR's What and why>`. There's no
+   > `./pr/`, `./rework/`, screenshot folder or CI run; skip those parts. The pull request will be
+   > the owner's, so §8 rows this branch adds count as "The scale to review at" says for one the
+   > owner opened. Return the review's Markdown.
+
+   Its "Pull requests that design work" rule (ADR-0101) reviews the design as if built. Bring the
+   owner each blocking and minor finding with your recommendation: **fix** it, **defer** it (a §8
+   row, for what only matters at scale), or **decline** it (the review is wrong; say why). Apply
+   their choices, then review again, for up to three rounds, until it raises nothing blocking or
+   minor. What's left after the third goes in the PR description under **Known findings**, with
+   why. The reviewer blocks the docs PR on these anyway; finding them here saves a round.
+7. `pnpm check:adrs` and Prettier on the changed files, then commit, push and open the PR with
    the repo's template.
 
 Done when the owner says it's merged and `gh pr view` shows `MERGED`.
 
-After a hand build, write the same docs (glossary, ADRs, roadmap), with the same as-built
-review, but commit them in the first hand-built pull request instead of opening this one, add the
-roadmap's "Built by hand" entry, and stop: steps 4–6 don't apply. Done when that pull request is open with the docs in it.
+After a hand build, write the same docs (glossary, ADRs, roadmap, §8 rows), with the same cold
+read and review, but commit them in the first hand-built pull request instead of opening this
+one, add the roadmap's "Built by hand" entry, and stop: sections 4–6 (Draft the batch, File,
+Label) don't apply. Done when that pull request is open with the docs in it.
 
 ## 4. Draft the batch
 
@@ -127,10 +171,25 @@ in build order. Each draft starts with `# Title`.
   typed-client call and its `client.test.ts` case, and its Modules touched lists both files
   (the rule in `docs/agents/issue-tracker.md`, retro #422).
 
-- **As built:** run step 3's as-built review on each ticket's acceptance criteria and Shared
-  rules. A ticket that would build a blocking finding gets the criterion that rules it out
-  (behind the `Authorization` middleware, a cross-user test, a post-deploy migration). The
-  implementer builds what the ticket says and disputes a later finding that contradicts it.
+- **As built:** spawn one fresh reviewer subagent on all the drafts, with item 6 of section 3's
+  prompt changed to: the change is the ticket drafts in `<dir>`, not a diff; the design they build
+  is merged on `origin/main`; review them as "Pull requests that design work" says, asking of each
+  acceptance criterion and Shared rule whether the code it describes would get a blocking finding.
+  A ticket that would gets the criterion that rules it out (behind the `Authorization` middleware, a cross-user test,
+  a post-deploy migration). The implementer builds what the ticket says and disputes a later
+  finding that contradicts it.
+- **Cold read:** read each draft cold, as section 3 read the design: one fresh subagent per ticket,
+  given only this task, never what the ticket means:
+
+  > You're the factory's implementer: read `.github/factory/implementer.md` for your role and its
+  > "First: is the ticket ready?" test. Your ticket is `<dir>/<NN-slug>.md`; `{{NN}}` in it names
+  > another draft in `<dir>`, which you may read. The design it builds on is merged: read the docs
+  > on `origin/main` and the code they touch. Don't build anything. Say which modules, files,
+  > endpoints, tables, routes and tests you'd write. Then list every place you had to guess, chose
+  > between two readings, or found the ticket and the docs disagree, each with the line, the
+  > readings, and which you'd pick.
+
+  A ticket is all the implementer gets, so a guess here is a guess in the build: fix the draft.
 
 Run `scripts/file-batch.sh --dry-run <dir>`. Show the owner its output and the draft paths, with a
 short summary of each ticket's acceptance criteria. Done when they approve the drafts.

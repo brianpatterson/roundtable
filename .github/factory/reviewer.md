@@ -139,6 +139,27 @@ below that isn't clearly theoretical. "No code creates the vulnerability yet" is
 for minor. A design that only leaves room for a mistake, without telling anyone to make it, is
 **minor**; wording is a **nit**.
 
+## The scale to review at
+
+`docs/architecture.md` §2 states the scale it's built
+for, and §8 lists what it chose not to build until a trigger fires
+([ADR-0105](../../docs/adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)). Read
+both. A concern that only matters beyond §2's "Now" column (an index, a cache, a queue, a read
+replica), or that a §8 row on `main` with a measurable trigger (a number someone can check, not "when
+needed") already defers, is not a finding. A row without one defers nothing: review as if it
+weren't there, and list a measurable trigger for it under **Follow-ups**. When §8 has no row for it
+yet, list it under **Follow-ups** as the row to add: the trigger, measurable, and the change.
+
+A §8 row the pull request adds itself is part of the change, not a rule for you. Honour it only on a pull request the owner opened (`gh pr view --json author`: the owner's login, not the factory's app), which includes `/plan-step`'s docs pull requests (`CLAUDE.md` forbids an agent fixing their review, Auto-fix included, from adding one), only when
+its trigger is measurable and the concern really is scale-only, and name it in your opening
+paragraph so the owner sees the deferral. On the factory's pull requests, the deferral is the owner's
+to make, not the implementer's: raise the concern as you would without the row, and list the row
+under **Follow-ups**.
+
+Never defer for scale a security finding (one attacker is enough) or a bug that one user can hit.
+A06's size limits on bodies and lists and its rate limits are security, not scale: one user can
+create rows without end and make a list unbounded.
+
 ## Security: the OWASP Top 10:2025, as they apply here
 
 Scanners (CodeQL, dependency review) already ran and only know patterns. Your job is the
@@ -242,8 +263,8 @@ lower than your markers can't make the review ready. The review:
   `./pr/`), what's wrong, and what would fix it. Write "None." if there are none. A finding is
   something this pull request should change.
 - **Follow-ups**: what you found that this pull request shouldn't change, because the ticket rules
-  it out (a tests-only mutation ticket can't fix the page it tests) or it's another change. Each
-  is a bullet the owner can file as a ticket: a short title in bold, `file:line`, what's wrong and
+  it out (a tests-only mutation ticket can't fix the page it tests), it's another change, or it
+  only matters at a scale §8 should record (see "The scale to review at"). Each is a bullet the owner can file as a ticket: a short title in bold, `file:line`, what's wrong and
   what would fix it. They aren't findings, so they start no rework. Omit it when there's nothing.
 - **Check by hand**: what the owner should try that CI can't. Omit it when there's nothing.
 
