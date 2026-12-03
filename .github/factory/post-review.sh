@@ -15,7 +15,8 @@
 # (ADR-0101); on the factory's, Rework's minor pass does. Each such review in a row gets a fresh
 # one, numbered "Auto-fix pass N of 3", up to three (ADR-0104): a reviewer nearly always finds
 # something minor, so the cap ends the fix-and-review loop, and what's left after the third is
-# filed as a follow-up ticket when the pull request merges (file-review-follow-up.sh). A first
+# filed as a follow-up ticket when the pull request merges (file-review-follow-up.sh), except
+# findings marked (no ticket) (ADR-0107). A first
 # review with minor findings gets one too, so the comment Auto-fix sees says there's work.
 #
 #   GITHUB_REPOSITORY  owner/name
@@ -29,7 +30,7 @@
 # The reviewer doesn't choose the verdict (ADR-0053): any blocking finding means changes. It counts
 # its blocking findings, and this script also counts the findings the review marks **blocking**
 # (`1. **blocking**:`) and takes the larger, so a miscount can't turn a blocker into "ready".
-# The minor findings (`1. **minor**:`) are counted for Rework's one minor pass (ADR-0053). Nits
+# The minor findings (`1. **minor**`, marked `(no ticket)` or not) are counted for Rework's one minor pass (ADR-0053). Nits
 # (`1. **nit**:`) are optional and never counted (ADR-0101).
 #
 # The caller has already passed RESULT through guard-secrets.sh.
@@ -65,7 +66,8 @@ comments=$("$GH" api "repos/$repo/issues/$PR/comments" --paginate \
 existing=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .id // empty' <<<"$comments")
 previous=$(jq -rs --arg m "$marker" '[.[] | select(.body | startswith($m))] | first | .body // empty' <<<"$comments")
 nudges=$(jq -r --arg m "$nudge_marker" --arg n "$minor_marker" 'select(.body | startswith($m) or startswith($n)) | .id' <<<"$comments")
-# Auto-fix passes on minor findings in a row, before what's left waits for the follow-up ticket.
+# Auto-fix passes on minor findings in a row, before what's left waits for the follow-up ticket
+# (all but findings marked (no ticket), ADR-0107).
 max_minor_passes=3
 pass_marker='<!-- factory-review-pass'
 
@@ -104,7 +106,7 @@ minor_nudge() {
   [ -n "$pass" ] && [ "$pass" -le "$max_minor_passes" ] || return 0
   local link="${GITHUB_SERVER_URL:-https://github.com}/$repo/pull/$PR"
   [ -z "$existing" ] || link="$link#issuecomment-$existing"
-  "$GH" pr comment "$PR" -R "$repo" --body "$(printf '%s\nReviewed %s: ✅ ready, with %s minor finding(s) to fix before merging (Auto-fix pass %s of %s). See [the factory review](%s). Whatever is still open when this merges is filed as a follow-up ticket.\n' \
+  "$GH" pr comment "$PR" -R "$repo" --body "$(printf '%s\nReviewed %s: ✅ ready, with %s minor finding(s) to fix before merging (Auto-fix pass %s of %s). See [the factory review](%s). Whatever is still open when this merges is filed as a follow-up ticket, except findings marked (no ticket).\n' \
     "$minor_marker" "${SHA:0:7}" "$minor" "$pass" "$max_minor_passes" "$link")"
 }
 

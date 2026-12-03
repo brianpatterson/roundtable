@@ -121,6 +121,10 @@ post_result follow-ups "$(result 0 $'**Findings**\nNone.\n\n**Follow-ups**\n- **
 post_result nits "$(result 0 $'**Findings**\n1. **minor**: `a.ts:1` leaks a timer.\n2. **nit**: `b.ts:2` reads better as `count`.')" "$new"
 [ "$output" = $'verdict=ready\nminor=1' ] || fail "a nit isn't a minor finding: [$output]"
 
+# A minor finding marked (no ticket) still gets its passes before the merge (ADR-0107).
+post_result no-ticket "$(result 0 $'**Findings**\n1. **minor** (no ticket): `a.ts:1` pins a config.')" "$new"
+[ "$output" = $'verdict=ready\nminor=1' ] || fail "a no-ticket finding is still minor: [$output]"
+
 # On the owner's pull requests, a ready review with minor findings posts a short new comment for
 # Auto-fix (ADR-0101), numbered, up to three in a row (ADR-0104); the factory's get Rework's minor
 # pass instead.
@@ -153,7 +157,7 @@ has "(Auto-fix pass 3 of 3)" || fail "pass 2 is followed by pass 3: [$calls]"
 
 post_result minor-capped "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old")")" "$(comment 11 "$(minor_nudge 1111111 3)")"
 has "api -X DELETE repos/o/r/issues/comments/11" || fail "the third minor comment is deleted when capped"
-[ "$(posts)" = 0 ] || fail "after three passes in a row, the next review posts nothing: what's left waits for the follow-up ticket: [$calls]"
+[ "$(posts)" = 0 ] || fail "after three passes in a row, the next review posts nothing: what's left waits for the follow-up ticket, or is marked (no ticket): [$calls]"
 
 post_result minor-capped-records "$(result 0 "$findings")" "$new" "$(comment 10 "$(ready_minor "$old" 3)")"
 has "<!-- factory-review-pass 4 -->" || fail "a capped review still records its pass, past the cap: [$calls]"

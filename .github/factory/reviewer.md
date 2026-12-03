@@ -252,6 +252,15 @@ Markdown for the pull request. Each finding has one of three severities
   the factory's pull requests, by the owner's Auto-fix on theirs, and whatever is still open when
   the pull request merges is filed as a follow-up ticket. So a minor finding is a real change you'd
   ask for, not a remark.
+  Mark a minor finding `(no ticket)`, in plain text right after the severity
+  (`1. **minor** (no ticket):`), when it isn't worth a ticket
+  of its own if it's still open at merge: it only guards against an unlikely later edit, it's
+  polish, or the next change to that code will fix it anyway. It's still fixed before the merge
+  like any minor finding; it just isn't filed after
+  ([ADR-0107](../../docs/adr/0107-file-only-minor-findings-worth-a-ticket.md)). Leave the mark off
+  when the finding lets a bug, a security gap or a wrong decision through that nothing else would
+  catch, or leaves text an agent will read and act on wrongly (a stale ADR, doc or prompt). When
+  you can't tell, leave it off.
 - **nit**: optional, take it or leave it (a name, a word, an order). Nothing fixes nits on its own
   and no ticket is filed for them. When you can't say what goes wrong if it's left as it is, it's
   a nit.
@@ -265,7 +274,7 @@ lower than your markers can't make the review ready. The review:
 - **Acceptance criteria**: one line per criterion, with the test that covers it, or "not
   covered". Without a ticket, title it **What it claims** and list the description's claims.
 - **Findings**, a numbered list, most important first, each item starting with its severity
-  (`1. **blocking**:`, `1. **minor**:` or `1. **nit**:`), then `file:line` (paths as in the repository, not
+  (`1. **blocking**:`, `1. **minor**:`, `1. **minor** (no ticket):` or `1. **nit**:`), then `file:line` (paths as in the repository, not
   `./pr/`), what's wrong, and what would fix it. Write "None." if there are none. A finding is
   something this pull request should change.
 - **Follow-ups**: what you found that this pull request shouldn't change, because the ticket rules

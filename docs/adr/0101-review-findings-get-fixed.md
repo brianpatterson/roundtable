@@ -1,6 +1,6 @@
 # 0101. Get minor review findings fixed without the owner chasing them, and review designs as if built
 
-- **Status:** Accepted, amended by [ADR-0104](0104-auto-fix-up-to-three-minor-passes.md) (up to three Auto-fix passes in a row)
+- **Status:** Accepted, amended by [ADR-0104](0104-auto-fix-up-to-three-minor-passes.md) (up to three Auto-fix passes in a row) and [ADR-0107](0107-file-only-minor-findings-worth-a-ticket.md) (only minor findings worth a ticket are filed)
 - **Date:** 2026-12-02
 
 ## Context

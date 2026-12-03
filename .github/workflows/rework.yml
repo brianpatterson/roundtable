@@ -6,7 +6,7 @@
 # A review whose findings are all minor gets one pass too (ADR-0053), which doesn't count against
 # the two attempts; later minor-only reviews are left for the owner, and whatever minor findings
 # are still open when the pull request merges become a follow-up ticket (ADR-0101,
-# review-follow-up.yml). A blocker's rework fixes the minor findings alongside it.
+# review-follow-up.yml), except those marked (no ticket) (ADR-0107). A blocker's rework fixes the minor findings alongside it.
 #
 # Only main's Review workflow finishing starts it (select checks which run), so it always runs
 # this file and the implementer's instructions from `main`, and the `factory` environment, which
@@ -124,7 +124,7 @@ jobs:
           case "$attempt" in
             "") exit 0 ;;
             spent)
-              echo "#$pr: ready; it has had its minor pass, so its minor findings are the owner's, filed as a follow-up ticket if still open at merge."
+              echo "#$pr: ready; it has had its minor pass, so its minor findings are the owner's, filed as a follow-up ticket if still open at merge, unless marked (no ticket)."
               status success "Done: ready for you; the minor findings are yours"
               exit 0 ;;
             limit)

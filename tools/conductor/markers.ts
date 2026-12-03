@@ -52,7 +52,7 @@ export const STATE = '<!-- factory-state -->';
 /** The Conductor's comment when it hands a Work item over or withdraws an Approval, with the reason. */
 export const CONDUCTOR = '<!-- factory-conductor -->';
 
-/** A minor finding's line in the reviewer's comment, as `post-review.sh` counts them (`1. **minor**:`). */
+/** A minor finding's line in the reviewer's comment, as `post-review.sh` counts them (`1. **minor**`, marked `(no ticket)` or not). */
 export const MINOR_FINDING = /^\s*([0-9]+\.|[-*]) \*\*minor\*\*/;
 
 // The `factory` commit status's descriptions (ADR-0063): pending while the factory works on a
