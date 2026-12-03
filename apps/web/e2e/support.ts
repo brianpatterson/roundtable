@@ -65,6 +65,32 @@ async function expectAccessibleNow(page: Page) {
   ).toEqual([]);
 }
 
+/** Narrower than this, the navigation drawer is modal: the phone project. Keep it equal to `useExpandedLayout.ts`'s. */
+const EXPANDED_WIDTH = 840;
+
+const navigationIsModal = (page: Page) => (page.viewportSize()?.width ?? 0) < EXPANDED_WIDTH;
+
+/**
+ * The navigation ("Pages"), ready to use: on a phone it's a modal drawer, so this opens it from
+ * the top bar first. Follow one of its links, or close it with `closeNavigation`.
+ */
+export async function openNavigation(page: Page) {
+  if (navigationIsModal(page)) {
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(page.getByRole('dialog', { name: 'Pages' })).toBeVisible();
+  }
+
+  return page.getByRole('navigation', { name: 'Pages' });
+}
+
+/** Closes the navigation if it's a modal drawer (a phone), so the page takes clicks again. */
+export async function closeNavigation(page: Page) {
+  if (!navigationIsModal(page)) return;
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Pages' })).toBeHidden();
+}
+
 /**
  * The confirmation link the API "sent" to `email`. With no Resend key the API logs each email
  * instead (one JSON line from Pino), so the test reads the link from the log, as a developer does.

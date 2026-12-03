@@ -88,13 +88,14 @@ flowchart TB
     platform[platform/<br/>config, database, observability]
   end
   subgraph web[apps/web/src]
-    shell[shell/<br/>providers, layout and nav, routes,<br/>Unauthorized → sessionEnded] --> wapps[modules/applications<br/>Agenda, table, application page] & wper[modules/personas<br/>Skills, Personas, Document and Version pages,<br/>useSkills, usePersonas, useVersion] & wid[modules/identity] & wsup[modules/support]
+    shell[shell/<br/>providers, frame: top bar, drawer, account menu,<br/>routes, Unauthorized → sessionEnded] --> wapps[modules/applications<br/>Agenda, table, application page] & wper[modules/personas<br/>Skills, Personas, Document and Version pages,<br/>useSkills, usePersonas, useVersion] & wid[modules/identity] & wsup[modules/support]
     wapps -->|useSkills, usePersonas, useVersion| wper
     wapps --> wshared[shared/<br/>API client]
     wper --> wshared
     wid --> wshared
     wsup --> wshared
-    shell & wapps & wper & wid & wsup --> ds[design-system/<br/>tokens, theme, components on Base UI,<br/>Link on TanStack Router]
+    shell --> wi18n[shared/i18n<br/>i18next, English catalog]
+    shell & wapps & wper & wid & wsup --> ds[design-system/<br/>tokens, theme, components on Base UI,<br/>Link and NavigationItem on TanStack Router]
   end
 ```
 
@@ -128,9 +129,17 @@ component, passing the URL's params as props:
 | `/reset-password`                                         | identity's password-reset page, shown by `AuthGate` before the router                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | anything else                                             | the shell's "Page not found", with a link back to the Agenda                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
-Every signed-in page sits below the shell's header, which the router renders (so its links know
-the current page): the title, the user's name, the theme and sign-out, and a "Pages" navigation
-with "Agenda", "Applications", "Personas" and "Skills", the one for the page you're on marked `aria-current="page"`.
+Every signed-in page sits in the shell's frame, which the router renders (so its links know the
+current page). A top app bar holds "Roundtable", a **New application** button (it opens the
+Applications page and its form until UX rework step 2 makes it a dialog) and the user's initials,
+which open the account menu: name and email, Appearance (system, light, dark), Report a problem
+and Sign out. Beside the page, a navigation drawer named "Pages" lists "Agenda", "Applications" and
+"Personas", the one for the page you're on marked `aria-current="page"`; from 840px wide
+(`useExpandedLayout`, Material's expanded window class) it's always shown, and narrower it's a
+modal drawer opened by a menu button, closed by following a link, Escape or a swipe. The Skills
+page is linked from the Personas page ("Skill library"). The frame's text is in the English
+catalog, `shared/i18n/en.ts` ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)); the rest of
+the app's text moves there in UX rework step 3.
 The Personas pages read Personas through personas' `usePersonas()`, under
 `['personas', 'list']`: every Persona, archived ones included, each with its `skillIds`. A
 Persona's page finds its Persona there (there's no `GET /api/personas/:id`) and names its Skills
@@ -256,7 +265,7 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, Snackbar, MarkdownDocument, Comparison so far) and its theme. `Comparison` is the only importer of `diff`
+the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison so far) and its theme. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
 (jsdiff): two texts of a Document as written, line by line (`diffLines`) with each changed line's
 words marked (`diffWordsWithSpace`) in a `<del>` or an `<ins>` and announced as "Removed" or
 "Added", side by side and one column on a phone, all set as text. `MarkdownDocument` is the one Document
@@ -352,8 +361,9 @@ owner the full report with the issue's link. A failure in either is logged and r
 user still gets the confirmation. Without the GitHub App (`GITHUB_ISSUES_APP_ID`,
 `GITHUB_ISSUES_INSTALLATION_ID`, `GITHUB_ISSUES_PRIVATE_KEY`) the issue is skipped with a log
 line; without `REPORTS_EMAIL` the email is. Tests swap the GitHub client through
-`AppOptions.githubIssues`. On the web, the shell shows `ReportProblem` in its footer when signed
-in (reply email pre-filled with the account's) and under the sign-in and password-reset pages
+`AppOptions.githubIssues`. On the web, the shell offers it in the account menu when signed in
+(`useReportProblem`, reply email pre-filled with the account's, focus back on the account button
+when it closes) and as a `ReportProblem` button under the sign-in and password-reset pages
 (through `AuthGate`'s `signedOut` slot) when not. A report also carries `diagnostics` that
 `shared/diagnostics.ts` keeps in memory: the latest 20 API requests (method, path, status; the
 typed client's and Better Auth's), the latest 5 uncaught errors, the window size and the theme

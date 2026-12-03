@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setUpFakeApi } from '../shared/testing/fake-api';
@@ -18,6 +18,9 @@ beforeEach(() => {
 
 afterEach(() => {
   window.history.replaceState(null, '', '/');
+  // The Appearance test picks a Mode; whatever happens in it, no later test starts dark.
+  window.localStorage.clear();
+  delete document.documentElement.dataset.theme;
 });
 
 // Better Auth's session store unsubscribes from `window` a second after the last test unmounts
@@ -62,7 +65,7 @@ const findAgenda = async () => {
   expect(window.location.pathname).toBe('/');
 };
 
-/** Which of the header's links is marked as the current page, by name. */
+/** Which of the navigation's links is marked as the current page, by name. */
 const currentPages = () =>
   within(screen.getByRole('navigation', { name: 'Pages' }))
     .getAllByRole('link')
@@ -87,23 +90,95 @@ describe('App: the Agenda and the Applications table', () => {
     expect(currentPages()).toEqual(['Applications']);
   });
 
-  it('shows the Skills page at /skills, marked as the current page, linked beside the others', async () => {
-    fake.seedSkill({ name: 'System design' });
+  it('lists Agenda, Applications and Personas in the navigation, in that order', async () => {
     await openApp('/');
     await findAgenda();
 
-    const nav = screen.getByRole('navigation', { name: 'Pages' });
-
     expect(
-      within(nav)
+      within(screen.getByRole('navigation', { name: 'Pages' }))
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Agenda', 'Applications', 'Personas', 'Skills']);
+    ).toEqual(['Agenda', 'Applications', 'Personas']);
+  });
 
-    await userEvent.click(within(nav).getByRole('link', { name: 'Skills' }));
+  it('opens the Applications page, with its form, from the top bar’s New application', async () => {
+    await openApp('/personas');
+    await screen.findByRole('heading', { name: 'Personas' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'New application' }));
+
+    await findTable();
+    expect(screen.getByLabelText('Company')).toBeDefined();
+  });
+
+  it('closes the phone’s drawer when the window widens, so it isn’t open again on narrowing', async () => {
+    // A window whose width the test sets: jsdom has no `matchMedia` of its own.
+    let wide = false;
+    const listeners = new Set<() => void>();
+
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return wide;
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+
+    const resize = (toWide: boolean) =>
+      act(() => {
+        wide = toWide;
+        listeners.forEach((listener) => listener());
+      });
+
+    try {
+      await openApp('/');
+      await findAgenda();
+      await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+      expect(await screen.findByRole('dialog', { name: 'Pages' })).toBeDefined();
+
+      resize(true);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
+
+      resize(false);
+      expect(await screen.findByRole('button', { name: 'Open navigation' })).toBeDefined();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('switches light and dark from Appearance in the account menu, and remembers it', async () => {
+    window.localStorage.clear();
+    await openApp('/');
+    await findAgenda();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+
+    const appearance = within(await screen.findByRole('menu')).getByRole('group', {
+      name: 'Appearance',
+    });
+
+    expect(
+      within(appearance)
+        .getByRole('menuitemradio', { name: 'System' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+
+    await userEvent.click(within(appearance).getByRole('menuitemradio', { name: 'Dark' }));
+
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(window.localStorage.getItem('roundtable.theme')).toBe('dark');
+  });
+
+  it('shows the Skills page at /skills, linked from the Personas page', async () => {
+    fake.seedSkill({ name: 'System design' });
+    await openApp('/personas');
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Skill library' }));
     expect(await screen.findByRole('heading', { name: 'Skills' })).toBeDefined();
     expect(window.location.pathname).toBe('/skills');
-    expect(currentPages()).toEqual(['Skills']);
+    expect(currentPages()).toEqual([]);
     expect(await screen.findByText('System design')).toBeDefined();
   });
 
@@ -173,7 +248,7 @@ describe('App: an application’s page', () => {
 
     await findApplicationPage();
     // The signed-in layout is still around it.
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
   });
 
   it('asks a signed-out user to sign in, then shows the application they opened', async () => {
@@ -228,7 +303,7 @@ describe('App: an application’s page', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
     expect(screen.getByRole('status').textContent).toBe('You were signed out. Sign in again.');
-    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
   });
 });
 
@@ -258,7 +333,7 @@ describe('App: a Persona’s page', () => {
     await openApp(`/personas/${PERSONA_ID}`);
 
     expect(await screen.findByRole('heading', { name: 'Backend engineer' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
   });
 
   it('says a Persona that isn’t the user’s is not found, with a way back', async () => {
@@ -379,9 +454,10 @@ describe('App: an unknown path', () => {
   it('shows a not-found page, with the header, and a link back to the Agenda', async () => {
     await openApp('/no-such-page');
 
-    const main = await screen.findByRole('main');
+    const heading = await screen.findByRole('heading', { name: 'Page not found' });
 
-    expect(await within(main).findByRole('heading', { name: 'Page not found' })).toBeDefined();
+    // In the page's own area, beside the navigation.
+    expect(screen.getByRole('main').contains(heading)).toBe(true);
     expect(currentPages()).toEqual([]);
     await userEvent.click(screen.getByRole('link', { name: 'Back to the agenda' }));
 

@@ -42,6 +42,10 @@ export function PersonasPage() {
   return (
     <section className={styles.page} aria-labelledby="personas-heading">
       <h2 id="personas-heading">Personas</h2>
+      {/* The Skills page left the navigation (UX rework step 1); step 2 makes it a dialog here. */}
+      <p>
+        <Link to="/skills">Skill library</Link>: every skill you can give a persona.
+      </p>
       {personas.isPending && <p>Loading…</p>}
       {personas.isError && <Alert tone="error">{personas.error.message}</Alert>}
       {personas.data?.length === 0 && (

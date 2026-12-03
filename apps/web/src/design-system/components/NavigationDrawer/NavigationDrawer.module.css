@@ -1,0 +1,122 @@
+/* Beside the page on wide screens; the shell's grid gives it its column. */
+.standard {
+  position: sticky;
+  top: 64px;
+  box-sizing: border-box;
+  width: 240px;
+  height: calc(100dvh - 64px);
+  padding: var(--ds-space-3);
+  overflow-y: auto;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  min-height: 100dvh;
+  background: var(--ds-color-scrim);
+  opacity: calc(1 - var(--drawer-swipe-progress, 0));
+  transition: opacity var(--ds-motion-short);
+
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+}
+
+.viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-start;
+  pointer-events: none;
+}
+
+.modal {
+  box-sizing: border-box;
+  width: 300px;
+  max-width: calc(100vw - 56px);
+  height: 100%;
+  padding: var(--ds-space-3);
+  border-radius: 0 var(--ds-shape-large) var(--ds-shape-large) 0;
+  background: var(--ds-color-surface-container-low);
+  color: var(--ds-color-on-surface);
+  box-shadow: var(--ds-elevation-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  pointer-events: auto;
+  transform: translateX(var(--drawer-swipe-movement-x, 0));
+  transition: transform var(--ds-motion-short);
+
+  &[data-swiping] {
+    transition: none;
+    user-select: none;
+  }
+
+  &[data-starting-style],
+  &[data-ending-style] {
+    transform: translateX(-100%);
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itemRow {
+  display: contents;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-height: 56px;
+  padding: 0 var(--ds-space-6) 0 var(--ds-space-4);
+  border-radius: var(--ds-shape-full);
+  color: var(--ds-color-on-surface-variant);
+  font: var(--ds-type-label-large);
+  text-decoration: none;
+  isolation: isolate;
+
+  /* The state layer. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--ds-color-on-surface);
+    opacity: 0;
+    transition: opacity var(--ds-motion-short);
+  }
+
+  @media (hover: hover) {
+    &:hover::before {
+      opacity: var(--ds-state-hover);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ds-color-primary);
+    outline-offset: -2px;
+  }
+
+  /* The current page (the router sets aria-current): Material's active indicator. */
+  &[aria-current='page'] {
+    background: var(--ds-color-secondary-container);
+    color: var(--ds-color-on-secondary-container);
+  }
+}
+
+.icon {
+  display: inline-flex;
+}

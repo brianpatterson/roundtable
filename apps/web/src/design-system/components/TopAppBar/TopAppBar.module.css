@@ -1,0 +1,35 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  box-sizing: border-box;
+  min-height: 64px;
+  padding: var(--ds-space-2) var(--ds-space-2) var(--ds-space-2) var(--ds-space-4);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-on-surface);
+  border-bottom: 1px solid var(--ds-color-outline-variant);
+}
+
+/* With a navigation button first, the title sits after it, not at the edge. */
+.bar > :first-child:not(.title) {
+  margin-left: calc(-1 * var(--ds-space-2));
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: var(--ds-type-title-large);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}

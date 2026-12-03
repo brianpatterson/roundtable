@@ -34,8 +34,11 @@
     "@tanstack/react-router": "^1.170.46",
     "better-auth": "^1.7.28",
     "diff": "^9.0.0",
+    "i18next": "^27.2.10",
+    "lucide-react": "^1.85.0",
     "markdown-it": "^15.0.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.3"
   }
 }
