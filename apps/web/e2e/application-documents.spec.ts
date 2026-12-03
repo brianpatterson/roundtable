@@ -55,7 +55,7 @@ test('tailors a resume from the application’s page, and sees it sent', async (
 }, testInfo) => {
   const suffix = `${testInfo.project.name} ${testInfo.retry}`;
   const personaName = `Tailor ${suffix}`;
-  const company = `Initech ${suffix}`;
+  const company = `Soylent ${suffix}`;
 
   // A Persona whose resume is written, and a saved Application made as it: through the API, since
   // other tests cover the pages that make them.
