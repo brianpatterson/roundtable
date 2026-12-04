@@ -141,11 +141,11 @@ const dimension = (value: number) => Math.min(100_000, Math.max(0, Math.round(va
 
 /** Everything noted so far, as a report sends it. */
 export function collectDiagnostics(now = Date.now()): ReportDiagnostics {
-  const theme = document.documentElement.dataset['theme'];
+  const mode = document.documentElement.dataset['mode'];
 
   return {
     viewport: { width: dimension(window.innerWidth), height: dimension(window.innerHeight) },
-    theme: theme === 'light' || theme === 'dark' ? theme : 'system',
+    mode: mode === 'light' || mode === 'dark' ? mode : 'system',
     requests: requests.map(({ at, ...request }) => ({
       ...request,
       secondsBefore: secondsBefore(now, at),
