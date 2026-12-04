@@ -31,7 +31,7 @@ const newQueryClient = (appSnackbars: ReturnType<typeof createSnackbars>) =>
   });
 
 /**
- * Renders `page` at `path`. Pass the `queryClient` of an earlier render to open the page in the
+ * Renders `page` at `path`, where the shell routes it. Pass the `queryClient` of an earlier render to open the page in the
  * same app, as following a link would: with its cache, and the saves it's still sending.
  */
 const renderPage = (
@@ -557,6 +557,40 @@ describe('ForkComparisonPage', () => {
       `/applications/${application.id}/documents/resume`,
     );
     expect(linkTo('Resume v3')).toBe(`/versions/${v3.id}`);
+  });
+
+  it('announces what was removed and what was added, not only by color', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="resume" />);
+    await screen.findByRole('heading', { name: 'Resume v3 → tailored' });
+
+    expect(screen.getByText('Removed:').nextElementSibling?.textContent).toBe('Initech');
+    expect(screen.getByText('Added:').nextElementSibling?.textContent).toBe('Acme');
+  });
+
+  it('says there are no differences when the Fork is still its Version’s text', async () => {
+    const { application } = seed({}, { text: '# Ada Lovelace\n\nEngineer at Initech' });
+
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="resume" />);
+
+    expect(await screen.findByRole('heading', { name: 'Resume v3 → tailored' })).toBeDefined();
+    expect(screen.getByText('No differences')).toBeDefined();
+  });
+
+  it('doesn’t mark the link back to the Fork as the current page', async () => {
+    const { application } = seed();
+    const path = `/applications/${application.id}/documents/resume`;
+
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="resume" />, {
+      path: `${path}/compare`,
+    });
+    await screen.findByRole('heading', { name: 'Resume v3 → tailored' });
+
+    const back = screen.getByRole('link', { name: 'Back to Resume, tailored from v3' });
+
+    expect(back.getAttribute('href')).toBe(path);
+    expect(back.getAttribute('aria-current')).toBeNull();
   });
 
   it('says the Fork is not found when there’s none to compare', async () => {

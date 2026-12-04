@@ -35,10 +35,12 @@ export function DiscardForkDialog({
     mutationFn: () => api.discardFork(applicationId, kind),
     onSuccess: async () => {
       await onDiscarded();
+      // Stryker disable next-line BooleanLiteral: no query key extends the Fork's, so a prefix match removes the same one
       queryClient.removeQueries({ queryKey: forkQueryKey(applicationId, kind), exact: true });
       // What the Application sends of this kind is its Persona's again.
       await queryClient.invalidateQueries({
         queryKey: applicationDocumentsQueryKey(applicationId),
+        // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
         exact: true,
       });
     },
