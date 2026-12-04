@@ -136,7 +136,9 @@ describe('ApplicationsTable: the list', () => {
     fake.removeApplication(GLOBEX_ID);
     mountTable();
 
-    expect(await screen.findByText('No applications yet. Add your first one above.')).toBeDefined();
+    expect(
+      await screen.findByText('No applications yet. Add your first one with New application.'),
+    ).toBeDefined();
     expect(screen.queryByRole('table')).toBeNull();
   });
 
@@ -354,21 +356,6 @@ describe('ApplicationsTable: deleting', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('row', { name: /Acme/ })).toBeNull();
     expect(screen.getByRole('row', { name: /Globex/ })).toBeDefined();
-  });
-
-  it("opens again without the last attempt's error", async () => {
-    fake.on('applications.delete', serverError);
-    await renderTable();
-    const dialog = await openDialogFor('Acme');
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    const reopened = await openDialogFor('Globex');
-
-    expect(within(reopened).queryByRole('alert')).toBeNull();
   });
 });
 

@@ -122,9 +122,7 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
    error needs an entry in `client/errors.ts`'s record: its catalog key, with any numbers it shows
    as `values`, and that key's English in the web app's `errors` catalog
    (`apps/web/src/shared/i18n/en.ts`, [ADR-0102](docs/adr/0102-each-module-owns-its-catalog.md)).
-   `ApiError.message` stays English, for logs and Sentry, and is never shown. (UX rework step
-   3's errors ticket builds that record; until then, an error gets its message in
-   `toApiError`.)
+   `ApiError.message` stays English, for logs and Sentry, and is never shown.
 7. **Tests:** API behavior changes need a test next to the module it covers
    (`modules/<name>/*.test.ts`); only whole-app tests go in `apps/api/test/`. Tests hit the real `app_test`
    database through `t.inject()` from `setupTestApp()` in `#test/helpers`, never the server
@@ -183,8 +181,6 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
     exception is text shown outside render, such as the shell's query cache showing an error in
     a snackbar: it calls `i18next.getFixedT(null, '<name>')` when it shows it. Component
     tests render the English catalog (`test-setup.ts`) and keep asking for the plain words.
-    Until UX rework step 3 is built, some modules still hold inline text; never add more. Until
-    its errors ticket builds `useErrorText()`, show an API error as the module already does.
 
 ## Conventions
 

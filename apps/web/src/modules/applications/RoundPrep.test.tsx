@@ -9,7 +9,7 @@ import {
 } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
-import { PersonaPage, SkillsPage } from '../personas';
+import { PersonaPage } from '../personas';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { AgendaPage } from './AgendaPage';
@@ -52,7 +52,7 @@ const seedRound = (prepTasks: PrepTask[] = [], prepNotes: string | null = null) 
  * of the Persona `personaPage` if one is given.
  */
 const renderPage = async (
-  others: 'agenda' | 'skills' | 'none' = 'none',
+  others: 'agenda' | 'none' = 'none',
   personaPage: string | null = null,
 ) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -61,7 +61,6 @@ const renderPage = async (
     <>
       <ApplicationPage applicationId={ACME_ID} />
       {others === 'agenda' && <AgendaPage />}
-      {others === 'skills' && <SkillsPage />}
       {personaPage !== null && <PersonaPage personaId={personaPage} />}
     </>,
     '/elsewhere',
@@ -134,6 +133,17 @@ const openEdit = async (title: string) => {
 };
 
 const addForm = () => screen.getByRole('form', { name: 'Add a prep task to Coding 1' });
+
+/** Opens the skill library from beside the add form's Skill picker, once it has loaded. */
+const openLibrary = async () => {
+  await userEvent.click(within(addForm()).getByRole('button', { name: 'Skill library' }));
+
+  const library = await screen.findByRole('dialog', { name: 'Skill library' });
+
+  await within(library).findByRole('textbox', { name: 'Skill name' });
+
+  return library;
+};
 
 const addTask = async (title: string, skill?: string) => {
   await userEvent.type(within(addForm()).getByRole('textbox', { name: 'Task' }), title);
@@ -385,43 +395,6 @@ describe('Prep notes', () => {
     expect(fake.received('applications.setPrepNotes')).toEqual([]);
     expect(within(prep()).getByText('No notes yet')).toBeDefined();
   });
-
-  it('stays open on Escape while saving, so a failure still shows', async () => {
-    seedRound();
-    await renderPage();
-
-    const dialog = await openNotes('Add');
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.setPrepNotes', override);
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await userEvent.keyboard('{Escape}');
-    release();
-
-    expect(
-      await within(dialog).findByText('Something went wrong. Please try again.'),
-    ).toBeDefined();
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens again without the last failure', async () => {
-    seedRound();
-    fake.on('applications.setPrepNotes', serverError);
-    await renderPage();
-
-    let dialog = await openNotes('Add');
-
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByText('Something went wrong. Please try again.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openNotes('Add');
-
-    expect(within(dialog).queryByText('Something went wrong. Please try again.')).toBeNull();
-  });
 });
 
 describe('adding a prep task', () => {
@@ -456,7 +429,7 @@ describe('adding a prep task', () => {
     expect(fake.received('applications.addPrepTask')).toEqual([{ title: 'Rest', skillId: null }]);
   });
 
-  it('offers only active Skills in name order, after "No skill", and links to the Skills page', async () => {
+  it('offers only active Skills in name order, after "No skill", with Skill library after the picker', async () => {
     seedRound();
     await renderPage();
     await waitFor(() =>
@@ -466,9 +439,71 @@ describe('adding a prep task', () => {
     );
 
     expect(await skillOptionsShown(addForm())).toEqual(['No skill', 'Algorithms', 'System design']);
+    expect(within(addForm()).queryByRole('link')).toBeNull();
+
+    const library = within(addForm()).getByRole('button', { name: 'Skill library' });
+
+    expect(library.getAttribute('type')).toBe('button');
+    // In the form's row: right after the Skill picker, before Add task.
     expect(
-      within(addForm()).getByRole('link', { name: 'manage your skills' }).getAttribute('href'),
-    ).toBe('/skills');
+      within(addForm())
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Skill library', 'Add task']);
+    expect(
+      within(addForm()).getByRole('combobox', { name: 'Skill' }).compareDocumentPosition(library),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('offers a Skill added in the skill library, without submitting the prep task form', async () => {
+    seedRound();
+    await renderPage();
+    await userEvent.type(
+      within(addForm()).getByRole('textbox', { name: 'Task' }),
+      'Mock interview',
+    );
+
+    const library = await openLibrary();
+
+    const field = within(library).getByRole('textbox', { name: 'Skill name' });
+
+    await userEvent.type(field, 'Behavioral{Enter}');
+    await within(library).findByText('Behavioral');
+    await userEvent.type(field, 'Graph theory');
+    await userEvent.click(within(library).getByRole('button', { name: 'Add skill' }));
+    await within(library).findByText('Graph theory');
+    await userEvent.click(within(library).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Skill library' })).toBeNull());
+
+    // Neither Enter nor Add skill sent the prep task, and its title is still there.
+    expect(fake.received('skills.create')).toEqual([
+      { name: 'Behavioral' },
+      { name: 'Graph theory' },
+    ]);
+    expect(fake.received('applications.addPrepTask')).toEqual([]);
+    expect(valueOf(within(addForm()).getByRole('textbox', { name: 'Task' }))).toBe(
+      'Mock interview',
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(addForm()).getByRole('button', { name: 'Skill library' }),
+      ),
+    );
+
+    expect(await skillOptionsShown(addForm())).toEqual([
+      'No skill',
+      'Algorithms',
+      'Behavioral',
+      'Graph theory',
+      'System design',
+    ]);
+
+    await pickSkill(addForm(), 'Behavioral');
+    await userEvent.click(within(addForm()).getByRole('button', { name: 'Add task' }));
+
+    await waitFor(() => expect(tasksShown()).toEqual(['Mock interview']));
+    expect(within(taskItem('Mock interview')).getByText('Behavioral')).toBeDefined();
+    expect(fake.received('applications.addPrepTask')).toHaveLength(1);
   });
 
   it('refuses a blank title without sending it', async () => {
@@ -521,6 +556,10 @@ describe('adding a prep task', () => {
         `This round has ${MAX_PREP_TASKS} prep tasks, the most it can have. Delete one to add another.`,
       ),
     ).toBeDefined();
+    // The library still opens: it changes Skills, not this Round.
+    expect(
+      within(form).getByRole('button', { name: 'Skill library' }).hasAttribute('disabled'),
+    ).toBe(false);
   });
 
   it('shows why a task couldn’t be added and keeps what was entered', async () => {
@@ -644,12 +683,14 @@ describe('a prep task', () => {
     expect(within(taskItem('Task 2')).getByText('Graphs (archived)')).toBeDefined();
   });
 
-  it('shows a Skill’s new name once it’s renamed on the Skills page', async () => {
+  it('shows a Skill’s new name once it’s renamed in the skill library', async () => {
     seedRound([task(1, { skillId: ALGORITHMS })]);
-    await renderPage('skills');
+    await renderPage();
     expect(await within(taskItem('Task 1')).findByText('Algorithms')).toBeDefined();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Rename Algorithms' }));
+    const library = await openLibrary();
+
+    await userEvent.click(within(library).getByRole('button', { name: 'Rename Algorithms' }));
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Rename Algorithms' });
     const field = within(dialog).getByRole('textbox', { name: 'Name' });
@@ -657,6 +698,9 @@ describe('a prep task', () => {
     await userEvent.clear(field);
     await userEvent.type(field, 'Data structures');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await userEvent.click(within(library).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Skill library' })).toBeNull());
 
     expect(await within(taskItem('Task 1')).findByText('Data structures')).toBeDefined();
   });
@@ -807,61 +851,6 @@ describe('a prep task', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(fake.received('applications.updatePrepTask')).toEqual([]);
     expect(tasksShown()).toEqual(['Task 1']);
-  });
-
-  it('keeps the dialog open on Escape while saving, so a failure still shows', async () => {
-    seedRound([task(1)]);
-    await renderPage();
-
-    const dialog = await openEdit('Task 1');
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.updatePrepTask', override);
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await userEvent.keyboard('{Escape}');
-    release();
-
-    expect(
-      await within(dialog).findByText('Something went wrong. Please try again.'),
-    ).toBeDefined();
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens the dialog again without the last failure', async () => {
-    seedRound([task(1)]);
-    fake.on('applications.updatePrepTask', serverError);
-    await renderPage();
-
-    let dialog = await openEdit('Task 1');
-
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByText('Something went wrong. Please try again.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openEdit('Task 1');
-
-    expect(within(dialog).queryByText('Something went wrong. Please try again.')).toBeNull();
-    expect(valueOf(within(dialog).getByRole('textbox', { name: 'Title' }))).toBe('Task 1');
-  });
-
-  it('opens the dialog again without why a title was refused', async () => {
-    seedRound([task(1)]);
-    await renderPage();
-
-    let dialog = await openEdit('Task 1');
-
-    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Title' }));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(within(dialog).getByText('Enter a task.')).toBeDefined();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openEdit('Task 1');
-
-    expect(within(dialog).queryByText('Enter a task.')).toBeNull();
   });
 
   it('can’t be ticked again while a tick is being saved', async () => {

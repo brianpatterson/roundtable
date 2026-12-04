@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   INTERVIEW_TYPES,
@@ -9,8 +9,9 @@ import {
   type RoundSchedule,
 } from '@roundtable/contract';
 import { ApiError } from '@roundtable/contract/client';
-import { Alert, Button, Dialog, Select } from '../../design-system';
+import { Alert, Button, Dialog, FormDialog, Select, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
+import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import styles from './Rounds.module.css';
 import {
@@ -55,7 +56,7 @@ async function deleteRound({ applicationId, id }: Round) {
 
 /**
  * An application's Rounds, dated ones first in date order and the rest as they were added (the
- * server's order), with a form to add one and a dialog to change one's schedule. `personaId` is the
+ * server's order), with a dialog to add one and one to change one's schedule. `personaId` is the
  * application's Persona, whose Skills each Round's Prep offers first.
  */
 export function Rounds({
@@ -67,13 +68,7 @@ export function Rounds({
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
-  const queryClient = useQueryClient();
   const headingId = useId();
-
-  const typeOptions = INTERVIEW_TYPES.map((type) => ({
-    value: type,
-    label: interviewTypeLabel(type, t),
-  }));
 
   const rounds = useQuery({
     queryKey: roundsQueryKey(applicationId),
@@ -81,93 +76,26 @@ export function Rounds({
     select: inLocalOrder,
   });
 
-  const [interviewType, setInterviewType] = useState<InterviewType>(INTERVIEW_TYPES[0]);
-  const [schedule, setSchedule] = useState<ScheduleDraft>(EMPTY_SCHEDULE);
-  const [addError, setAddError] = useState<string>();
+  const addButton = useRef<HTMLButtonElement>(null);
 
-  // Adding the first Round can move the application to interviewing, so the application and the
-  // list of applications are asked again along with the Rounds, whose Outcomes it can infer.
-  const refresh = () => queryClient.invalidateQueries({ queryKey: applicationsQueryKey });
+  const adder = useDialog((dialog) => (
+    <AddRound dialog={dialog} applicationId={applicationId} returnFocusTo={addButton} />
+  ));
 
-  const add = useMutation({
-    mutationFn: (when: RoundSchedule) =>
-      api.createRound(applicationId, { interviewType, ...when, ...inUserTimeZone() }),
-    onSuccess: () => {
-      setSchedule(EMPTY_SCHEDULE);
-
-      return refresh();
-    },
-  });
-
-  // A Round rescheduled or deleted moves on, or leaves, the Agenda too.
-  const refreshRounds = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: roundsQueryKey(applicationId) }),
-      queryClient.invalidateQueries({ queryKey: agendaQueryKey }),
-    ]);
-
-  // The Round being deleted stays set while the dialog closes, so its text doesn't vanish mid-fade.
-  const [toDelete, setToDelete] = useState<NamedRound>();
-  const [confirming, setConfirming] = useState(false);
-
-  const remove = useMutation({ mutationFn: deleteRound, onSuccess: refreshRounds });
-
-  const askToDelete = (named: NamedRound) => {
-    remove.reset();
-    setToDelete(named);
-    setConfirming(true);
-  };
-
-  const closeDialog = () => {
-    // Closing mid-request would hide a failure, so the dialog waits for the answer.
-    if (!remove.isPending) setConfirming(false);
-  };
-
-  // The same for the Round whose schedule is being edited.
-  const [toEdit, setToEdit] = useState<NamedRound>();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<ScheduleDraft>(EMPTY_SCHEDULE);
-  const [editError, setEditError] = useState<string>();
-
-  const reschedule = useMutation({
-    mutationFn: ({ round, when }: { round: Round; when: RoundSchedule }) =>
-      api.scheduleRound(round.applicationId, round.id, when),
-    onSuccess: refreshRounds,
-  });
-
-  const askToEdit = (named: NamedRound) => {
-    reschedule.reset();
-    setEditError(undefined);
-    setToEdit(named);
-    setDraft(draftOf(named.round));
-    setEditing(true);
-  };
-
-  const closeEditor = () => {
-    if (!reschedule.isPending) setEditing(false);
-  };
-
-  const save = () => {
-    const result = scheduleOf(draft, t);
-
-    setEditError(result.ok ? undefined : result.error);
-
-    if (result.ok && toEdit) {
-      reschedule.mutate(
-        { round: toEdit.round, when: result.schedule },
-        { onSuccess: () => setEditing(false) },
-      );
-    }
-  };
-
-  const editMessage = editError ?? (reschedule.error && errorText(reschedule.error));
+  const editor = useDialog<NamedRound>((dialog) => <EditSchedule dialog={dialog} />);
+  const deleter = useDialog<NamedRound>((dialog) => <DeleteRound dialog={dialog} />);
 
   // Stryker disable next-line ArrayDeclaration: names are read only while rounds.data is set
   const names = rounds.data ? roundNames(rounds.data, t) : [];
 
   return (
     <section className={styles.rounds} aria-labelledby={headingId}>
-      <h3 id={headingId}>{t('rounds.title')}</h3>
+      <div className={styles.header}>
+        <h3 id={headingId}>{t('rounds.title')}</h3>
+        <Button ref={addButton} variant="tonal" onClick={adder.open}>
+          {t('rounds.add')}
+        </Button>
+      </div>
       {rounds.isPending && <p>{t('rounds.loading')}</p>}
       {rounds.isError && <Alert tone="error">{errorText(rounds.error)}</Alert>}
       {rounds.data?.length === 0 && <p>{t('rounds.empty')}</p>}
@@ -188,14 +116,14 @@ export function Rounds({
                     <Button
                       variant="text"
                       aria-label={t('rounds.editScheduleOf', { name })}
-                      onClick={() => askToEdit({ round, name })}
+                      onClick={() => editor.open({ round, name })}
                     >
                       {t('rounds.editSchedule')}
                     </Button>
                     <Button
                       variant="text"
                       aria-label={t('rounds.deleteRound', { name })}
-                      onClick={() => askToDelete({ round, name })}
+                      onClick={() => deleter.open({ round, name })}
                     >
                       {t('common.delete')}
                     </Button>
@@ -210,85 +138,179 @@ export function Rounds({
           })}
         </ol>
       )}
-      <form
-        className={styles.add}
-        aria-label={t('rounds.addRound')}
-        onSubmit={(e) => {
-          e.preventDefault();
-
-          const result = scheduleOf(schedule, t);
-
-          setAddError(result.ok ? undefined : result.error);
-
-          if (result.ok) add.mutate(result.schedule);
-        }}
-      >
-        <Select
-          label={t('rounds.interviewType')}
-          options={typeOptions}
-          value={interviewType}
-          onValueChange={setInterviewType}
-        />
-        <ScheduleFields draft={schedule} onChange={setSchedule} />
-        <Button type="submit" variant="outlined" disabled={add.isPending}>
-          {t('rounds.add')}
-        </Button>
-      </form>
-      {addError && <Alert tone="error">{addError}</Alert>}
-      {!addError && add.isError && <Alert tone="error">{errorText(add.error)}</Alert>}
-      <Dialog
-        open={editing}
-        onOpenChange={(open) => {
-          if (!open) closeEditor();
-        }}
-        title={
-          toEdit
-            ? t('rounds.scheduleTitle', { name: toEdit.name })
-            : // Stryker disable next-line StringLiteral: the title shows only while open, and toEdit is set before it opens
-              t('rounds.scheduleTitleFallback')
-        }
-        description={t('rounds.scheduleDescription')}
-        actions={
-          <>
-            <Button variant="text" disabled={reschedule.isPending} onClick={closeEditor}>
-              {t('common.cancel')}
-            </Button>
-            <Button disabled={reschedule.isPending} onClick={save}>
-              {t('common.save')}
-            </Button>
-          </>
-        }
-      >
-        <ScheduleFields draft={draft} onChange={setDraft} />
-        {editMessage && <Alert tone="error">{editMessage}</Alert>}
-      </Dialog>
-      <Dialog
-        open={confirming}
-        onOpenChange={(open) => {
-          if (!open) closeDialog();
-        }}
-        title={t('rounds.deleteTitle')}
-        description={toDelete && t('rounds.deleteDescription', { name: toDelete.name })}
-        actions={
-          <>
-            <Button variant="text" disabled={remove.isPending} onClick={closeDialog}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              disabled={remove.isPending}
-              onClick={() => {
-                if (toDelete) {
-                  remove.mutate(toDelete.round, { onSuccess: () => setConfirming(false) });
-                }
-              }}
-            >
-              {t('common.delete')}
-            </Button>
-          </>
-        }
-      >
-        {remove.error && <Alert tone="error">{errorText(remove.error)}</Alert>}
-      </Dialog>
+      {adder.dialog}
+      {editor.dialog}
+      {deleter.dialog}
     </section>
+  );
+}
+
+/** A Round rescheduled or deleted moves on, or leaves, the Agenda too. */
+function useRefreshRounds() {
+  const queryClient = useQueryClient();
+
+  return (applicationId: string) =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: roundsQueryKey(applicationId) }),
+      queryClient.invalidateQueries({ queryKey: agendaQueryKey }),
+    ]);
+}
+
+/** Add round: its type and schedule, and why it couldn't be added. */
+function AddRound({
+  dialog,
+  applicationId,
+  returnFocusTo,
+}: {
+  readonly dialog: DialogState<void>;
+  readonly applicationId: string;
+  readonly returnFocusTo: RefObject<HTMLButtonElement | null>;
+}) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
+  const queryClient = useQueryClient();
+  const showSnackbar = useSnackbar();
+  const [interviewType, setInterviewType] = useState<InterviewType>(INTERVIEW_TYPES[0]);
+  const [schedule, setSchedule] = useState<ScheduleDraft>(EMPTY_SCHEDULE);
+  const [problem, setProblem] = useState<string>();
+
+  const typeOptions = INTERVIEW_TYPES.map((type) => ({
+    value: type,
+    label: interviewTypeLabel(type, t),
+  }));
+
+  const add = useDialogMutation(dialog, {
+    mutationFn: ({ type, when }: { type: InterviewType; when: RoundSchedule }) =>
+      api.createRound(applicationId, { interviewType: type, ...when, ...inUserTimeZone() }),
+    onSuccess: async () => {
+      // Adding the first Round can move the application to interviewing, so the application and
+      // the list of applications are asked again along with the Rounds, whose Outcomes it can
+      // infer. Awaited, so the new Round is listed when the dialog closes.
+      await queryClient.invalidateQueries({ queryKey: applicationsQueryKey });
+      showSnackbar(t('rounds.added'), 'status');
+    },
+  });
+
+  const submit = () => {
+    const result = scheduleOf(schedule, t);
+
+    setProblem(result.ok ? undefined : result.error);
+
+    if (result.ok) add.mutate({ type: interviewType, when: result.schedule });
+  };
+
+  const message = problem ?? (add.error && errorText(add.error));
+
+  return (
+    <FormDialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('rounds.addRoundTitle')}
+      onSubmit={submit}
+      pending={add.isPending}
+      returnFocusTo={returnFocusTo}
+      actions={
+        <>
+          <Button variant="text" disabled={add.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" disabled={add.isPending}>
+            {t('rounds.add')}
+          </Button>
+        </>
+      }
+    >
+      <Select
+        label={t('rounds.interviewType')}
+        options={typeOptions}
+        value={interviewType}
+        onValueChange={setInterviewType}
+      />
+      <ScheduleFields draft={schedule} onChange={setSchedule} />
+      {message && <Alert tone="error">{message}</Alert>}
+    </FormDialog>
+  );
+}
+
+/** Edit schedule: the Round's date and time, opened on what it has. */
+function EditSchedule({ dialog }: { readonly dialog: DialogState<NamedRound> }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
+  const refreshRounds = useRefreshRounds();
+  const { round, name } = dialog.subject;
+  const [draft, setDraft] = useState<ScheduleDraft>(() => draftOf(round));
+  const [problem, setProblem] = useState<string>();
+
+  const reschedule = useDialogMutation(dialog, {
+    mutationFn: (when: RoundSchedule) => api.scheduleRound(round.applicationId, round.id, when),
+    onSuccess: () => refreshRounds(round.applicationId),
+  });
+
+  const save = () => {
+    const result = scheduleOf(draft, t);
+
+    setProblem(result.ok ? undefined : result.error);
+
+    if (result.ok) reschedule.mutate(result.schedule);
+  };
+
+  const message = problem ?? (reschedule.error && errorText(reschedule.error));
+
+  return (
+    <Dialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('rounds.scheduleTitle', { name })}
+      description={t('rounds.scheduleDescription')}
+      pending={reschedule.isPending}
+      actions={
+        <>
+          <Button variant="text" disabled={reschedule.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button disabled={reschedule.isPending} onClick={save}>
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <ScheduleFields draft={draft} onChange={setDraft} />
+      {message && <Alert tone="error">{message}</Alert>}
+    </Dialog>
+  );
+}
+
+/** Asks before deleting a Round, naming it. */
+function DeleteRound({ dialog }: { readonly dialog: DialogState<NamedRound> }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
+  const refreshRounds = useRefreshRounds();
+  const { round, name } = dialog.subject;
+
+  const remove = useDialogMutation(dialog, {
+    mutationFn: () => deleteRound(round),
+    onSuccess: () => refreshRounds(round.applicationId),
+  });
+
+  return (
+    <Dialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('rounds.deleteTitle')}
+      description={t('rounds.deleteDescription', { name })}
+      pending={remove.isPending}
+      actions={
+        <>
+          <Button variant="text" disabled={remove.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {t('common.delete')}
+          </Button>
+        </>
+      }
+    >
+      {remove.error && <Alert tone="error">{errorText(remove.error)}</Alert>}
+    </Dialog>
   );
 }

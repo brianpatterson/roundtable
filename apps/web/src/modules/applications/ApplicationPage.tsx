@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { isApplicationId, type Application } from '@roundtable/contract';
 import { Alert, Link, Select, useSnackbar, type SelectOption } from '../../design-system';
@@ -27,6 +28,19 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const wellFormed = isApplicationId(applicationId);
 
   const application = useApplication(applicationId, wellFormed);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusedFor = useRef<string>(undefined);
+  const loaded = application.data !== undefined && application.data !== null;
+
+  // Once the Application has loaded, its heading takes focus, once per id: a user who arrives from
+  // the New application dialog (whose opener is gone, or on the page left behind) lands here, and
+  // a refetch (a status change) leaves focus where the user put it.
+  useEffect(() => {
+    if (!loaded || focusedFor.current === applicationId) return;
+
+    focusedFor.current = applicationId;
+    heading.current?.focus();
+  }, [loaded, applicationId]);
 
   const backLink = <Link to="/applications">{t('common.backToApplications')}</Link>;
 
@@ -56,7 +70,9 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
   return (
     <section className={styles.page}>
       <p>{backLink}</p>
-      <h2>{company}</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        {company}
+      </h2>
       <dl className={styles.fields}>
         <dt>{t('common.jobTitle')}</dt>
         <dd>{jobTitle}</dd>

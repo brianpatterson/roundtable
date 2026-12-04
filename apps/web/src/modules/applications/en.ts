@@ -85,13 +85,18 @@ export const en = {
     prepProgress: 'Prep {{done}} of {{total}} done',
   },
   applicationsTable: {
-    empty: 'No applications yet. Add your first one above.',
+    empty: 'No applications yet. Add your first one with New application.',
     lastUpdated: 'Last updated',
     statusFor: 'Status for {{company}}',
     deleteTitle: 'Delete application?',
     deleteDescription: '{{company}} – {{jobTitle}} will be deleted. You can’t undo this.',
   },
-  newApplicationForm: {
+  applicationsPage: {
+    title: 'Applications',
+    newApplication: 'New application',
+  },
+  newApplicationDialog: {
+    title: 'New application',
     jobLink: 'Job description link',
     addAsApplied: 'Add as applied',
     saveForLater: 'Save for later',
@@ -153,11 +158,11 @@ export const en = {
     editSchedule: 'Edit schedule',
     editScheduleOf: 'Edit schedule of {{name}}',
     deleteRound: 'Delete {{name}}',
-    addRound: 'Add a round',
+    addRoundTitle: 'Add a round',
     interviewType: 'Interview type',
     add: 'Add round',
+    added: 'Round added.',
     scheduleTitle: 'Schedule {{name}}',
-    scheduleTitleFallback: 'Schedule',
     scheduleDescription: 'When it happens, when it’s due, or not scheduled yet.',
     deleteTitle: 'Delete round?',
     deleteDescription: '{{name}} will be deleted. You can’t undo this.',
@@ -234,7 +239,7 @@ export const en = {
     task: 'Task',
     addTask: 'Add task',
     full: 'This round has {{max}} prep tasks, the most it can have. Delete one to add another.',
-    library: 'Skills come from your skill library: <skills>manage your skills</skills>.',
+    library: 'Skill library',
   },
   prepTaskItem: {
     edit: 'Edit',

@@ -5,7 +5,7 @@ import styles from './Dialog.module.css';
 export interface DialogProps {
   /** Controlled: the caller decides when it opens, and closes it from `onOpenChange`. */
   readonly open: boolean;
-  /** Called with `false` on Escape. The caller's own buttons close it the same way. */
+  /** Called with `false` on Escape, unless `pending`. The caller's own buttons close it the same way. */
   readonly onOpenChange: (open: boolean) => void;
   /** Names the dialog for screen readers (`aria-labelledby`). Phrase it as the question. */
   readonly title: string;
@@ -15,6 +15,8 @@ export interface DialogProps {
   readonly children?: ReactNode;
   /** The answers, as `Button`s: the lesser one (Cancel) first, the confirming one last. */
   readonly actions: ReactNode;
+  /** While the caller's request runs: nothing closes it. The caller disables its own buttons. */
+  readonly pending?: boolean;
   /**
    * Where focus goes when it closes, when what opened it is gone by then (a menu's item, which
    * closes with its menu): the menu's trigger. By default, what had focus before it opened.
@@ -24,8 +26,12 @@ export interface DialogProps {
 
 /**
  * Material's basic dialog, as an alert dialog: it asks for a decision before anything else
- * happens, so clicking outside doesn't dismiss it. Base UI moves focus in, keeps it there while
- * open, and returns it to what had focus (the button that opened it) when it closes.
+ * happens, so clicking outside doesn't dismiss it, and nothing closes it while `pending`. Base UI
+ * moves focus in, keeps it there while open, and returns it to what had focus (the button that
+ * opened it) when it closes.
+ *
+ * For confirmations and small edits in place. A form that creates something goes in
+ * `FormDialog`.
  */
 export function Dialog({
   open,
@@ -34,10 +40,22 @@ export function Dialog({
   description,
   children,
   actions,
+  pending = false,
   returnFocusTo,
 }: DialogProps) {
   return (
-    <AlertDialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (pending && !next) {
+          details.cancel();
+
+          return;
+        }
+
+        onOpenChange(next);
+      }}
+    >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={styles.backdrop} />
         <AlertDialog.Popup className={styles.popup} finalFocus={returnFocusTo}>

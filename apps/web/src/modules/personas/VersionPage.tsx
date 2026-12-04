@@ -1,8 +1,8 @@
-import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isVersionId, type Persona, type Version, type VersionSummary } from '@roundtable/contract';
 import { Alert, Button, Dialog, Link, MarkdownDocument, Select } from '../../design-system';
+import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
@@ -68,29 +68,11 @@ function VersionDetails({
 }) {
   const { t } = useTranslation('personas');
   const names = useDocumentNames();
-  const errorText = useErrorText();
-  const drafts = useDrafts();
-  const navigate = useNavigate();
   const headingId = useId();
-  const [confirming, setConfirming] = useState(false);
 
-  // Replaces the draft with this Version's text through the Drafts (`draft.ts`), which retry once
-  // on `DraftChanged` and cache the answer: the Document page opens its editor on the copied text.
-  const copy = useMutation({
-    mutationFn: () => drafts.replace(persona.id, version.kind, version.text),
-    onSuccess: async () => {
-      setConfirming(false);
-      await navigate({
-        to: '/personas/$personaId/documents/$kind',
-        params: { personaId: persona.id, kind: version.kind },
-      });
-    },
-  });
-
-  const close = () => {
-    // Closing mid-request would hide a failure, so the dialog waits for the answer.
-    if (!copy.isPending) setConfirming(false);
-  };
+  const copier = useDialog((dialog) => (
+    <CopyToDraft dialog={dialog} version={version} persona={persona} />
+  ));
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
@@ -113,13 +95,7 @@ function VersionDetails({
           {t('common.downloadPdf')}
         </Button>
         <p className={styles.hint}>{t('common.printHint')}</p>
-        <Button
-          variant="outlined"
-          onClick={() => {
-            copy.reset();
-            setConfirming(true);
-          }}
-        >
+        <Button variant="outlined" onClick={copier.open}>
           {t('versionPage.copyToDraft')}
         </Button>
       </div>
@@ -127,34 +103,63 @@ function VersionDetails({
       <section aria-label={t('common.text')} className={styles.preview}>
         <MarkdownDocument text={version.text} />
       </section>
-      <Dialog
-        open={confirming}
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
-        title={t('versionPage.copyTitle', { number: version.number })}
-        description={t('versionPage.copyDescription', {
-          name: names.kindInSentence(version.kind),
-        })}
-        actions={
-          <>
-            <Button variant="text" disabled={copy.isPending} onClick={close}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              disabled={copy.isPending}
-              onClick={() => {
-                if (!copy.isPending) copy.mutate();
-              }}
-            >
-              {t('versionPage.copyToDraft')}
-            </Button>
-          </>
-        }
-      >
-        {copy.error && <Alert tone="error">{errorText(copy.error)}</Alert>}
-      </Dialog>
+      {copier.dialog}
     </section>
+  );
+}
+
+/** Asks before replacing the Document's draft with this Version's text, then opens the draft. */
+function CopyToDraft({
+  dialog,
+  version,
+  persona,
+}: {
+  readonly dialog: DialogState<void>;
+  readonly version: Version;
+  readonly persona: Persona;
+}) {
+  const { t } = useTranslation('personas');
+  const names = useDocumentNames();
+  const errorText = useErrorText();
+  const drafts = useDrafts();
+  const navigate = useNavigate();
+
+  // Replaces the draft with this Version's text through the Drafts (`draft.ts`), which retry once
+  // on `DraftChanged` and cache the answer: the Document page opens its editor on the copied text.
+  const copy = useDialogMutation(dialog, {
+    mutationFn: () => drafts.replace(persona.id, version.kind, version.text),
+    onSuccess: async () => {
+      // Closed before the Document's page opens, which this page leaves for.
+      dialog.close();
+      await navigate({
+        to: '/personas/$personaId/documents/$kind',
+        params: { personaId: persona.id, kind: version.kind },
+      });
+    },
+  });
+
+  return (
+    <Dialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('versionPage.copyTitle', { number: version.number })}
+      description={t('versionPage.copyDescription', {
+        name: names.kindInSentence(version.kind),
+      })}
+      pending={copy.isPending}
+      actions={
+        <>
+          <Button variant="text" disabled={copy.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button disabled={copy.isPending} onClick={() => copy.mutate()}>
+            {t('versionPage.copyToDraft')}
+          </Button>
+        </>
+      }
+    >
+      {copy.error && <Alert tone="error">{errorText(copy.error)}</Alert>}
+    </Dialog>
   );
 }
 

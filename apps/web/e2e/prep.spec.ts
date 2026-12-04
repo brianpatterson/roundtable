@@ -112,6 +112,68 @@ test('writes Prep notes and keeps a checklist of prep tasks on a Round', async (
   await expect(page.getByRole('region', { name: 'System design 1 prep' })).toBeVisible();
 });
 
+test('adds a Skill in the skill library beside the picker, then picks it', async ({
+  page,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const skillName = `Rate limiting ${suffix}`;
+
+  // Added through the API with the signed-in user's cookies, as the pages would.
+  const created = await page.request.post('/api/applications', {
+    data: { company: `Globex ${suffix}`, jobTitle: 'Backend Engineer', status: 'interviewing' },
+  });
+
+  expect(created.status()).toBe(201);
+
+  // SAFETY: a 201 from POST /api/applications is the contract's Application, which has an id.
+  const { id } = (await created.json()) as { id: string };
+
+  const round = await page.request.post(`/api/applications/${id}/rounds`, {
+    data: { interviewType: 'coding' },
+  });
+
+  expect(round.status()).toBe(201);
+
+  await page.goto(`/applications/${id}`);
+
+  const prep = page.getByRole('region', { name: /^Coding 1 prep/ });
+  const form = page.getByRole('form', { name: 'Add a prep task to Coding 1' });
+
+  await form.getByRole('textbox', { name: 'Task' }).fill('Design a token bucket');
+
+  // The library opens in place, beside the picker.
+  const opener = form.getByRole('button', { name: 'Skill library' });
+
+  await opener.click();
+
+  const library = page.getByRole('dialog', { name: 'Skill library' });
+  const field = library.getByRole('textbox', { name: 'Skill name' });
+
+  await expect(field).toBeFocused();
+  await field.fill(skillName);
+  await field.press('Enter');
+  await expect(library.getByRole('list', { name: 'Skills' }).getByText(skillName)).toBeVisible();
+  await expect(field).toHaveValue('');
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'prep-skill-library-dialog');
+
+  await library.getByRole('button', { name: 'Close' }).click();
+  await expect(library).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // Adding the Skill didn't submit the prep task's form.
+  await expect(prep.getByRole('checkbox')).toHaveCount(0);
+  await expect(form.getByRole('textbox', { name: 'Task' })).toHaveValue('Design a token bucket');
+
+  // The new Skill is offered in the picker.
+  await form.getByRole('combobox', { name: 'Skill' }).click();
+  await page.getByRole('option', { name: skillName }).click();
+  await form.getByRole('button', { name: 'Add task' }).click();
+
+  await expect(prep.getByRole('checkbox', { name: 'Design a token bucket' })).toBeVisible();
+  await expect(prep.getByText(skillName)).toBeVisible();
+});
+
 test('lists the Persona’s Skills first in the prep task’s Skill picker', async ({
   page,
 }, testInfo) => {

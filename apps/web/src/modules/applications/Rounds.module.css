@@ -164,10 +164,18 @@
   color: var(--ds-color-on-surface-variant);
 }
 
-/* The type picker, the schedule and the Add button on one line, wrapping on narrow screens. */
+/* A field and its Add button on one line (a Tag, a Prep task), wrapping on narrow screens. */
 .add {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
+  gap: var(--ds-space-3);
+}
+
+/* The Rounds heading with the Add round button beside it, at every width. */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--ds-space-3);
 }

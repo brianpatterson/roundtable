@@ -164,6 +164,37 @@ describe('ApplicationPage', () => {
     expect(screen.getByRole('link', { name: 'Back to my applications' })).toBeDefined();
   });
 
+  it('focuses its heading once the Application has loaded', async () => {
+    renderPage(ACME_ID);
+
+    const heading = await screen.findByRole('heading', { name: 'Acme' });
+
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('leaves focus on the status control when a status change refetches the Application', async () => {
+    renderPage(
+      ACME_ID,
+      <>
+        <ApplicationPage applicationId={ACME_ID} />
+        <ApplicationsTable />
+      </>,
+    );
+
+    const heading = await screen.findByRole('heading', { name: 'Acme' });
+
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+
+    const status = await screen.findByRole('combobox', { name: 'Status for Acme' });
+
+    await userEvent.click(status);
+    await userEvent.click(await screen.findByRole('option', { name: 'Offer' }));
+
+    await waitFor(() => expect(fields().Status).toBe('Offer'));
+    expect(called().filter((endpoint) => endpoint === 'applications.get')).toHaveLength(2);
+    await waitFor(() => expect(document.activeElement).toBe(status));
+  });
+
   it('shows loading until the server answers', async () => {
     renderPage(ACME_ID);
 

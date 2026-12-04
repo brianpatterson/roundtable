@@ -33,8 +33,8 @@ export const versionQueryKey = (id: string) => [...personasQueryKey, 'versions',
 
 /**
  * The skill library: every Skill of the user's, archived ones included, by name ignoring case.
- * The one place the browser asks for it, so a Skill added, renamed or archived on the Skills page
- * shows the same everywhere that names it (prep tasks pick from it).
+ * The one place the browser asks for it, so a Skill added, renamed or archived in the skill library's
+ * dialog shows the same everywhere that names it (prep tasks pick from it).
  */
 export function useSkills() {
   return useQuery({ queryKey: skillsQueryKey, queryFn: api.listSkills });
