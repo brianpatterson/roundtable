@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDiagnostics, recordError } from '../../shared/diagnostics';
@@ -47,7 +47,7 @@ function renderReport(defaultReplyEmail?: string) {
 const openForm = async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
 
-  return screen.findByRole('alertdialog', { name: 'Report a problem' });
+  return screen.findByRole('dialog', { name: 'Report a problem' });
 };
 
 describe('ReportProblem', () => {
@@ -87,7 +87,7 @@ describe('ReportProblem', () => {
       `Report ${REPORT_ID}. Quote it if you write to us about this.`,
     );
     expect(
-      screen.getByRole('alertdialog', {
+      screen.getByRole('dialog', {
         name: 'Report a problem',
         description: 'Thanks: your report reached us.',
       }),
@@ -102,7 +102,68 @@ describe('ReportProblem', () => {
     ]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Report a problem' }));
+  });
+
+  it('sends the report on Enter in the reply email field', async () => {
+    renderReport();
+    await openForm();
+    await userEvent.type(screen.getByLabelText('What went wrong?'), 'Broken');
+    await userEvent.type(screen.getByLabelText('Reply email'), 'me@example.com{Enter}');
+
+    await screen.findByRole('status');
+    expect(received).toEqual([expect.objectContaining({ replyEmail: 'me@example.com' })]);
+  });
+
+  it('keeps focus inside the dialog once sent, offering only Close', async () => {
+    renderReport();
+    const dialog = await openForm();
+    await userEvent.type(screen.getByLabelText('What went wrong?'), 'Broken');
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    await screen.findByRole('status');
+
+    expect(screen.queryByRole('button', { name: 'Send report' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' })),
+    );
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("can't be closed while the report is sending, and disables both buttons", async () => {
+    // The API answers only once `reply` is called.
+    let reply = () => {};
+
+    const replied = new Promise<void>((resolve) => {
+      reply = resolve;
+    });
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      received.push(await new Request(input, init).json());
+      await replied;
+
+      return Response.json({ id: REPORT_ID }, { status: 201 });
+    });
+
+    renderReport();
+    await openForm();
+    await userEvent.type(screen.getByLabelText('What went wrong?'), 'Broken');
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send report' }).disabled).toBe(
+        true,
+      ),
+    );
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(true);
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Report a problem' })).toBeDefined();
+
+    reply();
+    expect((await screen.findByRole('status')).textContent).toContain(REPORT_ID);
+    expect(received).toHaveLength(1);
   });
 
   it('attaches what the browser saw: the window, the theme and the errors it hit', async () => {
@@ -173,7 +234,7 @@ describe('ReportProblem', () => {
     await userEvent.clear(screen.getByLabelText('Reply email'));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
 
     await openForm();
     expect(screen.getByLabelText<HTMLTextAreaElement>('What went wrong?').value).toBe('');
