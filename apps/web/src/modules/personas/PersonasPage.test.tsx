@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { MAX_PERSONA_NAME, MAX_PERSONAS } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
+import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider, type TestRouter } from '../../shared/testing/router';
 import { PersonasPage, usePersonas } from './index';
@@ -53,10 +54,13 @@ const renderLoading = () => {
     '/personas',
   );
 
+  // The skill library's dialog shows its snackbars through the provider, as in the app.
   render(
-    <QueryClientProvider client={queryClient}>
-      <TestRouterProvider router={router} />
-    </QueryClientProvider>,
+    <SnackbarProvider snackbars={createSnackbars()} dismissLabel="Dismiss">
+      <QueryClientProvider client={queryClient}>
+        <TestRouterProvider router={router} />
+      </QueryClientProvider>
+    </SnackbarProvider>,
   );
 
   return router;
@@ -497,6 +501,42 @@ describe('PersonasPage: adding', () => {
     await openDialog();
 
     expect(nameField()).toBeDefined();
+  });
+});
+
+describe('PersonasPage: the skill library', () => {
+  const libraryButton = () => screen.getByRole('button', { name: 'Skill library' });
+
+  it('opens the library from its button beside the heading, with no link to a Skills page', async () => {
+    fake.seedSkill({ name: 'System design' });
+    await renderPage();
+
+    expect(screen.queryByRole('link', { name: 'Skill library' })).toBeNull();
+    expect(libraryButton().parentElement?.contains(newPersonaButton())).toBe(true);
+
+    await userEvent.click(libraryButton());
+
+    const dialog = await screen.findByRole('dialog', { name: 'Skill library' });
+
+    expect(await within(dialog).findByText('System design')).toBeDefined();
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Skill name' }), 'Coding');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add skill' }));
+
+    expect(await within(dialog).findByText('Coding')).toBeDefined();
+    expect(fake.received('skills.create')).toEqual([{ name: 'Coding' }]);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await dialogGone();
+    await waitFor(() => expect(document.activeElement).toBe(libraryButton()));
+  });
+
+  it('shows Skill library while the Personas load and when they fail', async () => {
+    fake.on('personas.list', serverError);
+    renderLoading();
+
+    expect(await screen.findByRole('alert')).toBeDefined();
+    expect(libraryButton()).toBeDefined();
   });
 });
 

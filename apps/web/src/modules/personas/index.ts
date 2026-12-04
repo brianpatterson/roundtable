@@ -1,5 +1,5 @@
 // The personas module's public interface (ADR-0023): the shell imports from here, never from the
-// files behind it. The skill library and Personas (GLOSSARY.md): their pages, and the hooks other
+// files behind it. The skill library and Personas (GLOSSARY.md): their pages, the library's dialog, and the hooks other
 // modules read Skills, Personas and Versions through rather than asking the API again.
 export { DraftComparisonPage, VersionsComparisonPage } from './ComparisonPage';
 
@@ -18,7 +18,8 @@ export { PersonaPage } from './PersonaPage';
 
 export { PersonasPage } from './PersonasPage';
 
-export { SkillsPage } from './SkillsPage';
+// The skill library in a dialog, opened in place wherever a Skill is picked (a Round's prep too).
+export { useSkillLibraryDialog, type SkillLibraryDialog } from './SkillLibraryDialog';
 
 export { VersionPage } from './VersionPage';
 

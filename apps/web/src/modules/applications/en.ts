@@ -240,7 +240,7 @@ export const en = {
     task: 'Task',
     addTask: 'Add task',
     full: 'This round has {{max}} prep tasks, the most it can have. Delete one to add another.',
-    library: 'Skills come from your skill library: <skills>manage your skills</skills>.',
+    library: 'Skill library',
   },
   prepTaskItem: {
     edit: 'Edit',

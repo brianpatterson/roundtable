@@ -5,16 +5,27 @@
   gap: var(--ds-space-4);
 }
 
-/* The Personas heading and its New persona button share one row at every width. */
+/* The Personas heading and its buttons share one row, the buttons wrapping under it on a phone.
+   A Persona's Skills heading and its Skill library button the same. */
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-2) var(--ds-space-3);
 
-  & > h2 {
+  & > h2,
+  & > h3 {
     margin: 0;
   }
+}
+
+/* Skill library and New persona, side by side. */
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
 }
 
 /* The Skill name field and the Add button on one line, wrapping on narrow screens. */

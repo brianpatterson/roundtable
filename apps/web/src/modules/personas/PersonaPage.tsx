@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import {
   DOCUMENT_KINDS,
   MAX_PERSONA_NAME,
@@ -16,6 +16,7 @@ import { useDocumentNames } from './documents';
 import { personaNameProblem } from './names';
 import styles from './Personas.module.css';
 import { personaListQueryKey, usePersonas, useSkills } from './queries';
+import { useSkillLibraryDialog } from './SkillLibraryDialog';
 
 function BackLink() {
   const { t } = useTranslation('personas');
@@ -233,13 +234,15 @@ function PersonaDocuments({ persona }: { readonly persona: Persona }) {
 /**
  * The Persona's Skills: every active Skill in the library, by name, ticked when the Persona has
  * it, and any archived Skill it has, marked so. Ticking adds a Skill and unticking removes it; the
- * box shows the change at once, and a failure puts it back and shows why in a snackbar.
+ * box shows the change at once, and a failure puts it back and shows why in a snackbar. The Skill
+ * library button beside the heading opens the library, whose new Skills show here as they're added.
  */
 function PersonaSkills({ persona }: { readonly persona: Persona }) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const skills = useSkills();
+  const library = useSkillLibraryDialog();
   const headingId = useId();
   // The changes sent and not yet answered: each Skill's id, and whether it's being ticked.
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -271,30 +274,26 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
     toggle.mutate({ skill, checked });
   };
 
-  if (skills.isPending) return <p>{t('common.loading')}</p>;
-
-  if (skills.isError) return <Alert tone="error">{errorText(skills.error)}</Alert>;
-
   // Every active Skill, and the archived ones the Persona has, in the library's order.
-  const listed = skills.data.filter(
-    (skill) => skill.archivedAt === null || persona.skillIds.includes(skill.id),
-  );
+  const listed =
+    skills.data?.filter(
+      (skill) => skill.archivedAt === null || persona.skillIds.includes(skill.id),
+    ) ?? [];
 
-  const anyActive = skills.data.some((skill) => skill.archivedAt === null);
+  const anyActive = skills.data?.some((skill) => skill.archivedAt === null) ?? false;
   const full = listed.filter((skill) => has(skill.id)).length >= MAX_PERSONA_SKILLS;
 
   return (
     <section className={styles.skills} aria-labelledby={headingId}>
-      <h3 id={headingId}>{t('personaPage.skills')}</h3>
-      {!anyActive && (
-        <p>
-          <Trans
-            t={t}
-            i18nKey="personaPage.noSkills"
-            components={{ library: <Link to="/skills" /> }}
-          />
-        </p>
-      )}
+      <div className={styles.header}>
+        <h3 id={headingId}>{t('personaPage.skills')}</h3>
+        <Button variant="text" onClick={library.open}>
+          {t('common.skillLibrary')}
+        </Button>
+      </div>
+      {skills.isPending && <p>{t('common.loading')}</p>}
+      {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
+      {skills.data && !anyActive && <p>{t('personaPage.noSkills')}</p>}
       {full && <p>{t('personaPage.full', { count: MAX_PERSONA_SKILLS })}</p>}
       {listed.length > 0 && (
         <div role="group" aria-labelledby={headingId} className={styles.checkboxes}>
@@ -317,6 +316,7 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
           })}
         </div>
       )}
+      {library.dialog}
     </section>
   );
 }
