@@ -90,7 +90,7 @@ flowchart TB
   subgraph web[apps/web/src]
     shell[shell/<br/>providers, frame: top bar, drawer, account menu,<br/>routes, Unauthorized → sessionEnded] --> wapps[modules/applications<br/>Agenda, table, application page,<br/>useNewApplicationDialog] & wper[modules/personas<br/>Personas, Document and Version pages,<br/>useSkillLibraryDialog,<br/>useSkills, usePersonas, useVersion] & wid[modules/identity] & wsup[modules/support]
     wapps -->|useSkills, useSkillLibraryDialog,<br/>usePersonas, useVersion| wper
-    wapps --> wshared[shared/<br/>API client, errors catalog]
+    wapps --> wshared[shared/<br/>API client, errors catalog,<br/>dialog lifecycle]
     wper --> wshared
     wid --> wshared
     wsup --> wshared
@@ -151,6 +151,11 @@ namespace and `values` for its numbers (`{ max }`), with `message` kept in Engli
 Sentry only. The web app shows an error only through `shared/i18n/`'s `errorText(error, t)`, or
 `useErrorText()` in a component, which translates the key and shows `generic` for any error
 without one; the shell's error snackbar calls `errorText` when it shows the error.
+Every module's dialogs open and close through `shared/dialog/`'s `useDialog()`, which mounts the
+dialog's fields and request afresh on each opening, keeps what it was opened about (the Round to
+delete) until the next one, and, with `useDialogMutation()`, closes it once the request and what
+its success does have finished; `FormDialog` and `Dialog` refuse to close while it's pending
+([ADR-0109](adr/0109-one-dialog-lifecycle-in-shared.md)).
 The Personas pages read Personas through personas' `usePersonas()`, under
 `['personas', 'list']`: every Persona, archived ones included, each with its `skillIds`. A
 Persona's page finds its Persona there (there's no `GET /api/personas/:id`) and names its Skills
