@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 ## 1. What the system does
 
@@ -278,7 +278,7 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison so far) and its theme. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
+the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison so far) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
 (jsdiff): two texts of a Document as written, line by line (`diffLines`) with each changed line's
 words marked (`diffWordsWithSpace`) in a `<del>` or an `<ins>` and announced as "Removed" or
 "Added", side by side and one column on a phone, all set as text. `MarkdownDocument` is the one Document
