@@ -437,32 +437,167 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    The retro's pull request that closes the step also removes what only held while it was being
    built: the reviewer's exemption for text already inline, and rule 12's two "until" sentences.
 
-4. **Theme and Mode** (factory, after step 2): a nullable Theme column on the user, returned with
-   the session and set only by identity's `PUT /api/me/theme`
-   ([ADR-0103](adr/0103-theme-set-through-identitys-own-endpoint.md)), null being "the default
-   Theme", Corporate until step 5, so nobody is stored as Corporate by accident. In the web app,
-   `data-theme` holds the Theme and `data-mode` the Mode, the code renames `theme` to `mode` for
-   light, dark and system, the saved Mode moves once from `roundtable.theme` to
-   `roundtable.mode`, and the Theme's cache gets a new key (`roundtable.look`) that never reads an
-   old light or dark value. The design system lists the available Themes, Corporate alone until
-   step 5, and the account menu's Appearance shows a Theme choice only once there are two. The web
-   app decodes the session's Theme and its cache against the available Themes; anything else is
-   the default. The problem report's `theme` diagnostic is renamed `mode`; nothing reads the old name, so a stored report's `theme` is ignored. `screenshotThemes` and `expectAccessible` cover each available Theme × Mode. Three
-   tickets: the API (identity, an Owner path), the web app, then the browser tests' support (an
-   Owner path).
+4. **Theme and Mode** (factory, after step 2; planned 2026-12-04): the plumbing for Themes, with
+   Corporate the only one. Nobody can choose a Theme yet: the account menu's Theme choice is built
+   in step 5, with Fantasy, when there is something to choose. Decided 2026-12-04:
+   - **The column and the endpoint** (identity,
+     [ADR-0103](adr/0103-theme-set-through-identitys-own-endpoint.md)): a nullable `theme` text
+     column on `users`, added by the migration `add_user_theme` (nullable, so not post-deploy),
+     declared to Better Auth as an additional field (`type: 'string'`, `required: false`,
+     `input: false`), so it comes back with the session as `user.theme`, and Better Auth refuses
+     it from `update-user` and sign-up: a 400 (`FIELD_NOT_ALLOWED` in Better Auth 1.7). Null is
+     "the default Theme", so nobody is stored as Corporate by accident. In
+     `packages/contract/src/identity.ts`: `Theme = Schema.Literals(['fantasy', 'corporate'])`,
+     every Theme the product defines, and
+     `ThemeChoice = Schema.Struct({ theme: Schema.NullOr(Theme) })`. A new group,
+     `HttpApiGroup.make('me')` with the prefix `/api/me`,
+     behind `Authorization` (identity's `identity` group stays public), holds one endpoint,
+     `setTheme`: `PUT /api/me/theme`, with `ThemeChoice` as its payload and its success: 200 with
+     the stored value, read back from the update (`RETURNING`). The Theme is the whole resource
+     here, as a Round is for `scheduleRound`. It writes only the `CurrentUser`'s row; an update
+     that matches no row is a defect, not a 404, since the session's user exists. The typed
+     client's call is `client.me.setTheme`, with its case in `client.test.ts`, and
+     `contract.test.ts` pins what `ThemeChoice` accepts and the new route. The module's tests, in
+     `modules/identity/me.test.ts`, are ADR-0103's: a signed-out call is a 401; a value outside
+     `Theme` is a 400; `corporate` and then `null` are stored and returned, and the session's
+     `user.theme` shows each; one user's change leaves another user's Theme as it was;
+     `update-user` sent `theme: 'corporate'` (beside a `name`) is a 400 and leaves the column null;
+     sign-up sent `theme: 'corporate'` is a 400 that creates no user (Better Auth refuses only a
+     non-empty value, so the tests send a real one, and the column staying null is what they
+     assert); a sign-up without one gives a session whose `user.theme` is null.
+     Nothing in the web app calls the endpoint until step 5.
+   - **The available Themes** live in `design-system/theme/themes.ts`, a plain module (no React,
+     no CSS): `THEMES = ['corporate'] as const`; the type `Theme`, an element of `THEMES` (the
+     design system's own, not the contract's `Theme`, which also names Themes not yet available;
+     a file needing both aliases one); `DEFAULT_THEME = 'corporate'`;
+     `isAvailableTheme(value: string | null | undefined): value is Theme`, an Effect Schema check
+     against `THEMES`; and `toTheme(value: string | null | undefined): Theme`, which is the value
+     when `isAvailableTheme` holds and `DEFAULT_THEME` otherwise (null, `fantasy` before its
+     tokens exist, a value from a later release, garbage). The parameters are typed as what
+     storage and Better Auth's client give, never `unknown` (the anti-slop rule
+     `no-unknown-parameters`). These two functions are the one home of "anything else is the
+     default"; the design system's `index.ts` re-exports the file. Step 5 changes only `THEMES` and
+     `DEFAULT_THEME` there.
+   - **Tokens:** Corporate's stay on bare `:root`, the base every Theme starts from; step 5's
+     Fantasy overrides what differs under `:root[data-theme='fantasy']`.
+     [ADR-0110](adr/0110-corporate-tokens-are-the-base.md) amends ADR-0099 for this: the base is
+     Corporate's, and a Theme states only what differs. `data-theme` on `<html>` is always set, to
+     `corporate` today. The Mode moves to `data-mode`: `:root[data-mode='light']` and
+     `:root[data-mode='dark']` set `color-scheme`, and the system Mode is no attribute, as
+     `data-theme` works today.
+   - **The Mode** is today's `ThemeProvider` logic under its own name, in
+     `design-system/theme/ModeProvider.tsx`: `MODES = ['system', 'light', 'dark']`, the type
+     `Mode` (replacing `ThemePreference`), `ModeProvider` and `useMode()` (`mode`, `setMode`),
+     remembered in `localStorage` under `roundtable.mode` and applied to `data-mode` in a
+     `useLayoutEffect`, so it lands before the first paint. Moved once: on load, if
+     `roundtable.theme` exists, its value is written to
+     `roundtable.mode` when that key is missing and the value is `system`, `light` or `dark`, and
+     `roundtable.theme` is removed either way, so it is never read again. A `roundtable.mode`
+     holding anything else is `system`. Storage that throws (a private window) falls back as
+     today. The account menu's Appearance keeps its three Mode items, now reading `useMode()`.
+   - **The Theme:** `ThemeProvider` and `useTheme()`
+     (`theme`, `setTheme(value: string | null | undefined)`) now mean the Theme;
+     `ThemeProvider.tsx` still imports the token and base CSS. It
+     starts from the cache, `roundtable.look`, through `toTheme`, and applies the Theme to
+     `data-theme` in a `useLayoutEffect`, so the first paint is already in it; the signed-out pages
+     keep it. The stylesheet loads in `<head>` and paints the body's background from the bare
+     `:root` tokens before React runs, so a first frame is Corporate's surface in the system's
+     Mode. In step 4 that is the only Theme, and a saved Mode different from the system's already
+     shows that frame today, so step 4 adds no script to `index.html`; whether step 5 needs one
+     when Fantasy becomes the default is step 5's question. `setTheme` keeps one
+     identity across renders (`useCallback`), so an effect that depends on it runs only when its
+     other dependencies change. `setTheme` applies
+     `toTheme(value)` and caches only a user's own choice: when `isAvailableTheme(value)` holds,
+     the value is written to `roundtable.look`; otherwise (null, unknown) the key is removed, so
+     a later change of the default reaches everyone who never chose (ADR-0099). `roundtable.look`
+     never held a Mode, so a saved `dark` is never read as a Theme. Signing out leaves the cache
+     as it is; the next user's session replaces or removes it.
+   - **The session's Theme:** identity's `auth-client.ts` adds Better Auth's `inferAdditionalFields`
+     client plugin (`better-auth/client/plugins`, in the installed package), declaring `theme` by
+     hand as an optional string with `input: false`, as the server does, so the client's types for
+     `updateUser` and sign-up don't offer it, rather than inferring it from the server's auth, which
+     the web app never imports. `SignedIn` gains `theme: string | null`, the session's `user.theme`
+     with a missing one as null, undecoded: identity doesn't know the available Themes. The shell's
+     `Frame` (`App.tsx`) calls `useTheme().setTheme(account.theme)` in an effect on
+     `[account.theme, setTheme]`, which runs only when the session's Theme changes since `setTheme`
+     is stable.
+   - **The problem report's diagnostic** `theme` is renamed `mode` in `ReportDiagnostics`
+     (`packages/contract/src/support.ts`), in the support handler's email line ("mode: dark",
+     "mode: unknown") and in the web app's `collectDiagnostics`, which reads `data-mode`. Nothing
+     reads the old name: a stored report's `theme` is ignored (`factory-reports.test.ts`'s stored
+     `{"theme":"pink"}` becomes `{"mode":"pink"}`), and a tab still running a build from before
+     step 4 sends `theme`, which the schema ignores as an extra key (Effect's default), so its
+     report is accepted without that diagnostic; a `contract.test.ts` case pins that.
+   - **The shell's providers:** `Providers.tsx` wraps the app in `ModeProvider` beside
+     `ThemeProvider`, and so do the wrappers in `App.test.tsx` and `routes.test.tsx`, which hold a
+     bare `<ThemeProvider>` today and need `ModeProvider` once `Frame` calls `useMode()`.
+   - **Tests the web ticket writes:** `themes.test.ts` (`isAvailableTheme` and `toTheme`: the
+     available Theme, null, undefined, `fantasy`, garbage); `ModeProvider.test.tsx` (the move from
+     `roundtable.theme`, a garbage old value, both keys present, storage that throws, `data-mode`
+     set and absent for system); `ThemeProvider.test.tsx` rewritten (the cache read through
+     `toTheme`, a stale `dark` or `fantasy` in it, a chosen Theme cached, null removing the key,
+     `data-theme` always set); the shell's tests that the session's Theme reaches the cache, since
+     `data-theme` is `corporate` either way while Corporate is the only Theme (a session with
+     `theme: 'corporate'` writes `roundtable.look`, and one with `null` or `fantasy` removes a
+     value put there first); `routes.test.tsx`'s assertions on `roundtable.theme` and
+     `data-theme` moved to the Mode's; and the diagnostic's tests renamed: `diagnostics.test.ts`,
+     `ReportProblem.test.tsx`, `support.test.ts`, `factory-reports.test.ts` and
+     `contract.test.ts`, whose case refusing an unknown `theme` now shows it accepted and dropped.
+   - **Docs the step changes:** with the web ticket, `docs/architecture.md`'s design-system
+     section (`ModeProvider` and `data-mode` beside `ThemeProvider` and `data-theme`, which now
+     holds the Theme, and Corporate's tokens as the base, ADR-0110) and its problem-report
+     diagnostics (`mode`, not `theme`), and `GLOSSARY.md`'s Mode loses _(planned)_; Theme keeps it
+     until step 5, when a user can choose one. The API ticket updates `docs/architecture.md` for
+     the column and the endpoint. Two texts the factory reads but can't write go to the step's
+     retro: CLAUDE.md's "`ThemeProvider` (light, dark, system)" and
+     `.github/factory/implementer.md`'s "the window size and the theme"
+     for the report's diagnostics.
+   - **The browser tests** don't change their Theme handling in this step: with one Theme there is
+     one look per Mode, and the `<name>-<mode>.png` screenshots the factory's reviewer loads stay
+     as they are. Step 5 makes them run every Theme. Only `shell.spec.ts` changes, asserting
+     `data-mode` where it asserted `data-theme`.
+     Two tickets: (1) the API and identity's client: the column, the migration, the Better Auth
+     field, `PUT /api/me/theme`, and in the web app identity's `inferAdditionalFields` and
+     `SignedIn.theme` with an `AuthGate` test that the session's Theme reaches it (identity on both
+     sides, an Owner path); (2) the web app: `themes.ts`, the Mode and Theme providers, the tokens'
+     selectors, the shell passing `account.theme` to `setTheme`, the diagnostic's rename across the
+     contract, the support handler and the web app, and `shell.spec.ts`, blocked by (1). The
+     browser tests' Theme × Mode moved to step 5 (decided 2026-12-04): renaming the screenshots
+     needs the factory's screenshot scripts and reviewer prompt changed with it, which only the
+     owner can do, and gains nothing with one Theme.
+
 5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
    prototype); Fantasy's heraldic palette, a serif for headings, its framed placeholders and its
    labels (Adventure Log, Quest, Trial, Training), a Fantasy sibling of each module's catalog
    that overrides only the keys naming those nouns. The `errors` namespace gets none: error
-   messages stay plain (ADR-0100), even those that name a Round or an Application. Fantasy becomes the default here, not before,
-   so the browser tests' `signUp` first sets each test account's Theme to Corporate through the
-   same endpoint the account menu uses (an Owner path, `e2e/support.ts`); only the Fantasy
-   screenshot and axe runs leave it. Fantasy joins the available Themes, which shows the Theme choice in
-   the account menu, and the problem report's diagnostics gain the Theme beside the Mode, as `theme`. Reusing the name has two costs: any report stored before step 4
+   messages stay plain (ADR-0100), even those that name a Round or an Application. Fantasy joins
+   `THEMES` and becomes `DEFAULT_THEME` here, not before. With two Themes, the account menu's
+   Appearance gains the Theme choice, built here: a radio group of the Themes beside the Mode's,
+   whose change calls `PUT /api/me/theme`, applies the stored value and refetches the session, so
+   the shell's effect on the session's Theme doesn't put the old one back. The browser tests'
+   `signUp` first sets each test account's Theme to Corporate through the same endpoint (an Owner
+   path, `e2e/support.ts`), so the pages under test don't change with the default; the Fantasy
+   screenshot and axe runs set `data-theme` themselves (below). The problem report's
+   diagnostics gain the Theme beside the Mode, as `theme`. Reusing the name has two costs: any report stored before step 4
    holds a Mode in `theme`, so it loses its diagnostics, and a browser tab still running a build
    from before step 4 sends a Mode there, so its report is refused with a 400. The owner accepted
    both (2026-12-02): there are no users yet, so no reports or open tabs are expected from before
    step 4 ships.
+   The browser tests' `screenshotThemes` and `expectAccessible` (`e2e/support.ts`) run every
+   Theme in `THEMES` × light and dark, completing
+   ADR-0099's "all four": for each Theme they set `data-theme` on `<html>` directly, without a
+   reload, so an open menu or dialog stays open, emulate each color scheme as today, then put
+   `data-theme` back. They import `design-system/theme/themes.ts` itself rather than the design
+   system's `index.ts`, which pulls in React and CSS that Playwright can't load: the one exception
+   to importing the design system through its `index.ts`, with a comment saying why. A screenshot
+   becomes `<name>-<theme>-<mode>.png`, so the factory's
+   `preferred-screenshots.sh`, `test-load-screenshots.sh` and `reviewer.md` change with it, and
+   `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since each name now
+   gives four files. A session refetch that changes the session's Theme runs the shell's
+   `setTheme` and could reset `data-theme` mid-loop; the loop must hold against it. Step 5 also
+   decides whether the first frame, painted from the bare `:root` tokens before React runs
+   (Corporate's), needs a pre-paint script now that Fantasy is the default; the CSP allows no
+   inline script, so it would be a file of its own.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots. A Theme choice joins a first-run flow when one is built.
 
