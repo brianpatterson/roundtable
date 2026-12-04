@@ -329,7 +329,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    added here too (the factory adds no dependencies, ADR-0050). Until step 2, New application
    opens the Applications page and its form, and the Skills page is linked from the Personas page
    ("Skill library") since it left the navigation.
-2. **Creation in dialogs** (factory, after step 3; planned 2026-12-03): the inline forms that
+2. ✅ **Creation in dialogs** (built 2026-12-04, [#483](https://github.com/brianpatterson/roundtable/issues/483), merged as Batch [#507](https://github.com/brianpatterson/roundtable/pull/507)): the inline forms that
    create things become dialogs. Decided 2026-12-03:
    - **`FormDialog`** joins the design system beside `Dialog`. `FormDialog` creates something;
      `Dialog` (an alert dialog) stays for confirmations and the small edits in place it already
@@ -395,7 +395,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    Six tickets, a linear chain, each blocked by the one before (applications' catalog is shared by the second, fourth and fifth, personas' by the third and fifth): `FormDialog`, then New application, New persona, Add round, the skill library dialog, and Report a problem onto `FormDialog` (support; the shell's browser test that finds it as an `alertdialog` finds a `dialog` instead). No ADR: when to use `Dialog`
    and when `FormDialog` lives in their doc comments and `docs/architecture.md`.
 
-3. **Text in catalogs** (factory, first; planned 2026-12-02): every user-facing string, the
+3. ✅ **Text in catalogs** (built 2026-12-03, [#466](https://github.com/brianpatterson/roundtable/issues/466), merged as Batch [#477](https://github.com/brianpatterson/roundtable/pull/477)): every user-facing string, the
    contract's error messages included, moves into catalogs. No visible change but one: identity's
    "Something went wrong" becomes the shared "Something went wrong. Please try again." Tests
    still ask for the plain words. Each module owns its catalog and API errors carry catalog keys
