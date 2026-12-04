@@ -1,8 +1,8 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Application, Fork } from '@roundtable/contract';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
@@ -458,6 +458,28 @@ describe('ForkPage: not found', () => {
 
     await expectNotFound('Back to the application', `/applications/${application.id}`);
     expect(fake.received('applications.getFork')).toEqual([]);
+  });
+
+  // The unknown kind's disabled query reads the resume key, where the earlier page left an error.
+  it('links back to the application for a kind that isn’t a Document’s, after a resume Fork failed to load', async () => {
+    const { application } = seed();
+    let showKind = (_kind: string) => {};
+
+    const KindFromRoute = () => {
+      const [kind, setKind] = useState('resume');
+
+      showKind = setKind;
+
+      return <ForkPage applicationId={application.id} kind={kind} />;
+    };
+
+    fake.on('applications.getFork', serverError);
+    renderPage(<KindFromRoute />);
+    await screen.findByRole('alert');
+    act(() => showKind('portfolio'));
+
+    await expectNotFound('Back to the application', `/applications/${application.id}`);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it.each([
