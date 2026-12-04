@@ -546,7 +546,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      until step 5, when a user can choose one. The API ticket updates `docs/architecture.md` for
      the column and the endpoint. Two texts the factory reads but can't write go to the step's
      retro: CLAUDE.md's "`ThemeProvider` (light, dark, system)" and
-     `.github/factory/implementer.md`'s "the window size and the theme" for the report's diagnostics.
+     `.github/factory/implementer.md`'s "the window size and the theme"
+     for the report's diagnostics.
    - **The browser tests** don't change their Theme handling in this step: with one Theme there is
      one look per Mode, and the `<name>-<mode>.png` screenshots the factory's reviewer loads stay
      as they are. Step 5 makes them run every Theme. Only `shell.spec.ts` changes, asserting
