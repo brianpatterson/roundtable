@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState, type ReactNode } from 'react';
 import { MAX_PERSONA_NAME, MAX_PERSONA_SKILLS } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
@@ -14,7 +15,7 @@ const fake = setUpFakeApi();
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000009';
 
-const renderPage = (personaId: string) => {
+const renderPage = (personaId: string, ui: ReactNode = <PersonaPage personaId={personaId} />) => {
   const appSnackbars = createSnackbars();
 
   // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
@@ -27,7 +28,7 @@ const renderPage = (personaId: string) => {
     defaultOptions: { queries: { retry: false } },
   });
 
-  const router = createTestRouter(<PersonaPage personaId={personaId} />, '/elsewhere');
+  const router = createTestRouter(ui, '/elsewhere');
 
   render(
     <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
@@ -164,13 +165,66 @@ describe('PersonaPage: the Persona', () => {
     expect(screen.getByRole('button', { name: 'Archive' })).toBeDefined();
   });
 
-  it('leaves focus where it is when the page opens', async () => {
+  it('focuses its heading when the page opens', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
 
     renderPage(persona.id);
 
-    expect(await screen.findByRole('heading', { name: 'Backend engineer' })).toBeDefined();
-    expect(document.activeElement).toBe(document.body);
+    const heading = await screen.findByRole('heading', { name: 'Backend engineer' });
+
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(heading.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('focuses the heading again when another Persona’s page opens', async () => {
+    const backend = fake.seedPersona({ name: 'Backend engineer' });
+    const manager = fake.seedPersona({ name: 'Manager' });
+
+    /** The page, and a button that shows another Persona in it, as following a link does. */
+    function Switcher() {
+      const [id, setId] = useState<string>(backend.id);
+
+      return (
+        <>
+          <button type="button" onClick={() => setId(manager.id)}>
+            Show Manager
+          </button>
+          <PersonaPage personaId={id} />
+        </>
+      );
+    }
+
+    renderPage(backend.id, <Switcher />);
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: 'Backend engineer' }),
+      ),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Show Manager' }));
+
+    const heading = await screen.findByRole('heading', { name: 'Manager' });
+
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('leaves focus on a Skill’s checkbox when ticking it refetches the Persona', async () => {
+    fake.seedSkill({ name: 'Coding' });
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    renderPage(persona.id);
+
+    const heading = await screen.findByRole('heading', { name: 'Backend engineer' });
+
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+
+    const coding = await screen.findByRole('checkbox', { name: 'Coding' });
+
+    await userEvent.click(coding);
+
+    await waitFor(() => expect(fake.received('personas.list')).toHaveLength(2));
+    await waitFor(() => expect(box('Coding').getAttribute('aria-checked')).toBe('true'));
+    expect(document.activeElement).toBe(box('Coding'));
   });
 
   it('moves focus to Restore once archived, even if it left Archive while waiting', async () => {

@@ -5,7 +5,19 @@
   gap: var(--ds-space-4);
 }
 
-/* The name field and the Add button on one line, wrapping on narrow screens. */
+/* The Personas heading and its New persona button share one row at every width. */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+
+  & > h2 {
+    margin: 0;
+  }
+}
+
+/* The Skill name field and the Add button on one line, wrapping on narrow screens. */
 .add {
   display: flex;
   flex-wrap: wrap;

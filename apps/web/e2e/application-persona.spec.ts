@@ -12,14 +12,14 @@ test('picks an application’s Persona when adding it, then clears and chooses i
 
   // A Persona to pick.
   await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
 
   const personaField = page.getByRole('textbox', { name: 'Persona name' });
 
   await personaField.fill(personaName);
   await personaField.press('Enter');
-  await expect(
-    page.getByRole('list', { name: 'Personas' }).getByRole('link', { name: personaName }),
-  ).toBeVisible();
+  // It opens the new Persona's page.
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
 
   // The New application dialog offers it, None by default.
   await page.goto('/applications');
