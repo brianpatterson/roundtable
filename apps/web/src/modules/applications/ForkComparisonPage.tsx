@@ -45,6 +45,7 @@ export function ForkComparisonPage({
         <Link
           to="/versions/$versionId"
           params={{ versionId: version.id }}
+          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows under /applications/…, never under the Version's path, so the link is never current either way
           activeOptions={{ exact: true }}
         >
           {names.version(version)}

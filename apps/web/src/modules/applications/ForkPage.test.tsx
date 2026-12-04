@@ -19,7 +19,8 @@ const MISSING_ID = '00000000-0000-4000-8000-000000000009';
 // Autosave waits a real second after the last keystroke, so a save is waited for a little longer.
 const SAVED = { timeout: 3000 };
 
-const renderPage = (page: ReactNode) => {
+// `path` is where the page shows, as the shell routes it.
+const renderPage = (page: ReactNode, path = '/here') => {
   const appSnackbars = createSnackbars();
 
   // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
@@ -32,7 +33,7 @@ const renderPage = (page: ReactNode) => {
     defaultOptions: { queries: { retry: false } },
   });
 
-  const router = createTestRouter(page, '/here');
+  const router = createTestRouter(page, path);
 
   const rendered = render(
     <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
@@ -462,6 +463,41 @@ describe('ForkComparisonPage', () => {
       `/applications/${application.id}/documents/resume`,
     );
     expect(linkTo('Resume v3')).toBe(`/versions/${v3.id}`);
+  });
+
+  it('announces what was removed and what was added, not only by color', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="resume" />);
+    await screen.findByRole('heading', { name: 'Resume v3 → tailored' });
+
+    expect(screen.getByText('Removed:').nextElementSibling?.textContent).toBe('Initech');
+    expect(screen.getByText('Added:').nextElementSibling?.textContent).toBe('Acme');
+  });
+
+  it('says there are no differences when the Fork is still its Version’s text', async () => {
+    const { application } = seed({}, { text: '# Ada Lovelace\n\nEngineer at Initech' });
+
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="resume" />);
+
+    expect(await screen.findByRole('heading', { name: 'Resume v3 → tailored' })).toBeDefined();
+    expect(screen.getByText('No differences')).toBeDefined();
+  });
+
+  it('doesn’t mark the link back to the Fork as the current page', async () => {
+    const { application } = seed();
+    const path = `/applications/${application.id}/documents/resume`;
+
+    renderPage(
+      <ForkComparisonPage applicationId={application.id} kind="resume" />,
+      `${path}/compare`,
+    );
+    await screen.findByRole('heading', { name: 'Resume v3 → tailored' });
+
+    const back = screen.getByRole('link', { name: 'Back to Resume, tailored from v3' });
+
+    expect(back.getAttribute('href')).toBe(path);
+    expect(back.getAttribute('aria-current')).toBeNull();
   });
 
   it('says the Fork is not found when there’s none to compare', async () => {
