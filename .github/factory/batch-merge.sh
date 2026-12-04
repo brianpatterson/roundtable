@@ -408,7 +408,7 @@ The Batch of #$spec ([ADR-0082](../blob/main/docs/adr/0082-batch-branches-throug
 
 step=${1:-} number=${2:-} sha=${3:-}
 [[ $number =~ ^[1-9][0-9]*$ ]] || {
-  echo "usage: batch-merge.sh open|merge|update|pr|spec <number> [<sha>]" >&2
+  echo "usage: batch-merge.sh open|merge|update|pr|spec|base <number> [<sha>]" >&2
   exit 2
 }
 # Each step loads only the helpers it uses: `spec` and `base` run from $RUNNER_TEMP in factory.yml's build

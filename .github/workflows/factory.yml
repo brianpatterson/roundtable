@@ -383,7 +383,8 @@ jobs:
             .github/factory/protected-changes.sh .github/factory/merge-main.sh \
             .github/factory/claude-app-token.sh .github/factory/clean-merge.sh \
             .github/factory/batch-merge.sh .github/factory/merge-gates.sh \
-            .github/factory/other-lane-builds.sh .github/factory/dispatch.sh "$RUNNER_TEMP/"
+            .github/factory/other-lane-builds.sh .github/factory/classify-head.sh \
+            .github/factory/dispatch.sh "$RUNNER_TEMP/"
           mkdir -p "$RUNNER_TEMP/user-report"
       # The ticket as the label path's agent sees it: the title, the description, and comments from
       # the owner and from github-actions[bot] (the reviewer, the dispatcher); nobody else's.
@@ -578,21 +579,13 @@ jobs:
           # rules, goes to a human whatever it reported. The ticket keeps `building`, so nothing
           # else starts until someone has looked.
           for head in $HEADS; do
-            reason="" code=0 theirs=false
-            for other in $OTHERS; do
-              [[ "$head" != "claude/issue-$other-"* ]] || theirs=true
-            done
-            if [[ "$head" != "claude/issue-$ISSUE-"* ]] && [ "$theirs" = false ]; then
+            reason="" code=0 kind=foreign base=$BASE
+            # Own, the other lane's (ADR-0080), or foreign; unreadable is foreign.
+            # shellcheck disable=SC2086 # OTHERS is a list of ticket numbers
+            read -r kind base < <("$RUNNER_TEMP/classify-head.sh" "$ISSUE" "$head" "$BASE" $OTHERS) || kind=foreign
+            if [ "$kind" != own ] && [ "$kind" != other ]; then
               reason="pushed \`$head\`, which isn't one of this ticket's branches"
             else
-              # The other lane's branch against the base it was built on, not this one's: a Batch
-              # branch behind main would show main's factory files as its changes. If that base
-              # can't be read, this run's, which can only hand over more.
-              base=$BASE
-              if [ "$theirs" = true ]; then
-                other=${head#claude/issue-}
-                base=$("$RUNNER_TEMP/batch-merge.sh" base "${other%%-*}") || base=$BASE
-              fi
               "$RUNNER_TEMP/protected-changes.sh" "$base" "$head" >/dev/null || code=$?
               case "$code" in
                 0) ;;

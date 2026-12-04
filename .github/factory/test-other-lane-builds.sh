@@ -56,7 +56,7 @@ runs "[$(run 99 'build #492 -' in_progress "$since")]"
 expect "when this ticket can't be read, nothing is listed" "" "$(others 486)"
 : >"$work/unreadable"
 
-runs "[$(run 99 'fix-ci #492 -' in_progress "$since"), $(run 97 'Factory' in_progress "$since")]"
+runs "[$(run 99 'ci-fix #492 -' in_progress "$since"), $(run 97 'review #492 -' in_progress "$since"), $(run 95 'Factory' in_progress "$since")]"
 expect "only build runs count" "" "$(others 486)"
 
 runs "[$(run 100 'build #492 -' in_progress "$since")]"
