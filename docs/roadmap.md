@@ -544,6 +544,11 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    `signUp` first sets each test account's Theme to Corporate through the same endpoint (an Owner
    path, `e2e/support.ts`), so the pages under test don't change with the default; the Fantasy
    screenshot and axe runs set `data-theme` themselves (below). The problem report's
+   diagnostics gain the Theme beside the Mode, as `theme`. Reusing the name has two costs: any report stored before step 4
+   holds a Mode in `theme`, so it loses its diagnostics, and a browser tab still running a build
+   from before step 4 sends a Mode there, so its report is refused with a 400. The owner accepted
+   both (2026-12-02): there are no users yet, so no reports or open tabs are expected from before
+   step 4 ships.
    The browser tests' `screenshotThemes` and `expectAccessible` (`e2e/support.ts`) run every
    Theme in `THEMES` (imported from `design-system/theme/themes.ts`) × light and dark, completing
    ADR-0099's "all four": for each Theme they set `data-theme` on `<html>` directly, without a
@@ -553,11 +558,6 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since each name now
    gives four files. A session refetch (Better Auth's on window focus) runs the shell's
    `setTheme` and could reset `data-theme` mid-loop; the loop must hold against it.
-   diagnostics gain the Theme beside the Mode, as `theme`. Reusing the name has two costs: any report stored before step 4
-   holds a Mode in `theme`, so it loses its diagnostics, and a browser tab still running a build
-   from before step 4 sends a Mode there, so its report is refused with a 400. The owner accepted
-   both (2026-12-02): there are no users yet, so no reports or open tabs are expected from before
-   step 4 ships.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots. A Theme choice joins a first-run flow when one is built.
 
