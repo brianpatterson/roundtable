@@ -77,6 +77,7 @@ const checkPicked = (picked: Persona | undefined, current: string | null) =>
  */
 const freeze = (sender: Sender, id: string, personaId: string | null) =>
   Effect.gen(function* () {
+    // Stryker disable next-line ObjectLiteral: a row it's sent from holds no Versions (created without them, cleared when moved back to saved), so leaving the columns out records the same nulls
     if (personaId === null) return { sentResumeId: null, sentCoverLetterId: null };
 
     const frozen = yield* sender.documents.freezeForSend(sender.userId, personaId, id);
@@ -215,6 +216,7 @@ export const documentsOf = (sender: Sender, id: string) =>
       return yield* sender.documents.toSend(sender.userId, application.personaId, id).pipe(
         // The Application's Persona was the user's when it was picked, and Personas are never
         // deleted.
+        // Stryker disable next-line StringLiteral: PersonaNotFound can't happen here, and listDocuments doesn't declare it, so one let through is a 500 as the defect is
         Effect.catchTag('PersonaNotFound', Effect.die),
       );
     }

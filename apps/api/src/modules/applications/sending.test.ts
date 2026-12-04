@@ -306,6 +306,166 @@ describe('sending an Application on update', () => {
   });
 });
 
+describe('a saved Application, updated without being sent', () => {
+  it('freezes and records nothing when only its Persona changes', async () => {
+    const personaId = await personaWithDocuments();
+    const other = await personaWithDocuments('Other resume', 'Other letter');
+    const { id } = await created({ status: 'saved', personaId });
+
+    expect(await updated(id, { personaId: other })).toMatchObject({
+      status: 'saved',
+      personaId: other,
+      appliedAt: null,
+      sentResumeId: null,
+      sentCoverLetterId: null,
+    });
+    expect(await versionsOf(other)).toEqual([]);
+  });
+
+  it('isn’t given an applied date by a change to anything else', async () => {
+    const { id } = await created({ status: 'saved' });
+
+    expect(await updated(id, { jobTitle: 'Staff' })).toMatchObject({
+      status: 'saved',
+      appliedAt: null,
+    });
+  });
+
+  it('freezes nothing and leaves its Forks unmarked when it’s set to saved again', async () => {
+    const personaId = await personaWithDocuments();
+    const applicationId = await createApplication({ personaId });
+    await tailored(applicationId);
+
+    expect(await send(applicationId, 'saved')).toMatchObject({
+      sentResumeId: null,
+      sentCoverLetterId: null,
+    });
+    expect(await versionsOf(personaId, ['cover-letter'])).toEqual([]);
+    expect((await forkOf(applicationId)).sentAt).toBeNull();
+  });
+});
+
+describe('an Application’s Persona, with Forks, changed on its own', () => {
+  it('can’t be changed or cleared without a status: ApplicationHasForks', async () => {
+    const personaId = await personaWithDocuments();
+    const other = await personaWithDocuments('Other resume', 'Other letter');
+    const applicationId = await createApplication({ personaId });
+    await tailored(applicationId);
+
+    for (const change of [{ personaId: other }, { personaId: null }]) {
+      expectError(
+        await request('PATCH', `/api/applications/${applicationId}`, change),
+        409,
+        ApplicationHasForks,
+      );
+    }
+
+    expect(await read(applicationId)).toMatchObject({ personaId });
+  });
+});
+
+/** How many reads of an Application's row for update wait on another transaction's lock. */
+async function waitingUpdates() {
+  const { rows } = await t.db.$client.query<{ waiting: number }>(
+    `select count(*)::int as waiting from pg_stat_activity
+     where datname = current_database() and wait_event_type = 'Lock'
+       and query ilike 'select %from "applications"%for update'`,
+  );
+
+  return rows[0]?.waiting;
+}
+
+/**
+ * Updates the Application `id` with `payload` while another transaction holds its row: the update
+ * reads the row and freezes before its own transaction, then waits on the lock while `between`
+ * changes the row, as a request racing it would. Answers the update's response.
+ */
+async function updatedWhile(
+  id: string,
+  payload: Json,
+  between: Partial<typeof applications.$inferInsert>,
+) {
+  let update: ReturnType<typeof request> | undefined;
+
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(applications).where(eq(applications.id, id)).for('update');
+
+    update = request('PATCH', `/api/applications/${id}`, payload);
+
+    await expect.poll(waitingUpdates).toBe(1);
+    await tx.update(applications).set(between).where(eq(applications.id, id));
+  });
+
+  const res = await update;
+
+  expect(res?.statusCode).toBe(200);
+
+  return res?.json<ApplicationJson>();
+}
+
+describe('a send racing another change', () => {
+  it('records none for one read as sent but moved back to saved before it records', async () => {
+    const personaId = await personaWithDocuments();
+    const { id } = await created({ status: 'applied', personaId });
+
+    const final = await updatedWhile(
+      id,
+      { status: 'interviewing' },
+      { status: 'saved', appliedAt: null, sentResumeId: null, sentCoverLetterId: null },
+    );
+
+    expect(final).toMatchObject({
+      status: 'interviewing',
+      appliedAt: expect.any(String),
+      sentResumeId: null,
+      sentCoverLetterId: null,
+    });
+  });
+
+  it('records none of what it froze when the Persona changed before it records', async () => {
+    const personaId = await personaWithDocuments();
+    const other = await personaWithDocuments('Other resume', 'Other letter');
+    const { id } = await created({ status: 'saved', personaId });
+
+    const final = await updatedWhile(id, { status: 'applied' }, { personaId: other });
+
+    // It froze its Persona's Documents, which aren't the ones the Application now has.
+    expect(await versionsOf(personaId)).toHaveLength(2);
+    expect(final).toMatchObject({
+      status: 'applied',
+      personaId: other,
+      sentResumeId: null,
+      sentCoverLetterId: null,
+    });
+  });
+
+  it('keeps what a send that won the race recorded, its own frozen Versions staying unused', async () => {
+    const personaId = await personaWithDocuments('Old resume', 'Old letter');
+    const won = await created({ status: 'saved', personaId, company: 'Globex' });
+    const winner = await updated(won.id, { status: 'applied' });
+
+    await write(personaId, 'resume', 'New resume');
+    await write(personaId, 'cover-letter', 'New letter');
+
+    const { id } = await created({ status: 'saved', personaId });
+
+    const recorded = {
+      sentResumeId: winner.sentResumeId,
+      sentCoverLetterId: winner.sentCoverLetterId,
+    };
+
+    const final = await updatedWhile(
+      id,
+      { status: 'interviewing' },
+      { status: 'applied', appliedAt: new Date(), ...recorded },
+    );
+
+    // It froze the new drafts, but the send that won recorded the old ones.
+    expect(await versionsOf(personaId)).toHaveLength(4);
+    expect(final).toMatchObject({ status: 'interviewing', ...recorded });
+  });
+});
+
 describe('a sent Application', () => {
   it('keeps its Versions between sent statuses and when its Persona changes, freezing nothing', async () => {
     const personaId = await personaWithDocuments();
