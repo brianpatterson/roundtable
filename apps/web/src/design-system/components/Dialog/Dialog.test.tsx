@@ -1,14 +1,23 @@
+import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { type ReactNode, useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import tokensCss from '../../tokens/tokens.css?raw';
 import { Button } from '../Button/Button';
 import dialogCss from './Dialog.module.css?raw';
 import { Dialog } from './Dialog';
 
 // A caller like the real ones: a button opens the dialog, and its own Cancel closes it.
-function Example() {
+function Example({
+  pending = false,
+  onOpenChange = () => undefined,
+  extraAction,
+}: {
+  readonly pending?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+  readonly extraAction?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -16,11 +25,16 @@ function Example() {
       <Button onClick={() => setOpen(true)}>Delete</Button>
       <Dialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          onOpenChange(next);
+          setOpen(next);
+        }}
         title="Delete draft?"
         description="You can't undo this."
+        pending={pending}
         actions={
           <>
+            {extraAction}
             <Button variant="text" onClick={() => setOpen(false)}>
               Cancel
             </Button>
@@ -80,6 +94,32 @@ describe('Dialog', () => {
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
+  });
+
+  it('stays open on Escape while pending', async () => {
+    const onOpenChange = vi.fn();
+    render(<Example pending onOpenChange={onOpenChange} />);
+    await open();
+    await userEvent.keyboard('{Escape}');
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).not.toBeNull();
+  });
+
+  it('blocks every close Base UI starts while pending, not only Escape', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Example
+        pending
+        onOpenChange={onOpenChange}
+        extraAction={<AlertDialog.Close>Dismiss</AlertDialog.Close>}
+      />,
+    );
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).not.toBeNull();
   });
 
   it('closes from its own Cancel button', async () => {
