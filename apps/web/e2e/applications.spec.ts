@@ -36,6 +36,48 @@ test('add an application from the Applications page’s dialog, which opens its 
   await screenshotThemes(page, testInfo, 'applications');
 });
 
+test('add a Round from the Add round dialog beside an Application’s Rounds heading', async ({
+  page,
+}, testInfo) => {
+  const company = `Initech ${testInfo.project.name} ${testInfo.retry}`;
+
+  // Added through the API with the signed-in user's cookies, as the page would.
+  const created = await page.request.post('/api/applications', {
+    data: { company, jobTitle: 'Backend Engineer', status: 'applied' },
+  });
+
+  expect(created.status()).toBe(201);
+
+  // SAFETY: a 201 from POST /api/applications is the contract's Application, which has an id.
+  const { id } = (await created.json()) as { id: string };
+
+  await page.goto(`/applications/${id}`);
+
+  const rounds = page.getByRole('region', { name: 'Rounds' });
+
+  await expect(rounds.getByText('No rounds yet.')).toBeVisible();
+
+  const opener = rounds.getByRole('button', { name: 'Add round' });
+
+  await opener.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Add a round' });
+
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Interview type' })).toBeFocused();
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'add-round-dialog');
+
+  await dialog.getByRole('combobox', { name: 'Interview type' }).click();
+  await page.getByRole('option', { name: 'Coding' }).click();
+  await dialog.getByRole('button', { name: 'Add round' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(rounds.getByRole('list', { name: 'Rounds' })).toContainText('Coding 1');
+  await expect(page.getByText('Round added.')).toBeVisible();
+  await expect(opener).toBeFocused();
+});
+
 test('Cancel closes the New application dialog and returns focus to the page’s button', async ({
   page,
 }) => {

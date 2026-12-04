@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   INTERVIEW_TYPES,
@@ -9,7 +9,7 @@ import {
   type RoundSchedule,
 } from '@roundtable/contract';
 import { ApiError } from '@roundtable/contract/client';
-import { Alert, Button, Dialog, Select } from '../../design-system';
+import { Alert, Button, Dialog, FormDialog, Select, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import styles from './Rounds.module.css';
@@ -55,7 +55,7 @@ async function deleteRound({ applicationId, id }: Round) {
 
 /**
  * An application's Rounds, dated ones first in date order and the rest as they were added (the
- * server's order), with a form to add one and a dialog to change one's schedule. `personaId` is the
+ * server's order), with a dialog to add one and one to change one's schedule. `personaId` is the
  * application's Persona, whose Skills each Round's Prep offers first.
  */
 export function Rounds({
@@ -68,6 +68,7 @@ export function Rounds({
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
+  const showSnackbar = useSnackbar();
   const headingId = useId();
 
   const typeOptions = INTERVIEW_TYPES.map((type) => ({
@@ -81,23 +82,56 @@ export function Rounds({
     select: inLocalOrder,
   });
 
+  // The Add round dialog: what it adds, and why it couldn't.
+  const [adding, setAdding] = useState(false);
   const [interviewType, setInterviewType] = useState<InterviewType>(INTERVIEW_TYPES[0]);
   const [schedule, setSchedule] = useState<ScheduleDraft>(EMPTY_SCHEDULE);
   const [addError, setAddError] = useState<string>();
+  const addButton = useRef<HTMLButtonElement>(null);
 
   // Adding the first Round can move the application to interviewing, so the application and the
   // list of applications are asked again along with the Rounds, whose Outcomes it can infer.
   const refresh = () => queryClient.invalidateQueries({ queryKey: applicationsQueryKey });
 
   const add = useMutation({
-    mutationFn: (when: RoundSchedule) =>
-      api.createRound(applicationId, { interviewType, ...when, ...inUserTimeZone() }),
-    onSuccess: () => {
-      setSchedule(EMPTY_SCHEDULE);
-
-      return refresh();
-    },
+    mutationFn: ({ type, when }: { type: InterviewType; when: RoundSchedule }) =>
+      api.createRound(applicationId, { interviewType: type, ...when, ...inUserTimeZone() }),
+    onSuccess: refresh,
   });
+
+  // Opens it empty, with no error from an earlier try.
+  const askToAdd = () => {
+    add.reset();
+    setAddError(undefined);
+    setInterviewType(INTERVIEW_TYPES[0]);
+    setSchedule(EMPTY_SCHEDULE);
+    setAdding(true);
+  };
+
+  const closeAdder = () => {
+    if (!add.isPending) setAdding(false);
+  };
+
+  const submitAdd = () => {
+    const result = scheduleOf(schedule, t);
+
+    setAddError(result.ok ? undefined : result.error);
+
+    if (result.ok) {
+      // Called once the refresh above is done, so the new Round is listed when the dialog closes.
+      add.mutate(
+        { type: interviewType, when: result.schedule },
+        {
+          onSuccess: () => {
+            setAdding(false);
+            showSnackbar(t('rounds.added'), 'status');
+          },
+        },
+      );
+    }
+  };
+
+  const addMessage = addError ?? (add.error && errorText(add.error));
 
   // A Round rescheduled or deleted moves on, or leaves, the Agenda too.
   const refreshRounds = () =>
@@ -167,7 +201,12 @@ export function Rounds({
 
   return (
     <section className={styles.rounds} aria-labelledby={headingId}>
-      <h3 id={headingId}>{t('rounds.title')}</h3>
+      <div className={styles.header}>
+        <h3 id={headingId}>{t('rounds.title')}</h3>
+        <Button ref={addButton} variant="tonal" onClick={askToAdd}>
+          {t('rounds.add')}
+        </Button>
+      </div>
       {rounds.isPending && <p>{t('rounds.loading')}</p>}
       {rounds.isError && <Alert tone="error">{errorText(rounds.error)}</Alert>}
       {rounds.data?.length === 0 && <p>{t('rounds.empty')}</p>}
@@ -210,18 +249,25 @@ export function Rounds({
           })}
         </ol>
       )}
-      <form
-        className={styles.add}
-        aria-label={t('rounds.addRound')}
-        onSubmit={(e) => {
-          e.preventDefault();
-
-          const result = scheduleOf(schedule, t);
-
-          setAddError(result.ok ? undefined : result.error);
-
-          if (result.ok) add.mutate(result.schedule);
+      <FormDialog
+        open={adding}
+        onOpenChange={(open) => {
+          if (!open) closeAdder();
         }}
+        title={t('rounds.addRoundTitle')}
+        onSubmit={submitAdd}
+        pending={add.isPending}
+        returnFocusTo={addButton}
+        actions={
+          <>
+            <Button variant="text" disabled={add.isPending} onClick={closeAdder}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={add.isPending}>
+              {t('rounds.add')}
+            </Button>
+          </>
+        }
       >
         <Select
           label={t('rounds.interviewType')}
@@ -230,12 +276,8 @@ export function Rounds({
           onValueChange={setInterviewType}
         />
         <ScheduleFields draft={schedule} onChange={setSchedule} />
-        <Button type="submit" variant="outlined" disabled={add.isPending}>
-          {t('rounds.add')}
-        </Button>
-      </form>
-      {addError && <Alert tone="error">{addError}</Alert>}
-      {!addError && add.isError && <Alert tone="error">{errorText(add.error)}</Alert>}
+        {addMessage && <Alert tone="error">{addMessage}</Alert>}
+      </FormDialog>
       <Dialog
         open={editing}
         onOpenChange={(open) => {

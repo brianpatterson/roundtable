@@ -232,7 +232,8 @@ refreshes it. A malformed id, a missing one and another user's all show the same
 not found"; a malformed one is never sent. Its Rounds come from `GET /api/applications/:id/rounds`
 under `['applications', id, 'rounds']`; adding one invalidates `['applications']`, since the
 first Round can move the application to interviewing. A Round is added with its schedule, if it
-has one, and its schedule is changed or cleared from a dialog (`PUT …/rounds/:roundId/schedule`,
+has one, from the Add round dialog beside the Rounds heading, which closes once the list has
+refreshed and confirms it in a snackbar; its schedule is changed or cleared from a dialog (`PUT …/rounds/:roundId/schedule`,
 which replaces it as a whole). The page turns the browser's local date and time into the instant
 it sends, and shows starts in the browser's time zone; a due date is a calendar date, shown as
 that day wherever the user is. Adding or removing a Round's Tag invalidates only its Rounds, and

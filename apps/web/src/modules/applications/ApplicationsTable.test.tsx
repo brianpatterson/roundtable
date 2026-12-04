@@ -136,7 +136,9 @@ describe('ApplicationsTable: the list', () => {
     fake.removeApplication(GLOBEX_ID);
     mountTable();
 
-    expect(await screen.findByText('No applications yet. Add your first one above.')).toBeDefined();
+    expect(
+      await screen.findByText('No applications yet. Add your first one with New application.'),
+    ).toBeDefined();
     expect(screen.queryByRole('table')).toBeNull();
   });
 
