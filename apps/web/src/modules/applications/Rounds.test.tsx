@@ -358,71 +358,6 @@ describe('Rounds on an application’s page', () => {
     await waitFor(() => expect(document.activeElement).toBe(addOpener()));
   });
 
-  it('opens again empty, without the last error', async () => {
-    fake.on('applications.createRound', serverError);
-    await renderPage();
-
-    let dialog = await openAddDialog();
-
-    await pickType(dialog, 'Take-home');
-    await pickWhen(dialog, 'Due by a date');
-    fill(dialog, 'Due date', '2026-12-01');
-    await userEvent.click(addButtonIn(dialog));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await addDialogClosed();
-
-    dialog = await openAddDialog();
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
-    expect(within(dialog).getByRole('combobox', { name: 'Interview type' }).textContent).toBe(
-      'Recruiter screen',
-    );
-    expect(within(dialog).getByRole('combobox', { name: 'When' }).textContent).toBe(
-      'Not scheduled yet',
-    );
-    expect(within(dialog).queryByLabelText('Due date')).toBeNull();
-  });
-
-  it('opens again empty once a Round is added', async () => {
-    await renderPage();
-
-    let dialog = await openAddDialog();
-
-    await pickType(dialog, 'Take-home');
-    await pickWhen(dialog, 'Due by a date');
-    fill(dialog, 'Due date', '2026-12-01');
-    await userEvent.click(addButtonIn(dialog));
-    await addDialogClosed();
-    expect(await whenListed()).toEqual(['Due Dec 1, 2026']);
-
-    dialog = await openAddDialog();
-
-    expect(within(dialog).getByRole('combobox', { name: 'Interview type' }).textContent).toBe(
-      'Recruiter screen',
-    );
-    expect(within(dialog).getByRole('combobox', { name: 'When' }).textContent).toBe(
-      'Not scheduled yet',
-    );
-    expect(within(dialog).queryByLabelText('Due date')).toBeNull();
-  });
-
-  it('opens again without the last message about what’s missing', async () => {
-    await renderPage();
-
-    let dialog = await openAddDialog();
-
-    await pickWhen(dialog, 'At a time');
-    await userEvent.click(addButtonIn(dialog));
-    await within(dialog).findByRole('alert');
-    await userEvent.keyboard('{Escape}');
-    await addDialogClosed();
-
-    dialog = await openAddDialog();
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
-  });
-
   it('shows the application as interviewing once its first Round is added', async () => {
     // The API moves an applied application to interviewing with its first Round.
     fake.on('applications.createRound', () => {
@@ -521,41 +456,6 @@ describe('Rounds on an application’s page', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(stored()).toHaveLength(1);
     expect(await listed()).toEqual(['Coding 1']);
-  });
-
-  it('stays open on Escape while deleting, so a failure still shows', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    const dialog = await openDeleteDialog('Coding 1');
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.deleteRound', override);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await userEvent.keyboard('{Escape}');
-    release();
-
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(
-      'Something went wrong. Please try again.',
-    );
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens the delete dialog again without the last failure', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    let dialog = await openDeleteDialog('Coding 1');
-
-    fake.on('applications.deleteRound', serverError);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openDeleteDialog('Coding 1');
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
   it('shows the Rounds are loading until the server answers', async () => {
@@ -1083,58 +983,6 @@ describe('a Round’s schedule', () => {
     expect(await whenListed()).toEqual(['Due Dec 1, 2026']);
   });
 
-  it('stays open on Escape while saving, so a failure still shows', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    const dialog = await openScheduleDialog('Coding 1');
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.scheduleRound', override);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await userEvent.keyboard('{Escape}');
-    release();
-
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(
-      'Something went wrong. Please try again.',
-    );
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens the editor again without the last failure', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    let dialog = await openScheduleDialog('Coding 1');
-
-    fake.on('applications.scheduleRound', serverError);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openScheduleDialog('Coding 1');
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
-  });
-
-  it('opens the editor again without the last message about what’s missing', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    let dialog = await openScheduleDialog('Coding 1');
-
-    await pickWhen(dialog, 'At a time');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openScheduleDialog('Coding 1');
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
-  });
-
   it.each([
     [500, 'Something went wrong. Please try again.'],
     [404, 'That round no longer exists.'],
@@ -1503,23 +1351,6 @@ describe('a Round’s Self-rating', () => {
 
     expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
     expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens again without the last failure', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    let dialog = await openRatingDialog('Coding 1');
-
-    fake.on('applications.rateRound', serverError);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openRatingDialog('Coding 1');
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 });
 

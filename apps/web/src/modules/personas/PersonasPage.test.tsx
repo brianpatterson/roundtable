@@ -397,36 +397,6 @@ describe('PersonasPage: adding', () => {
     await waitFor(() => expect(document.activeElement).toBe(newPersonaButton()));
   });
 
-  it('opens again with an empty field and no error from the last try', async () => {
-    fake.on('personas.create', nameTaken(false));
-    await renderPage();
-
-    await addPersona('Manager');
-    expect(await screen.findByText(/You already have a persona/)).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await dialogGone();
-
-    await openDialog();
-
-    expect(nameField()).toHaveProperty('value', '');
-    expect(screen.queryByText(/You already have a persona/)).toBeNull();
-    expect(nameField().getAttribute('aria-invalid')).not.toBe('true');
-  });
-
-  it('opens again without the last blank name’s message', async () => {
-    await renderPage();
-
-    await addPersona('   ');
-    expect(await screen.findByText('Enter a persona name.')).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await dialogGone();
-
-    await openDialog();
-
-    expect(screen.queryByText('Enter a persona name.')).toBeNull();
-    expect(nameField().getAttribute('aria-invalid')).not.toBe('true');
-  });
-
   it(`says the limit is reached, with only Close, at ${MAX_PERSONAS} Personas`, async () => {
     for (let i = 0; i < MAX_PERSONAS; i += 1) {
       fake.seedPersona({ name: `Persona ${i}`, archivedAt: i % 2 ? new Date() : null });

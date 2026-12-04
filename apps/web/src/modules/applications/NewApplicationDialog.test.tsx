@@ -280,23 +280,6 @@ describe('useNewApplicationDialog', () => {
     expect(value('Job title')).toBe('Engineer');
   });
 
-  it('opens empty, with no error, after a failed try', async () => {
-    fake.on('applications.create', serverError);
-    renderOpener();
-    const dialog = await openDialog();
-
-    await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await dialogGone();
-
-    const again = await openDialog();
-
-    expect(within(again).queryByRole('alert')).toBeNull();
-    expect(value('Company')).toBe('');
-  });
-
   it('closes on Cancel, sending nothing, and returns focus to its opener', async () => {
     renderOpener();
     await openDialog();

@@ -163,7 +163,6 @@ export const en = {
     add: 'Add round',
     added: 'Round added.',
     scheduleTitle: 'Schedule {{name}}',
-    scheduleTitleFallback: 'Schedule',
     scheduleDescription: 'When it happens, when it’s due, or not scheduled yet.',
     deleteTitle: 'Delete round?',
     deleteDescription: '{{name}} will be deleted. You can’t undo this.',

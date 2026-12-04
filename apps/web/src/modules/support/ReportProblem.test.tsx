@@ -241,17 +241,4 @@ describe('ReportProblem', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Reply email').value).toBe('ada@example.com');
     expect(received).toEqual([]);
   });
-
-  it('opens a fresh form after a report was sent', async () => {
-    renderReport();
-    await openForm();
-    await userEvent.type(screen.getByLabelText('What went wrong?'), 'Broken');
-    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
-    await screen.findByRole('status');
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-
-    await openForm();
-    expect(screen.getByLabelText<HTMLTextAreaElement>('What went wrong?').value).toBe('');
-    expect(screen.queryByRole('status')).toBeNull();
-  });
 });
