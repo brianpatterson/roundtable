@@ -19,12 +19,9 @@ const MISSING_ID = '00000000-0000-4000-8000-000000000009';
 // Autosave waits a real second after the last keystroke, so a save is waited for a little longer.
 const SAVED = { timeout: 3000 };
 
-// `path` is where the page shows, as the shell routes it.
-const renderPage = (page: ReactNode, path = '/here') => {
-  const appSnackbars = createSnackbars();
-
-  // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
-  const queryClient = new QueryClient({
+// The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
+const newQueryClient = (appSnackbars: ReturnType<typeof createSnackbars>) =>
+  new QueryClient({
     mutationCache: new MutationCache({
       onError: (error, _variables, _context, mutation) => {
         if (mutation.meta?.errorSnackbar) appSnackbars.show(error.message);
@@ -33,7 +30,17 @@ const renderPage = (page: ReactNode, path = '/here') => {
     defaultOptions: { queries: { retry: false } },
   });
 
-  const router = createTestRouter(page, path);
+/**
+ * Renders `page` at `path`, where the shell routes it. Pass the `queryClient` of an earlier render to open the page in the
+ * same app, as following a link would: with its cache, and the saves it's still sending.
+ */
+const renderPage = (
+  page: ReactNode,
+  options: { readonly path?: string; readonly queryClient?: QueryClient } = {},
+) => {
+  const appSnackbars = createSnackbars();
+  const queryClient = options.queryClient ?? newQueryClient(appSnackbars);
+  const router = createTestRouter(page, options.path ?? '/here');
 
   const rendered = render(
     <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
@@ -407,6 +414,7 @@ describe('ForkPage: not found', () => {
     expect(
       await screen.findByRole('heading', { name: 'Tailored document not found' }),
     ).toBeDefined();
+    expect(screen.getByText('It may have been discarded, or the link may be wrong.')).toBeDefined();
     expect(linkTo(back)).toBe(href);
     expect(screen.queryByRole('textbox')).toBeNull();
   };
@@ -417,6 +425,30 @@ describe('ForkPage: not found', () => {
     renderPage(<ForkPage applicationId={application.id} kind="cover-letter" />);
 
     await expectNotFound('Back to the application', `/applications/${application.id}`);
+  });
+
+  it('links back to the application when the Fork’s Version is missing', async () => {
+    const { application } = seed({}, { versionId: MISSING_ID });
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    await expectNotFound('Back to the application', `/applications/${application.id}`);
+  });
+
+  // The page is below the link's, so a link matching more than its exact path would be current.
+  it.each([
+    ['the application', true, 'Back to the application'],
+    ['the Applications', false, 'Back to my applications'],
+  ])('doesn’t mark the link back to %s as the current page', async (_, exists, back) => {
+    const id = exists ? seed().application.id : MISSING_ID;
+    const kind = exists ? 'cover-letter' : 'resume';
+
+    renderPage(<ForkPage applicationId={id} kind={kind} />, {
+      path: `/applications/${id}/documents/${kind}`,
+    });
+
+    await screen.findByRole('heading', { name: 'Tailored document not found' });
+    expect(screen.getByRole('link', { name: back }).getAttribute('aria-current')).toBeNull();
   });
 
   it('links back to the application for a kind that isn’t a Document’s', async () => {
@@ -471,7 +503,69 @@ describe('ForkPage: not found', () => {
   });
 });
 
+describe('ForkPage: loading', () => {
+  it('shows Loading… until the Application has loaded, even after its Fork and Version', async () => {
+    const { application } = seed();
+    let release = () => {};
+
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    fake.on('applications.get', async () => {
+      await held;
+
+      return undefined;
+    });
+
+    const { queryClient } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    // Only the Application is still loading.
+    await waitFor(() => expect(fake.received('versions.get')).toHaveLength(1));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+
+    expect(screen.getByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    release();
+
+    expect(await editor()).toHaveProperty('value', '# Ada Lovelace\n\nEngineer at Acme');
+  });
+});
+
 describe('ForkComparisonPage', () => {
+  it('waits for a save of the Fork still being sent, then compares what it saved', async () => {
+    const { application } = seed();
+    let release = () => {};
+
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    fake.on('applications.putFork', async () => {
+      await held;
+
+      return undefined;
+    });
+
+    // The editor closes with an edit unsaved, so it sends it at once, and the Comparison opens.
+    const editing = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    await userEvent.type(await editor(), ' Corp');
+    editing.unmount();
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="resume" />, {
+      queryClient: editing.queryClient,
+    });
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Resume v3 → tailored' })).toBeNull();
+
+    release();
+
+    expect(await screen.findByRole('heading', { name: 'Resume v3 → tailored' })).toBeDefined();
+    expect(marked('ins')).toEqual(['Acme Corp']);
+  });
+
   it('compares the Version before with the Fork as last saved after', async () => {
     const { application, v3 } = seed();
 
@@ -510,10 +604,9 @@ describe('ForkComparisonPage', () => {
     const { application } = seed();
     const path = `/applications/${application.id}/documents/resume`;
 
-    renderPage(
-      <ForkComparisonPage applicationId={application.id} kind="resume" />,
-      `${path}/compare`,
-    );
+    renderPage(<ForkComparisonPage applicationId={application.id} kind="resume" />, {
+      path: `${path}/compare`,
+    });
     await screen.findByRole('heading', { name: 'Resume v3 → tailored' });
 
     const back = screen.getByRole('link', { name: 'Back to Resume, tailored from v3' });

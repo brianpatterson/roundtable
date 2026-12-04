@@ -45,6 +45,7 @@ export function useLoadedFork(
   // An unknown kind's query is disabled, but its stand-in key can still hold the error of fetching a
   // resume Fork on an earlier page, which isn't this kind's.
   const forkError = known ? fork.error : null;
+  // Stryker disable next-line StringLiteral: without a Fork the Version query is disabled, so its id is never sent
   const version = useVersion(fork.data?.versionId ?? '', Boolean(fork.data));
   const saving = useForkSaving(applicationId, forkKind);
 
