@@ -11,8 +11,9 @@ the only Theme, and today every token is written once, on bare `:root`, with `li
 each color. Step 5 adds Fantasy, which changes the palette, the heading font and the art, but
 keeps most of the scale (spacing, shape, motion, the type sizes).
 
-Before React sets `data-theme`, the page is an empty `#root`, so nothing is painted without the
-attribute; it is set in a layout effect before the first paint.
+`data-theme` is set by React in a layout effect, before React's first paint. The stylesheet loads
+earlier, in `<head>`, and paints the body's background from the bare `:root` tokens before React
+runs, so whatever is on bare `:root` is what the first frame shows.
 
 ## Options considered
 
@@ -39,6 +40,8 @@ This amends ADR-0099's **Tokens** bullet; the rest of ADR-0099 stands.
 
 - A new token is added once, on `:root`, and every Theme has it.
 - Fantasy's file in step 5 holds only its palette, font and what else differs.
+- The first frame, before React runs, is Corporate's surface. With Fantasy the default (step 5)
+  that is a frame of the wrong Theme unless a pre-paint script sets `data-theme`; step 5 decides.
 - A missing override shows Corporate's value: the Theme × Mode screenshots and axe runs (step 5)
   are where it's caught.
 - Revisit if Themes come to share less than they differ, or if Corporate is ever dropped.

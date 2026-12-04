@@ -500,8 +500,11 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      `ThemeProvider.tsx` still imports the token and base CSS. It
      starts from the cache, `roundtable.look`, through `toTheme`, and applies the Theme to
      `data-theme` in a `useLayoutEffect`, so the first paint is already in it; the signed-out pages
-     keep it. React renders nothing before that (the page is an empty `#root`), so no script in
-     `index.html` is needed, now or when step 5 makes Fantasy the default. `setTheme` keeps one
+     keep it. The stylesheet loads in `<head>` and paints the body's background from the bare
+     `:root` tokens before React runs, so a first frame is Corporate's surface in the system's
+     Mode. In step 4 that is the only Theme, and a saved Mode different from the system's already
+     shows that frame today, so step 4 adds no script to `index.html`; whether step 5 needs one
+     when Fantasy becomes the default is step 5's question. `setTheme` keeps one
      identity across renders (`useCallback`), so an effect that depends on it runs only when its
      other dependencies change. `setTheme` applies
      `toTheme(value)` and caches only a user's own choice: when `isAvailableTheme(value)` holds,
@@ -511,8 +514,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      as it is; the next user's session replaces or removes it.
    - **The session's Theme:** identity's `auth-client.ts` adds Better Auth's
      `inferAdditionalFields` client plugin (`better-auth/client/plugins`, in the installed
-     package), declaring `theme` by hand as an optional string rather than inferring it from the
-     server's auth, which the web app never imports. `SignedIn` gains `theme: string | null`, the
+     package), declaring `theme` by hand as an optional string with `input: false`, as the server
+     does, so the client's types for `updateUser` and sign-up don't offer it, rather than
+     inferring it from the server's auth, which the web app never imports. `SignedIn` gains `theme: string | null`, the
      session's `user.theme` with a missing one as null, undecoded: identity doesn't know the
      available Themes. The shell's `Frame` (`App.tsx`) calls `useTheme().setTheme(account.theme)`
      in an effect on `[account.theme, setTheme]`, which runs only when the session's Theme changes
@@ -525,8 +529,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      step 4 sends `theme`, which the schema ignores as an extra key (Effect's default), so its
      report is accepted without that diagnostic; a `contract.test.ts` case pins that.
    - **The shell's providers:** `Providers.tsx` wraps the app in `ModeProvider` beside
-     `ThemeProvider`, and so does `App.test.tsx`'s wrapper, which holds a bare `<ThemeProvider>`
-     today and needs `ModeProvider` once `Frame` calls `useMode()`.
+     `ThemeProvider`, and so do the wrappers in `App.test.tsx` and `routes.test.tsx`, which hold a
+     bare `<ThemeProvider>` today and need `ModeProvider` once `Frame` calls `useMode()`.
    - **Tests the web ticket writes:** `themes.test.ts` (`isAvailableTheme` and `toTheme`: the
      available Theme, null, undefined, `fantasy`, garbage); `ModeProvider.test.tsx` (the move from
      `roundtable.theme`, a garbage old value, both keys present, storage that throws, `data-mode`
@@ -589,8 +593,11 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    becomes `<name>-<theme>-<mode>.png`, so the factory's
    `preferred-screenshots.sh`, `test-load-screenshots.sh` and `reviewer.md` change with it, and
    `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since each name now
-   gives four files. A session refetch (Better Auth's on window focus) runs the shell's
-   `setTheme` and could reset `data-theme` mid-loop; the loop must hold against it.
+   gives four files. A session refetch that changes the session's Theme runs the shell's
+   `setTheme` and could reset `data-theme` mid-loop; the loop must hold against it. Step 5 also
+   decides whether the first frame, painted from the bare `:root` tokens before React runs
+   (Corporate's), needs a pre-paint script now that Fantasy is the default; the CSP allows no
+   inline script, so it would be a file of its own.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots. A Theme choice joins a first-run flow when one is built.
 
