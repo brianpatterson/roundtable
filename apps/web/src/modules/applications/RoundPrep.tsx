@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import {
   MAX_PREP_NOTES,
   MAX_PREP_TASKS,
@@ -10,8 +10,8 @@ import {
   type Round,
   type Skill,
 } from '@roundtable/contract';
-import { Alert, Button, Dialog, Link, Select, TextArea, TextField } from '../../design-system';
-import { usePersonas, useSkills } from '../personas';
+import { Alert, Button, Dialog, Select, TextArea, TextField } from '../../design-system';
+import { usePersonas, useSkillLibraryDialog, useSkills } from '../personas';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { NO_SKILL, skillGroups, skillIdOf, titleProblem, useRefreshPrep } from './prep';
@@ -183,7 +183,9 @@ function PrepNotes({ round, name, refresh }: PartProps) {
 
 /**
  * The form that adds a prep task, last and not done. A blank or too-long title is refused here;
- * at `MAX_PREP_TASKS` the form is disabled and says why.
+ * at `MAX_PREP_TASKS` the form is disabled and says why. Skill library, beside the Skill picker,
+ * opens personas' skill library in place (enabled even when full), and a Skill added there is
+ * offered in the picker at once.
  */
 function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps) {
   const { t } = useTranslation('applications');
@@ -191,6 +193,7 @@ function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps
   const [title, setTitle] = useState('');
   const [choice, setChoice] = useState(NO_SKILL);
   const [problem, setProblem] = useState<string>();
+  const library = useSkillLibraryDialog();
 
   const add = useMutation({
     mutationFn: (task: CreatePrepTask) => api.addPrepTask(round.applicationId, round.id, task),
@@ -204,7 +207,7 @@ function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps
 
   const full = round.prepTasks.length >= MAX_PREP_TASKS;
 
-  return (
+  const form = (
     <form
       className={styles.addTask}
       aria-label={t('roundPrep.addTaskTo', { name })}
@@ -238,17 +241,23 @@ function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps
           disabled={full}
           onValueChange={setChoice}
         />
+        {/* A plain button (`type="button"`): it opens the library, never submits this form. */}
+        <Button variant="text" onClick={library.open}>
+          {t('roundPrep.library')}
+        </Button>
         <Button type="submit" variant="text" disabled={full || add.isPending}>
           {t('roundPrep.addTask')}
         </Button>
       </div>
-      {full ? (
-        <p className={styles.hint}>{t('roundPrep.full', { max: MAX_PREP_TASKS })}</p>
-      ) : (
-        <p className={styles.hint}>
-          <Trans t={t} i18nKey="roundPrep.library" components={{ skills: <Link to="/skills" /> }} />
-        </p>
-      )}
+      {full && <p className={styles.hint}>{t('roundPrep.full', { max: MAX_PREP_TASKS })}</p>}
     </form>
+  );
+
+  // The library's dialog has a form of its own, so it's rendered outside this one.
+  return (
+    <>
+      {form}
+      {library.dialog}
+    </>
   );
 }

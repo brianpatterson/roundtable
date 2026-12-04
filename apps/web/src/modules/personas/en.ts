@@ -36,6 +36,8 @@ export const en = {
     cancel: 'Cancel',
     close: 'Close',
     save: 'Save',
+    // The button that opens the skill library (`PersonasPage.tsx`, `PersonaPage.tsx`).
+    skillLibrary: 'Skill library',
     name: 'Name',
     enterPersonaName: 'Enter a persona name.',
     enterSkillName: 'Enter a skill name.',
@@ -57,7 +59,6 @@ export const en = {
   personasPage: {
     title: 'Personas',
     newPersona: 'New persona',
-    skillLibrary: '<library>Skill library</library>: every skill you can give a persona.',
     empty:
       'No personas yet. A persona is one way you present yourself for a kind of job, such as backend engineer or engineering manager. Give each the skills that kind of job needs, so you know what to practice for the applications you make as it.',
     list: 'Personas',
@@ -79,24 +80,20 @@ export const en = {
     renameDescription: 'The new name shows wherever this persona is named.',
     documents: 'Documents',
     skills: 'Skills',
-    noSkills:
-      'Your skill library has no skills to pick from yet. <library>Add skills on the Skills page</library>',
+    noSkills: 'Your skill library has no skills to pick from yet.',
     full_one: 'This persona has {{count}} skill, the most it can have. Untick one to pick another.',
     full_other:
       'This persona has {{count}} skills, the most it can have. Untick one to pick another.',
     archivedSkill: '{{name}} (archived)',
   },
-  skillsPage: {
-    title: 'Skills',
+  skillLibraryDialog: {
+    title: 'Skill library',
     empty:
       'No skills yet. A skill is something you practice for interviews, such as system design or telling a story about a conflict. Add the ones you work on, and your prep tasks can name them.',
     list: 'Skills',
     archiveName: 'Archive {{name}}',
     restoreName: 'Restore {{name}}',
     renameDescription: 'The new name shows wherever this skill is named.',
-  },
-  addSkillForm: {
-    label: 'Add a skill',
     name: 'Skill name',
     full_one: 'Your library is full: it holds at most {{count}} skill, archived ones included.',
     full_other: 'Your library is full: it holds at most {{count}} skills, archived ones included.',

@@ -8,16 +8,8 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   const personaName = `Backend ${suffix}`;
   const skillName = `Databases ${suffix}`;
 
-  // A Skill to pick, from the Skills page.
-  await page.goto('/skills');
-
-  const skillField = page.getByRole('textbox', { name: 'Skill name' });
-
-  await skillField.fill(skillName);
-  await skillField.press('Enter');
-  await expect(page.getByRole('list', { name: 'Skills' }).getByText(skillName)).toBeVisible();
-
   // The Personas page, from the navigation.
+  await page.goto('/');
   await (await openNavigation(page)).getByRole('link', { name: 'Personas' }).click();
   await expect(page).toHaveURL('/personas');
   await expect(page.getByRole('heading', { name: 'Personas', level: 2 })).toBeVisible();
@@ -25,6 +17,18 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
     (await openNavigation(page)).getByRole('link', { name: 'Personas' }),
   ).toHaveAttribute('aria-current', 'page');
   await closeNavigation(page);
+
+  // A Skill to pick, from the skill library beside the heading.
+  await page.getByRole('button', { name: 'Skill library' }).click();
+
+  const library = page.getByRole('dialog', { name: 'Skill library' });
+  const skillField = library.getByRole('textbox', { name: 'Skill name' });
+
+  await skillField.fill(skillName);
+  await skillField.press('Enter');
+  await expect(library.getByRole('list', { name: 'Skills' }).getByText(skillName)).toBeVisible();
+  await library.getByRole('button', { name: 'Close' }).click();
+  await expect(library).toBeHidden();
 
   // Add, in the New persona dialog.
   await page.getByRole('button', { name: 'New persona' }).click();

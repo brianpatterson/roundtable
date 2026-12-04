@@ -173,15 +173,13 @@ describe('App: the Agenda and the Applications table', () => {
     expect(window.localStorage.getItem('roundtable.theme')).toBe('dark');
   });
 
-  it('shows the Skills page at /skills, linked from the Personas page', async () => {
+  it('shows Page not found at /skills', async () => {
     fake.seedSkill({ name: 'System design' });
-    await openApp('/personas');
+    await openApp('/skills');
 
-    await userEvent.click(await screen.findByRole('link', { name: 'Skill library' }));
-    expect(await screen.findByRole('heading', { name: 'Skills' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeDefined();
     expect(window.location.pathname).toBe('/skills');
-    expect(currentPages()).toEqual([]);
-    expect(await screen.findByText('System design')).toBeDefined();
+    expect(screen.queryByText('System design')).toBeNull();
   });
 
   it('shows the Personas page at /personas, marked as the current page', async () => {
