@@ -21,7 +21,7 @@ test('the problem report dialog works from the keyboard and returns focus', asyn
   await opener.focus();
   await page.keyboard.press('Enter');
 
-  const dialog = page.getByRole('alertdialog', { name: 'Report a problem' });
+  const dialog = page.getByRole('dialog', { name: 'Report a problem' });
 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel(/what went wrong/i)).toBeFocused();

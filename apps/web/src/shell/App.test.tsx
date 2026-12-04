@@ -242,7 +242,7 @@ describe('App: report a problem', () => {
   /** Sends a report through the form; `open` shows it (a button, or the account menu's item). */
   const sendReport = async (description: string, open: () => Promise<void>) => {
     await open();
-    await screen.findByRole('alertdialog', { name: 'Report a problem' });
+    await screen.findByRole('dialog', { name: 'Report a problem' });
     await userEvent.type(screen.getByLabelText('What went wrong?'), description);
     await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
     await screen.findByText(/^Report report-1\./);
@@ -255,7 +255,7 @@ describe('App: report a problem', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
-    await screen.findByRole('alertdialog', { name: 'Report a problem' });
+    await screen.findByRole('dialog', { name: 'Report a problem' });
     expect(screen.getByLabelText<HTMLInputElement>('Reply email').value).toBe('');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 

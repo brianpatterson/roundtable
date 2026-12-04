@@ -56,7 +56,7 @@ test('the account menu works from the keyboard: Appearance and Report a problem'
   // Report a problem opens its dialog; closing it returns focus to the account button.
   await menu.getByRole('menuitem', { name: 'Report a problem' }).click();
 
-  const dialog = page.getByRole('alertdialog', { name: 'Report a problem' });
+  const dialog = page.getByRole('dialog', { name: 'Report a problem' });
 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel(/what went wrong/i)).toBeFocused();
