@@ -358,6 +358,20 @@ expect "spec: none for a Retro's finding" "" "$(run spec 10)"
 echo '{"data":{"repository":{"issue":{"parent":null}}}}' >"$work/parent.json"
 expect "spec: none without a parent" "" "$(run spec 10)"
 
+# --- base ---
+
+good
+echo '{"object":{"sha":"'"$SHA"'"}}' >"$work/ref-50.json"
+expect "base: the Ticket's Batch branch" "batch/50" "$(run base 10)"
+expect "base: runs with nothing beside it" "batch/50" "$(GITHUB_REPOSITORY=o/r GH=$work/gh "$work/alone/batch-merge.sh" base 10 2>&1)"
+rm "$work/ref-50.json"
+expect "base: main while the Batch branch doesn't exist" "main" "$(run base 10)"
+echo '{"data":{"repository":{"issue":{"parent":null}}}}' >"$work/parent.json"
+expect "base: main without a Spec (a Mutation ticket)" "main" "$(run base 10)"
+rm "$work/parent.json"
+status=0 && run base 10 >/dev/null 2>&1 || status=$?
+expect "base: fails when the Spec can't be read" 1 "$status"
+
 # --- update, against a local origin ---
 
 # The bare origin is read with --git-dir: a factory agent's sandbox sets safe.bareRepository=explicit,

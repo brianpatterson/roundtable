@@ -447,10 +447,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          spec=$("$RUNNER_TEMP/batch-merge.sh" spec "$ISSUE")
-          base=main
-          if [ -n "$spec" ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/batch/$spec" >/dev/null 2>&1; then
-            base=batch/$spec
+          base=$("$RUNNER_TEMP/batch-merge.sh" base "$ISSUE")
+          if [ "$base" != main ]; then
             git fetch -q --no-tags origin "+refs/heads/$base:refs/remotes/origin/$base"
             git checkout -q --detach "origin/$base"
           fi
@@ -587,7 +585,15 @@ jobs:
             if [[ "$head" != "claude/issue-$ISSUE-"* ]] && [ "$theirs" = false ]; then
               reason="pushed \`$head\`, which isn't one of this ticket's branches"
             else
-              "$RUNNER_TEMP/protected-changes.sh" "$BASE" "$head" >/dev/null || code=$?
+              # The other lane's branch against the base it was built on, not this one's: a Batch
+              # branch behind main would show main's factory files as its changes. If that base
+              # can't be read, this run's, which can only hand over more.
+              base=$BASE
+              if [ "$theirs" = true ]; then
+                other=${head#claude/issue-}
+                base=$("$RUNNER_TEMP/batch-merge.sh" base "${other%%-*}") || base=$BASE
+              fi
+              "$RUNNER_TEMP/protected-changes.sh" "$base" "$head" >/dev/null || code=$?
               case "$code" in
                 0) ;;
                 1) reason="changed \`.github/\`, \`.claude/\` or \`CLAUDE.md\` on \`$head\`, which the implementer may not touch" ;;
