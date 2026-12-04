@@ -42,12 +42,15 @@ export function useLoadedFork(
   const forkKind = known ? kind : 'resume';
   const application = useApplication(applicationId, wellFormed);
   const fork = useFork(applicationId, forkKind, wellFormed && known);
+  // An unknown kind's query is disabled, but its stand-in key can still hold the error of fetching a
+  // resume Fork on an earlier page, which isn't this kind's.
+  const forkError = known ? fork.error : null;
   const version = useVersion(fork.data?.versionId ?? '', Boolean(fork.data));
   const saving = useForkSaving(applicationId, forkKind);
 
   if (!wellFormed || application.data === null) return { instead: <ForkNotFound /> };
 
-  const error = application.error ?? fork.error ?? version.error;
+  const error = application.error ?? forkError ?? version.error;
 
   if (error) {
     return {
