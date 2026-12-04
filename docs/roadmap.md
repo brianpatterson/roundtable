@@ -459,8 +459,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      `modules/identity/me.test.ts`, are ADR-0103's: a signed-out call is a 401; a value outside
      `Theme` is a 400; `corporate` and then `null` are stored and returned, and the session's
      `user.theme` shows each; one user's change leaves another user's Theme as it was;
-     `update-user` sent a `theme` is a 400 and leaves the column null; sign-up sent a `theme` is a
-     400 that creates no user; a sign-up without one gives a session whose `user.theme` is null.
+     `update-user` sent `theme: 'corporate'` (beside a `name`) is a 400 and leaves the column null;
+     sign-up sent `theme: 'corporate'` is a 400 that creates no user (Better Auth refuses only a
+     non-empty value, so the tests send a real one, and the column staying null is what they
+     assert); a sign-up without one gives a session whose `user.theme` is null.
      Nothing in the web app calls the endpoint until step 5.
    - **The available Themes** live in `design-system/theme/themes.ts`, a plain module (no React,
      no CSS): `THEMES = ['corporate'] as const`; the type `Theme`, an element of `THEMES` (the
@@ -486,16 +488,18 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    - **The Mode** is today's `ThemeProvider` logic under its own name, in
      `design-system/theme/ModeProvider.tsx`: `MODES = ['system', 'light', 'dark']`, the type
      `Mode` (replacing `ThemePreference`), `ModeProvider` and `useMode()` (`mode`, `setMode`),
-     remembered in `localStorage` under `roundtable.mode` and applied to `data-mode` in an effect,
-     as today. Moved once: on load, if `roundtable.theme` exists, its value is written to
+     remembered in `localStorage` under `roundtable.mode` and applied to `data-mode` in a `useLayoutEffect`, so it lands before the first paint. Moved once: on load, if `roundtable.theme` exists, its value is written to
      `roundtable.mode` when that key is missing and the value is `system`, `light` or `dark`, and
      `roundtable.theme` is removed either way, so it is never read again. A `roundtable.mode`
      holding anything else is `system`. Storage that throws (a private window) falls back as
      today. The account menu's Appearance keeps its three Mode items, now reading `useMode()`.
    - **The Theme:** `ThemeProvider` and `useTheme()` (`theme`, `setTheme(value: string | null | undefined)`) now mean the Theme; `ThemeProvider.tsx` still imports the token and base CSS. It
      starts from the cache, `roundtable.look`, through `toTheme`, and applies the Theme to
-     `data-theme` in an effect; the signed-out pages keep it. There is no script in `index.html`
-     to paint before React: with one Theme there's nothing to flash. `setTheme` applies
+     `data-theme` in a `useLayoutEffect`, so the first paint is already in it; the signed-out pages
+     keep it. React renders nothing before that (the page is an empty `#root`), so no script in
+     `index.html` is needed, now or when step 5 makes Fantasy the default. `setTheme` keeps one
+     identity across renders (`useCallback`), so an effect that depends on it runs only when its
+     other dependencies change. `setTheme` applies
      `toTheme(value)` and caches only a user's own choice: when `isAvailableTheme(value)` holds,
      the value is written to `roundtable.look`; otherwise (null, unknown) the key is removed, so
      a later change of the default reaches everyone who never chose (ADR-0099). `roundtable.look`
@@ -507,7 +511,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      server's auth, which the web app never imports. `SignedIn` gains `theme: string | null`, the
      session's `user.theme` with a missing one as null, undecoded: identity doesn't know the
      available Themes. The shell's `Frame` (`App.tsx`) calls `useTheme().setTheme(account.theme)`
-     in an effect on `account.theme`.
+     in an effect on `[account.theme, setTheme]`, which runs only when the session's Theme changes
+     since `setTheme` is stable.
    - **The problem report's diagnostic** `theme` is renamed `mode` in `ReportDiagnostics`
      (`packages/contract/src/support.ts`), in the support handler's email line ("mode: dark",
      "mode: unknown") and in the web app's `collectDiagnostics`, which reads `data-mode`. Nothing
@@ -515,7 +520,17 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      `{"theme":"pink"}` becomes `{"mode":"pink"}`), and a tab still running a build from before
      step 4 sends `theme`, which the schema ignores as an extra key (Effect's default), so its
      report is accepted without that diagnostic; a `contract.test.ts` case pins that.
-   - **Docs the step changes:** `docs/architecture.md` with each ticket, and `GLOSSARY.md`'s Mode
+   - **Tests the web ticket writes:** `themes.test.ts` (`isAvailableTheme` and `toTheme`: the
+     available Theme, null, undefined, `fantasy`, garbage), `ModeProvider.test.tsx` (the move from
+     `roundtable.theme`, a garbage old value, both keys present, storage that throws, `data-mode`
+     set and absent for system), `ThemeProvider.test.tsx` rewritten (the cache read through
+     `toTheme`, a stale `dark` or `fantasy` in it, a chosen Theme cached, null removing the key,
+     `data-theme` always set), the shell's tests that the session's Theme reaches `data-theme`,
+     and `routes.test.tsx`'s and `App.test.tsx`'s assertions on `roundtable.theme` and
+     `data-theme` moved to the Mode's.
+   - **Docs the step changes:** `docs/architecture.md` with each ticket (the web ticket records
+     in its design-system section that Corporate's tokens are the bare `:root` base and a Theme
+     states only what differs), and `GLOSSARY.md`'s Mode
      loses _(planned)_ with the web ticket; Theme keeps it until step 5, when a user can choose
      one. CLAUDE.md's "`ThemeProvider` (light, dark, system)" is the factory's to read but not to
      write, so the step's retro corrects it.
@@ -540,7 +555,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    messages stay plain (ADR-0100), even those that name a Round or an Application. Fantasy joins
    `THEMES` and becomes `DEFAULT_THEME` here, not before. With two Themes, the account menu's
    Appearance gains the Theme choice, built here: a radio group of the Themes beside the Mode's,
-   whose change calls `PUT /api/me/theme` and applies the stored value. The browser tests'
+   whose change calls `PUT /api/me/theme`, applies the stored value and refetches the session, so
+   the shell's effect on the session's Theme doesn't put the old one back. The browser tests'
    `signUp` first sets each test account's Theme to Corporate through the same endpoint (an Owner
    path, `e2e/support.ts`), so the pages under test don't change with the default; the Fantasy
    screenshot and axe runs set `data-theme` themselves (below). The problem report's
