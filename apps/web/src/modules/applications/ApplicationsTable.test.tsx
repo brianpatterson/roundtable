@@ -43,7 +43,8 @@ const hold = () => {
   return { held, release };
 };
 
-const renderTable = async (page = <ApplicationsTable />) => {
+/** Renders `page` without waiting for the list, for what shows before or instead of the table. */
+const mountTable = (page = <ApplicationsTable />) => {
   // The shell mounts the snackbars once, around every module, and shows the errors of mutations
   // that opt in with `meta: { errorSnackbar: true }`. Modules can't import the shell, so this
   // stands in for that part of it (which errors it leaves out is the shell's, in its own tests).
@@ -68,6 +69,12 @@ const renderTable = async (page = <ApplicationsTable />) => {
       </QueryClientProvider>
     </SnackbarProvider>,
   );
+
+  return container;
+};
+
+const renderTable = async (page = <ApplicationsTable />) => {
+  const container = mountTable(page);
 
   await screen.findByRole('table');
 
@@ -103,6 +110,44 @@ const changeStatus = async (company: string, status: string) => {
 // The snackbar is announced through Base UI's hidden role="alert" copy; the visible one is hidden
 // from assistive tech until the user moves into the notifications (see Snackbar.test.tsx).
 const snackbars = () => screen.queryAllByRole('alertdialog', { hidden: true });
+
+describe('ApplicationsTable: the list', () => {
+  it('says it is loading until the list arrives', async () => {
+    const { held, release } = hold();
+
+    fake.on('applications.list', async () => {
+      await held;
+
+      return undefined;
+    });
+    mountTable();
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('table')).toBeNull();
+
+    release();
+
+    await screen.findByRole('table');
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  it('says there are no applications yet, with no table, when the list is empty', async () => {
+    fake.removeApplication(ACME_ID);
+    fake.removeApplication(GLOBEX_ID);
+    mountTable();
+
+    expect(await screen.findByText('No applications yet. Add your first one above.')).toBeDefined();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('names each column', async () => {
+    await renderTable();
+
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+
+    expect(headers).toEqual(['Company', 'Job title', 'Status', 'Applied', 'Last updated', '']);
+  });
+});
 
 describe('ApplicationsTable: changing status', () => {
   it('saves the status the user picks', async () => {
