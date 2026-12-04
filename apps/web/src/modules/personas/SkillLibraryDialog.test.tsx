@@ -428,6 +428,34 @@ describe('SkillLibraryDialog: renaming', () => {
     await libraryGone();
   });
 
+  it('keeps Rename and the library open on Escape while the new name is being saved, then closes Rename', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+
+    const { override, release } = hold();
+
+    fake.on('skills.update', override);
+    await openLibrary();
+
+    const { dialog } = await openRename('Algorithms');
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Data structures');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fake.received('skills.update')).toHaveLength(1));
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.getByRole('alertdialog', { name: 'Rename Algorithms' })).toBeDefined();
+    // Behind Rename the library is inert, hidden from the accessibility tree, but still open.
+    expect(screen.getByRole('heading', { name: 'Skill library', hidden: true })).toBeDefined();
+
+    release();
+
+    await waitFor(() => expect(activeNames()).toEqual(['Data structures']));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(library()).toBeDefined();
+  });
+
   it('doesn’t add a Skill on Enter in the rename field', async () => {
     fake.seedSkill({ name: 'Algorithms' });
     await openLibrary();
