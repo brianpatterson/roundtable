@@ -519,17 +519,19 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      loses _(planned)_ with the web ticket; Theme keeps it until step 5, when a user can choose
      one. CLAUDE.md's "`ThemeProvider` (light, dark, system)" is the factory's to read but not to
      write, so the step's retro corrects it.
-   - **The browser tests:** `screenshotThemes` and `expectAccessible` run every Theme in `THEMES`
-     (imported from `design-system/theme/themes.ts`) × light and dark. For each Theme they set
-     `data-theme` on `<html>` directly, without a reload, so an open menu or dialog stays open,
-     then emulate each color scheme as today, and finally put `data-theme` back as it was. A
-     screenshot is named `<name>-<theme>-<mode>.png`, and each axe step names its Theme and Mode.
-
-   Three tickets: (1) the API: column, migration, Better Auth field and `PUT /api/me/theme`
-   (identity, an Owner path); (2) the web app: `themes.ts`, the Mode and Theme providers, the
-   tokens' selectors, `SignedIn.theme`, the diagnostic's rename across the contract, the support
-   handler and the web app, and `shell.spec.ts` asserting `data-mode` instead of `data-theme`,
-   blocked by (1); (3) the browser tests' `e2e/support.ts` (an Owner path), blocked by (2).
+   - **The browser tests** don't change their Theme handling in this step: with one Theme there is
+     one look per Mode, and the `<name>-<mode>.png` screenshots the factory's reviewer loads stay
+     as they are. Step 5 makes them run every Theme. Only `shell.spec.ts` changes, asserting
+     `data-mode` where it asserted `data-theme`.
+     Two tickets: (1) the API and identity's client: the column, the migration, the Better Auth
+     field, `PUT /api/me/theme`, and in the web app identity's `inferAdditionalFields` and
+     `SignedIn.theme` with an `AuthGate` test that the session's Theme reaches it (identity on both
+     sides, an Owner path); (2) the web app: `themes.ts`, the Mode and Theme providers, the tokens'
+     selectors, the shell passing `account.theme` to `setTheme`, the diagnostic's rename across the
+     contract, the support handler and the web app, and `shell.spec.ts`, blocked by (1). The
+     browser tests' Theme × Mode moved to step 5 (decided 2026-12-04): renaming the screenshots
+     needs the factory's screenshot scripts and reviewer prompt changed with it, which only the
+     owner can do, and gains nothing with one Theme.
 
 5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
    prototype); Fantasy's heraldic palette, a serif for headings, its framed placeholders and its
@@ -541,7 +543,16 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    whose change calls `PUT /api/me/theme` and applies the stored value. The browser tests'
    `signUp` first sets each test account's Theme to Corporate through the same endpoint (an Owner
    path, `e2e/support.ts`), so the pages under test don't change with the default; the Fantasy
-   screenshot and axe runs set `data-theme` themselves, as in step 4. The problem report's
+   screenshot and axe runs set `data-theme` themselves (below). The problem report's
+   The browser tests' `screenshotThemes` and `expectAccessible` (`e2e/support.ts`) run every
+   Theme in `THEMES` (imported from `design-system/theme/themes.ts`) × light and dark, completing
+   ADR-0099's "all four": for each Theme they set `data-theme` on `<html>` directly, without a
+   reload, so an open menu or dialog stays open, emulate each color scheme as today, then put
+   `data-theme` back. A screenshot becomes `<name>-<theme>-<mode>.png`, so the factory's
+   `preferred-screenshots.sh`, `test-load-screenshots.sh` and `reviewer.md` change with it, and
+   `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since each name now
+   gives four files. A session refetch (Better Auth's on window focus) runs the shell's
+   `setTheme` and could reset `data-theme` mid-loop; the loop must hold against it.
    diagnostics gain the Theme beside the Mode, as `theme`. Reusing the name has two costs: any report stored before step 4
    holds a Mode in `theme`, so it loses its diagnostics, and a browser tab still running a build
    from before step 4 sends a Mode there, so its report is refused with a 400. The owner accepted
