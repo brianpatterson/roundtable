@@ -85,13 +85,18 @@ export const en = {
     prepProgress: 'Prep {{done}} of {{total}} done',
   },
   applicationsTable: {
-    empty: 'No applications yet. Add your first one above.',
+    empty: 'No applications yet. Add your first one with New application.',
     lastUpdated: 'Last updated',
     statusFor: 'Status for {{company}}',
     deleteTitle: 'Delete application?',
     deleteDescription: '{{company}} – {{jobTitle}} will be deleted. You can’t undo this.',
   },
-  newApplicationForm: {
+  applicationsPage: {
+    title: 'Applications',
+    newApplication: 'New application',
+  },
+  newApplicationDialog: {
+    title: 'New application',
     jobLink: 'Job description link',
     addAsApplied: 'Add as applied',
     saveForLater: 'Save for later',

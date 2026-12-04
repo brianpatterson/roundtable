@@ -11,5 +11,8 @@ export { ForkComparisonPage } from './ForkComparisonPage';
 
 export { ForkPage } from './ForkPage';
 
+// New application in a dialog, for the shell's top bar (UX rework step 2).
+export { useNewApplicationDialog, type NewApplicationDialog } from './NewApplicationDialog';
+
 // Its words, which the shell assembles with every other module's (ADR-0102).
 export { en } from './en';
