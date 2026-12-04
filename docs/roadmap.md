@@ -329,19 +329,72 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    added here too (the factory adds no dependencies, ADR-0050). Until step 2, New application
    opens the Applications page and its form, and the Skills page is linked from the Personas page
    ("Skill library") since it left the navigation.
-2. **Creation in dialogs** (factory, after step 3): a new `FormDialog` in the design system (a
-   form in Base UI's ordinary dialog; Escape and Cancel close it, a click outside never does, so
-   nothing typed is lost). A new Application (Company, Job title, link, Persona, and Add as applied
-   or Save for later) is a dialog opened from the top bar on every page and from a New application
-   button on the Applications page, and then opens its page; applications exports it and the shell
-   renders it. A new Persona is a dialog from a New persona button on the Personas page that opens
-   its page; at the limit the dialog explains it. A new Round is a dialog from an Add round button
-   on its Application, which stays on the page and confirms in a snackbar. The skill library
-   (add, rename, archive, restore) moves into personas' skill library dialog, opened from a Skill
-   library button on the Personas page and from both Skill pickers (a Persona's, a prep task's) in
-   place; `/skills` shows the Personas page with it open. The inline forms go; buttons sit beside
-   each heading at every width. Prep tasks and Tags stay inline. Five tickets: `FormDialog`, then
-   New application, New persona, Add round and the skill library dialog.
+2. **Creation in dialogs** (factory, after step 3; planned 2026-12-03): the inline forms that
+   create things become dialogs. Decided 2026-12-03:
+   - **`FormDialog`** joins the design system beside `Dialog`. `FormDialog` creates something;
+     `Dialog` (an alert dialog) stays for confirmations and the small edits in place it already
+     holds (Edit schedule, Self-rating, Prep notes, Edit prep task, the Renames, Report a
+     problem), which don't move in this step. Report a problem creates a report too, and moves onto `FormDialog` in this step's last ticket. `FormDialog` is a form in Base UI's ordinary dialog
+     with pointer dismissal off: Escape and the caller's Cancel close it, a click outside never
+     does. Its props:
+     - `open` and `onOpenChange`, controlled as `Dialog`'s are;
+     - `title`, and an optional `description`;
+     - `children`: the fields, and anything shown with them;
+     - `actions`: the buttons, the lesser one (Cancel) first and the confirming one last;
+     - `onSubmit(event)`: `FormDialog` renders the `<form>` around both `children` and `actions`,
+       so Enter in a field submits; it calls `preventDefault()` and `stopPropagation()` on the
+       submit before calling `onSubmit`, because React passes a submit through a portal to any
+       form the dialog is rendered inside;
+     - `pending` (optional, default false): while true, Escape doesn't close it, so a failure
+       isn't hidden; the caller disables its own buttons then;
+     - `returnFocusTo` (optional), as `Dialog` has: where focus goes when it closes, when what
+       opened it is gone or there was no opener.
+
+     It shows no words of its own. One centered dialog at every width, its width capped and its
+     content scrolling when tall, never full-screen on a phone. A caller renders a hook's `dialog`
+     outside its own `<form>`.
+
+   - **Each dialog opens empty.** Closing one (Escape, Cancel) throws away what was typed in it;
+     only a stray click outside can't. It opens with no error from the last try either: opening it resets its request, as Report a problem's does. The skill library also opens with its archived section
+     collapsed.
+   - **New application:** applications exports `useNewApplicationDialog()`, returning
+     `{ open, dialog }` as support's `useReportProblem()` does. The shell's frame renders its
+     `dialog` and opens it from the top bar's New application button on every page. The
+     Applications page gains an "Applications" heading with a New application button beside it,
+     which calls the same hook (so `/applications` has two instances, one per caller), and its
+     empty text ("Add your first one above") points at that button instead. The dialog, titled
+     "New application", holds today's fields (Company, Job title, Job link, Persona) and the
+     actions Cancel, Save for later and Add as applied, in that order. Enter still adds as applied: Add as applied is the only submit button, so Enter clicks it. The status is a ref both buttons set when clicked, as `NewApplicationForm` keeps it today: Add as applied sets `applied`, and Save for later, a plain button, sets `saved` and then submits the form (`requestSubmit()`). A test pins it: Save for later with Company empty, then Company filled in and Enter, adds it as applied. Once added, the dialog closes, the lists are asked again and the app goes to the new Application's page (`/applications/$applicationId`), whose heading takes focus (see **Focus on a new page**). `NewApplicationForm` goes.
+   - **New persona:** a New persona button beside the Personas page's heading opens a dialog
+     titled "New persona" for the name. Once added, the Personas list is asked again and awaited, then the dialog closes and the app goes to the new Persona's page, which finds it in that list and whose heading takes focus (see **Focus on a new page**). The button stays
+     enabled at `MAX_PERSONAS`: the dialog then shows why there's no room in place of the field,
+     with Close as its only action. While the list is still loading, the field shows and the API's
+     own limit error would show under it. `AddPersonaForm` goes.
+   - **Add round:** an Add round button beside the Rounds heading on an Application's page opens a
+     dialog titled "Add a round" with the Interview type and schedule fields. Once added it
+     closes, the page stays where it is, and a `status` snackbar says "Round added." (it doesn't
+     name the Round). The inline form goes.
+   - **The skill library dialog:** personas exports `useSkillLibraryDialog()`, returning
+     `{ open, dialog }`. It's a `FormDialog` titled "Skill library". Until `useSkills()` has loaded it shows "Loading…" as the Skills page does today, and the add field appears once the Skills are in. Its form adds a Skill (Add
+     clears the field and the dialog stays open), with the library's list below it (rename,
+     archive, restore, archived ones in a collapsed section, as the Skills page has them today)
+     and Close as its only action. At `MAX_SKILLS` the add field is disabled with today's "library
+     is full" text, and the list still works. Rename opens a nested `Dialog` on top of it. After
+     Archive or Restore, focus goes to the "Archived (n)" toggle; when nothing is archived any more, to the add field; and when that's disabled (a full library), to the dialog's Close button. It opens in place from a **Skill library** button, always shown:
+     beside the Personas page's heading, beside a Persona's Skills heading, and beside the Skill
+     picker for adding a prep task. Not from the dialog that edits a prep task. The sentences
+     that link to `/skills` today (`personasPage.skillLibrary`, `personaPage.noSkills`,
+     `roundPrep.library`) are reworded or dropped, so nothing links to `/skills` any more.
+     `/skills` goes with `SkillsPage`: there are no users with links to keep, so the address now shows the shell's "Page not found".
+   - **Focus on a new page:** an Application's page and a Persona's page give their `<h2>` `tabIndex={-1}` and focus it when they open, as the Skills page's heading is focusable today. Neither dialog's opener survives the move (the page's button unmounts; the top bar's would pull focus back to the old page), so the new page's heading is where a keyboard or screen-reader user lands. Each ticket's browser test checks it.
+   - **Headings:** each button sits beside its heading at every width, laid out in the module's own
+     CSS (no new component). Prep tasks and Tags stay inline.
+   - **Browser tests:** each ticket rewrites the tests that created things through its inline form,
+     and checks its open dialog with `expectAccessible` and `screenshotThemes`.
+
+   Six tickets, a linear chain, each blocked by the one before (applications' catalog is shared by the second, fourth and fifth, personas' by the third and fifth): `FormDialog`, then New application, New persona, Add round, the skill library dialog, and Report a problem onto `FormDialog` (support; the shell's browser test that finds it as an `alertdialog` finds a `dialog` instead). No ADR: when to use `Dialog`
+   and when `FormDialog` lives in their doc comments and `docs/architecture.md`.
+
 3. **Text in catalogs** (factory, first; planned 2026-12-02): every user-facing string, the
    contract's error messages included, moves into catalogs. No visible change but one: identity's
    "Something went wrong" becomes the shared "Something went wrong. Please try again." Tests
