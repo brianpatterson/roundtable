@@ -60,8 +60,7 @@ the owner always merges.
 3. **`CLAUDE.md`'s rules.** Code in the right module, imports through `index.ts`, UI through the
    design system with `--ds-*` tokens, text from the module's catalog (rule 12's **Text**: a
    string the change writes inline in the web app's code (not its tests) is **minor**, and so is
-   an `error.message` it shows the user once `useErrorText()` exists; text already inline in a
-   file it touches belongs to UX rework step 3's tickets, not this finding),
+   an `error.message` it shows the user),
    docs and ADRs where a change needs them, the dependency
    register, backward-compatible migrations, a cross-user test for any new resource, the Effect
    conventions. Check the ones the change touches.
