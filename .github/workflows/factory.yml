@@ -382,7 +382,8 @@ jobs:
             .github/factory/flag-suspicious.sh .github/factory/hand-over.sh .github/factory/takedown-credentials.sh \
             .github/factory/protected-changes.sh .github/factory/merge-main.sh \
             .github/factory/claude-app-token.sh .github/factory/clean-merge.sh \
-            .github/factory/batch-merge.sh .github/factory/merge-gates.sh "$RUNNER_TEMP/"
+            .github/factory/batch-merge.sh .github/factory/merge-gates.sh \
+            .github/factory/other-lane-builds.sh .github/factory/dispatch.sh "$RUNNER_TEMP/"
           mkdir -p "$RUNNER_TEMP/user-report"
       # The ticket as the label path's agent sees it: the title, the description, and comments from
       # the owner and from github-actions[bot] (the reviewer, the dispatcher); nobody else's.
@@ -526,10 +527,12 @@ jobs:
       # back to the owner instead of holding the queue. Not for a ticket the load step refused.
       # What the agent published, found without trusting what it says: every pull request the
       # Claude App opened since this run started, every branch for this ticket, and the branch it
-      # names. The checks and takedowns below cover all of them. Deliberately strict: the factory
+      # names. The checks and takedowns below cover all of them. Deliberately strict: each lane
       # builds one ticket at a time and `@claude` works on existing pull requests, so another
       # pull request opened in this window is suspicious, even from another ticket's branch name,
-      # which a misled agent could borrow.
+      # which a misled agent could borrow. The one exception is the other lane's ticket building
+      # at the same time (ADR-0080, `others`): its branches are still checked for changes to the
+      # factory's rules and taken down like the rest, but not called foreign (#486 and #492 were).
       - name: Find what the agent published
         id: published
         if: always() && steps.ticket.outputs.refused != 'true'
@@ -544,8 +547,11 @@ jobs:
             jq -r '.[].headRefName' <<<"$opened"
             gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq ".[].name | select(startswith(\"claude/issue-$ISSUE-\"))"
           } | sort -u | tr '\n' ' ')
+          # Unknown is none: every other branch is then checked as foreign.
+          others=$("$RUNNER_TEMP/other-lane-builds.sh" "$ISSUE" "$start" "$GITHUB_RUN_ID" | tr '\n' ' ') || others=""
           {
             echo "heads=$heads"
+            echo "others=$others"
             echo "prs=$(jq -r '[.[].number] | join(" ")' <<<"$opened")"
           } >>"$GITHUB_OUTPUT"
 
@@ -559,6 +565,7 @@ jobs:
           RESULT: ${{ steps.claude.outputs.structured_output || steps.failure.outputs.result }}
           REASON: ${{ steps.failure.outputs.reason }}
           HEADS: ${{ steps.published.outputs.heads }}
+          OTHERS: ${{ steps.published.outputs.others }}
           REPORT: ${{ steps.report.outputs.fetched }}
           DESCRIPTION: ${{ runner.temp }}/report-guard/description.txt
           # main, or the Batch branch it was built into (ADR-0082).
@@ -573,8 +580,11 @@ jobs:
           # rules, goes to a human whatever it reported. The ticket keeps `building`, so nothing
           # else starts until someone has looked.
           for head in $HEADS; do
-            reason="" code=0
-            if [[ "$head" != "claude/issue-$ISSUE-"* ]]; then
+            reason="" code=0 theirs=false
+            for other in $OTHERS; do
+              [[ "$head" != "claude/issue-$other-"* ]] || theirs=true
+            done
+            if [[ "$head" != "claude/issue-$ISSUE-"* ]] && [ "$theirs" = false ]; then
               reason="pushed \`$head\`, which isn't one of this ticket's branches"
             else
               "$RUNNER_TEMP/protected-changes.sh" "$BASE" "$head" >/dev/null || code=$?
