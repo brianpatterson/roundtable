@@ -12,8 +12,8 @@ import {
 import { Alert, Button, Checkbox, Dialog, Link, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
-import { personaNameProblem } from './AddPersonaForm';
 import { useDocumentNames } from './documents';
+import { personaNameProblem } from './names';
 import styles from './Personas.module.css';
 import { personaListQueryKey, usePersonas, useSkills } from './queries';
 
@@ -75,6 +75,15 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
   const headingId = useId();
   const archived = persona.archivedAt !== null;
   const refresh = () => queryClient.invalidateQueries({ queryKey: personaListQueryKey });
+
+  // The heading takes focus whenever another Persona shows, so a user who arrives (from the New
+  // persona dialog, whose opener is gone, or a link) starts here. Archive, Restore, Rename and a
+  // ticked Skill refetch the same Persona, so they leave focus where the user put it.
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, [persona.id]);
 
   // Archive and Restore swap one button for the other, so focus moves to the new one once the
   // page has changed. Counts the moves asked for; each new one runs the effect once.
@@ -139,7 +148,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
       <p>
         <BackLink />
       </p>
-      <h2 id={headingId} className={styles.heading}>
+      <h2 id={headingId} ref={heading} tabIndex={-1} className={styles.heading}>
         {persona.name}
       </h2>
       {archived && <p>{t('personaPage.archivedNotice')}</p>}

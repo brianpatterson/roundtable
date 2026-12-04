@@ -26,26 +26,28 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   ).toHaveAttribute('aria-current', 'page');
   await closeNavigation(page);
 
-  // Add.
-  const field = page.getByRole('textbox', { name: 'Persona name' });
+  // Add, in the New persona dialog.
+  await page.getByRole('button', { name: 'New persona' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'New persona' });
+  const field = dialog.getByRole('textbox', { name: 'Persona name' });
+
+  await expect(field).toBeFocused();
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'new-persona-dialog');
 
   await field.fill(personaName);
   await field.press('Enter');
 
-  const personas = page.getByRole('list', { name: 'Personas' });
-  const link = personas.getByRole('link', { name: personaName });
+  // Its page opens, with focus on its heading.
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/personas\/[0-9a-f-]{36}$/);
 
-  await expect(link).toBeVisible();
-  await expect(field).toHaveValue('');
-  await expect(
-    personas.getByRole('listitem').filter({ has: page.getByRole('link', { name: personaName }) }),
-  ).toContainText('0 skills');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'personas-list');
+  const heading = page.getByRole('heading', { name: personaName, level: 2 });
 
-  // Its page: tick the Skill, from the keyboard.
-  await link.click();
-  await expect(page.getByRole('heading', { name: personaName })).toBeVisible();
+  await expect(heading).toBeFocused();
+
+  // Tick the Skill, from the keyboard.
 
   const skills = page.getByRole('group', { name: 'Skills' });
   const skill = skills.getByRole('checkbox', { name: skillName });
@@ -81,6 +83,11 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
 
   // Back on the list, it's in the Archived section, with its Skill counted.
   await page.getByRole('link', { name: 'Back to my personas' }).click();
+  await expect(page).toHaveURL('/personas');
+
+  const personas = page.getByRole('list', { name: 'Personas' });
+
+  await expect(page.getByRole('heading', { name: 'Personas', level: 2 })).toBeVisible();
   await expect(personas.getByRole('link', { name: personaName })).toHaveCount(0);
 
   // The Archived section starts collapsed, and its toggle opens it.
@@ -98,4 +105,6 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   await expect(
     archived.getByRole('listitem').filter({ has: page.getByRole('link', { name: personaName }) }),
   ).toContainText('1 skill');
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'personas-list');
 });

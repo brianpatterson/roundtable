@@ -34,6 +34,7 @@ export const en = {
     archive: 'Archive',
     restore: 'Restore',
     cancel: 'Cancel',
+    close: 'Close',
     save: 'Save',
     name: 'Name',
     enterPersonaName: 'Enter a persona name.',
@@ -55,6 +56,7 @@ export const en = {
   },
   personasPage: {
     title: 'Personas',
+    newPersona: 'New persona',
     skillLibrary: '<library>Skill library</library>: every skill you can give a persona.',
     empty:
       'No personas yet. A persona is one way you present yourself for a kind of job, such as backend engineer or engineering manager. Give each the skills that kind of job needs, so you know what to practice for the applications you make as it.',
@@ -62,8 +64,8 @@ export const en = {
     skill_one: '{{count}} skill',
     skill_other: '{{count}} skills',
   },
-  addPersonaForm: {
-    label: 'Add a persona',
+  newPersonaDialog: {
+    title: 'New persona',
     name: 'Persona name',
     full_one: "You've reached the limit: at most {{count}} persona, archived ones included.",
     full_other: "You've reached the limit: at most {{count}} personas, archived ones included.",

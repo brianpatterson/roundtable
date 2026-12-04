@@ -8,15 +8,14 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
   const personaName = `Writer ${testInfo.project.name} ${testInfo.retry}`;
 
   await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
 
   const field = page.getByRole('textbox', { name: 'Persona name' });
 
   await field.fill(personaName);
   await field.press('Enter');
-  await page
-    .getByRole('list', { name: 'Personas' })
-    .getByRole('link', { name: personaName })
-    .click();
+  // It opens the new Persona's page.
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
 
   // The Persona's page links to its Documents.
   await page.getByRole('list', { name: 'Documents' }).getByRole('link', { name: 'Resume' }).click();
@@ -58,15 +57,14 @@ test('saves Versions of a resume, opens the first and copies it back to the draf
   const personaName = `Versioner ${testInfo.project.name} ${testInfo.retry}`;
 
   await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
 
   const field = page.getByRole('textbox', { name: 'Persona name' });
 
   await field.fill(personaName);
   await field.press('Enter');
-  await page
-    .getByRole('list', { name: 'Personas' })
-    .getByRole('link', { name: personaName })
-    .click();
+  // It opens the new Persona's page.
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
   await page.getByRole('list', { name: 'Documents' }).getByRole('link', { name: 'Resume' }).click();
 
   const editor = page.getByRole('textbox', { name: 'Resume' });

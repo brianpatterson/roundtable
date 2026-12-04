@@ -11,15 +11,14 @@ test('sends an application with a Persona’s resume and opens it from the appli
 
   // A Persona with a resume written; its cover letter stays empty.
   await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
 
   const personaField = page.getByRole('textbox', { name: 'Persona name' });
 
   await personaField.fill(personaName);
   await personaField.press('Enter');
-  await page
-    .getByRole('list', { name: 'Personas' })
-    .getByRole('link', { name: personaName })
-    .click();
+  // It opens the new Persona's page.
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
   await page.getByRole('list', { name: 'Documents' }).getByRole('link', { name: 'Resume' }).click();
   await page.getByRole('textbox', { name: 'Resume' }).fill('# Ada Lovelace\n\nThe one I sent.');
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();

@@ -26,15 +26,14 @@ test('compares two Versions of a resume, then a Version with the draft', async (
   const personaName = `Comparer ${testInfo.project.name} ${testInfo.retry}`;
 
   await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
 
   const field = page.getByRole('textbox', { name: 'Persona name' });
 
   await field.fill(personaName);
   await field.press('Enter');
-  await page
-    .getByRole('list', { name: 'Personas' })
-    .getByRole('link', { name: personaName })
-    .click();
+  // It opens the new Persona's page.
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
   await page.getByRole('list', { name: 'Documents' }).getByRole('link', { name: 'Resume' }).click();
 
   const editor = page.getByRole('textbox', { name: 'Resume' });
