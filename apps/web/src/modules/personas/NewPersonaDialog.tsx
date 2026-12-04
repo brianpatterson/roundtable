@@ -1,9 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_PERSONA_NAME, MAX_PERSONAS } from '@roundtable/contract';
 import { Button, FormDialog, TextField } from '../../design-system';
 import { api } from '../../shared/api';
+import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { personaNameProblem } from './names';
@@ -23,31 +24,34 @@ export interface NewPersonaDialog {
  * included), it says so in place of the field, with only Close.
  */
 export function useNewPersonaDialog(full: boolean): NewPersonaDialog {
+  return useDialog((dialog) => <NewPersonaForm dialog={dialog} full={full} />);
+}
+
+function NewPersonaForm({
+  dialog,
+  full,
+}: {
+  readonly dialog: DialogState<void>;
+  readonly full: boolean;
+}) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string>();
 
-  const create = useMutation({
+  const create = useDialogMutation(dialog, {
     mutationFn: api.createPersona,
     onSuccess: async (persona) => {
       // Awaited, so the list the user goes back to already has the new Persona.
       await queryClient.invalidateQueries({ queryKey: personaListQueryKey });
-      setOpen(false);
+      // Closed before the page opens, so focus can go to the new page's heading.
+      dialog.close();
 
       return navigate({ to: '/personas/$personaId', params: { personaId: persona.id } });
     },
   });
-
-  function openDialog() {
-    setName('');
-    setProblem(undefined);
-    create.reset();
-    setOpen(true);
-  }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -65,49 +69,46 @@ export function useNewPersonaDialog(full: boolean): NewPersonaDialog {
 
   const pending = create.isPending;
 
-  return {
-    open: openDialog,
-    dialog: (
-      <FormDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t('newPersonaDialog.title')}
-        onSubmit={onSubmit}
-        pending={pending}
-        actions={
-          full ? (
-            <Button variant="text" onClick={() => setOpen(false)}>
-              {t('common.close')}
-            </Button>
-          ) : (
-            <>
-              <Button variant="text" disabled={pending} onClick={() => setOpen(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" disabled={pending}>
-                {t('newPersonaDialog.add')}
-              </Button>
-            </>
-          )
-        }
-      >
-        {full ? (
-          <p>{t('newPersonaDialog.full', { count: MAX_PERSONAS })}</p>
+  return (
+    <FormDialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('newPersonaDialog.title')}
+      onSubmit={onSubmit}
+      pending={pending}
+      actions={
+        full ? (
+          <Button variant="text" onClick={dialog.close}>
+            {t('common.close')}
+          </Button>
         ) : (
-          <TextField
-            label={t('newPersonaDialog.name')}
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setProblem(undefined);
-              create.reset();
-            }}
-            maxLength={MAX_PERSONA_NAME}
-            required
-            error={problem ?? (create.error ? errorText(create.error) : undefined)}
-          />
-        )}
-      </FormDialog>
-    ),
-  };
+          <>
+            <Button variant="text" disabled={pending} onClick={dialog.close}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {t('newPersonaDialog.add')}
+            </Button>
+          </>
+        )
+      }
+    >
+      {full ? (
+        <p>{t('newPersonaDialog.full', { count: MAX_PERSONAS })}</p>
+      ) : (
+        <TextField
+          label={t('newPersonaDialog.name')}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setProblem(undefined);
+            create.reset();
+          }}
+          maxLength={MAX_PERSONA_NAME}
+          required
+          error={problem ?? (create.error ? errorText(create.error) : undefined)}
+        />
+      )}
+    </FormDialog>
+  );
 }

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { MAX_SKILL_NAME, MAX_SKILLS, type Skill } from '@roundtable/contract';
 import { Alert, Button, Dialog, FormDialog, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
+import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { skillNameProblem } from './names';
 import { skillsQueryKey, useSkills } from './queries';
@@ -24,17 +25,28 @@ export interface SkillLibraryDialog {
  * else the library is listed.
  */
 export function useSkillLibraryDialog(): SkillLibraryDialog {
+  // Read here, so opening the dialog doesn't ask for the library again.
+  const skills = useSkills();
+
+  return useDialog((dialog) => <SkillLibrary dialog={dialog} skills={skills} />);
+}
+
+function SkillLibrary({
+  dialog,
+  skills,
+}: {
+  readonly dialog: DialogState<void>;
+  readonly skills: ReturnType<typeof useSkills>;
+}) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
-  const skills = useSkills();
   const archivedId = useId();
-  const [open, setOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: skillsQueryKey });
 
-  // Adding.
+  // Adding, which leaves the library open: a plain mutation, not the dialog's.
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string>();
 
@@ -65,27 +77,28 @@ export function useSkillLibraryDialog(): SkillLibraryDialog {
 
   // Archive and Restore remove the button that was pressed, so focus moves on once the list has
   // changed: to the "Archived (n)" toggle, or, when nothing is archived any more, the name field,
-  // or Close when the field is disabled (a full library). Counts the moves asked for; each new one
-  // runs the effect once, after the list has rendered.
+  // or Close when the field is disabled (a full library). Holds the list the move waits for: the
+  // library comes from the caller's render, which can follow this one, so focus moves once the
+  // list shown is that one.
   const archivedToggleRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [focusMoves, setFocusMoves] = useState(0);
+  const [focusOn, setFocusOn] = useState<typeof skills.data>();
 
   useEffect(() => {
-    if (focusMoves === 0) return;
+    if (focusOn === undefined || skills.data !== focusOn) return;
 
     const field = fieldRef.current?.disabled ? null : fieldRef.current;
 
     (archivedToggleRef.current ?? field ?? closeRef.current)?.focus();
-  }, [focusMoves]);
+  }, [focusOn, skills.data]);
 
   const setArchived = useMutation({
     mutationFn: ({ skill, archived }: { skill: Skill; archived: boolean }) =>
       api.updateSkill(skill.id, { archived }),
     onSuccess: async (skill, { archived }) => {
       await refresh();
-      setFocusMoves((moves) => moves + 1);
+      setFocusOn(queryClient.getQueryData<typeof skills.data>(skillsQueryKey));
       showSnackbar(
         t(archived ? 'common.archivedName' : 'common.restoredName', { name: skill.name }),
         'status',
@@ -94,58 +107,8 @@ export function useSkillLibraryDialog(): SkillLibraryDialog {
     meta: { errorSnackbar: true },
   });
 
-  // Renaming, in a dialog on top. The Skill being renamed stays set while it closes, so its name
-  // doesn't vanish mid-fade.
-  const [toRename, setToRename] = useState<Skill>();
-  const [renaming, setRenaming] = useState(false);
-  // Stryker disable next-line StringLiteral: the field shows only in the dialog, and opening it sets the Skill's name first
-  const [newName, setNewName] = useState('');
-  const [renameProblem, setRenameProblem] = useState<string>();
-
-  const rename = useMutation({
-    mutationFn: ({ skill, name: renamed }: { skill: Skill; name: string }) =>
-      api.updateSkill(skill.id, { name: renamed }),
-    onSuccess: refresh,
-  });
-
-  const askToRename = (skill: Skill) => {
-    rename.reset();
-    setRenameProblem(undefined);
-    setToRename(skill);
-    setNewName(skill.name);
-    setRenaming(true);
-  };
-
-  const closeRename = () => {
-    // Closing mid-request would hide a failure, so the dialog waits for the answer.
-    if (!rename.isPending) setRenaming(false);
-  };
-
-  const save = () => {
-    const why = skillNameProblem(newName, t);
-
-    setRenameProblem(why);
-
-    // Stryker disable next-line LogicalOperator: Save shows only once toRename is set, and the client refuses a blank name before sending it
-    if (toRename && !why) {
-      rename.mutate(
-        // Stryker disable next-line MethodExpression: the client's SkillName schema trims the name as it sends it
-        { skill: toRename, name: newName.trim() },
-        { onSuccess: () => setRenaming(false) },
-      );
-    }
-  };
-
-  function openDialog() {
-    setName('');
-    setProblem(undefined);
-    create.reset();
-    setShowArchived(false);
-    setRenaming(false);
-    setRenameProblem(undefined);
-    rename.reset();
-    setOpen(true);
-  }
+  // Renaming, in a dialog on top.
+  const renameDialog = useDialog<Skill>((renaming) => <RenameSkill dialog={renaming} />);
 
   const pending = create.isPending;
   const active = skills.data?.filter((skill) => skill.archivedAt === null) ?? [];
@@ -158,7 +121,7 @@ export function useSkillLibraryDialog(): SkillLibraryDialog {
         <Button
           variant="text"
           aria-label={t('common.renameName', { name: skill.name })}
-          onClick={() => askToRename(skill)}
+          onClick={() => renameDialog.open(skill)}
         >
           {t('common.rename')}
         </Button>
@@ -185,108 +148,129 @@ export function useSkillLibraryDialog(): SkillLibraryDialog {
     </li>
   );
 
-  return {
-    open: openDialog,
-    dialog: (
-      <FormDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t('skillLibraryDialog.title')}
-        onSubmit={onSubmit}
-        pending={pending}
-        actions={
-          <Button ref={closeRef} variant="text" disabled={pending} onClick={() => setOpen(false)}>
-            {t('common.close')}
-          </Button>
-        }
-      >
-        {skills.isPending && <p className={styles.text}>{t('common.loading')}</p>}
-        {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
-        {skills.data && (
-          <div className={styles.add}>
-            <TextField
-              ref={fieldRef}
-              label={t('skillLibraryDialog.name')}
-              description={full ? t('skillLibraryDialog.full', { count: MAX_SKILLS }) : undefined}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                setProblem(undefined);
-                create.reset();
-              }}
-              maxLength={MAX_SKILL_NAME}
-              required
-              disabled={full}
-              error={problem ?? (create.error ? errorText(create.error) : undefined)}
-            />
-            <Button type="submit" disabled={full || pending}>
-              {t('skillLibraryDialog.add')}
-            </Button>
-          </div>
-        )}
-        {skills.data?.length === 0 && (
-          <p className={styles.text}>{t('skillLibraryDialog.empty')}</p>
-        )}
-        {active.length > 0 && (
-          <ul className={styles.list} aria-label={t('skillLibraryDialog.list')}>
-            {active.map(skillItem)}
-          </ul>
-        )}
-        {archived.length > 0 && (
-          <div className={styles.archived}>
-            <Button
-              ref={archivedToggleRef}
-              variant="text"
-              aria-expanded={showArchived}
-              aria-controls={archivedId}
-              onClick={() => setShowArchived((shown) => !shown)}
-            >
-              {t('common.archivedCount', { count: archived.length })}
-            </Button>
-            <ul
-              id={archivedId}
-              className={styles.list}
-              aria-label={t('common.archived')}
-              hidden={!showArchived}
-            >
-              {archived.map(skillItem)}
-            </ul>
-          </div>
-        )}
-        {/* Inside the library's dialog, so it's nested in it: Escape closes only this one. */}
-        <Dialog
-          open={renaming}
-          onOpenChange={(next) => {
-            if (!next) closeRename();
-          }}
-          // Stryker disable next-line StringLiteral: the title shows only while open, and toRename is set before it opens
-          title={toRename ? t('common.renameName', { name: toRename.name }) : t('common.rename')}
-          description={t('skillLibraryDialog.renameDescription')}
-          actions={
-            <>
-              <Button variant="text" disabled={rename.isPending} onClick={closeRename}>
-                {t('common.cancel')}
-              </Button>
-              <Button disabled={rename.isPending} onClick={save}>
-                {t('common.save')}
-              </Button>
-            </>
-          }
-        >
+  return (
+    <FormDialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('skillLibraryDialog.title')}
+      onSubmit={onSubmit}
+      pending={pending}
+      actions={
+        <Button ref={closeRef} variant="text" disabled={pending} onClick={dialog.close}>
+          {t('common.close')}
+        </Button>
+      }
+    >
+      {skills.isPending && <p className={styles.text}>{t('common.loading')}</p>}
+      {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
+      {skills.data && (
+        <div className={styles.add}>
           <TextField
-            label={t('common.name')}
-            value={newName}
+            ref={fieldRef}
+            label={t('skillLibraryDialog.name')}
+            description={full ? t('skillLibraryDialog.full', { count: MAX_SKILLS }) : undefined}
+            value={name}
             onChange={(e) => {
-              setNewName(e.target.value);
-              setRenameProblem(undefined);
-              rename.reset();
+              setName(e.target.value);
+              setProblem(undefined);
+              create.reset();
             }}
             maxLength={MAX_SKILL_NAME}
             required
-            error={renameProblem ?? (rename.error ? errorText(rename.error) : undefined)}
+            disabled={full}
+            error={problem ?? (create.error ? errorText(create.error) : undefined)}
           />
-        </Dialog>
-      </FormDialog>
-    ),
+          <Button type="submit" disabled={full || pending}>
+            {t('skillLibraryDialog.add')}
+          </Button>
+        </div>
+      )}
+      {skills.data?.length === 0 && <p className={styles.text}>{t('skillLibraryDialog.empty')}</p>}
+      {active.length > 0 && (
+        <ul className={styles.list} aria-label={t('skillLibraryDialog.list')}>
+          {active.map(skillItem)}
+        </ul>
+      )}
+      {archived.length > 0 && (
+        <div className={styles.archived}>
+          <Button
+            ref={archivedToggleRef}
+            variant="text"
+            aria-expanded={showArchived}
+            aria-controls={archivedId}
+            onClick={() => setShowArchived((shown) => !shown)}
+          >
+            {t('common.archivedCount', { count: archived.length })}
+          </Button>
+          <ul
+            id={archivedId}
+            className={styles.list}
+            aria-label={t('common.archived')}
+            hidden={!showArchived}
+          >
+            {archived.map(skillItem)}
+          </ul>
+        </div>
+      )}
+      {/* Inside the library's dialog, so it's nested in it: Escape closes only this one. */}
+      {renameDialog.dialog}
+    </FormDialog>
+  );
+}
+
+/** Renames a Skill, in a dialog on top of the library. */
+function RenameSkill({ dialog }: { readonly dialog: DialogState<Skill> }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
+  const queryClient = useQueryClient();
+  const skill = dialog.subject;
+  const [newName, setNewName] = useState(skill.name);
+  const [problem, setProblem] = useState<string>();
+
+  const rename = useDialogMutation(dialog, {
+    mutationFn: (renamed: string) => api.updateSkill(skill.id, { name: renamed }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: skillsQueryKey }),
+  });
+
+  const save = () => {
+    const why = skillNameProblem(newName, t);
+
+    setProblem(why);
+
+    // Stryker disable next-line MethodExpression: the client's SkillName schema trims the name as it sends it
+    if (!why) rename.mutate(newName.trim());
   };
+
+  return (
+    <Dialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('common.renameName', { name: skill.name })}
+      description={t('skillLibraryDialog.renameDescription')}
+      pending={rename.isPending}
+      actions={
+        <>
+          <Button variant="text" disabled={rename.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button disabled={rename.isPending} onClick={save}>
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        label={t('common.name')}
+        value={newName}
+        onChange={(e) => {
+          setNewName(e.target.value);
+          setProblem(undefined);
+          rename.reset();
+        }}
+        maxLength={MAX_SKILL_NAME}
+        required
+        error={problem ?? (rename.error ? errorText(rename.error) : undefined)}
+      />
+    </Dialog>
+  );
 }

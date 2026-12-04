@@ -11,6 +11,7 @@ import {
 } from '@roundtable/contract';
 import { Alert, Button, Checkbox, Dialog, Link, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
+import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useDocumentNames } from './documents';
 import { personaNameProblem } from './names';
@@ -70,7 +71,6 @@ export function PersonaPage({ personaId }: { readonly personaId: string }) {
 
 function PersonaDetails({ persona }: { readonly persona: Persona }) {
   const { t } = useTranslation('personas');
-  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
   const headingId = useId();
@@ -109,40 +109,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
     meta: { errorSnackbar: true },
   });
 
-  const [renaming, setRenaming] = useState(false);
-  // Stryker disable next-line StringLiteral: askToRename sets the name before the dialog opens, so this one never shows
-  const [newName, setNewName] = useState('');
-  const [renameProblem, setRenameProblem] = useState<string>();
-
-  const rename = useMutation({
-    mutationFn: (name: string) => api.updatePersona(persona.id, { name }),
-    onSuccess: async (updated) => {
-      await refresh();
-      setRenaming(false);
-      showSnackbar(t('personaPage.renamedTo', { name: updated.name }), 'status');
-    },
-  });
-
-  const askToRename = () => {
-    rename.reset();
-    setRenameProblem(undefined);
-    setNewName(persona.name);
-    setRenaming(true);
-  };
-
-  const closeRename = () => {
-    // Closing mid-request would hide a failure, so the dialog waits for the answer.
-    if (!rename.isPending) setRenaming(false);
-  };
-
-  const save = () => {
-    const why = personaNameProblem(newName, t);
-
-    setRenameProblem(why);
-
-    // Stryker disable next-line MethodExpression: the typed client trims the name as it encodes it
-    if (!why) rename.mutate(newName.trim());
-  };
+  const renamer = useDialog<Persona>((dialog) => <RenamePersona dialog={dialog} />);
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
@@ -154,7 +121,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
       </h2>
       {archived && <p>{t('personaPage.archivedNotice')}</p>}
       <div className={styles.actions}>
-        <Button variant="outlined" onClick={askToRename}>
+        <Button variant="outlined" onClick={() => renamer.open(persona)}>
           {t('common.rename')}
         </Button>
         {/* Not disabled while the request runs: a disabled button loses focus, and the browser
@@ -171,38 +138,69 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
       </div>
       <PersonaDocuments persona={persona} />
       <PersonaSkills persona={persona} />
-      <Dialog
-        open={renaming}
-        onOpenChange={(open) => {
-          if (!open) closeRename();
-        }}
-        title={t('common.renameName', { name: persona.name })}
-        description={t('personaPage.renameDescription')}
-        actions={
-          <>
-            <Button variant="text" disabled={rename.isPending} onClick={closeRename}>
-              {t('common.cancel')}
-            </Button>
-            <Button disabled={rename.isPending} onClick={save}>
-              {t('common.save')}
-            </Button>
-          </>
-        }
-      >
-        <TextField
-          label={t('common.name')}
-          value={newName}
-          onChange={(e) => {
-            setNewName(e.target.value);
-            setRenameProblem(undefined);
-            rename.reset();
-          }}
-          maxLength={MAX_PERSONA_NAME}
-          required
-          error={renameProblem ?? (rename.error ? errorText(rename.error) : undefined)}
-        />
-      </Dialog>
+      {renamer.dialog}
     </section>
+  );
+}
+
+/** Renames the Persona, opened on its name, and says so once saved. */
+function RenamePersona({ dialog }: { readonly dialog: DialogState<Persona> }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
+  const queryClient = useQueryClient();
+  const showSnackbar = useSnackbar();
+  const persona = dialog.subject;
+  const [newName, setNewName] = useState(persona.name);
+  const [problem, setProblem] = useState<string>();
+
+  const rename = useDialogMutation(dialog, {
+    mutationFn: (name: string) => api.updatePersona(persona.id, { name }),
+    onSuccess: async (updated) => {
+      await queryClient.invalidateQueries({ queryKey: personaListQueryKey });
+      showSnackbar(t('personaPage.renamedTo', { name: updated.name }), 'status');
+    },
+  });
+
+  const save = () => {
+    const why = personaNameProblem(newName, t);
+
+    setProblem(why);
+
+    // Stryker disable next-line MethodExpression: the typed client trims the name as it encodes it
+    if (!why) rename.mutate(newName.trim());
+  };
+
+  return (
+    <Dialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('common.renameName', { name: persona.name })}
+      description={t('personaPage.renameDescription')}
+      pending={rename.isPending}
+      actions={
+        <>
+          <Button variant="text" disabled={rename.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button disabled={rename.isPending} onClick={save}>
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <TextField
+        label={t('common.name')}
+        value={newName}
+        onChange={(e) => {
+          setNewName(e.target.value);
+          setProblem(undefined);
+          rename.reset();
+        }}
+        maxLength={MAX_PERSONA_NAME}
+        required
+        error={problem ?? (rename.error ? errorText(rename.error) : undefined)}
+      />
+    </Dialog>
   );
 }
 

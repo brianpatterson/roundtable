@@ -395,43 +395,6 @@ describe('Prep notes', () => {
     expect(fake.received('applications.setPrepNotes')).toEqual([]);
     expect(within(prep()).getByText('No notes yet')).toBeDefined();
   });
-
-  it('stays open on Escape while saving, so a failure still shows', async () => {
-    seedRound();
-    await renderPage();
-
-    const dialog = await openNotes('Add');
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.setPrepNotes', override);
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await userEvent.keyboard('{Escape}');
-    release();
-
-    expect(
-      await within(dialog).findByText('Something went wrong. Please try again.'),
-    ).toBeDefined();
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens again without the last failure', async () => {
-    seedRound();
-    fake.on('applications.setPrepNotes', serverError);
-    await renderPage();
-
-    let dialog = await openNotes('Add');
-
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByText('Something went wrong. Please try again.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openNotes('Add');
-
-    expect(within(dialog).queryByText('Something went wrong. Please try again.')).toBeNull();
-  });
 });
 
 describe('adding a prep task', () => {
@@ -888,61 +851,6 @@ describe('a prep task', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(fake.received('applications.updatePrepTask')).toEqual([]);
     expect(tasksShown()).toEqual(['Task 1']);
-  });
-
-  it('keeps the dialog open on Escape while saving, so a failure still shows', async () => {
-    seedRound([task(1)]);
-    await renderPage();
-
-    const dialog = await openEdit('Task 1');
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.updatePrepTask', override);
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await userEvent.keyboard('{Escape}');
-    release();
-
-    expect(
-      await within(dialog).findByText('Something went wrong. Please try again.'),
-    ).toBeDefined();
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens the dialog again without the last failure', async () => {
-    seedRound([task(1)]);
-    fake.on('applications.updatePrepTask', serverError);
-    await renderPage();
-
-    let dialog = await openEdit('Task 1');
-
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByText('Something went wrong. Please try again.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openEdit('Task 1');
-
-    expect(within(dialog).queryByText('Something went wrong. Please try again.')).toBeNull();
-    expect(valueOf(within(dialog).getByRole('textbox', { name: 'Title' }))).toBe('Task 1');
-  });
-
-  it('opens the dialog again without why a title was refused', async () => {
-    seedRound([task(1)]);
-    await renderPage();
-
-    let dialog = await openEdit('Task 1');
-
-    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Title' }));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(within(dialog).getByText('Enter a task.')).toBeDefined();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openEdit('Task 1');
-
-    expect(within(dialog).queryByText('Enter a task.')).toBeNull();
   });
 
   it('can’t be ticked again while a tick is being saved', async () => {

@@ -13,6 +13,7 @@ import {
 import { Alert, Button, Dialog, Select, TextArea, TextField } from '../../design-system';
 import { usePersonas, useSkillLibraryDialog, useSkills } from '../personas';
 import { api } from '../../shared/api';
+import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { NO_SKILL, skillGroups, skillIdOf, titleProblem, useRefreshPrep } from './prep';
 import { PrepTaskItem } from './PrepTaskItem';
@@ -102,30 +103,12 @@ interface AddPrepTaskProps extends PartProps {
 /** The Round's Prep notes, with their line breaks, and a dialog to write or clear them. */
 function PrepNotes({ round, name, refresh }: PartProps) {
   const { t } = useTranslation('applications');
-  const errorText = useErrorText();
-  const [open, setOpen] = useState(false);
-  // Stryker disable next-line StringLiteral: the field shows only in the dialog, and opening it sets the notes first
-  const [notes, setNotes] = useState('');
 
-  const save = useMutation({
-    mutationFn: (value: string) =>
-      api.setPrepNotes(round.applicationId, round.id, value.trim() ? value : null),
-    onSuccess: refresh,
-  });
-
-  const openDialog = () => {
-    save.reset();
-    setNotes(round.prepNotes ?? '');
-    setOpen(true);
-  };
-
-  // Closing mid-request would hide a failure, so the dialog waits for the answer.
-  const close = () => {
-    if (!save.isPending) setOpen(false);
-  };
+  const editor = useDialog((dialog) => (
+    <EditPrepNotes dialog={dialog} round={round} name={name} refresh={refresh} />
+  ));
 
   const written = round.prepNotes !== null;
-  const tooLong = notes.length > MAX_PREP_NOTES;
 
   return (
     <div className={styles.rating}>
@@ -136,48 +119,66 @@ function PrepNotes({ round, name, refresh }: PartProps) {
           aria-label={
             written ? t('roundPrep.editNotesFor', { name }) : t('roundPrep.addNotesFor', { name })
           }
-          onClick={openDialog}
+          onClick={editor.open}
         >
           {written ? t('roundPrep.editNotes') : t('roundPrep.addNotes')}
         </Button>
       </div>
       {written && <p className={styles.note}>{round.prepNotes}</p>}
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-        title={t('roundPrep.notesTitle', { name })}
-        description={t('roundPrep.notesDescription')}
-        actions={
-          <>
-            <Button variant="text" disabled={save.isPending} onClick={close}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              disabled={save.isPending || tooLong}
-              onClick={() => save.mutate(notes, { onSuccess: () => setOpen(false) })}
-            >
-              {t('common.save')}
-            </Button>
-          </>
-        }
-      >
-        <TextArea
-          label={t('roundPrep.notes')}
-          description={t('roundPrep.notesLimit', { max: MAX_PREP_NOTES })}
-          rows={8}
-          value={notes}
-          error={
-            tooLong
-              ? t('roundPrep.notesTooLong', { count: notes.length, max: MAX_PREP_NOTES })
-              : null
-          }
-          onChange={(e) => setNotes(e.target.value)}
-        />
-        {save.error && <Alert tone="error">{errorText(save.error)}</Alert>}
-      </Dialog>
+      {editor.dialog}
     </div>
+  );
+}
+
+/** The dialog that writes or clears the Round's Prep notes, opened on what they say. */
+function EditPrepNotes({
+  dialog,
+  round,
+  name,
+  refresh,
+}: PartProps & { dialog: DialogState<void> }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
+  const [notes, setNotes] = useState(round.prepNotes ?? '');
+
+  const save = useDialogMutation(dialog, {
+    mutationFn: (value: string) =>
+      api.setPrepNotes(round.applicationId, round.id, value.trim() ? value : null),
+    onSuccess: refresh,
+  });
+
+  const tooLong = notes.length > MAX_PREP_NOTES;
+
+  return (
+    <Dialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('roundPrep.notesTitle', { name })}
+      description={t('roundPrep.notesDescription')}
+      pending={save.isPending}
+      actions={
+        <>
+          <Button variant="text" disabled={save.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button disabled={save.isPending || tooLong} onClick={() => save.mutate(notes)}>
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <TextArea
+        label={t('roundPrep.notes')}
+        description={t('roundPrep.notesLimit', { max: MAX_PREP_NOTES })}
+        rows={8}
+        value={notes}
+        error={
+          tooLong ? t('roundPrep.notesTooLong', { count: notes.length, max: MAX_PREP_NOTES }) : null
+        }
+        onChange={(e) => setNotes(e.target.value)}
+      />
+      {save.error && <Alert tone="error">{errorText(save.error)}</Alert>}
+    </Dialog>
   );
 }
 

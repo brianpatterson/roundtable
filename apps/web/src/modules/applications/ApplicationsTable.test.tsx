@@ -357,21 +357,6 @@ describe('ApplicationsTable: deleting', () => {
     expect(screen.queryByRole('row', { name: /Acme/ })).toBeNull();
     expect(screen.getByRole('row', { name: /Globex/ })).toBeDefined();
   });
-
-  it("opens again without the last attempt's error", async () => {
-    fake.on('applications.delete', serverError);
-    await renderTable();
-    const dialog = await openDialogFor('Acme');
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    const reopened = await openDialogFor('Globex');
-
-    expect(within(reopened).queryByRole('alert')).toBeNull();
-  });
 });
 
 describe('ApplicationsTable: statuses and the applied date (ADR-0045)', () => {

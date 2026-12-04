@@ -5,6 +5,7 @@ import { REPORT_DESCRIPTION_MAX } from '@roundtable/contract';
 import { Alert, Button, FormDialog, TextArea, TextField } from '../../design-system';
 import { api } from '../../shared/api';
 import { collectDiagnostics } from '../../shared/diagnostics';
+import { useDialog, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 
 export interface ReportProblemProps {
@@ -31,24 +32,22 @@ export interface ReportProblemDialog {
  * its query string, which can hold tokens, and what the browser saw before the report
  * (`shared/diagnostics`, ADR-0041). Nothing closes it while it sends, so a failure stays in view.
  */
-export function useReportProblem({
+export function useReportProblem(options: ReportProblemOptions): ReportProblemDialog {
+  return useDialog((dialog) => <ReportForm dialog={dialog} {...options} />);
+}
+
+function ReportForm({
+  dialog,
   defaultReplyEmail,
   returnFocusTo,
-}: ReportProblemOptions): ReportProblemDialog {
+}: ReportProblemOptions & { readonly dialog: DialogState<void> }) {
   const { t } = useTranslation('support');
   const errorText = useErrorText();
-  const [open, setOpen] = useState(false);
   const [description, setDescription] = useState('');
-  const [replyEmail, setReplyEmail] = useState('');
+  const [replyEmail, setReplyEmail] = useState(defaultReplyEmail ?? '');
 
+  // It stays open once sent, to say so: a plain mutation, not the dialog's.
   const send = useMutation({ mutationFn: api.createReport });
-
-  function openForm() {
-    setDescription('');
-    setReplyEmail(defaultReplyEmail ?? '');
-    send.reset();
-    setOpen(true);
-  }
 
   const sent = send.isSuccess;
   const pending = send.isPending;
@@ -77,62 +76,59 @@ export function useReportProblem({
     });
   }
 
-  return {
-    open: openForm,
-    dialog: (
-      <FormDialog
-        open={open}
-        onOpenChange={setOpen}
-        returnFocusTo={returnFocusTo}
-        title={t('reportProblem.title')}
-        description={sent ? t('reportProblem.sentDescription') : t('reportProblem.description')}
-        onSubmit={onSubmit}
-        pending={pending}
-        actions={
-          sent ? (
-            <Button ref={closeRef} onClick={() => setOpen(false)}>
-              {t('reportProblem.close')}
-            </Button>
-          ) : (
-            <>
-              <Button variant="text" disabled={pending} onClick={() => setOpen(false)}>
-                {t('reportProblem.cancel')}
-              </Button>
-              <Button type="submit" disabled={pending}>
-                {t('reportProblem.send')}
-              </Button>
-            </>
-          )
-        }
-      >
-        {sent ? (
-          <Alert>{t('reportProblem.sent', { id: send.data.id })}</Alert>
+  return (
+    <FormDialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      returnFocusTo={returnFocusTo}
+      title={t('reportProblem.title')}
+      description={sent ? t('reportProblem.sentDescription') : t('reportProblem.description')}
+      onSubmit={onSubmit}
+      pending={pending}
+      actions={
+        sent ? (
+          <Button ref={closeRef} onClick={dialog.close}>
+            {t('reportProblem.close')}
+          </Button>
         ) : (
           <>
-            <TextArea
-              label={t('reportProblem.whatWentWrong')}
-              description={t('reportProblem.descriptionHint', {
-                max: REPORT_DESCRIPTION_MAX.toLocaleString('en'),
-              })}
-              maxLength={REPORT_DESCRIPTION_MAX}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              required
-            />
-            <TextField
-              label={t('reportProblem.replyEmail')}
-              description={t('reportProblem.replyEmailHint')}
-              type="email"
-              autoComplete="email"
-              value={replyEmail}
-              onChange={(e) => setReplyEmail(e.target.value)}
-            />
-            {send.isError && <Alert tone="error">{errorText(send.error)}</Alert>}
+            <Button variant="text" disabled={pending} onClick={dialog.close}>
+              {t('reportProblem.cancel')}
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {t('reportProblem.send')}
+            </Button>
           </>
-        )}
-      </FormDialog>
-    ),
-  };
+        )
+      }
+    >
+      {sent ? (
+        <Alert>{t('reportProblem.sent', { id: send.data.id })}</Alert>
+      ) : (
+        <>
+          <TextArea
+            label={t('reportProblem.whatWentWrong')}
+            description={t('reportProblem.descriptionHint', {
+              max: REPORT_DESCRIPTION_MAX.toLocaleString('en'),
+            })}
+            maxLength={REPORT_DESCRIPTION_MAX}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            required
+          />
+          <TextField
+            label={t('reportProblem.replyEmail')}
+            description={t('reportProblem.replyEmailHint')}
+            type="email"
+            autoComplete="email"
+            value={replyEmail}
+            onChange={(e) => setReplyEmail(e.target.value)}
+          />
+          {send.isError && <Alert tone="error">{errorText(send.error)}</Alert>}
+        </>
+      )}
+    </FormDialog>
+  );
 }
 
 /** "Report a problem" as a link-style button, for the signed-out pages' footer. */

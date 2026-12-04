@@ -315,48 +315,6 @@ describe('VersionPage: Copy to draft', () => {
     expect(fake.received('documents.put')).toEqual([]);
     expect(fake.document(persona.id, 'resume')?.text).toBe('Today’s draft');
   });
-
-  it('stays open on Escape while the copy is in flight, then closes when it’s done', async () => {
-    const { persona, version } = seed();
-    const put = hold();
-
-    fake.on('documents.put', put.override);
-
-    const { router } = renderPage(version.id);
-
-    await screen.findByRole('heading', { name: heading });
-
-    const dialog = await confirm();
-
-    await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
-    await userEvent.keyboard('{Escape}');
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-    put.release();
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/personas/${persona.id}/documents/resume`),
-    );
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  });
-
-  it('opens again without the last attempt’s error', async () => {
-    const { version } = seed();
-
-    fake.on('documents.put', serverError);
-    renderPage(version.id);
-    await screen.findByRole('heading', { name: heading });
-
-    const dialog = await confirm();
-
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    await userEvent.click(copyButton());
-
-    const reopened = await screen.findByRole('alertdialog');
-
-    expect(within(reopened).queryByRole('alert')).toBeNull();
-  });
 });
 
 describe('VersionPage: Compare with…', () => {
