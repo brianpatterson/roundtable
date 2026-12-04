@@ -260,7 +260,7 @@ for sql in "$here"/../../apps/api/drizzle/*/migration.sql; do
   good
   jq --argjson patch "$(patch "$sql")" '.[1].patch = $patch' "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
   case "$folder" in
-    *_add_auth | *_application_status_rework | *_drop_screening_status)
+    *_add_auth | *_application_status_rework | *_drop_screening_status | *_add_user_theme)
       expect_in "the repository's $folder is the Owner's" "$(run merge 10 "$SHA")" "#10: handed over (" ;;
     *) expect_in "the repository's $folder merges" "$(run merge 10 "$SHA")" "#10: merged #52" ;;
   esac

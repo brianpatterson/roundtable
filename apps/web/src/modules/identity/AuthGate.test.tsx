@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SignedIn } from './AuthGate';
 
 // Identity through its interface (index.ts): the gate, and `sessionEnded`, which the shell calls
 // for every Unauthorized answer. Only Better Auth's server is a stand-in, behind `fetch`.
@@ -27,7 +28,8 @@ const signedIn = {
 /** The same user signed in again: a new session. */
 const signedInAgain = { ...signedIn, session: { ...signedIn.session, id: 'session-2' } };
 
-type Session = typeof signedIn;
+/** A session, its user with or without a Theme (null until the user sets one). */
+type Session = typeof signedIn & { user: { theme?: string | null } };
 
 /** What the server answers for the session's first check. */
 let firstSession: Session | null;
@@ -123,6 +125,9 @@ let providers: string[];
 /** The JSON body of each social sign-in request. */
 let socialSignIns: string[];
 
+/** What the gate last gave its children. */
+let lastSignedIn: SignedIn | undefined;
+
 beforeEach(() => {
   firstSession = signedIn;
   laterSessions = [];
@@ -133,6 +138,7 @@ beforeEach(() => {
   signOutAnswered = Promise.resolve();
   providers = [];
   socialSignIns = [];
+  lastSignedIn = undefined;
   vi.stubGlobal('fetch', fakeServer());
 });
 
@@ -165,14 +171,19 @@ const renderGate = async () => {
   render(
     <QueryClientProvider client={queryClient}>
       <identity.AuthGate signedOut={<p>Signed-out extra</p>}>
-        {({ userName, userEmail, signOut, signOutError }) => (
-          <>
-            <p>Signed in as {userName}</p>
-            <p>Email {userEmail}</p>
-            <button onClick={signOut}>Sign out</button>
-            {signOutError && <p role="alert">{signOutError}</p>}
-          </>
-        )}
+        {(signedInView) => {
+          lastSignedIn = signedInView;
+          const { userName, userEmail, signOut, signOutError } = signedInView;
+
+          return (
+            <>
+              <p>Signed in as {userName}</p>
+              <p>Email {userEmail}</p>
+              <button onClick={signOut}>Sign out</button>
+              {signOutError && <p role="alert">{signOutError}</p>}
+            </>
+          );
+        }}
       </identity.AuthGate>
     </QueryClientProvider>,
   );
@@ -187,6 +198,19 @@ describe('AuthGate: what it shows', () => {
     expect(await screen.findByText('Signed in as Ada')).toBeDefined();
     expect(screen.getByText('Email ada@example.com')).toBeDefined();
     expect(screen.queryByText('Signed-out extra')).toBeNull();
+  });
+
+  it.each([
+    ['corporate', 'corporate'],
+    ['null', null],
+    ['no theme at all', undefined],
+  ] as const)('gives the signed-in view the session’s Theme: %s', async (_name, theme) => {
+    firstSession =
+      theme === undefined ? signedIn : { ...signedIn, user: { ...signedIn.user, theme } };
+    await renderGate();
+
+    await screen.findByText('Signed in as Ada');
+    expect(lastSignedIn?.theme).toBe(theme ?? null);
   });
 
   it('shows the signed-out extra under the sign-in page', async () => {

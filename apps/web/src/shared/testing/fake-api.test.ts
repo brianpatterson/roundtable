@@ -130,6 +130,27 @@ describe('the fake API', () => {
     expect(await session.json()).toBeNull();
   });
 
+  it('answers the session with the Theme a test seeds', async () => {
+    const before = await fake.fetch('http://localhost/api/auth/get-session');
+
+    expect((await before.json()).user.theme).toBeNull();
+
+    fake.seedUserTheme('corporate');
+
+    const after = await fake.fetch('http://localhost/api/auth/get-session');
+
+    expect((await after.json()).user.theme).toBe('corporate');
+  });
+
+  it('stores the Theme me.setTheme is sent, and answers it', async () => {
+    expect(await client().setTheme({ theme: 'fantasy' })).toEqual({ theme: 'fantasy' });
+    expect(fake.received('me.setTheme')).toEqual([{ theme: 'fantasy' }]);
+
+    const session = await fake.fetch('http://localhost/api/auth/get-session');
+
+    expect((await session.json()).user.theme).toBe('fantasy');
+  });
+
   it('stores what it’s told, inferring nothing from a new Round', async () => {
     const { id } = fake.seedApplication({ status: 'applied' });
     const earlier = fake.seedRound(id);

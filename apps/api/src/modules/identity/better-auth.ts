@@ -66,6 +66,9 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
       provider: 'pg',
       schema: { user: users, session: sessions, account: accounts, verification: verifications },
     }),
+    // The Theme column (ADR-0103) comes back with the session's user (null until set). `input:
+    // false`: sign-up and update-user refuse it, so only PUT /api/me/theme sets it.
+    user: { additionalFields: { theme: { type: 'string', required: false, input: false } } },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
