@@ -26,6 +26,9 @@ export interface DialogProps {
  * Material's basic dialog, as an alert dialog: it asks for a decision before anything else
  * happens, so clicking outside doesn't dismiss it. Base UI moves focus in, keeps it there while
  * open, and returns it to what had focus (the button that opened it) when it closes.
+ *
+ * For confirmations and small edits in place. A form that creates something goes in
+ * `FormDialog`.
  */
 export function Dialog({
   open,
