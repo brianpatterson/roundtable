@@ -30,9 +30,9 @@ import {
   useTheme,
   type ThemePreference,
 } from '../design-system';
+import { useNewApplicationDialog } from '../modules/applications';
 import { AuthGate, type SignedIn } from '../modules/identity';
 import { ReportProblem, useReportProblem } from '../modules/support';
-import { useNavigate } from '../shared/navigate';
 import styles from './App.module.css';
 import './i18n';
 import { Routes } from './router';
@@ -72,7 +72,6 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
   // Widening past the breakpoint (a tablet turned) closes the modal drawer, so narrowing again
   // doesn't bring it back open by itself.
   if (expanded && drawerOpen) setDrawerOpen(false);
-  const navigate = useNavigate();
   const { preference, setPreference } = useTheme();
   const accountButton = useRef<HTMLButtonElement>(null);
 
@@ -80,6 +79,9 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
     defaultReplyEmail: account.userEmail,
     returnFocusTo: accountButton,
   });
+
+  // Opens from any page; once added, it goes to the new Application's page.
+  const newApplication = useNewApplicationDialog();
 
   return (
     <div className={styles.frame}>
@@ -94,17 +96,13 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
         title={t('appName')}
         actions={
           <>
-            {/* UX rework step 2 makes this a dialog; until then it opens the page with the form. */}
             {expanded ? (
-              <Button variant="tonal" onClick={() => void navigate({ to: '/applications' })}>
+              <Button variant="tonal" onClick={newApplication.open}>
                 <Plus size={20} aria-hidden="true" />
                 {t('newApplication')}
               </Button>
             ) : (
-              <IconButton
-                label={t('newApplication')}
-                onClick={() => void navigate({ to: '/applications' })}
-              >
+              <IconButton label={t('newApplication')} onClick={newApplication.open}>
                 <Plus size={24} />
               </IconButton>
             )}
@@ -174,6 +172,7 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
         </main>
       </div>
       {report.dialog}
+      {newApplication.dialog}
     </div>
   );
 }

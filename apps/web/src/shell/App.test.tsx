@@ -69,6 +69,17 @@ const openAccountMenu = async () => {
   return screen.findByRole('menu');
 };
 
+/** Adds Globex through the Applications page's New application dialog. */
+const addApplication = async () => {
+  await userEvent.click(
+    within(screen.getByRole('main')).getByRole('button', { name: 'New application' }),
+  );
+  await screen.findByRole('dialog', { name: 'New application' });
+  await userEvent.type(screen.getByLabelText('Company'), 'Globex');
+  await userEvent.type(screen.getByLabelText('Job title'), 'Designer');
+  await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+};
+
 const signOut = async () => {
   await openAccountMenu();
   await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
@@ -89,19 +100,17 @@ describe('App: session expiry', () => {
     await expectSignInPageWithNotice();
     expectSignedInCacheCleared(queryClient);
     // Not retried: asking again won't bring the session back. The page asks once each for the
-    // applications and, for the new-application form, the Personas.
+    // applications and, for the New application dialogs, the Personas.
     expect(answered(401)).toHaveLength(2);
   });
 
-  // The page's two reads (the applications, and the Personas for the form) are signed in.
+  // The page's two reads (the applications, and the Personas for the dialogs) are signed in.
   it('returns to the sign-in page, with a notice, when an applications mutation answers 401', async () => {
     fake.expireSessionAfter(2);
     const queryClient = await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    await userEvent.type(screen.getByLabelText('Company'), 'Globex');
-    await userEvent.type(screen.getByLabelText('Job title'), 'Designer');
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await addApplication();
 
     await expectSignInPageWithNotice();
     expectSignedInCacheCleared(queryClient);
@@ -219,14 +228,13 @@ describe('App: session expiry', () => {
     await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    await userEvent.type(screen.getByLabelText('Company'), 'Globex');
-    await userEvent.type(screen.getByLabelText('Job title'), 'Designer');
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await addApplication();
 
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
     );
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    // Behind the dialog, which stays open with the error.
+    expect(screen.getByRole('button', { name: 'Account', hidden: true })).toBeDefined();
   });
 });
 

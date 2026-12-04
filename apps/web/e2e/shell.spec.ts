@@ -20,8 +20,7 @@ test('the navigation drawer lists the pages and takes you to one', async ({ page
   await expect(page).toHaveURL('/applications');
   // On a phone, following a link closes the drawer.
   await expect(page.getByRole('dialog', { name: 'Pages' })).toBeHidden();
-  // The form, not the table: the table shows only once an application exists.
-  await expect(page.getByRole('textbox', { name: 'Company' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Applications', level: 2 })).toBeVisible();
 });
 
 test('the account menu works from the keyboard: Appearance and Report a problem', async ({
@@ -66,13 +65,28 @@ test('the account menu works from the keyboard: Appearance and Report a problem'
   await expect(account).toBeFocused();
 });
 
-test('New application in the top bar opens the form from any page', async ({ page }) => {
+test('New application in the top bar opens the dialog from any page and opens what it adds', async ({
+  page,
+}, testInfo) => {
+  const company = `Globex ${testInfo.project.name} ${testInfo.retry}`;
+
   await page.goto('/personas');
   await expect(page.getByRole('heading', { name: 'Personas', level: 2 })).toBeVisible();
 
-  await page.getByRole('button', { name: 'New application' }).click();
-  await expect(page).toHaveURL('/applications');
-  await expect(page.getByRole('textbox', { name: 'Company' })).toBeVisible();
+  await page.getByRole('banner').getByRole('button', { name: 'New application' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'New application' });
+
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL('/personas');
+  await dialog.getByLabel('Company').fill(company);
+  await dialog.getByLabel('Job title').fill('Engineer');
+  await dialog.getByLabel('Job title').press('Enter');
+
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/applications\/[0-9a-f-]{36}$/);
+  // The top bar's button may get focus back as the dialog closes; the page's heading takes it.
+  await expect(page.getByRole('heading', { name: company })).toBeFocused();
 });
 
 test('on a phone, the drawer takes focus when it opens and gives it back on Escape', async ({

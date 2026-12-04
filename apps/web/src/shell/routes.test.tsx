@@ -101,14 +101,16 @@ describe('App: the Agenda and the Applications table', () => {
     ).toEqual(['Agenda', 'Applications', 'Personas']);
   });
 
-  it('opens the Applications page, with its form, from the top bar’s New application', async () => {
+  it('opens the New application dialog from the top bar', async () => {
     await openApp('/personas');
     await screen.findByRole('heading', { name: 'Personas' });
 
     await userEvent.click(screen.getByRole('button', { name: 'New application' }));
 
-    await findTable();
-    expect(screen.getByLabelText('Company')).toBeDefined();
+    const dialog = await screen.findByRole('dialog', { name: 'New application' });
+
+    expect(within(dialog).getByLabelText('Company')).toBeDefined();
+    expect(window.location.pathname).toBe('/personas');
   });
 
   it('closes the phone’s drawer when the window widens, so it isn’t open again on narrowing', async () => {
