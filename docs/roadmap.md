@@ -334,7 +334,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    - **`FormDialog`** joins the design system beside `Dialog`. `FormDialog` creates something;
      `Dialog` (an alert dialog) stays for confirmations and the small edits in place it already
      holds (Edit schedule, Self-rating, Prep notes, Edit prep task, the Renames, Report a
-     problem), which don't move in this step. `FormDialog` is a form in Base UI's ordinary dialog
+     problem), which don't move in this step. Report a problem creates a report but stays on `Dialog`: an exception left for later. `FormDialog` is a form in Base UI's ordinary dialog
      with pointer dismissal off: Escape and the caller's Cancel close it, a click outside never
      does. Its props:
      - `open` and `onOpenChange`, controlled as `Dialog`'s are;
@@ -355,7 +355,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      outside its own `<form>`.
 
    - **Each dialog opens empty.** Closing one (Escape, Cancel) throws away what was typed in it;
-     only a stray click outside can't. The skill library also opens with its archived section
+     only a stray click outside can't. It opens with no error from the last try either: opening it resets its request, as Report a problem's does. The skill library also opens with its archived section
      collapsed.
    - **New application:** applications exports `useNewApplicationDialog()`, returning
      `{ open, dialog }` as support's `useReportProblem()` does. The shell's frame renders its
@@ -385,15 +385,12 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      archive, restore, archived ones in a collapsed section, as the Skills page has them today)
      and Close as its only action. At `MAX_SKILLS` the add field is disabled with today's "library
      is full" text, and the list still works. Rename opens a nested `Dialog` on top of it. After
-     Archive or Restore, focus goes to the "Archived (n)" toggle, or to the add field when nothing
-     is archived any more. It opens in place from a **Skill library** button, always shown:
+     Archive or Restore, focus goes to the "Archived (n)" toggle; when nothing is archived any more, to the add field; and when that's disabled (a full library), to the dialog's Close button. It opens in place from a **Skill library** button, always shown:
      beside the Personas page's heading, beside a Persona's Skills heading, and beside the Skill
      picker for adding a prep task. Not from the dialog that edits a prep task. The sentences
      that link to `/skills` today (`personasPage.skillLibrary`, `personaPage.noSkills`,
      `roundPrep.library`) are reworded or dropped, so nothing links to `/skills` any more.
-     `/skills` stays a route for old links: the shell renders the Personas page with a
-     `skillLibraryOpen` prop, and closing the library replaces the address with `/personas`
-     through `shared/navigate`. The drawer marks no page there. `SkillsPage` goes.
+     `/skills` goes with `SkillsPage`: there are no users with links to keep, so the address now shows the shell's "Page not found".
    - **Headings:** each button sits beside its heading at every width, laid out in the module's own
      CSS (no new component). Prep tasks and Tags stay inline.
    - **Browser tests:** each ticket rewrites the tests that created things through its inline form,
