@@ -467,6 +467,11 @@ describe('the web client', () => {
     expect(await clientFor().authConfig()).toEqual({ providers: [] });
   });
 
+  it('sets the Theme on the account, and clears it with null', async () => {
+    expect(await api.setTheme({ theme: 'corporate' })).toEqual({ theme: 'corporate' });
+    expect(await api.setTheme({ theme: null })).toEqual({ theme: null });
+  });
+
   it('turns typed errors into messages for the user', async () => {
     const missing = api.updateApplication(crypto.randomUUID(), { status: 'offer' });
 

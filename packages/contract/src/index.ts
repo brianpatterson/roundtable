@@ -4,7 +4,7 @@
 // the web app imports this package, so everything in it ends up in the browser bundle.
 import { HttpApi, HttpApiMiddleware } from 'effect/http-api';
 import { AgendaApi, ApplicationsApi } from './applications.js';
-import { IdentityApi } from './identity.js';
+import { IdentityApi, MeApi } from './identity.js';
 import { DocumentsApi, PersonasApi, SkillsApi, VersionsApi } from './personas.js';
 import { FactoryReportsApi, SupportApi } from './support.js';
 import { SystemApi } from './system.js';
@@ -26,6 +26,7 @@ export * from './system.js';
 export class RoundtableApi extends HttpApi.make('roundtable')
   .add(SystemApi)
   .add(IdentityApi)
+  .add(MeApi)
   .add(ApplicationsApi)
   .add(AgendaApi)
   .add(SkillsApi)

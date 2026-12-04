@@ -575,6 +575,22 @@ describe('what the contract accepts', () => {
     else expect(exit).toEqual(Exit.succeed(decoded));
   });
 
+  const themeChoiceCases = {
+    fantasy: [{ theme: 'fantasy' }, { theme: 'fantasy' }],
+    corporate: [{ theme: 'corporate' }, { theme: 'corporate' }],
+    'null, the default Theme': [{ theme: null }, { theme: null }],
+    'an unknown Theme': [{ theme: 'pink' }, false],
+    'a Theme in the wrong case': [{ theme: 'Corporate' }, false],
+    'no theme': [{}, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(themeChoiceCases))('theme choice: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.ThemeChoice)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
   // The typed client encodes request bodies before sending them, so text must trim on the way
   // out too: a form value of " Acme" is sent as "Acme" rather than refused in the browser.
   it('encodes text trimmed, and refuses blank text before it is sent', () => {
@@ -736,6 +752,7 @@ describe('the contract matches the routes the server answers', () => {
     });
 
     expect([...declared].sort()).toEqual(served);
+    expect(served).toContain('PUT /api/me/theme');
   });
 });
 

@@ -1,3 +1,4 @@
+import type { Theme } from '@roundtable/contract';
 import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { timestamps } from '../../platform/database/columns.js';
 
@@ -8,6 +9,9 @@ export const users = pgTable('users', {
   email: text().notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text(),
+  // The user's Theme (ADR-0103): null is the default Theme. Set only through PUT /api/me/theme;
+  // Better Auth returns it with the session but refuses it on sign-up and update-user.
+  theme: text().$type<Theme>(),
   ...timestamps,
 });
 

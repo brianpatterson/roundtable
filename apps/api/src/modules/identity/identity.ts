@@ -1,11 +1,14 @@
+import { eq } from 'drizzle-orm';
 import { Effect, Layer } from 'effect';
 import { HttpEffect, HttpRouter } from 'effect/http';
 import { HttpApiBuilder } from 'effect/http-api';
-import { RoundtableApi } from '@roundtable/contract';
+import { CurrentUser, RoundtableApi } from '@roundtable/contract';
 import type { Env } from '../../platform/config/env.js';
+import { Database } from '../../platform/database/effect.js';
 import type { Log } from '../../platform/observability/logging.js';
 import { AuthorizationLive, OptionalSessionLive } from './authorization.js';
 import { BetterAuth, configuredProviders } from './better-auth.js';
+import { users } from './schema.js';
 
 /** The identity group of the contract: which sign-in providers this deployment offers. */
 const IdentityApiLive = (env: Env) =>
@@ -15,6 +18,38 @@ const IdentityApiLive = (env: Env) =>
         Effect.succeed({ providers: configuredProviders(env).map(({ name }) => name) }),
     }),
   );
+
+/**
+ * The me group: the signed-in user's own settings that Better Auth doesn't set. Its Theme
+ * (ADR-0103) is one update of the CurrentUser's row, so it's written here rather than in a
+ * service. The session's user exists, so an update that matches no row is a defect, not a 404.
+ */
+const MeApiLive = HttpApiBuilder.group(
+  RoundtableApi,
+  'me',
+  Effect.fn(function* (handlers) {
+    const db = yield* Database;
+
+    return handlers.handle('setTheme', ({ payload }) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+
+        const [row] = yield* db
+          .update(users)
+          .set({ theme: payload.theme })
+          .where(eq(users.id, user.id))
+          .returning({ theme: users.theme })
+          .pipe(Effect.orDie);
+
+        if (!row) {
+          return yield* Effect.die(new Error('The signed-in user has no users row'));
+        }
+
+        return row;
+      }),
+    );
+  }),
+);
 
 /**
  * Better Auth's own endpoints under /api/auth/*, as a plain route: its handler is already
@@ -30,7 +65,7 @@ const BetterAuthRoute = Layer.unwrap(
 );
 
 /**
- * Everything identity gives the App, provided once: its endpoints (auth-config), the
+ * Everything identity gives the App, provided once: its endpoints (auth-config and the me group), the
  * Authorization middleware every protected group relies on, the OptionalSession middleware
  * public endpoints use to see who's calling, and Better Auth's routes, with
  * Better Auth built inside from the App's Mailer and Promise database. If identity ever becomes
@@ -43,6 +78,8 @@ export const IdentityLive = (
 ) =>
   Layer.mergeAll(
     IdentityApiLive(env),
+    // Behind identity's own Authorization, which the rest of the App gets from this merge.
+    MeApiLive.pipe(Layer.provide(AuthorizationLive)),
     AuthorizationLive,
     OptionalSessionLive,
     BetterAuthRoute,
