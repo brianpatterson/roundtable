@@ -460,6 +460,24 @@ describe('ForkPage: not found', () => {
     expect(fake.received('applications.getFork')).toEqual([]);
   });
 
+  // The unknown kind's disabled query reads the resume key, where the earlier page left an error.
+  it('links back to the application for a kind that isn’t a Document’s, after a resume Fork failed to load', async () => {
+    const { application } = seed();
+
+    fake.on('applications.getFork', serverError);
+
+    const first = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    await screen.findByRole('alert');
+    first.unmount();
+    renderPage(<ForkPage applicationId={application.id} kind="portfolio" />, {
+      queryClient: first.queryClient,
+    });
+
+    await expectNotFound('Back to the application', `/applications/${application.id}`);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it.each([
     ['a missing Application (or another user’s)', MISSING_ID],
     ['a malformed id', 'not-an-id'],
