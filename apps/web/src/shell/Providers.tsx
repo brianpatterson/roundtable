@@ -2,7 +2,13 @@ import type { ReactNode } from 'react';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { SnackbarProvider, ThemeProvider, createSnackbars, type Snackbars } from '../design-system';
+import {
+  ModeProvider,
+  SnackbarProvider,
+  ThemeProvider,
+  createSnackbars,
+  type Snackbars,
+} from '../design-system';
 import { sessionEnded } from '../modules/identity';
 import { isUnauthorized } from '../shared/api-errors';
 import { errorText } from '../shared/i18n';
@@ -52,15 +58,17 @@ const appSnackbars = createSnackbars();
 
 const appQueryClient = createQueryClient(appSnackbars);
 
-/** App-wide providers every module relies on: the theme, snackbars and server-state cache. */
+/** App-wide providers every module relies on: the Mode, the Theme, snackbars and server-state cache. */
 export function Providers({ children }: { children: ReactNode }) {
   const { t } = useTranslation('shell');
 
   return (
-    <ThemeProvider>
-      <SnackbarProvider snackbars={appSnackbars} dismissLabel={t('dismiss')}>
-        <QueryClientProvider client={appQueryClient}>{children}</QueryClientProvider>
-      </SnackbarProvider>
-    </ThemeProvider>
+    <ModeProvider>
+      <ThemeProvider>
+        <SnackbarProvider snackbars={appSnackbars} dismissLabel={t('dismiss')}>
+          <QueryClientProvider client={appQueryClient}>{children}</QueryClientProvider>
+        </SnackbarProvider>
+      </ThemeProvider>
+    </ModeProvider>
   );
 }

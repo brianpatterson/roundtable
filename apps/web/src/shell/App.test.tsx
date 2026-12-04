@@ -16,6 +16,9 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   window.history.replaceState(null, '', '/');
+  window.localStorage.clear();
+  delete document.documentElement.dataset.mode;
+  delete document.documentElement.dataset.theme;
 });
 
 /** How many calls answered `status`, and from which endpoint. */
@@ -37,20 +40,25 @@ const renderShell = async (path = '/applications') => {
   vi.resetModules();
   const { App } = await import('./App');
   const { createQueryClient } = await import('./Providers');
-  const { SnackbarProvider, ThemeProvider, createSnackbars } = await import('../design-system');
+
+  const { ModeProvider, SnackbarProvider, ThemeProvider, createSnackbars } =
+    await import('../design-system');
+
   const { QueryClientProvider } = await import('@tanstack/react-query');
   // The app's own cache setup, in a client the test can look inside.
   const snackbars = createSnackbars();
   const queryClient = createQueryClient(snackbars);
 
   render(
-    <ThemeProvider>
-      <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
-        <QueryClientProvider client={queryClient}>
-          <App />
-        </QueryClientProvider>
-      </SnackbarProvider>
-    </ThemeProvider>,
+    <ModeProvider>
+      <ThemeProvider>
+        <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
+          <QueryClientProvider client={queryClient}>
+            <App />
+          </QueryClientProvider>
+        </SnackbarProvider>
+      </ThemeProvider>
+    </ModeProvider>,
   );
 
   return queryClient;
@@ -235,6 +243,41 @@ describe('App: session expiry', () => {
     );
     // Behind the dialog, which stays open with the error.
     expect(screen.getByRole('button', { name: 'Account', hidden: true })).toBeDefined();
+  });
+});
+
+describe("App: the session's Theme", () => {
+  it('applies and caches the Theme the account has', async () => {
+    fake.seedUserTheme('corporate');
+    await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    await waitFor(() => expect(window.localStorage.getItem('roundtable.look')).toBe('corporate'));
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+
+  it.each([null, 'fantasy'])('forgets the cached Theme when the account has %j', async (theme) => {
+    window.localStorage.setItem('roundtable.look', 'corporate');
+    fake.seedUserTheme(theme);
+    await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    await waitFor(() => expect(window.localStorage.getItem('roundtable.look')).toBeNull());
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+
+  it('leaves the cached Theme as it is when the user signs out', async () => {
+    fake.seedUserTheme('corporate');
+    await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    await waitFor(() => expect(window.localStorage.getItem('roundtable.look')).toBe('corporate'));
+
+    await signOut();
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+    expect(window.localStorage.getItem('roundtable.look')).toBe('corporate');
+    expect(document.documentElement.dataset.theme).toBe('corporate');
   });
 });
 

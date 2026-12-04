@@ -555,10 +555,14 @@ describe('what the contract accepts', () => {
     'page that is a URL': [{ ...report, pagePath: 'https://example.com/' }, false],
     'page that is not a path': [{ ...report, pagePath: 'settings' }, false],
     'with diagnostics': [
-      { ...report, diagnostics: { theme: 'dark', requests: [], errors: [] } },
-      { ...report, diagnostics: { theme: 'dark', requests: [], errors: [] } },
+      { ...report, diagnostics: { mode: 'dark', requests: [], errors: [] } },
+      { ...report, diagnostics: { mode: 'dark', requests: [], errors: [] } },
     ],
-    'diagnostics with an unknown theme': [{ ...report, diagnostics: { theme: 'pink' } }, false],
+    'diagnostics with an unknown mode': [{ ...report, diagnostics: { mode: 'pink' } }, false],
+    "an older build's theme is dropped": [
+      { ...report, diagnostics: { theme: 'dark' } },
+      { ...report, diagnostics: {} },
+    ],
     'a negative status': [
       {
         ...report,
