@@ -20,6 +20,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
   // The Appearance test picks a Mode; whatever happens in it, no later test starts dark.
   window.localStorage.clear();
+  delete document.documentElement.dataset.mode;
   delete document.documentElement.dataset.theme;
 });
 
@@ -35,18 +36,23 @@ const openApp = async (path = '/') => {
   vi.resetModules();
   const { App } = await import('./App');
   const { createQueryClient } = await import('./Providers');
-  const { SnackbarProvider, ThemeProvider, createSnackbars } = await import('../design-system');
+
+  const { ModeProvider, SnackbarProvider, ThemeProvider, createSnackbars } =
+    await import('../design-system');
+
   const { QueryClientProvider } = await import('@tanstack/react-query');
   const snackbars = createSnackbars();
 
   render(
-    <ThemeProvider>
-      <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
-        <QueryClientProvider client={createQueryClient(snackbars)}>
-          <App />
-        </QueryClientProvider>
-      </SnackbarProvider>
-    </ThemeProvider>,
+    <ModeProvider>
+      <ThemeProvider>
+        <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
+          <QueryClientProvider client={createQueryClient(snackbars)}>
+            <App />
+          </QueryClientProvider>
+        </SnackbarProvider>
+      </ThemeProvider>
+    </ModeProvider>,
   );
 };
 
@@ -169,8 +175,8 @@ describe('App: the Agenda and the Applications table', () => {
 
     await userEvent.click(within(appearance).getByRole('menuitemradio', { name: 'Dark' }));
 
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(window.localStorage.getItem('roundtable.theme')).toBe('dark');
+    expect(document.documentElement.dataset.mode).toBe('dark');
+    expect(window.localStorage.getItem('roundtable.mode')).toBe('dark');
   });
 
   it('shows Page not found at /skills', async () => {

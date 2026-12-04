@@ -58,7 +58,7 @@ the Fantasy labels.
   unique per user ignoring case and surrounding spaces; it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
   a Library.
-- **Mode** _(planned)_: how bright the app is: light, dark, or following the device's system
+- **Mode**: how bright the app is: light, dark, or following the device's system
   setting. Set per browser, because it depends on the screen and the room rather than the person.
   Every Theme has a light and a dark Mode. Not the Theme.
 - **Outcome** (of a Round): whether the user advanced past it: pending, passed, failed or unknown

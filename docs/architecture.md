@@ -300,8 +300,15 @@ URL attribute, since the user's text is shown inside our origin. Its print CSS m
 thing a printed page holds, black on white, at whatever paper size the print dialog picks. Base UI gives
 each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules its
 Material 3 look. Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
-each color defined once with `light-dark()`, so the `ThemeProvider` switches themes by setting
-`data-theme` on `<html>`. Modules import only its `index.ts`, and only it imports Base UI.
+each color defined once with `light-dark()`, so the `ModeProvider` switches the Mode (light,
+dark, or none for the system's) by setting `data-mode` on `<html>`, remembered per browser in
+`roundtable.mode`. The `ThemeProvider` sets `data-theme` to the Theme: the session's, which the
+shell passes it on sign-in, cached in `roundtable.look` so the next visit starts in it.
+Corporate's tokens are the bare-`:root` base, and another Theme would override them under
+`:root[data-theme='…']` ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md),
+[ADR-0110](adr/0110-corporate-tokens-are-the-base.md)); `theme/themes.ts` lists the Themes the
+build has, and anything else is the default. Modules import only its `index.ts`, and only it
+imports Base UI.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`
@@ -396,7 +403,7 @@ line; without `REPORTS_EMAIL` the email is. Tests swap the GitHub client through
 when it closes) and as a `ReportProblem` button under the sign-in and password-reset pages
 (through `AuthGate`'s `signedOut` slot) when not. A report also carries `diagnostics` that
 `shared/diagnostics.ts` keeps in memory: the latest 20 API requests (method, path, status; the
-typed client's and Better Auth's), the latest 5 uncaught errors, the window size and the theme
+typed client's and Better Auth's), the latest 5 uncaught errors, the window size and the Mode
 ([ADR-0041](adr/0041-factory-reads-user-reports.md)). They're private like the description and
 go in the owner's email.
 

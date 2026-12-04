@@ -1,18 +1,19 @@
 /*
  * Design tokens (ADR-0024): Material 3's baseline roles and scales as CSS custom properties.
- * Components read only these. Each color is defined once with light-dark(), so switching theme
- * is just `color-scheme` (set from data-theme by the ThemeProvider). A brand theme would
- * redefine these values under its own attribute.
+ * Components read only these. Each color is defined once with light-dark(), so switching the Mode
+ * is just `color-scheme` (set from data-mode by the ModeProvider; no data-mode follows the
+ * system). The bare :root values are Corporate's, the base every Theme starts from (ADR-0110):
+ * another Theme overrides them under :root[data-theme='…'], which the ThemeProvider sets.
  */
 :root {
   color-scheme: light dark;
 }
 
-:root[data-theme='light'] {
+:root[data-mode='light'] {
   color-scheme: light;
 }
 
-:root[data-theme='dark'] {
+:root[data-mode='dark'] {
   color-scheme: dark;
 }
 
