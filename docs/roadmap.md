@@ -476,13 +476,11 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      tokens exist, a value from a later release, garbage). The parameters are typed as what
      storage and Better Auth's client give, never `unknown` (the anti-slop rule
      `no-unknown-parameters`). These two functions are the one home of "anything else is the
-     default"; the design system's `index.ts` re-exports the file. The browser tests import
-     `themes.ts` itself rather than `index.ts`, which pulls in React and CSS that Playwright can't
-     load: the one exception to importing the design system through its `index.ts`, with a
-     comment saying why. Step 5 changes only `THEMES` and `DEFAULT_THEME` there.
+     default"; the design system's `index.ts` re-exports the file. Step 5 changes only `THEMES` and
+     `DEFAULT_THEME` there.
    - **Tokens:** Corporate's stay on bare `:root`, the base every Theme starts from; step 5's
-     Fantasy overrides what differs under `:root[data-theme='fantasy']`. This refines ADR-0099's
-     "each Theme is a set of `--ds-*` values under `:root[data-theme='…']`": the base is
+     Fantasy overrides what differs under `:root[data-theme='fantasy']`.
+     [ADR-0110](adr/0110-corporate-tokens-are-the-base.md) amends ADR-0099 for this: the base is
      Corporate's, and a Theme states only what differs. `data-theme` on `<html>` is always set, to
      `corporate` today. The Mode moves to `data-mode`: `:root[data-mode='light']` and
      `:root[data-mode='dark']` set `color-scheme`, and the system Mode is no attribute, as
@@ -526,20 +524,29 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      `{"theme":"pink"}` becomes `{"mode":"pink"}`), and a tab still running a build from before
      step 4 sends `theme`, which the schema ignores as an extra key (Effect's default), so its
      report is accepted without that diagnostic; a `contract.test.ts` case pins that.
+   - **The shell's providers:** `Providers.tsx` wraps the app in `ModeProvider` beside
+     `ThemeProvider`, and so does `App.test.tsx`'s wrapper, which holds a bare `<ThemeProvider>`
+     today and needs `ModeProvider` once `Frame` calls `useMode()`.
    - **Tests the web ticket writes:** `themes.test.ts` (`isAvailableTheme` and `toTheme`: the
-     available Theme, null, undefined, `fantasy`, garbage), `ModeProvider.test.tsx` (the move from
+     available Theme, null, undefined, `fantasy`, garbage); `ModeProvider.test.tsx` (the move from
      `roundtable.theme`, a garbage old value, both keys present, storage that throws, `data-mode`
-     set and absent for system), `ThemeProvider.test.tsx` rewritten (the cache read through
+     set and absent for system); `ThemeProvider.test.tsx` rewritten (the cache read through
      `toTheme`, a stale `dark` or `fantasy` in it, a chosen Theme cached, null removing the key,
-     `data-theme` always set), the shell's tests that the session's Theme reaches `data-theme`,
-     and `routes.test.tsx`'s and `App.test.tsx`'s assertions on `roundtable.theme` and
-     `data-theme` moved to the Mode's.
-   - **Docs the step changes:** `docs/architecture.md` with each ticket (the web ticket records
-     in its design-system section that Corporate's tokens are the bare `:root` base and a Theme
-     states only what differs), and `GLOSSARY.md`'s Mode
-     loses _(planned)_ with the web ticket; Theme keeps it until step 5, when a user can choose
-     one. CLAUDE.md's "`ThemeProvider` (light, dark, system)" is the factory's to read but not to
-     write, so the step's retro corrects it.
+     `data-theme` always set); the shell's tests that the session's Theme reaches the cache, since
+     `data-theme` is `corporate` either way while Corporate is the only Theme (a session with
+     `theme: 'corporate'` writes `roundtable.look`, and one with `null` or `fantasy` removes a
+     value put there first); `routes.test.tsx`'s assertions on `roundtable.theme` and
+     `data-theme` moved to the Mode's; and the diagnostic's tests renamed: `diagnostics.test.ts`,
+     `ReportProblem.test.tsx`, `support.test.ts`, `factory-reports.test.ts` and
+     `contract.test.ts`, whose case refusing an unknown `theme` now shows it accepted and dropped.
+   - **Docs the step changes:** with the web ticket, `docs/architecture.md`'s design-system
+     section (`ModeProvider` and `data-mode` beside `ThemeProvider` and `data-theme`, which now
+     holds the Theme, and Corporate's tokens as the base, ADR-0110) and its problem-report
+     diagnostics (`mode`, not `theme`), and `GLOSSARY.md`'s Mode loses _(planned)_; Theme keeps it
+     until step 5, when a user can choose one. The API ticket updates `docs/architecture.md` for
+     the column and the endpoint. Two texts the factory reads but can't write go to the step's
+     retro: CLAUDE.md's "`ThemeProvider` (light, dark, system)" and
+     `.github/factory/implementer.md`'s "the window size and the theme" for the report's diagnostics.
    - **The browser tests** don't change their Theme handling in this step: with one Theme there is
      one look per Mode, and the `<name>-<mode>.png` screenshots the factory's reviewer loads stay
      as they are. Step 5 makes them run every Theme. Only `shell.spec.ts` changes, asserting
@@ -572,10 +579,13 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    both (2026-12-02): there are no users yet, so no reports or open tabs are expected from before
    step 4 ships.
    The browser tests' `screenshotThemes` and `expectAccessible` (`e2e/support.ts`) run every
-   Theme in `THEMES` (imported from `design-system/theme/themes.ts`) × light and dark, completing
+   Theme in `THEMES` × light and dark, completing
    ADR-0099's "all four": for each Theme they set `data-theme` on `<html>` directly, without a
    reload, so an open menu or dialog stays open, emulate each color scheme as today, then put
-   `data-theme` back. A screenshot becomes `<name>-<theme>-<mode>.png`, so the factory's
+   `data-theme` back. They import `design-system/theme/themes.ts` itself rather than the design
+   system's `index.ts`, which pulls in React and CSS that Playwright can't load: the one exception
+   to importing the design system through its `index.ts`, with a comment saying why. A screenshot
+   becomes `<name>-<theme>-<mode>.png`, so the factory's
    `preferred-screenshots.sh`, `test-load-screenshots.sh` and `reviewer.md` change with it, and
    `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since each name now
    gives four files. A session refetch (Better Auth's on window focus) runs the shell's
