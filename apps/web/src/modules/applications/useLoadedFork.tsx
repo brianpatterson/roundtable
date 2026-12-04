@@ -39,9 +39,11 @@ export function useLoadedFork(
   const errorText = useErrorText();
   const wellFormed = isApplicationId(applicationId);
   const known = isDocumentKind(kind);
+  // Stryker disable next-line StringLiteral: an unknown kind is not found before its Fork query (disabled) or saves are read
   const forkKind = known ? kind : 'resume';
   const application = useApplication(applicationId, wellFormed);
   const fork = useFork(applicationId, forkKind, wellFormed && known);
+  // Stryker disable next-line StringLiteral: without a Fork the Version query is disabled, so its id is never sent
   const version = useVersion(fork.data?.versionId ?? '', Boolean(fork.data));
   const saving = useForkSaving(applicationId, forkKind);
 
