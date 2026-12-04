@@ -101,14 +101,16 @@ describe('App: the Agenda and the Applications table', () => {
     ).toEqual(['Agenda', 'Applications', 'Personas']);
   });
 
-  it('opens the Applications page, with its form, from the top bar’s New application', async () => {
+  it('opens the New application dialog from the top bar', async () => {
     await openApp('/personas');
     await screen.findByRole('heading', { name: 'Personas' });
 
     await userEvent.click(screen.getByRole('button', { name: 'New application' }));
 
-    await findTable();
-    expect(screen.getByLabelText('Company')).toBeDefined();
+    const dialog = await screen.findByRole('dialog', { name: 'New application' });
+
+    expect(within(dialog).getByLabelText('Company')).toBeDefined();
+    expect(window.location.pathname).toBe('/personas');
   });
 
   it('closes the phone’s drawer when the window widens, so it isn’t open again on narrowing', async () => {
@@ -171,15 +173,13 @@ describe('App: the Agenda and the Applications table', () => {
     expect(window.localStorage.getItem('roundtable.theme')).toBe('dark');
   });
 
-  it('shows the Skills page at /skills, linked from the Personas page', async () => {
+  it('shows Page not found at /skills', async () => {
     fake.seedSkill({ name: 'System design' });
-    await openApp('/personas');
+    await openApp('/skills');
 
-    await userEvent.click(await screen.findByRole('link', { name: 'Skill library' }));
-    expect(await screen.findByRole('heading', { name: 'Skills' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeDefined();
     expect(window.location.pathname).toBe('/skills');
-    expect(currentPages()).toEqual([]);
-    expect(await screen.findByText('System design')).toBeDefined();
+    expect(screen.queryByText('System design')).toBeNull();
   });
 
   it('shows the Personas page at /personas, marked as the current page', async () => {

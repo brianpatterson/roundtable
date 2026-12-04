@@ -18,7 +18,6 @@ import {
   DraftComparisonPage,
   PersonaPage,
   PersonasPage,
-  SkillsPage,
   VersionPage,
   VersionsComparisonPage,
 } from '../modules/personas';
@@ -83,12 +82,6 @@ const forkComparisonRoute = createRoute({
 
     return <ForkComparisonPage applicationId={applicationId} kind={kind} />;
   },
-});
-
-const skillsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/skills',
-  component: SkillsPage,
 });
 
 const personasRoute = createRoute({
@@ -161,7 +154,6 @@ const routeTree = rootRoute.addChildren([
   draftComparisonRoute,
   versionRoute,
   versionsComparisonRoute,
-  skillsRoute,
 ]);
 
 const createAppRouter = () => createRouter({ routeTree });

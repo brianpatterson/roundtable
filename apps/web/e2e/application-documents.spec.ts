@@ -11,27 +11,30 @@ test('sends an application with a Persona’s resume and opens it from the appli
 
   // A Persona with a resume written; its cover letter stays empty.
   await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
 
   const personaField = page.getByRole('textbox', { name: 'Persona name' });
 
   await personaField.fill(personaName);
   await personaField.press('Enter');
-  await page
-    .getByRole('list', { name: 'Personas' })
-    .getByRole('link', { name: personaName })
-    .click();
+  // It opens the new Persona's page.
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
   await page.getByRole('list', { name: 'Documents' }).getByRole('link', { name: 'Resume' }).click();
   await page.getByRole('textbox', { name: 'Resume' }).fill('# Ada Lovelace\n\nThe one I sent.');
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 
   // Sent with that Persona: the API records its resume's Version.
   await page.goto('/applications');
-  await page.getByLabel('Company').fill(company);
-  await page.getByLabel('Job title').fill('Engineer');
-  await page.getByRole('combobox', { name: 'Persona' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New application' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'New application' });
+
+  await dialog.getByLabel('Company').fill(company);
+  await dialog.getByLabel('Job title').fill('Engineer');
+  await dialog.getByRole('combobox', { name: 'Persona' }).click();
   await page.getByRole('option', { name: personaName, exact: true }).click();
-  await page.getByRole('button', { name: 'Add as applied' }).click();
-  await page.getByRole('link', { name: company }).click();
+  await dialog.getByRole('button', { name: 'Add as applied' }).click();
+  // It opens the new Application's page.
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
 
   // Only the resume is listed: the empty cover letter had nothing to record.

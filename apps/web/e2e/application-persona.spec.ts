@@ -12,21 +12,25 @@ test('picks an application’s Persona when adding it, then clears and chooses i
 
   // A Persona to pick.
   await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
 
   const personaField = page.getByRole('textbox', { name: 'Persona name' });
 
   await personaField.fill(personaName);
   await personaField.press('Enter');
-  await expect(
-    page.getByRole('list', { name: 'Personas' }).getByRole('link', { name: personaName }),
-  ).toBeVisible();
+  // It opens the new Persona's page.
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
 
-  // The new-application form offers it, None by default.
+  // The New application dialog offers it, None by default.
   await page.goto('/applications');
-  await page.getByLabel('Company').fill(company);
-  await page.getByLabel('Job title').fill('Platform Engineer');
+  await page.getByRole('main').getByRole('button', { name: 'New application' }).click();
 
-  const formPersona = page.getByRole('combobox', { name: 'Persona' });
+  const dialog = page.getByRole('dialog', { name: 'New application' });
+
+  await dialog.getByLabel('Company').fill(company);
+  await dialog.getByLabel('Job title').fill('Platform Engineer');
+
+  const formPersona = dialog.getByRole('combobox', { name: 'Persona' });
 
   await expect(formPersona).toHaveText('None');
   await formPersona.click();
@@ -34,11 +38,9 @@ test('picks an application’s Persona when adding it, then clears and chooses i
   await expect(formPersona).toHaveText(personaName);
   await expectAccessible(page);
   await screenshotThemes(page, testInfo, 'new-application-persona-picked');
-  await page.getByRole('button', { name: 'Add as applied' }).click();
-  await expect(formPersona).toHaveText('None');
+  await dialog.getByRole('button', { name: 'Add as applied' }).click();
 
-  // Its page shows the Persona it was added with.
-  await page.getByRole('link', { name: company }).click();
+  // It opens the new Application's page, which shows the Persona it was added with.
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
 
   const persona = page.getByRole('combobox', { name: 'Persona' });

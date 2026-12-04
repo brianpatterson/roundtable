@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   APPLICATION_STATUSES,
@@ -10,6 +9,7 @@ import {
 import { ApiError } from '@roundtable/contract/client';
 import { Alert, Button, Dialog, Link, Select } from '../../design-system';
 import { api } from '../../shared/api';
+import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import styles from './ApplicationsTable.module.css';
 import { appliedLabel, formatDate, inUserTimeZone, statusLabel } from './format';
@@ -53,23 +53,7 @@ export function ApplicationsTable() {
     onSettled: invalidate,
   });
 
-  // The row being deleted stays set while the dialog closes, so its text doesn't vanish mid-fade.
-  const [toDelete, setToDelete] = useState<Application>();
-  const [confirming, setConfirming] = useState(false);
-  // Returning invalidate's promise keeps the mutation pending until the list has refetched, so the
-  // row is gone by the time the dialog closes.
-  const remove = useMutation({ mutationFn: deleteApplication, onSuccess: invalidate });
-
-  const askToDelete = (application: Application) => {
-    remove.reset();
-    setToDelete(application);
-    setConfirming(true);
-  };
-
-  const closeDialog = () => {
-    // Closing mid-request would hide a failure, so the dialog waits for the answer.
-    if (!remove.isPending) setConfirming(false);
-  };
+  const deleter = useDialog<Application>((dialog) => <DeleteApplication dialog={dialog} />);
 
   if (applications.isPending) return <p>{t('common.loading')}</p>;
 
@@ -120,7 +104,7 @@ export function ApplicationsTable() {
                 <td>{appliedLabel(a.appliedAt, t)}</td>
                 <td>{formatDate(a.updatedAt)}</td>
                 <td>
-                  <Button variant="text" onClick={() => askToDelete(a)}>
+                  <Button variant="text" onClick={() => deleter.open(a)}>
                     {t('common.delete')}
                   </Button>
                 </td>
@@ -129,37 +113,47 @@ export function ApplicationsTable() {
           </tbody>
         </table>
       </div>
-      <Dialog
-        open={confirming}
-        onOpenChange={(open) => {
-          if (!open) closeDialog();
-        }}
-        title={t('applicationsTable.deleteTitle')}
-        description={
-          toDelete &&
-          t('applicationsTable.deleteDescription', {
-            company: toDelete.company,
-            jobTitle: toDelete.jobTitle,
-          })
-        }
-        actions={
-          <>
-            <Button variant="text" disabled={remove.isPending} onClick={closeDialog}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              disabled={remove.isPending}
-              onClick={() => {
-                if (toDelete) remove.mutate(toDelete.id, { onSuccess: () => setConfirming(false) });
-              }}
-            >
-              {t('common.delete')}
-            </Button>
-          </>
-        }
-      >
-        {remove.error && <Alert tone="error">{errorText(remove.error)}</Alert>}
-      </Dialog>
+      {deleter.dialog}
     </>
+  );
+}
+
+/** Asks before deleting an application, naming its company and job title. */
+function DeleteApplication({ dialog }: { readonly dialog: DialogState<Application> }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
+  const queryClient = useQueryClient();
+  const application = dialog.subject;
+
+  // Returning the refetch's promise keeps the request pending until the list has it, so the row is
+  // gone by the time the dialog closes.
+  const remove = useDialogMutation(dialog, {
+    mutationFn: () => deleteApplication(application.id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: applicationsQueryKey }),
+  });
+
+  return (
+    <Dialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('applicationsTable.deleteTitle')}
+      description={t('applicationsTable.deleteDescription', {
+        company: application.company,
+        jobTitle: application.jobTitle,
+      })}
+      pending={remove.isPending}
+      actions={
+        <>
+          <Button variant="text" disabled={remove.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {t('common.delete')}
+          </Button>
+        </>
+      }
+    >
+      {remove.error && <Alert tone="error">{errorText(remove.error)}</Alert>}
+    </Dialog>
   );
 }

@@ -1,9 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_RATING_NOTE, type Round, type RoundRating as Rating } from '@roundtable/contract';
 import { Alert, Button, Dialog, Select, TextArea } from '../../design-system';
 import { api } from '../../shared/api';
+import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { roundsQueryKey } from './queries';
 import styles from './Rounds.module.css';
@@ -28,38 +29,8 @@ const ratingOf = (choice: RatingChoice, note: string): Rating => ({
 /** The Round's Self-rating and note as the list shows them, with a button to change them. */
 export function RoundRating({ round, name }: { round: Round; name: string }) {
   const { t } = useTranslation('applications');
-  const errorText = useErrorText();
-  const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<RatingChoice>('none');
-  const [note, setNote] = useState('');
-
-  const save = useMutation({
-    mutationFn: (rating: Rating) => api.rateRound(round.applicationId, round.id, rating),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: roundsQueryKey(round.applicationId) }),
-  });
-
+  const rate = useDialog((dialog) => <RateRound dialog={dialog} round={round} name={name} />);
   const rated = round.selfRating !== null || round.ratingNote !== null;
-
-  const openDialog = () => {
-    save.reset();
-    setChoice(choiceOf(round.selfRating));
-    setNote(round.ratingNote ?? '');
-    setOpen(true);
-  };
-
-  // Closing mid-request would hide a failure, so the dialog waits for the answer.
-  const close = () => {
-    if (!save.isPending) setOpen(false);
-  };
-
-  const tooLong = note.length > MAX_RATING_NOTE;
-
-  const ratingOptions = RATING_CHOICES.map((value) => ({
-    value,
-    label: t(`roundRating.choice.${value}`),
-  }));
 
   return (
     <div role="group" aria-label={t('roundRating.group', { name })} className={styles.rating}>
@@ -74,54 +45,85 @@ export function RoundRating({ round, name }: { round: Round; name: string }) {
           aria-label={
             rated ? t('roundRating.editRatingOf', { name }) : t('roundRating.rateName', { name })
           }
-          onClick={openDialog}
+          onClick={rate.open}
         >
           {rated ? t('roundRating.editRating') : t('roundRating.rate')}
         </Button>
       </div>
       {round.ratingNote !== null && <p className={styles.note}>{round.ratingNote}</p>}
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-        title={t('roundRating.rateName', { name })}
-        description={t('roundRating.description')}
-        actions={
-          <>
-            <Button variant="text" disabled={save.isPending} onClick={close}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              disabled={save.isPending || tooLong}
-              onClick={() =>
-                save.mutate(ratingOf(choice, note), { onSuccess: () => setOpen(false) })
-              }
-            >
-              {t('common.save')}
-            </Button>
-          </>
-        }
-      >
-        <Select
-          label={t('roundRating.selfRating')}
-          options={ratingOptions}
-          value={choice}
-          onValueChange={setChoice}
-        />
-        <TextArea
-          label={t('roundRating.whatWentWrong')}
-          description={t('roundRating.noteLimit', { max: MAX_RATING_NOTE })}
-          value={note}
-          error={
-            tooLong
-              ? t('roundRating.noteTooLong', { count: note.length, max: MAX_RATING_NOTE })
-              : null
-          }
-          onChange={(e) => setNote(e.target.value)}
-        />
-        {save.error && <Alert tone="error">{errorText(save.error)}</Alert>}
-      </Dialog>
+      {rate.dialog}
     </div>
+  );
+}
+
+/** The dialog that sets the Round's Self-rating and note, opened on what it has. */
+function RateRound({
+  dialog,
+  round,
+  name,
+}: {
+  readonly dialog: DialogState<void>;
+  readonly round: Round;
+  readonly name: string;
+}) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
+  const queryClient = useQueryClient();
+  const [choice, setChoice] = useState<RatingChoice>(() => choiceOf(round.selfRating));
+  const [note, setNote] = useState(round.ratingNote ?? '');
+
+  const save = useDialogMutation(dialog, {
+    mutationFn: (rating: Rating) => api.rateRound(round.applicationId, round.id, rating),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: roundsQueryKey(round.applicationId) }),
+  });
+
+  const tooLong = note.length > MAX_RATING_NOTE;
+
+  const ratingOptions = RATING_CHOICES.map((value) => ({
+    value,
+    label: t(`roundRating.choice.${value}`),
+  }));
+
+  return (
+    <Dialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      title={t('roundRating.rateName', { name })}
+      description={t('roundRating.description')}
+      pending={save.isPending}
+      actions={
+        <>
+          <Button variant="text" disabled={save.isPending} onClick={dialog.close}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            disabled={save.isPending || tooLong}
+            onClick={() => save.mutate(ratingOf(choice, note))}
+          >
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <Select
+        label={t('roundRating.selfRating')}
+        options={ratingOptions}
+        value={choice}
+        onValueChange={setChoice}
+      />
+      <TextArea
+        label={t('roundRating.whatWentWrong')}
+        description={t('roundRating.noteLimit', { max: MAX_RATING_NOTE })}
+        value={note}
+        error={
+          tooLong
+            ? t('roundRating.noteTooLong', { count: note.length, max: MAX_RATING_NOTE })
+            : null
+        }
+        onChange={(e) => setNote(e.target.value)}
+      />
+      {save.error && <Alert tone="error">{errorText(save.error)}</Alert>}
+    </Dialog>
   );
 }

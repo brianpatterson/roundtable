@@ -121,17 +121,51 @@ const statusShown = () => {
   return screen.getAllByRole('definition')[index]?.textContent;
 };
 
-const addRound = async (type: string) => {
-  await userEvent.click(screen.getByRole('combobox', { name: 'Interview type' }));
-  await userEvent.click(await screen.findByRole('option', { name: type }));
-  await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
+/** The button beside the Rounds heading that opens the Add round dialog. */
+const addOpener = () => within(roundsRegion()).getByRole('button', { name: 'Add round' });
+
+/** Opens the Add round dialog, once focus has moved into it. */
+const openAddDialog = async () => {
+  await userEvent.click(addOpener());
+  const dialog = await screen.findByRole('dialog', { name: 'Add a round' });
+
+  // Base UI moves focus in on the next frame.
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+
+  return dialog;
 };
+
+/** The dialog's own Add round: while it's open, the opener beside the heading has the name too. */
+const addButtonIn = (dialog: HTMLElement) =>
+  within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Add round' });
+
+const pickType = async (dialog: HTMLElement, type: string) => {
+  await userEvent.click(within(dialog).getByRole('combobox', { name: 'Interview type' }));
+  await userEvent.click(await screen.findByRole('option', { name: type }));
+};
+
+const addRound = async (type: string) => {
+  const dialog = await openAddDialog();
+
+  await pickType(dialog, type);
+  await userEvent.click(addButtonIn(dialog));
+};
+
+/** Waits for the Add round dialog to close. */
+const addDialogClosed = () =>
+  waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a round' })).toBeNull());
+
+/**
+ * The polite snackbar's text: the only other dialog, hidden from assistive tech until the user
+ * moves into the notifications (see Snackbar.test.tsx).
+ */
+const confirmation = async () => (await screen.findByRole('dialog', { hidden: true })).textContent;
 
 /** When each listed Round is, as the list shows it under its name. */
 const whenListed = async () =>
   (await items()).map((item) => plain(nameShown(item).nextSibling?.textContent));
 
-/** Picks how a Round is scheduled, in the add form or the edit dialog. */
+/** Picks how a Round is scheduled, in the Add round dialog or the edit dialog. */
 const pickWhen = async (scope: HTMLElement, label: string) => {
   await userEvent.click(within(scope).getByRole('combobox', { name: 'When' }));
   await userEvent.click(await screen.findByRole('option', { name: label }));
@@ -140,8 +174,6 @@ const pickWhen = async (scope: HTMLElement, label: string) => {
 /** Sets a date or time field the way the browser's picker does: the whole value at once. */
 const fill = (scope: HTMLElement, label: string, value: string) =>
   fireEvent.change(within(scope).getByLabelText(label), { target: { value } });
-
-const addForm = () => screen.getByRole('form', { name: 'Add a round' });
 
 const openScheduleDialog = async (name: string) => {
   await userEvent.click(await screen.findByRole('button', { name: `Edit schedule of ${name}` }));
@@ -215,7 +247,10 @@ describe('Rounds on an application’s page', () => {
 
   it('offers every Interview type, in the fixed order', async () => {
     await renderPage();
-    await userEvent.click(screen.getByRole('combobox', { name: 'Interview type' }));
+
+    const dialog = await openAddDialog();
+
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Interview type' }));
 
     const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
 
@@ -242,9 +277,85 @@ describe('Rounds on an application’s page', () => {
 
   it('adds a Recruiter screen when the type isn’t changed', async () => {
     await renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
+
+    const dialog = await openAddDialog();
+
+    expect(within(dialog).getByRole('combobox', { name: 'Interview type' }).textContent).toBe(
+      'Recruiter screen',
+    );
+    await userEvent.click(addButtonIn(dialog));
 
     await waitFor(async () => expect(await listed()).toEqual(['Recruiter screen 1']));
+  });
+
+  it('opens the Add round dialog from beside the Rounds heading, with no form on the page', async () => {
+    await renderPage();
+
+    expect(roundsRegion().querySelector('form')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Interview type' })).toBeNull();
+
+    const dialog = await openAddDialog();
+
+    expect(within(dialog).getByRole('combobox', { name: 'Interview type' })).toBeDefined();
+    expect(within(dialog).getByRole('combobox', { name: 'When' }).textContent).toBe(
+      'Not scheduled yet',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDefined();
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('closes once the Round is added, listing it, returning focus and saying so', async () => {
+    await renderPage();
+    await addRound('Coding');
+
+    await addDialogClosed();
+    // The dialog closes only once the list has been asked again, so the Round is already there.
+    expect((await items()).map(nameOf)).toEqual(['Coding 1']);
+    await waitFor(() => expect(document.activeElement).toBe(addOpener()));
+
+    const said = await confirmation();
+
+    expect(said).toContain('Round added.');
+    expect(said).not.toContain('Coding');
+  });
+
+  it('disables both buttons while the Round is being added, and stays open on Escape', async () => {
+    const { override, release } = hold();
+
+    fake.on('applications.createRound', override);
+    await renderPage();
+
+    const dialog = await openAddDialog();
+
+    await userEvent.click(addButtonIn(dialog));
+    await waitFor(() => expect(addButtonIn(dialog).disabled).toBe(true));
+    expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(
+      true,
+    );
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Add a round' })).toBe(dialog);
+
+    release();
+
+    await addDialogClosed();
+    expect(await listed()).toEqual(['Recruiter screen 1']);
+  });
+
+  it.each([
+    ['Cancel', () => userEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+  ])('closes on %s, adding nothing and returning focus', async (_name, close) => {
+    await renderPage();
+
+    const dialog = await openAddDialog();
+
+    await pickType(dialog, 'Coding');
+    await close();
+
+    await addDialogClosed();
+    expect(added()).toEqual([]);
+    expect(screen.getByText('No rounds yet.')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(addOpener()));
   });
 
   it('shows the application as interviewing once its first Round is added', async () => {
@@ -267,8 +378,14 @@ describe('Rounds on an application’s page', () => {
     await renderPage();
     await addRound('Coding');
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
+    const dialog = screen.getByRole('dialog', { name: 'Add a round' });
+
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
+    );
+    // Still open, with the fields as chosen.
+    expect(within(dialog).getByRole('combobox', { name: 'Interview type' }).textContent).toBe(
+      'Coding',
     );
     expect(screen.getByText('No rounds yet.')).toBeDefined();
   });
@@ -341,41 +458,6 @@ describe('Rounds on an application’s page', () => {
     expect(await listed()).toEqual(['Coding 1']);
   });
 
-  it('stays open on Escape while deleting, so a failure still shows', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    const dialog = await openDeleteDialog('Coding 1');
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.deleteRound', override);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await userEvent.keyboard('{Escape}');
-    release();
-
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(
-      'Something went wrong. Please try again.',
-    );
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens the delete dialog again without the last failure', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    let dialog = await openDeleteDialog('Coding 1');
-
-    fake.on('applications.deleteRound', serverError);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openDeleteDialog('Coding 1');
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
-  });
-
   it('shows the Rounds are loading until the server answers', async () => {
     const { override, release } = hold();
 
@@ -403,9 +485,13 @@ describe('Rounds on an application’s page', () => {
   it('adds a Round without the browser submitting the form and leaving the page', async () => {
     await renderPage();
 
+    const before = window.location.href;
+    const { form } = addButtonIn(await openAddDialog());
+
     // `fireEvent` returns false when the page cancelled the browser's own handling of the event.
-    expect(fireEvent.submit(addForm())).toBe(false);
+    expect(form && fireEvent.submit(form)).toBe(false);
     await waitFor(async () => expect(await listed()).toEqual(['Recruiter screen 1']));
+    expect(window.location.href).toBe(before);
   });
 });
 
@@ -644,10 +730,13 @@ describe('Tags on a Round', () => {
 describe('a Round’s schedule', () => {
   it('adds a Round at a local time with a duration, and shows its start and end', async () => {
     await renderPage();
-    await pickWhen(addForm(), 'At a time');
-    fill(addForm(), 'Starts', '2026-11-25T10:00');
-    fill(addForm(), 'Duration (minutes)', '90');
-    await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
+
+    const dialog = await openAddDialog();
+
+    await pickWhen(dialog, 'At a time');
+    fill(dialog, 'Starts', '2026-11-25T10:00');
+    fill(dialog, 'Duration (minutes)', '90');
+    await userEvent.click(addButtonIn(dialog));
 
     await waitFor(async () =>
       expect(await whenListed()).toEqual(['Nov 25, 2026, 10:00 – 11:30 AM']),
@@ -663,9 +752,12 @@ describe('a Round’s schedule', () => {
 
   it('adds a Round with a start and no duration, showing just its start', async () => {
     await renderPage();
-    await pickWhen(addForm(), 'At a time');
-    fill(addForm(), 'Starts', '2026-11-25T16:30');
-    await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
+
+    const dialog = await openAddDialog();
+
+    await pickWhen(dialog, 'At a time');
+    fill(dialog, 'Starts', '2026-11-25T16:30');
+    await userEvent.click(addButtonIn(dialog));
 
     await waitFor(async () => expect(await whenListed()).toEqual(['Nov 25, 2026, 4:30 PM']));
     expect(added()).toEqual([
@@ -682,11 +774,13 @@ describe('a Round’s schedule', () => {
 
   it('adds a take-home due on a date, and shows it as due that day', async () => {
     await renderPage();
-    await userEvent.click(screen.getByRole('combobox', { name: 'Interview type' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Take-home' }));
-    await pickWhen(addForm(), 'Due by a date');
-    fill(addForm(), 'Due date', '2026-12-01');
-    await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
+
+    const dialog = await openAddDialog();
+
+    await pickType(dialog, 'Take-home');
+    await pickWhen(dialog, 'Due by a date');
+    fill(dialog, 'Due date', '2026-12-01');
+    await userEvent.click(addButtonIn(dialog));
 
     await waitFor(async () => expect(await whenListed()).toEqual(['Due Dec 1, 2026']));
     expect(added()).toEqual([{ interviewType: 'take_home', dueOn: '2026-12-01' }]);
@@ -694,7 +788,7 @@ describe('a Round’s schedule', () => {
 
   it('adds a Round with neither as not scheduled yet', async () => {
     await renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
+    await userEvent.click(addButtonIn(await openAddDialog()));
 
     await waitFor(async () => expect(await whenListed()).toEqual(['Not scheduled yet']));
     expect(added()).toEqual([{ interviewType: 'recruiter_screen' }]);
@@ -702,28 +796,18 @@ describe('a Round’s schedule', () => {
 
   it('sends only the picked kind’s fields after switching kinds', async () => {
     await renderPage();
-    await pickWhen(addForm(), 'At a time');
-    fill(addForm(), 'Starts', '2026-11-25T10:00');
-    await pickWhen(addForm(), 'Due by a date');
-    fill(addForm(), 'Due date', '2026-12-01');
-    await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
+
+    const dialog = await openAddDialog();
+
+    await pickWhen(dialog, 'At a time');
+    fill(dialog, 'Starts', '2026-11-25T10:00');
+    await pickWhen(dialog, 'Due by a date');
+    fill(dialog, 'Due date', '2026-12-01');
+    await userEvent.click(addButtonIn(dialog));
 
     await waitFor(() =>
       expect(added()).toEqual([{ interviewType: 'recruiter_screen', dueOn: '2026-12-01' }]),
     );
-  });
-
-  it('clears the schedule fields once a Round is added', async () => {
-    await renderPage();
-    await pickWhen(addForm(), 'Due by a date');
-    fill(addForm(), 'Due date', '2026-12-01');
-    await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
-
-    await waitFor(async () => expect(await whenListed()).toEqual(['Due Dec 1, 2026']));
-    expect(within(addForm()).getByRole('combobox', { name: 'When' }).textContent).toBe(
-      'Not scheduled yet',
-    );
-    expect(within(addForm()).queryByLabelText('Due date')).toBeNull();
   });
 
   it.each([
@@ -760,12 +844,16 @@ describe('a Round’s schedule', () => {
     'says what’s missing without sending anything: %s',
     async (_name, kind, fields, message) => {
       await renderPage();
-      await pickWhen(addForm(), kind);
 
-      for (const [label, value] of fields) fill(addForm(), label, value);
-      await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
+      const dialog = await openAddDialog();
 
-      expect((await screen.findByRole('alert')).textContent).toBe(message);
+      await pickWhen(dialog, kind);
+
+      for (const [label, value] of fields) fill(dialog, label, value);
+      await userEvent.click(addButtonIn(dialog));
+
+      expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
+      expect(screen.getByRole('dialog', { name: 'Add a round' })).toBe(dialog);
       expect(added()).toEqual([]);
     },
   );
@@ -774,11 +862,14 @@ describe('a Round’s schedule', () => {
     await renderPage();
 
     for (const [i, minutes] of ['5', '480'].entries()) {
-      await pickWhen(addForm(), 'At a time');
-      fill(addForm(), 'Starts', '2026-11-25T10:00');
-      fill(addForm(), 'Duration (minutes)', minutes);
-      await userEvent.click(screen.getByRole('button', { name: 'Add round' }));
-      await waitFor(() => expect(added()).toHaveLength(i + 1));
+      const dialog = await openAddDialog();
+
+      await pickWhen(dialog, 'At a time');
+      fill(dialog, 'Starts', '2026-11-25T10:00');
+      fill(dialog, 'Duration (minutes)', minutes);
+      await userEvent.click(addButtonIn(dialog));
+      await addDialogClosed();
+      expect(added()).toHaveLength(i + 1);
     }
 
     const startsAt = new Date('2026-11-25T18:00:00.000Z');
@@ -890,58 +981,6 @@ describe('a Round’s schedule', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(scheduled()).toEqual([]);
     expect(await whenListed()).toEqual(['Due Dec 1, 2026']);
-  });
-
-  it('stays open on Escape while saving, so a failure still shows', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    const dialog = await openScheduleDialog('Coding 1');
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.scheduleRound', override);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await userEvent.keyboard('{Escape}');
-    release();
-
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(
-      'Something went wrong. Please try again.',
-    );
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens the editor again without the last failure', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    let dialog = await openScheduleDialog('Coding 1');
-
-    fake.on('applications.scheduleRound', serverError);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openScheduleDialog('Coding 1');
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
-  });
-
-  it('opens the editor again without the last message about what’s missing', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    let dialog = await openScheduleDialog('Coding 1');
-
-    await pickWhen(dialog, 'At a time');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openScheduleDialog('Coding 1');
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
   it.each([
@@ -1312,23 +1351,6 @@ describe('a Round’s Self-rating', () => {
 
     expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
     expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
-
-  it('opens again without the last failure', async () => {
-    seed(round(1, 'coding'));
-    await renderPage();
-
-    let dialog = await openRatingDialog('Coding 1');
-
-    fake.on('applications.rateRound', serverError);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await within(dialog).findByRole('alert');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-
-    dialog = await openRatingDialog('Coding 1');
-
-    expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 });
 
