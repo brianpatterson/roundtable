@@ -512,15 +512,15 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      a later change of the default reaches everyone who never chose (ADR-0099). `roundtable.look`
      never held a Mode, so a saved `dark` is never read as a Theme. Signing out leaves the cache
      as it is; the next user's session replaces or removes it.
-   - **The session's Theme:** identity's `auth-client.ts` adds Better Auth's
-     `inferAdditionalFields` client plugin (`better-auth/client/plugins`, in the installed
-     package), declaring `theme` by hand as an optional string with `input: false`, as the server
-     does, so the client's types for `updateUser` and sign-up don't offer it, rather than
-     inferring it from the server's auth, which the web app never imports. `SignedIn` gains `theme: string | null`, the
-     session's `user.theme` with a missing one as null, undecoded: identity doesn't know the
-     available Themes. The shell's `Frame` (`App.tsx`) calls `useTheme().setTheme(account.theme)`
-     in an effect on `[account.theme, setTheme]`, which runs only when the session's Theme changes
-     since `setTheme` is stable.
+   - **The session's Theme:** identity's `auth-client.ts` adds Better Auth's `inferAdditionalFields`
+     client plugin (`better-auth/client/plugins`, in the installed package), declaring `theme` by
+     hand as an optional string with `input: false`, as the server does, so the client's types for
+     `updateUser` and sign-up don't offer it, rather than inferring it from the server's auth, which
+     the web app never imports. `SignedIn` gains `theme: string | null`, the session's `user.theme`
+     with a missing one as null, undecoded: identity doesn't know the available Themes. The shell's
+     `Frame` (`App.tsx`) calls `useTheme().setTheme(account.theme)` in an effect on
+     `[account.theme, setTheme]`, which runs only when the session's Theme changes since `setTheme`
+     is stable.
    - **The problem report's diagnostic** `theme` is renamed `mode` in `ReportDiagnostics`
      (`packages/contract/src/support.ts`), in the support handler's email line ("mode: dark",
      "mode: unknown") and in the web app's `collectDiagnostics`, which reads `data-mode`. Nothing
