@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MAX_SKILL_NAME, MAX_SKILLS, type Skill } from '@roundtable/contract';
 import { Alert, Button, Dialog, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { AddSkillForm, skillNameProblem } from './AddSkillForm';
 import styles from './SkillsPage.module.css';
 import { skillsQueryKey, useSkills } from './queries';
@@ -13,6 +15,8 @@ import { skillsQueryKey, useSkills } from './queries';
  * active ones. There's no delete: prep tasks name Skills (ADR-0044 rule 3).
  */
 export function SkillsPage() {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
   const skills = useSkills();
@@ -38,7 +42,10 @@ export function SkillsPage() {
     onSuccess: async (skill, { archived }) => {
       await refresh();
       setFocusMoves((moves) => moves + 1);
-      showSnackbar(`${archived ? 'Archived' : 'Restored'} ${skill.name}.`, 'status');
+      showSnackbar(
+        t(archived ? 'common.archivedName' : 'common.restoredName', { name: skill.name }),
+        'status',
+      );
     },
     meta: { errorSnackbar: true },
   });
@@ -70,7 +77,7 @@ export function SkillsPage() {
   };
 
   const save = () => {
-    const why = skillNameProblem(newName);
+    const why = skillNameProblem(newName, t);
 
     setRenameProblem(why);
 
@@ -90,38 +97,32 @@ export function SkillsPage() {
   return (
     <section className={styles.page} aria-labelledby="skills-heading">
       <h2 id="skills-heading" ref={headingRef} tabIndex={-1}>
-        Skills
+        {t('skillsPage.title')}
       </h2>
-      {skills.isPending && <p>Loading…</p>}
-      {skills.isError && <Alert tone="error">{skills.error.message}</Alert>}
-      {skills.data?.length === 0 && (
-        <p>
-          No skills yet. A skill is something you practice for interviews, such as system design or
-          telling a story about a conflict. Add the ones you work on, and your prep tasks can name
-          them.
-        </p>
-      )}
+      {skills.isPending && <p>{t('common.loading')}</p>}
+      {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
+      {skills.data?.length === 0 && <p>{t('skillsPage.empty')}</p>}
       {skills.data && <AddSkillForm full={skills.data.length >= MAX_SKILLS} />}
       {active.length > 0 && (
-        <ul className={styles.list} aria-label="Skills">
+        <ul className={styles.list} aria-label={t('skillsPage.list')}>
           {active.map((skill) => (
             <li key={skill.id} className={styles.skill}>
               <span className={styles.name}>{skill.name}</span>
               <span className={styles.actions}>
                 <Button
                   variant="text"
-                  aria-label={`Rename ${skill.name}`}
+                  aria-label={t('common.renameName', { name: skill.name })}
                   onClick={() => askToRename(skill)}
                 >
-                  Rename
+                  {t('common.rename')}
                 </Button>
                 <Button
                   variant="text"
-                  aria-label={`Archive ${skill.name}`}
+                  aria-label={t('skillsPage.archiveName', { name: skill.name })}
                   disabled={setArchived.isPending}
                   onClick={() => setArchived.mutate({ skill, archived: true })}
                 >
-                  Archive
+                  {t('common.archive')}
                 </Button>
               </span>
             </li>
@@ -137,27 +138,32 @@ export function SkillsPage() {
             aria-controls={archivedId}
             onClick={() => setShowArchived((shown) => !shown)}
           >
-            Archived ({archived.length})
+            {t('common.archivedCount', { count: archived.length })}
           </Button>
-          <ul id={archivedId} className={styles.list} aria-label="Archived" hidden={!showArchived}>
+          <ul
+            id={archivedId}
+            className={styles.list}
+            aria-label={t('common.archived')}
+            hidden={!showArchived}
+          >
             {archived.map((skill) => (
               <li key={skill.id} className={styles.skill}>
                 <span className={styles.name}>{skill.name}</span>
                 <span className={styles.actions}>
                   <Button
                     variant="text"
-                    aria-label={`Rename ${skill.name}`}
+                    aria-label={t('common.renameName', { name: skill.name })}
                     onClick={() => askToRename(skill)}
                   >
-                    Rename
+                    {t('common.rename')}
                   </Button>
                   <Button
                     variant="text"
-                    aria-label={`Restore ${skill.name}`}
+                    aria-label={t('skillsPage.restoreName', { name: skill.name })}
                     disabled={setArchived.isPending}
                     onClick={() => setArchived.mutate({ skill, archived: false })}
                   >
-                    Restore
+                    {t('common.restore')}
                   </Button>
                 </span>
               </li>
@@ -171,21 +177,21 @@ export function SkillsPage() {
           if (!open) closeRename();
         }}
         // Stryker disable next-line StringLiteral: the title shows only while open, and toRename is set before it opens
-        title={toRename ? `Rename ${toRename.name}` : 'Rename'}
-        description="The new name shows wherever this skill is named."
+        title={toRename ? t('common.renameName', { name: toRename.name }) : t('common.rename')}
+        description={t('skillsPage.renameDescription')}
         actions={
           <>
             <Button variant="text" disabled={rename.isPending} onClick={closeRename}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button disabled={rename.isPending} onClick={save}>
-              Save
+              {t('common.save')}
             </Button>
           </>
         }
       >
         <TextField
-          label="Name"
+          label={t('common.name')}
           value={newName}
           onChange={(e) => {
             setNewName(e.target.value);
@@ -194,7 +200,7 @@ export function SkillsPage() {
           }}
           maxLength={MAX_SKILL_NAME}
           required
-          error={renameProblem ?? rename.error?.message}
+          error={renameProblem ?? (rename.error ? errorText(rename.error) : undefined)}
         />
       </Dialog>
     </section>

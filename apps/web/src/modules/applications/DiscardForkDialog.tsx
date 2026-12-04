@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import type { DocumentKind } from '@roundtable/contract';
 import { Alert, Button, Dialog } from '../../design-system';
 import { api } from '../../shared/api';
-import { documentKindName } from '../personas';
+import { useErrorText } from '../../shared/i18n';
+import { useDocumentNames } from '../personas';
 import { applicationDocumentsQueryKey, forkQueryKey } from './queries';
 
 /**
@@ -24,8 +26,10 @@ export function DiscardForkDialog({
   readonly onOpenChange: (open: boolean) => void;
   readonly onDiscarded: () => void | Promise<void>;
 }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
-  const name = documentKindName[kind].toLowerCase();
+  const name = useDocumentNames().kindInSentence(kind);
 
   const discard = useMutation({
     mutationFn: () => api.discardFork(applicationId, kind),
@@ -55,12 +59,12 @@ export function DiscardForkDialog({
       onOpenChange={(next) => {
         if (!next) close();
       }}
-      title={`Discard the tailored ${name}?`}
-      description={`This deletes this application's copy. Your Persona's ${name} is unchanged.`}
+      title={t('discardForkDialog.title', { document: name })}
+      description={t('discardForkDialog.description', { document: name })}
       actions={
         <>
           <Button variant="text" disabled={discard.isPending} onClick={close}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             disabled={discard.isPending}
@@ -68,12 +72,12 @@ export function DiscardForkDialog({
               if (!discard.isPending) discard.mutate();
             }}
           >
-            Discard
+            {t('common.discard')}
           </Button>
         </>
       }
     >
-      {discard.error && <Alert tone="error">{discard.error.message}</Alert>}
+      {discard.error && <Alert tone="error">{errorText(discard.error)}</Alert>}
     </Dialog>
   );
 }

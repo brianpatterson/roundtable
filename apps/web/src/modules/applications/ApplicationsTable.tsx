@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   APPLICATION_STATUSES,
   ApplicationNotFound,
@@ -9,6 +10,7 @@ import {
 import { ApiError } from '@roundtable/contract/client';
 import { Alert, Button, Dialog, Link, Select } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import styles from './ApplicationsTable.module.css';
 import { appliedLabel, formatDate, inUserTimeZone, statusLabel } from './format';
 import { applicationsQueryKey } from './queries';
@@ -27,13 +29,16 @@ async function deleteApplication(id: string) {
   }
 }
 
-const statusOptions = APPLICATION_STATUSES.map((status) => ({
-  value: status,
-  label: statusLabel(status),
-}));
-
 export function ApplicationsTable() {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
+
+  const statusOptions = APPLICATION_STATUSES.map((status) => ({
+    value: status,
+    label: statusLabel(status, t),
+  }));
+
   const applications = useQuery({ queryKey: applicationsQueryKey, queryFn: api.listApplications });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: applicationsQueryKey });
 
@@ -66,11 +71,11 @@ export function ApplicationsTable() {
     if (!remove.isPending) setConfirming(false);
   };
 
-  if (applications.isPending) return <p>Loading…</p>;
+  if (applications.isPending) return <p>{t('common.loading')}</p>;
 
-  if (applications.isError) return <Alert tone="error">{applications.error.message}</Alert>;
+  if (applications.isError) return <Alert tone="error">{errorText(applications.error)}</Alert>;
 
-  if (applications.data.length === 0) return <p>No applications yet. Add your first one above.</p>;
+  if (applications.data.length === 0) return <p>{t('applicationsTable.empty')}</p>;
 
   return (
     <>
@@ -78,11 +83,11 @@ export function ApplicationsTable() {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Company</th>
-              <th>Job title</th>
-              <th>Status</th>
-              <th>Applied</th>
-              <th>Last updated</th>
+              <th>{t('common.company')}</th>
+              <th>{t('common.jobTitle')}</th>
+              <th>{t('common.status')}</th>
+              <th>{t('common.applied')}</th>
+              <th>{t('applicationsTable.lastUpdated')}</th>
               <th />
             </tr>
           </thead>
@@ -105,18 +110,18 @@ export function ApplicationsTable() {
                 </td>
                 <td>
                   <Select
-                    label={`Status for ${a.company}`}
+                    label={t('applicationsTable.statusFor', { company: a.company })}
                     hideLabel
                     options={statusOptions}
                     value={a.status}
                     onValueChange={(status) => updateStatus.mutate({ id: a.id, status })}
                   />
                 </td>
-                <td>{appliedLabel(a.appliedAt)}</td>
+                <td>{appliedLabel(a.appliedAt, t)}</td>
                 <td>{formatDate(a.updatedAt)}</td>
                 <td>
                   <Button variant="text" onClick={() => askToDelete(a)}>
-                    Delete
+                    {t('common.delete')}
                   </Button>
                 </td>
               </tr>
@@ -129,18 +134,18 @@ export function ApplicationsTable() {
         onOpenChange={(open) => {
           if (!open) closeDialog();
         }}
-        title="Delete application?"
+        title={t('applicationsTable.deleteTitle')}
         description={
-          toDelete && (
-            <>
-              {toDelete.company} – {toDelete.jobTitle} will be deleted. You can’t undo this.
-            </>
-          )
+          toDelete &&
+          t('applicationsTable.deleteDescription', {
+            company: toDelete.company,
+            jobTitle: toDelete.jobTitle,
+          })
         }
         actions={
           <>
             <Button variant="text" disabled={remove.isPending} onClick={closeDialog}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               disabled={remove.isPending}
@@ -148,12 +153,12 @@ export function ApplicationsTable() {
                 if (toDelete) remove.mutate(toDelete.id, { onSuccess: () => setConfirming(false) });
               }}
             >
-              Delete
+              {t('common.delete')}
             </Button>
           </>
         }
       >
-        {remove.error && <Alert tone="error">{remove.error.message}</Alert>}
+        {remove.error && <Alert tone="error">{errorText(remove.error)}</Alert>}
       </Dialog>
     </>
   );

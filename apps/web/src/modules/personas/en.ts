@@ -1,4 +1,143 @@
+import type { DocumentKind } from '@roundtable/contract';
+import type { SaveStatus } from './draft';
+
 // The personas module's English catalog, the `personas` namespace (ADR-0100, ADR-0102): every word the
-// module shows, read with `useTranslation('personas')`. Conventions are in CLAUDE.md's rule 12. Empty
-// until UX rework step 3's ticket for this module moves its text here.
-export const en = {};
+// module shows, read with `useTranslation('personas')`. Conventions are in CLAUDE.md's rule 12.
+export const en = {
+  // Each kind of Document's name, as the user reads it on its own ("Resume") and mid-sentence
+  // ("the resume"). The one place the web app spells them (`documents.ts`).
+  documentKind: {
+    resume: 'Resume',
+    'cover-letter': 'Cover letter',
+  } satisfies Record<DocumentKind, string>,
+  documentKindInSentence: {
+    resume: 'resume',
+    'cover-letter': 'cover letter',
+  } satisfies Record<DocumentKind, string>,
+  // What a Draft's save status reads as (`DraftEditor.tsx`).
+  saveStatus: {
+    saving: 'Saving…',
+    saved: 'Saved',
+    failed: 'Not saved',
+  } satisfies Record<SaveStatus, string>,
+  common: {
+    loading: 'Loading…',
+    backToPersonas: 'Back to my personas',
+    backTo: 'Back to {{name}}',
+    personaElsewhere: 'The link may be wrong, or the persona may belong to another account.',
+    archived: 'Archived',
+    archivedCount: 'Archived ({{count}})',
+    archivedName: 'Archived {{name}}.',
+    restoredName: 'Restored {{name}}.',
+    rename: 'Rename',
+    renameName: 'Rename {{name}}',
+    archive: 'Archive',
+    restore: 'Restore',
+    cancel: 'Cancel',
+    save: 'Save',
+    name: 'Name',
+    enterPersonaName: 'Enter a persona name.',
+    enterSkillName: 'Enter a skill name.',
+    downloadPdf: 'Download PDF',
+    printHint: 'In the print dialog, choose “Save as PDF”.',
+    // A Document's text as it prints, read-only.
+    text: 'Text',
+  },
+  documents: {
+    versionName: '{{kind}} v{{number}}',
+    versionNameLabelled: '{{kind}} v{{number}} – {{label}}',
+    versionTitle: '{{version}} · {{persona}}',
+    versionsComparisonTitle: '{{kind}} v{{before}} → v{{after}}',
+    draftComparisonTitle: '{{kind}} v{{number}} → draft',
+    // A Fork (applications' tailored copy of a Version): its name and its Comparison's title.
+    forkName: '{{kind}}, tailored from v{{number}}',
+    forkComparisonTitle: '{{kind}} v{{number}} → tailored',
+  },
+  personasPage: {
+    title: 'Personas',
+    skillLibrary: '<library>Skill library</library>: every skill you can give a persona.',
+    empty:
+      'No personas yet. A persona is one way you present yourself for a kind of job, such as backend engineer or engineering manager. Give each the skills that kind of job needs, so you know what to practice for the applications you make as it.',
+    list: 'Personas',
+    skill_one: '{{count}} skill',
+    skill_other: '{{count}} skills',
+  },
+  addPersonaForm: {
+    label: 'Add a persona',
+    name: 'Persona name',
+    full_one: "You've reached the limit: at most {{count}} persona, archived ones included.",
+    full_other: "You've reached the limit: at most {{count}} personas, archived ones included.",
+    add: 'Add persona',
+  },
+  personaPage: {
+    notFound: 'Persona not found',
+    archivedNotice:
+      "This persona is archived: it can't be picked for an application. Restore it to use it.",
+    renamedTo: 'Renamed to {{name}}.',
+    renameDescription: 'The new name shows wherever this persona is named.',
+    documents: 'Documents',
+    skills: 'Skills',
+    noSkills:
+      'Your skill library has no skills to pick from yet. <library>Add skills on the Skills page</library>',
+    full_one: 'This persona has {{count}} skill, the most it can have. Untick one to pick another.',
+    full_other:
+      'This persona has {{count}} skills, the most it can have. Untick one to pick another.',
+    archivedSkill: '{{name}} (archived)',
+  },
+  skillsPage: {
+    title: 'Skills',
+    empty:
+      'No skills yet. A skill is something you practice for interviews, such as system design or telling a story about a conflict. Add the ones you work on, and your prep tasks can name them.',
+    list: 'Skills',
+    archiveName: 'Archive {{name}}',
+    restoreName: 'Restore {{name}}',
+    renameDescription: 'The new name shows wherever this skill is named.',
+  },
+  addSkillForm: {
+    label: 'Add a skill',
+    name: 'Skill name',
+    full_one: 'Your library is full: it holds at most {{count}} skill, archived ones included.',
+    full_other: 'Your library is full: it holds at most {{count}} skills, archived ones included.',
+    add: 'Add skill',
+  },
+  documentPage: {
+    notFound: 'Document not found',
+    heading: '{{kind}} · {{persona}}',
+    versions: 'Versions',
+    label: 'Label (optional)',
+    saveVersion: 'Save version',
+    noVersions: 'No versions yet.',
+    alreadySaved: 'v{{number}} is already this text',
+    savedAs: 'Saved as v{{number}}',
+    historyEntry: 'v{{number}} · {{date}}',
+    historyEntryLabelled: 'v{{number}} · {{label}} · {{date}}',
+    compareWith: 'Compare with v{{number}}',
+  },
+  draftEditor: {
+    changedElsewhere:
+      "This {{name}} changed in another tab or device, so it isn't saved here. Reload to see the latest: your edit here will be discarded.",
+    reload: 'Reload',
+    preview: 'Preview',
+    // `wide` shows beside the editor, `narrow` below it on a phone.
+    placeholder:
+      'Nothing here yet. Write in Markdown <wide>on the left</wide><narrow>above</narrow>.',
+  },
+  versionPage: {
+    notFound: 'Version not found',
+    elsewhere: 'The link may be wrong, or the version may belong to another account.',
+    saved: 'Saved {{date}}',
+    copyToDraft: 'Copy to draft',
+    copyTitle: 'Copy v{{number}} to the draft?',
+    copyDescription: "This replaces the current draft of the {{name}} with this version's text.",
+    currentDraft: 'Current draft',
+    compareWith: 'Compare with…',
+    compare: 'Compare',
+  },
+  comparisonPage: {
+    compared: 'Compared',
+    draft: 'Draft',
+    removed: 'Removed:',
+    added: 'Added:',
+    noDifferences: 'No differences',
+  },
+};

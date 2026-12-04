@@ -1,15 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { MAX_DOCUMENT_TEXT } from '@roundtable/contract';
 import { Alert, Button, MarkdownDocument, TextArea } from '../../design-system';
+import { useErrorText } from '../../shared/i18n';
 import styles from './DocumentPage.module.css';
-import type { Draft, DraftState, SaveStatus } from './draft';
-
-const statusText: Record<SaveStatus, string> = {
-  saving: 'Saving…',
-  saved: 'Saved',
-  failed: 'Not saved',
-};
+import type { Draft, DraftState } from './draft';
 
 /** Download PDF and its hint, then the page's own `actions`: a Document's toolbar. */
 function Toolbar({
@@ -19,12 +15,14 @@ function Toolbar({
   readonly actions?: ReactNode;
   readonly children?: ReactNode;
 }) {
+  const { t } = useTranslation('personas');
+
   return (
     <div className={styles.toolbar}>
       <Button variant="outlined" onClick={() => window.print()}>
-        Download PDF
+        {t('common.downloadPdf')}
       </Button>
-      <p className={styles.hint}>In the print dialog, choose “Save as PDF”.</p>
+      <p className={styles.hint}>{t('common.printHint')}</p>
       {actions}
       {children}
     </div>
@@ -43,14 +41,19 @@ export function DraftEditor({
   draft,
   state,
   name,
+  nameInSentence,
   actions,
 }: {
   readonly draft: Draft;
   readonly state: DraftState;
-  /** The editor's label ("Resume"), and what the alert calls the text, lowercased. */
+  /** The editor's label ("Resume"). */
   readonly name: string;
+  /** What the alert calls the text mid-sentence ("This resume changed…"). */
+  readonly nameInSentence: string;
   readonly actions?: ReactNode;
 }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const { text, status, changedElsewhere, locked } = state;
 
@@ -93,22 +96,21 @@ export function DraftEditor({
     <>
       {changedElsewhere && (
         <Alert tone="error">
-          This {name.toLowerCase()} changed in another tab or device, so it isn't saved here. Reload
-          to see the latest: your edit here will be discarded.{' '}
+          {t('draftEditor.changedElsewhere', { name: nameInSentence })}{' '}
           <Button
             variant="outlined"
             onClick={() => {
               if (!reload.isPending) reload.mutate();
             }}
           >
-            Reload
+            {t('draftEditor.reload')}
           </Button>
         </Alert>
       )}
-      {locked && <Alert tone="error">{locked.message}</Alert>}
+      {locked && <Alert tone="error">{errorText(locked)}</Alert>}
       <Toolbar actions={actions}>
         <p role="status" className={styles.status}>
-          {status && statusText[status]}
+          {status && t(`saveStatus.${status}`)}
         </p>
       </Toolbar>
       <div className={styles.columns}>
@@ -120,11 +122,17 @@ export function DraftEditor({
           maxLength={MAX_DOCUMENT_TEXT}
           rows={20}
         />
-        <section aria-label="Preview" className={styles.preview}>
+        <section aria-label={t('draftEditor.preview')} className={styles.preview}>
           {text === '' ? (
             <p className={styles.placeholder}>
-              Nothing here yet. Write in Markdown <span className={styles.wide}>on the left</span>
-              <span className={styles.narrow}>above</span>.
+              <Trans
+                t={t}
+                i18nKey="draftEditor.placeholder"
+                components={{
+                  wide: <span className={styles.wide} />,
+                  narrow: <span className={styles.narrow} />,
+                }}
+              />
             </p>
           ) : (
             <MarkdownDocument text={text} />
@@ -146,10 +154,12 @@ export function ReadOnlyDocument({
   readonly text: string;
   readonly actions?: ReactNode;
 }) {
+  const { t } = useTranslation('personas');
+
   return (
     <>
       <Toolbar actions={actions} />
-      <section aria-label="Text" className={styles.preview}>
+      <section aria-label={t('common.text')} className={styles.preview}>
         <MarkdownDocument text={text} />
       </section>
     </>

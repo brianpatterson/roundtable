@@ -1,8 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { MAX_SKILL_NAME, MAX_SKILLS } from '@roundtable/contract';
 import { Button, TextField } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import styles from './SkillsPage.module.css';
 import { skillsQueryKey } from './queries';
 
@@ -10,8 +13,8 @@ import { skillsQueryKey } from './queries';
  * Why a Skill name can't be sent, in plain words: one of only spaces trims to nothing, which the
  * contract's `SkillName` refuses with a generic message. The field's `maxLength` covers the length.
  */
-export function skillNameProblem(value: string) {
-  return value.trim() === '' ? 'Enter a skill name.' : undefined;
+export function skillNameProblem(value: string, t: TFunction<'personas'>) {
+  return value.trim() === '' ? t('common.enterSkillName') : undefined;
 }
 
 /**
@@ -19,6 +22,8 @@ export function skillNameProblem(value: string) {
  * the reason under it. A full library (`MAX_SKILLS`, archived ones included) disables the form.
  */
 export function AddSkillForm({ full }: { readonly full: boolean }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string>();
@@ -34,7 +39,7 @@ export function AddSkillForm({ full }: { readonly full: boolean }) {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const why = skillNameProblem(name);
+    const why = skillNameProblem(name, t);
 
     setProblem(why);
 
@@ -43,14 +48,10 @@ export function AddSkillForm({ full }: { readonly full: boolean }) {
   }
 
   return (
-    <form className={styles.add} aria-label="Add a skill" onSubmit={onSubmit}>
+    <form className={styles.add} aria-label={t('addSkillForm.label')} onSubmit={onSubmit}>
       <TextField
-        label="Skill name"
-        description={
-          full
-            ? `Your library is full: it holds at most ${MAX_SKILLS} skills, archived ones included.`
-            : undefined
-        }
+        label={t('addSkillForm.name')}
+        description={full ? t('addSkillForm.full', { count: MAX_SKILLS }) : undefined}
         value={name}
         onChange={(e) => {
           setName(e.target.value);
@@ -60,10 +61,10 @@ export function AddSkillForm({ full }: { readonly full: boolean }) {
         maxLength={MAX_SKILL_NAME}
         required
         disabled={full}
-        error={problem ?? create.error?.message}
+        error={problem ?? (create.error ? errorText(create.error) : undefined)}
       />
       <Button type="submit" disabled={full || create.isPending}>
-        Add skill
+        {t('addSkillForm.add')}
       </Button>
     </form>
   );

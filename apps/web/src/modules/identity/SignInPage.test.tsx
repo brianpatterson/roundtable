@@ -334,7 +334,62 @@ describe('SignInPage: submitting', () => {
   });
 });
 
+describe("SignInPage: Better Auth's errors", () => {
+  const signInFailing = async (
+    status: number,
+    body: { readonly code?: string; readonly message: string },
+  ) => {
+    answers = [() => Promise.resolve(Response.json(body, { status }))];
+    await renderPage();
+
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com');
+    await userEvent.type(screen.getByLabelText('Password'), 'correct horse');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    return (await screen.findByRole('alert')).textContent;
+  };
+
+  it("shows a known code's words from the catalog, not the server's message", async () => {
+    expect(
+      await signInFailing(401, {
+        code: 'INVALID_EMAIL_OR_PASSWORD',
+        message: 'Wrong credentials from the server',
+      }),
+    ).toBe('Invalid email or password');
+  });
+
+  it('says there were too many requests on a 429 with no code', async () => {
+    expect(await signInFailing(429, { message: 'Slow down' })).toBe(
+      'Too many requests. Please try again later.',
+    );
+  });
+
+  it("shows the generic error for a code it doesn't know, whatever the server's message", async () => {
+    expect(
+      await signInFailing(500, { code: 'FAILED_TO_CREATE_USER', message: 'Failed to create user' }),
+    ).toBe('Something went wrong. Please try again.');
+  });
+});
+
 describe('SignInPage: a failed redirect', () => {
+  it('explains an email that already has an account', async () => {
+    window.history.replaceState(null, '', '/?error=account_not_linked');
+    await renderPage();
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      "That email already has an account here. Sign in with your email and password instead (confirm your email first if you haven't).",
+    );
+  });
+
+  it('says sign-in did not complete for any other error', async () => {
+    window.history.replaceState(null, '', '/?error=anything');
+    await renderPage();
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      "Sign-in didn't complete. Please try again.",
+    );
+  });
+
   it('explains a bad confirmation link and drops it from the address bar', async () => {
     window.history.replaceState(null, '', '/?error=INVALID_TOKEN');
     await renderPage();

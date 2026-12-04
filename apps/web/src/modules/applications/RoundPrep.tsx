@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   MAX_PREP_NOTES,
   MAX_PREP_TASKS,
@@ -12,6 +13,7 @@ import {
 import { Alert, Button, Dialog, Link, Select, TextArea, TextField } from '../../design-system';
 import { usePersonas, useSkills } from '../personas';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { NO_SKILL, skillGroups, skillIdOf, titleProblem, useRefreshPrep } from './prep';
 import { PrepTaskItem } from './PrepTaskItem';
 import styles from './Rounds.module.css';
@@ -29,21 +31,29 @@ interface RoundPrepProps {
  * Persona is found in `usePersonas()` by id, so a Skill ticked on its page shows here at once.
  */
 export function RoundPrep({ round, name, personaId }: RoundPrepProps) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const skills = useSkills();
   const personas = usePersonas();
   const persona = personas.data?.find((p) => p.id === personaId);
   const refresh = useRefreshPrep(round.applicationId);
   const progress = prepProgress(round);
-  const progressLabel = progress && `${progress.done} of ${progress.total} done`;
+
+  const progressLabel =
+    progress && t('roundPrep.progress', { done: progress.done, total: progress.total });
 
   // Named with the Round too, so each Round's Prep section has a name of its own.
   return (
     <section
       className={styles.prep}
-      aria-label={`${name} prep${progressLabel ? `, ${progressLabel}` : ''}`}
+      aria-label={
+        progressLabel
+          ? t('roundPrep.sectionWithProgress', { name, progress: progressLabel })
+          : t('roundPrep.section', { name })
+      }
     >
       <h4 className={styles.prepHeading}>
-        Prep
+        {t('roundPrep.heading')}
         {progressLabel && (
           <>
             {' '}
@@ -53,7 +63,7 @@ export function RoundPrep({ round, name, personaId }: RoundPrepProps) {
       </h4>
       <PrepNotes round={round} name={name} refresh={refresh} />
       {round.prepTasks.length > 0 && (
-        <ul className={styles.tasks} aria-label="Prep tasks">
+        <ul className={styles.tasks} aria-label={t('roundPrep.tasks')}>
           {round.prepTasks.map((task) => (
             <PrepTaskItem
               key={task.id}
@@ -65,7 +75,7 @@ export function RoundPrep({ round, name, personaId }: RoundPrepProps) {
           ))}
         </ul>
       )}
-      {skills.isError && <Alert tone="error">{skills.error.message}</Alert>}
+      {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
       <AddPrepTask
         round={round}
         name={name}
@@ -91,6 +101,8 @@ interface AddPrepTaskProps extends PartProps {
 
 /** The Round's Prep notes, with their line breaks, and a dialog to write or clear them. */
 function PrepNotes({ round, name, refresh }: PartProps) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const [open, setOpen] = useState(false);
   // Stryker disable next-line StringLiteral: the field shows only in the dialog, and opening it sets the notes first
   const [notes, setNotes] = useState('');
@@ -118,13 +130,15 @@ function PrepNotes({ round, name, refresh }: PartProps) {
   return (
     <div className={styles.rating}>
       <div className={styles.ratingLine}>
-        {!written && <span>No notes yet</span>}
+        {!written && <span>{t('roundPrep.noNotes')}</span>}
         <Button
           variant="text"
-          aria-label={`${written ? 'Edit' : 'Add'} notes for ${name}`}
+          aria-label={
+            written ? t('roundPrep.editNotesFor', { name }) : t('roundPrep.addNotesFor', { name })
+          }
           onClick={openDialog}
         >
-          {written ? 'Edit notes' : 'Add notes'}
+          {written ? t('roundPrep.editNotes') : t('roundPrep.addNotes')}
         </Button>
       </div>
       {written && <p className={styles.note}>{round.prepNotes}</p>}
@@ -133,35 +147,35 @@ function PrepNotes({ round, name, refresh }: PartProps) {
         onOpenChange={(next) => {
           if (!next) close();
         }}
-        title={`Prep notes for ${name}`}
-        description="What to prepare, research or remember. Clear them to remove them."
+        title={t('roundPrep.notesTitle', { name })}
+        description={t('roundPrep.notesDescription')}
         actions={
           <>
             <Button variant="text" disabled={save.isPending} onClick={close}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               disabled={save.isPending || tooLong}
               onClick={() => save.mutate(notes, { onSuccess: () => setOpen(false) })}
             >
-              Save
+              {t('common.save')}
             </Button>
           </>
         }
       >
         <TextArea
-          label="Prep notes"
-          description={`Up to ${MAX_PREP_NOTES} characters.`}
+          label={t('roundPrep.notes')}
+          description={t('roundPrep.notesLimit', { max: MAX_PREP_NOTES })}
           rows={8}
           value={notes}
           error={
             tooLong
-              ? `The notes are ${notes.length} characters; they can be at most ${MAX_PREP_NOTES}.`
+              ? t('roundPrep.notesTooLong', { count: notes.length, max: MAX_PREP_NOTES })
               : null
           }
           onChange={(e) => setNotes(e.target.value)}
         />
-        {save.error && <Alert tone="error">{save.error.message}</Alert>}
+        {save.error && <Alert tone="error">{errorText(save.error)}</Alert>}
       </Dialog>
     </div>
   );
@@ -172,6 +186,8 @@ function PrepNotes({ round, name, refresh }: PartProps) {
  * at `MAX_PREP_TASKS` the form is disabled and says why.
  */
 function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const [title, setTitle] = useState('');
   const [choice, setChoice] = useState(NO_SKILL);
   const [problem, setProblem] = useState<string>();
@@ -191,11 +207,11 @@ function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps
   return (
     <form
       className={styles.addTask}
-      aria-label={`Add a prep task to ${name}`}
+      aria-label={t('roundPrep.addTaskTo', { name })}
       onSubmit={(e) => {
         e.preventDefault();
 
-        const why = titleProblem(title);
+        const why = titleProblem(title, t);
 
         setProblem(why);
 
@@ -204,10 +220,10 @@ function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps
     >
       <div className={styles.add}>
         <TextField
-          label="Task"
+          label={t('roundPrep.task')}
           value={title}
           disabled={full}
-          error={problem ?? add.error?.message}
+          error={problem ?? (add.error ? errorText(add.error) : undefined)}
           onChange={(e) => {
             setProblem(undefined);
             add.reset();
@@ -215,25 +231,22 @@ function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps
           }}
         />
         <Select
-          label="Skill"
+          label={t('common.skill')}
           // Stryker disable next-line ArrayDeclaration: skillGroups lists only Skill objects that aren't archived, so a string in the fallback is never listed
-          groups={skillGroups(skills ?? [], persona)}
+          groups={skillGroups(skills ?? [], persona, null, t)}
           value={choice}
           disabled={full}
           onValueChange={setChoice}
         />
         <Button type="submit" variant="text" disabled={full || add.isPending}>
-          Add task
+          {t('roundPrep.addTask')}
         </Button>
       </div>
       {full ? (
-        <p className={styles.hint}>
-          This round has {MAX_PREP_TASKS} prep tasks, the most it can have. Delete one to add
-          another.
-        </p>
+        <p className={styles.hint}>{t('roundPrep.full', { max: MAX_PREP_TASKS })}</p>
       ) : (
         <p className={styles.hint}>
-          Skills come from your skill library: <Link to="/skills">manage your skills</Link>.
+          <Trans t={t} i18nKey="roundPrep.library" components={{ skills: <Link to="/skills" /> }} />
         </p>
       )}
     </form>

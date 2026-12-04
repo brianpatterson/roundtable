@@ -549,6 +549,20 @@ describe('ApplicationPage: will send', () => {
     );
   });
 
+  it('shows a Persona’s name as written, even when it looks like markup', async () => {
+    const persona = fake.seedPersona({ name: 'A <i>b</i> <draft>c</draft>' });
+
+    fake.seedDocument(persona.id, 'resume', 'Draft');
+    fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null, personaId: persona.id });
+    renderPage(ACME_ID);
+
+    const link = await within(await willSend()).findByRole('link', {
+      name: "A <i>b</i> <draft>c</draft>'s current draft",
+    });
+
+    expect(link.getAttribute('href')).toBe(`/personas/${persona.id}/documents/resume`);
+  });
+
   it('asks for a Persona when the Application has none', async () => {
     fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null });
     renderPage(ACME_ID);

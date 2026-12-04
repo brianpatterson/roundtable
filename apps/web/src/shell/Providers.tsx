@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { SnackbarProvider, ThemeProvider, createSnackbars, type Snackbars } from '../design-system';
 import { sessionEnded } from '../modules/identity';
 import { isUnauthorized } from '../shared/api-errors';
+import { errorText } from '../shared/i18n';
 import './i18n';
 
 // What a module can say about its mutation, checked wherever `useMutation` takes `meta`.
@@ -24,8 +26,8 @@ const reportUnauthorized = (error: Error) => {
 /**
  * The server-state cache. Every query and mutation that fails with Unauthorized goes to identity's
  * `sessionEnded`, which returns the user to sign-in (session expiry, see docs/architecture.md).
- * A mutation that opts in with `meta: { errorSnackbar: true }` shows any other error's message in
- * `snackbars`: an ended session is never the module's to report.
+ * A mutation that opts in with `meta: { errorSnackbar: true }` shows any other error's text from the
+ * `errors` catalog (`errorText`) in `snackbars`: an ended session is never the module's to report.
  */
 export function createQueryClient(snackbars: Snackbars) {
   return new QueryClient({
@@ -33,7 +35,10 @@ export function createQueryClient(snackbars: Snackbars) {
     mutationCache: new MutationCache({
       onError: (error, _variables, _context, mutation) => {
         if (isUnauthorized(error)) sessionEnded();
-        else if (mutation.meta?.errorSnackbar) snackbars.show(error.message);
+        // Shown outside render, so `t` is fetched when it's shown, in the language of the moment.
+        else if (mutation.meta?.errorSnackbar) {
+          snackbars.show(errorText(error, i18next.getFixedT(null, 'errors')));
+        }
       },
     }),
     defaultOptions: {

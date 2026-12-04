@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   MAX_VERSION_LABEL,
   isDocumentKind,
@@ -11,9 +12,10 @@ import {
 } from '@roundtable/contract';
 import { Alert, Button, Link, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
-import { documentKindName } from './documents';
+import { useDocumentNames } from './documents';
 import { DraftEditor } from './DraftEditor';
 import { isPersonaNotFound, isUnauthorized } from './errors';
 import { useDocument, usePersonas, useVersions, versionsQueryKey } from './queries';
@@ -32,6 +34,8 @@ export function DocumentPage({
   readonly personaId: string;
   readonly kind: string;
 }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const known = isDocumentKind(kind);
   const personas = usePersonas();
   const persona = personas.data?.find((p) => p.id === personaId);
@@ -54,11 +58,11 @@ export function DocumentPage({
   ) {
     return (
       <section className={styles.page}>
-        <h2>Document not found</h2>
-        <p>The link may be wrong, or the persona may belong to another account.</p>
+        <h2>{t('documentPage.notFound')}</h2>
+        <p>{t('common.personaElsewhere')}</p>
         <p>
           <Link to="/personas" activeOptions={{ exact: true }}>
-            Back to my personas
+            {t('common.backToPersonas')}
           </Link>
         </p>
       </section>
@@ -70,13 +74,15 @@ export function DocumentPage({
   if (error) {
     return (
       <section className={styles.page}>
-        <Alert tone="error">{error.message}</Alert>
+        <Alert tone="error">{errorText(error)}</Alert>
       </section>
     );
   }
 
   // Only before the editor opens: once it has, the saves are its own.
-  if (!persona || !draft.data || (opened !== editorKey && saving)) return <p>Loading…</p>;
+  if (!persona || !draft.data || (opened !== editorKey && saving)) {
+    return <p>{t('common.loading')}</p>;
+  }
 
   if (opened !== editorKey) setOpened(editorKey);
 
@@ -93,14 +99,18 @@ function DocumentEditor({
   readonly kind: DocumentKind;
   readonly initial: Document;
 }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const showSnackbar = useSnackbar();
   const headingId = useId();
-  const name = documentKindName[kind];
+  const names = useDocumentNames();
+  const name = names.kind(kind);
+  const nameInSentence = names.kindInSentence(kind);
 
   // Every save is the Draft's (`draft.ts`); the editor shows its state and tells it what changed.
   const { draft, state } = useDraft(initial, {
     onSaveFailed: (error) => {
-      if (!isUnauthorized(error)) showSnackbar(error.message);
+      if (!isUnauthorized(error)) showSnackbar(errorText(error));
     },
   });
 
@@ -108,13 +118,13 @@ function DocumentEditor({
     <section className={styles.page} aria-labelledby={headingId}>
       <p>
         <Link to="/personas/$personaId" params={{ personaId: persona.id }}>
-          Back to {persona.name}
+          {t('common.backTo', { name: persona.name })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {name} · {persona.name}
+        {t('documentPage.heading', { kind: name, persona: persona.name })}
       </h2>
-      <DraftEditor draft={draft} state={state} name={name} />
+      <DraftEditor draft={draft} state={state} name={name} nameInSentence={nameInSentence} />
       <DocumentVersions
         persona={persona}
         kind={kind}
@@ -141,6 +151,8 @@ function DocumentVersions({
   readonly empty: boolean;
   readonly saveNow: () => Promise<boolean>;
 }) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
   const navigate = useNavigate();
@@ -176,10 +188,10 @@ function DocumentVersions({
       await queryClient.invalidateQueries({ queryKey });
 
       if (existing) {
-        showSnackbar(`v${version.number} is already this text`, 'status');
+        showSnackbar(t('documentPage.alreadySaved', { number: version.number }), 'status');
       } else {
         setLabel('');
-        showSnackbar(`Saved as v${version.number}`, 'status');
+        showSnackbar(t('documentPage.savedAs', { number: version.number }), 'status');
       }
     },
     meta: { errorSnackbar: true },
@@ -204,7 +216,7 @@ function DocumentVersions({
   return (
     <section className={styles.versions} aria-labelledby={headingId}>
       <h3 id={headingId} className={styles.subheading}>
-        Versions
+        {t('documentPage.versions')}
       </h3>
       <form
         className={styles.saveVersion}
@@ -215,30 +227,37 @@ function DocumentVersions({
         }}
       >
         <TextField
-          label="Label (optional)"
+          label={t('documentPage.label')}
           value={label}
           onChange={(event) => setLabel(event.target.value)}
           maxLength={MAX_VERSION_LABEL}
         />
         <Button type="submit" variant="outlined" disabled={empty}>
-          Save version
+          {t('documentPage.saveVersion')}
         </Button>
       </form>
       {versions.isPending ? (
-        <p>Loading…</p>
+        <p>{t('common.loading')}</p>
       ) : versions.isError ? (
-        <Alert tone="error">{versions.error.message}</Alert>
+        <Alert tone="error">{errorText(versions.error)}</Alert>
       ) : versions.data.length === 0 ? (
-        <p>No versions yet.</p>
+        <p>{t('documentPage.noVersions')}</p>
       ) : (
         <>
           <ul className={styles.history} aria-labelledby={headingId}>
             {versions.data.map((version) => (
               <li key={version.id}>
                 <Link to="/versions/$versionId" params={{ versionId: version.id }}>
-                  {[`v${version.number}`, version.label, version.createdAt.toLocaleDateString()]
-                    .filter((part) => part !== null)
-                    .join(' · ')}
+                  {version.label === null
+                    ? t('documentPage.historyEntry', {
+                        number: version.number,
+                        date: version.createdAt.toLocaleDateString(),
+                      })
+                    : t('documentPage.historyEntryLabelled', {
+                        number: version.number,
+                        label: version.label,
+                        date: version.createdAt.toLocaleDateString(),
+                      })}
                 </Link>
               </li>
             ))}
@@ -251,7 +270,7 @@ function DocumentVersions({
                   if (!compare.isPending) compare.mutate(latest);
                 }}
               >
-                Compare with v{latest.number}
+                {t('documentPage.compareWith', { number: latest.number })}
               </Button>
             </p>
           )}

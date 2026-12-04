@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { forkComparisonTitle, forkName } from './documents';
 import { ForkComparisonPage, ForkPage } from './index';
 import { forkQueryKey } from './queries';
 
@@ -474,15 +473,5 @@ describe('ForkComparisonPage', () => {
       await screen.findByRole('heading', { name: 'Tailored document not found' }),
     ).toBeDefined();
     expect(linkTo('Back to the application')).toBe(`/applications/${application.id}`);
-  });
-});
-
-describe('Fork names', () => {
-  it('name the Document and the Version it was tailored from', () => {
-    expect(forkName({ kind: 'resume', versionNumber: 3 })).toBe('Resume, tailored from v3');
-    expect(forkName({ kind: 'cover-letter', versionNumber: 1 })).toBe(
-      'Cover letter, tailored from v1',
-    );
-    expect(forkComparisonTitle({ kind: 'resume', versionNumber: 3 })).toBe('Resume v3 → tailored');
   });
 });

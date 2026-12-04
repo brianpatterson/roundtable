@@ -1,13 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { Application, ApplicationDocument, DocumentKind } from '@roundtable/contract';
 import { Alert, Button, Link } from '../../design-system';
 import { api } from '../../shared/api';
+import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
-import { documentKindName, usePersonas, versionName, versionTitle } from '../personas';
+import { useDocumentNames, usePersonas } from '../personas';
 import styles from './ApplicationPage.module.css';
 import { DiscardForkDialog } from './DiscardForkDialog';
-import { forkName } from './documents';
 import { applicationDocumentsQueryKey, forkQueryKey, useApplicationDocuments } from './queries';
 
 type ForkDocument = Extract<ApplicationDocument, { source: 'fork' }>;
@@ -23,6 +24,8 @@ type DraftDocument = Extract<ApplicationDocument, { source: 'draft' }>;
  * from the Application's own fields.
  */
 export function ApplicationDocuments({ application }: { readonly application: Application }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const headingId = useId();
   const documents = useApplicationDocuments(application.id);
   const saved = application.status === 'saved';
@@ -33,12 +36,14 @@ export function ApplicationDocuments({ application }: { readonly application: Ap
 
   return (
     <section className={styles.sent} aria-labelledby={headingId}>
-      <h3 id={headingId}>{saved ? 'Will send' : 'Sent documents'}</h3>
+      <h3 id={headingId}>
+        {saved ? t('applicationDocuments.willSend') : t('applicationDocuments.sentDocuments')}
+      </h3>
       {documents.isPending || behind ? (
-        <p>Loading…</p>
+        <p>{t('common.loading')}</p>
       ) : documents.isError ? (
         <Alert tone="error">
-          Couldn't load this application's documents. {documents.error.message}
+          {t('applicationDocuments.loadFailed', { error: errorText(documents.error) })}
         </Alert>
       ) : saved ? (
         <WillSend application={application} documents={documents.data} />
@@ -67,9 +72,10 @@ function WillSend({
   readonly application: Application;
   readonly documents: readonly ApplicationDocument[];
 }) {
+  const { t } = useTranslation('applications');
   const personaId = application.personaId;
 
-  if (personaId === null) return <p>Pick a Persona to send documents.</p>;
+  if (personaId === null) return <p>{t('applicationDocuments.pickPersona')}</p>;
 
   return (
     <ul className={styles.documents}>
@@ -91,6 +97,9 @@ function WillSendLine({
   readonly personaId: string;
   readonly document: ApplicationDocument;
 }) {
+  const { t } = useTranslation('applications');
+  const names = useDocumentNames();
+
   // A sent Application's Version can't be a saved one's: the list is a step behind its status.
   if (document.source === 'version') return null;
 
@@ -102,13 +111,13 @@ function WillSendLine({
     return <DraftLine applicationId={applicationId} document={document} />;
   }
 
-  const name = documentKindName[document.kind].toLowerCase();
+  const name = names.kindInSentence(document.kind);
 
   return (
     <>
-      No {name} written.{' '}
+      {t('applicationDocuments.notWritten', { document: name })}{' '}
       <Link to="/personas/$personaId/documents/$kind" params={{ personaId, kind: document.kind }}>
-        Write the {name}
+        {t('applicationDocuments.write', { document: name })}
       </Link>
     </>
   );
@@ -122,18 +131,19 @@ function ForkLine({
   readonly applicationId: string;
   readonly document: ForkDocument;
 }) {
+  const { t } = useTranslation('applications');
   const [discarding, setDiscarding] = useState(false);
-  const name = documentKindName[document.kind].toLowerCase();
+  const name = useDocumentNames().kindInSentence(document.kind);
 
   return (
     <>
       <ForkLink applicationId={applicationId} document={document} />
       <Button
         variant="text"
-        aria-label={`Discard tailored ${name}`}
+        aria-label={t('applicationDocuments.discardTailored', { document: name })}
         onClick={() => setDiscarding(true)}
       >
-        Discard
+        {t('common.discard')}
       </Button>
       <DiscardForkDialog
         applicationId={applicationId}
@@ -157,10 +167,14 @@ function DraftLine({
   readonly applicationId: string;
   readonly document: DraftDocument;
 }) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const personas = usePersonas();
-  const kindName = documentKindName[document.kind];
+  const names = useDocumentNames();
+  const kindName = names.kind(document.kind);
+  const kindNameInSentence = names.kindInSentence(document.kind);
 
   const tailor = useMutation({
     mutationFn: () => api.tailorFork(applicationId, document.kind),
@@ -181,36 +195,44 @@ function DraftLine({
   });
 
   // Waits for the Personas, so the link's name doesn't change once they arrive.
-  if (personas.isPending) return 'Loading…';
+  if (personas.isPending) return t('common.loading');
 
   const persona = personas.data?.find((p) => p.id === document.personaId);
-  const owner = persona ? `${persona.name}'s` : "the Persona's";
 
-  const sentAs = document.unchanged
-    ? `sent as v${document.versionNumber}, unchanged`
-    : `sent as v${document.versionNumber}`;
+  const line = persona
+    ? document.unchanged
+      ? 'applicationDocuments.draftUnchanged'
+      : 'applicationDocuments.draft'
+    : document.unchanged
+      ? 'applicationDocuments.draftOfUnknownUnchanged'
+      : 'applicationDocuments.draftOfUnknown';
 
   return (
     <>
-      {kindName}:{' '}
-      <Link
-        to="/personas/$personaId/documents/$kind"
-        params={{ personaId: document.personaId, kind: document.kind }}
-      >
-        {owner} current draft
-      </Link>
-      , {sentAs}
+      <Trans
+        t={t}
+        i18nKey={line}
+        values={{ kind: kindName, persona: persona?.name, number: document.versionNumber }}
+        components={{
+          draft: (
+            <Link
+              to="/personas/$personaId/documents/$kind"
+              params={{ personaId: document.personaId, kind: document.kind }}
+            />
+          ),
+        }}
+      />
       <Button
         variant="text"
-        aria-label={`Tailor ${kindName.toLowerCase()}`}
+        aria-label={t('applicationDocuments.tailorDocument', { document: kindNameInSentence })}
         disabled={tailor.isPending}
         onClick={() => {
           if (!tailor.isPending) tailor.mutate();
         }}
       >
-        Tailor
+        {t('applicationDocuments.tailor')}
       </Button>
-      {tailor.error && <Alert tone="error">{tailor.error.message}</Alert>}
+      {tailor.error && <Alert tone="error">{errorText(tailor.error)}</Alert>}
     </>
   );
 }
@@ -223,6 +245,8 @@ function Sent({
   readonly applicationId: string;
   readonly documents: readonly ApplicationDocument[];
 }) {
+  const { t } = useTranslation('applications');
+
   const lines = documents.flatMap((document): { kind: DocumentKind; line: ReactNode }[] => {
     if (document.source === 'version') {
       return [{ kind: document.kind, line: <SentVersion document={document} /> }];
@@ -240,7 +264,7 @@ function Sent({
     return [];
   });
 
-  if (lines.length === 0) return <p>No documents were recorded when this was sent.</p>;
+  if (lines.length === 0) return <p>{t('applicationDocuments.noneRecorded')}</p>;
 
   return (
     <ul className={styles.documents}>
@@ -259,12 +283,14 @@ function ForkLink({
   readonly applicationId: string;
   readonly document: ForkDocument;
 }) {
+  const names = useDocumentNames();
+
   return (
     <Link
       to="/applications/$applicationId/documents/$kind"
       params={{ applicationId, kind: document.kind }}
     >
-      {forkName({ kind: document.kind, versionNumber: document.fork.versionNumber })}
+      {names.fork({ kind: document.kind, versionNumber: document.fork.versionNumber })}
     </Link>
   );
 }
@@ -274,17 +300,19 @@ function ForkLink({
  * fail to load, it's still worth linking to: by its own name.
  */
 function SentVersion({ document }: { readonly document: VersionDocument }) {
+  const { t } = useTranslation('applications');
   const personas = usePersonas();
+  const names = useDocumentNames();
   const { version } = document;
 
   // Waits for the Personas too, so the link's name doesn't change once they arrive.
-  if (personas.isPending) return 'Loading…';
+  if (personas.isPending) return t('common.loading');
 
   const persona = personas.data?.find((p) => p.id === version.personaId);
 
   return (
     <Link to="/versions/$versionId" params={{ versionId: version.id }}>
-      {persona ? versionTitle(version, persona) : versionName(version)}
+      {persona ? names.versionTitle(version, persona) : names.version(version)}
     </Link>
   );
 }

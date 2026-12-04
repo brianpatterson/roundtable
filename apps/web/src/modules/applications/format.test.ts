@@ -1,5 +1,26 @@
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { agendaTime, byDay, dayHeading, timeLeft } from './format';
+import {
+  agendaTime as agendaTimeIn,
+  byDay,
+  dayHeading as dayHeadingIn,
+  roundNames,
+  scheduleLabel,
+  timeLeft as timeLeftIn,
+} from './format';
+
+// The English catalog's words, as the user reads them.
+const t = i18next.getFixedT(null, 'applications');
+
+type Scheduled = Parameters<typeof timeLeftIn>[0];
+
+const timeLeft = (round: Scheduled, now: Date, timeZone: string) =>
+  timeLeftIn(round, now, timeZone, t);
+
+const dayHeading = (day: string | null, now: Date, timeZone: string) =>
+  dayHeadingIn(day, now, timeZone, t);
+
+const agendaTime = (round: Scheduled) => agendaTimeIn(round, t);
 
 // The Agenda's rules (ADR-0070), at a fixed moment in a fixed zone. Tokyo is UTC+9 all year, so
 // its days differ from UTC's: 23:30 on Dec 1 in Tokyo is still Dec 1 at 14:30 UTC.
@@ -91,6 +112,52 @@ describe('agendaTime', () => {
     );
     expect(agendaTime(takeHome('2026-12-01'))).toBe('Due');
     expect(agendaTime(unscheduled)).toBeNull();
+  });
+});
+
+describe('scheduleLabel', () => {
+  // The same formats the code uses: the browser's locale and time zone.
+  const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const startsAt = new Date('2026-12-01T17:30:00Z');
+
+  it('shows a start without a duration as that moment', () => {
+    expect(scheduleLabel({ startsAt, durationMinutes: null, dueOn: null }, t)).toBe(
+      dateTime.format(startsAt),
+    );
+  });
+
+  it('shows a start with a duration as the range to its end', () => {
+    const endsAt = new Date('2026-12-01T18:15:00Z');
+
+    expect(scheduleLabel({ startsAt, durationMinutes: 45, dueOn: null }, t)).toBe(
+      dateTime.formatRange(startsAt, endsAt),
+    );
+  });
+
+  it('shows a due date as that calendar day, unshifted by the time zone', () => {
+    const date = new Date(2026, 11, 4).toLocaleDateString(undefined, { dateStyle: 'medium' });
+
+    expect(scheduleLabel({ startsAt: null, durationMinutes: null, dueOn: '2026-12-04' }, t)).toBe(
+      `Due ${date}`,
+    );
+  });
+
+  it('says a Round with neither is not scheduled yet', () => {
+    expect(scheduleLabel({ startsAt: null, durationMinutes: null, dueOn: null }, t)).toBe(
+      'Not scheduled yet',
+    );
+  });
+});
+
+describe('roundNames', () => {
+  it('numbers each Round within its type, in the order given', () => {
+    const rounds = [
+      { interviewType: 'coding' as const },
+      { interviewType: 'behavioral' as const },
+      { interviewType: 'coding' as const },
+    ];
+
+    expect(roundNames(rounds, t)).toEqual(['Coding 1', 'Behavioral 1', 'Coding 2']);
   });
 });
 

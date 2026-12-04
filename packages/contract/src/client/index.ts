@@ -29,7 +29,13 @@ import {
 } from '../index.js';
 import { toApiError } from './errors.js';
 
-export { ApiError } from './errors.js';
+export {
+  ApiError,
+  errorKeys,
+  type ApiErrorOptions,
+  type ErrorKey,
+  type ErrorValues,
+} from './errors.js';
 
 export interface ApiClientOptions {
   /** Where the API is. The web app passes its own origin; paths already start with /api. */

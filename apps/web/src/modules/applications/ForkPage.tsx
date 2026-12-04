@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Fork } from '@roundtable/contract';
 import { Button, Link, useSnackbar } from '../../design-system';
+import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
-import { DraftEditor, ReadOnlyDocument, documentKindName, useForkDraft } from '../personas';
+import { DraftEditor, ReadOnlyDocument, useDocumentNames, useForkDraft } from '../personas';
 import { DiscardForkDialog } from './DiscardForkDialog';
-import { forkName } from './documents';
 import { isUnauthorized } from './errors';
 import styles from './ForkPage.module.css';
 import { forkQueryKey } from './queries';
@@ -50,6 +51,9 @@ function ForkHeader({
   version,
   headingId,
 }: LoadedFork & { readonly headingId: string }) {
+  const { t } = useTranslation('applications');
+  const name = useDocumentNames().fork({ kind: fork.kind, versionNumber: version.number });
+
   return (
     <>
       <p>
@@ -58,11 +62,11 @@ function ForkHeader({
           params={{ applicationId: application.id }}
           activeOptions={{ exact: true }}
         >
-          Back to {application.company}
+          {t('common.backTo', { name: application.company })}
         </Link>
       </p>
       <h2 id={headingId} className={styles.heading}>
-        {forkName({ kind: fork.kind, versionNumber: version.number })} · {application.company}
+        {t('forkPage.heading', { fork: name, company: application.company })}
       </h2>
     </>
   );
@@ -81,6 +85,7 @@ function CompareButton({
   readonly versionNumber: number;
   readonly saveFirst?: () => Promise<boolean>;
 }) {
+  const { t } = useTranslation('applications');
   const navigate = useNavigate();
 
   const compare = useMutation({
@@ -101,22 +106,25 @@ function CompareButton({
         if (!compare.isPending) compare.mutate();
       }}
     >
-      Compare with v{versionNumber}
+      {t('forkPage.compareWith', { number: versionNumber })}
     </Button>
   );
 }
 
 function ForkEditor(loaded: LoadedFork) {
   const { application, fork, version } = loaded;
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
   const showSnackbar = useSnackbar();
   const navigate = useNavigate();
   const headingId = useId();
   const [discarding, setDiscarding] = useState(false);
+  const inSentence = useDocumentNames().kindInSentence(fork.kind);
 
   // Every save is the Draft's (`draft.ts`), as a Document's draft's are; a sent Fork locks it.
   const { draft, state } = useForkDraft(fork, forkQueryKey(application.id, fork.kind), {
     onSaveFailed: (error) => {
-      if (!isUnauthorized(error)) showSnackbar(error.message);
+      if (!isUnauthorized(error)) showSnackbar(errorText(error));
     },
   });
 
@@ -126,7 +134,8 @@ function ForkEditor(loaded: LoadedFork) {
       <DraftEditor
         draft={draft}
         state={state}
-        name={`Tailored ${documentKindName[fork.kind].toLowerCase()}`}
+        name={t('forkPage.tailored', { document: inSentence })}
+        nameInSentence={t('forkPage.tailoredInSentence', { document: inSentence })}
         actions={
           <>
             {/* A locked Draft saves nothing more: the Comparison shows the Fork as last saved. */}
@@ -136,7 +145,7 @@ function ForkEditor(loaded: LoadedFork) {
               saveFirst={state.locked ? undefined : draft.saveNow}
             />
             <Button variant="outlined" onClick={() => setDiscarding(true)}>
-              Discard
+              {t('common.discard')}
             </Button>
           </>
         }

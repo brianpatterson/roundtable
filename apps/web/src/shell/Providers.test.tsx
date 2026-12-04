@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18next from 'i18next';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Button, useSnackbar } from '../design-system';
 import { api } from '../shared/api';
@@ -16,9 +17,15 @@ function ShowsASnackbar() {
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 
 /** A module's mutation through the real typed client; it says when it has failed. */
-function ChangesStatus({ errorSnackbar }: { readonly errorSnackbar: boolean }) {
+function ChangesStatus({
+  errorSnackbar,
+  id = ACME_ID,
+}: {
+  readonly errorSnackbar: boolean;
+  readonly id?: string;
+}) {
   const change = useMutation({
-    mutationFn: () => api.updateApplication(ACME_ID, { status: 'offer' }),
+    mutationFn: () => api.updateApplication(id, { status: 'offer' }),
     meta: errorSnackbar ? { errorSnackbar } : undefined,
   });
 
@@ -39,10 +46,10 @@ beforeEach(() => {
 /** The change fails with a 500, which has nothing to do with the session. */
 const failChanges = () => fake.on('applications.update', serverError);
 
-const changeStatus = async (errorSnackbar: boolean) => {
+const changeStatus = async (errorSnackbar: boolean, id?: string) => {
   render(
     <Providers>
-      <ChangesStatus errorSnackbar={errorSnackbar} />
+      <ChangesStatus errorSnackbar={errorSnackbar} id={id} />
     </Providers>,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Change status' }));
@@ -78,6 +85,22 @@ describe('Providers: which mutation errors reach the snackbar', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
     );
+  });
+
+  it("shows an API error's text from the errors catalog, not its message", async () => {
+    const catalogText = i18next.t('applicationNotFound', { ns: 'errors' });
+
+    // Text unlike the error's English `message`, so a snackbar showing `message` fails.
+    i18next.addResource('en', 'errors', 'applicationNotFound', 'Gone from the catalog.');
+
+    try {
+      // An application the fake doesn't hold: the API answers ApplicationNotFound.
+      await changeStatus(true, crypto.randomUUID());
+
+      expect((await screen.findByRole('alert')).textContent).toBe('Gone from the catalog.');
+    } finally {
+      i18next.addResource('en', 'errors', 'applicationNotFound', catalogText);
+    }
   });
 
   it('shows nothing for an opted-in mutation that fails because the session ended', async () => {

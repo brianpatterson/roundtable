@@ -8,6 +8,7 @@ import {
   type OrderedRound,
   type Round,
 } from '@roundtable/contract';
+import type { TFunction } from 'i18next';
 
 /**
  * The user's time zone, as the browser reports it, for a request the API infers Outcomes from
@@ -19,27 +20,18 @@ export function inUserTimeZone(): { timeZone?: string } {
   return isTimeZone(timeZone) ? { timeZone } : {};
 }
 
-// How the table and an application's page show an application's fields.
-
-const interviewTypeLabels: Record<InterviewType, string> = {
-  recruiter_screen: 'Recruiter screen',
-  hiring_manager: 'Hiring manager',
-  coding: 'Coding',
-  system_design: 'System design',
-  behavioral: 'Behavioral',
-  take_home: 'Take-home',
-  presentation: 'Presentation',
-  other: 'Other',
-};
+// How the table, an application's page and its Rounds show an application's fields. Each function that builds
+// text takes applications' `t` last: its words are in `en.ts`.
 
 /** `system_design` → `System design`. */
-export const interviewTypeLabel = (type: InterviewType) => interviewTypeLabels[type];
+export const interviewTypeLabel = (type: InterviewType, t: TFunction<'applications'>) =>
+  t(`interviewType.${type}`);
 
 export const formatDate = (date: Date) => date.toLocaleDateString();
 
 /** `interviewing` → `Interviewing`. */
-export const statusLabel = (status: ApplicationStatus) =>
-  status.charAt(0).toUpperCase() + status.slice(1);
+export const statusLabel = (status: ApplicationStatus, t: TFunction<'applications'>) =>
+  t(`applicationStatus.${status}`);
 
 // In the browser's locale and time zone (the user's own).
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -73,7 +65,10 @@ export const inLocalOrder = (rounds: readonly Round[]): Round[] =>
  * When a Round happens or is due: its start (to its end, when it has a duration) in the user's
  * time zone, "Due" and its date, or "Not scheduled yet".
  */
-export function scheduleLabel({ startsAt, durationMinutes, dueOn }: Round) {
+export function scheduleLabel(
+  { startsAt, durationMinutes, dueOn }: Pick<Round, 'startsAt' | 'durationMinutes' | 'dueOn'>,
+  t: TFunction<'applications'>,
+) {
   if (startsAt) {
     if (durationMinutes === null) return dateTime.format(startsAt);
 
@@ -83,14 +78,19 @@ export function scheduleLabel({ startsAt, durationMinutes, dueOn }: Round) {
     );
   }
 
-  return dueOn ? `Due ${formatCalendarDate(dueOn)}` : 'Not scheduled yet';
+  return dueOn
+    ? t('format.dueOn', { date: formatCalendarDate(dueOn) })
+    : t('common.notScheduledYet');
 }
 
 /**
  * Each Round's name, in the order given: its type and which of that type it is, `Coding 2`. A
  * name follows the list's order, so rescheduling a Round can rename the others of its type.
  */
-export const roundNames = (rounds: readonly Round[]) => {
+export const roundNames = (
+  rounds: readonly Pick<Round, 'interviewType'>[],
+  t: TFunction<'applications'>,
+) => {
   const counts = new Map<InterviewType, number>();
 
   return rounds.map(({ interviewType }) => {
@@ -98,13 +98,13 @@ export const roundNames = (rounds: readonly Round[]) => {
 
     counts.set(interviewType, count);
 
-    return `${interviewTypeLabel(interviewType)} ${count}`;
+    return t('format.roundName', { type: interviewTypeLabel(interviewType, t), number: count });
   });
 };
 
 /** When it was sent, or "Not sent" while it's saved (ADR-0045). */
-export const appliedLabel = (appliedAt: Date | null) =>
-  appliedAt ? formatDate(appliedAt) : 'Not sent';
+export const appliedLabel = (appliedAt: Date | null, t: TFunction<'applications'>) =>
+  appliedAt ? formatDate(appliedAt) : t('format.notSent');
 
 // The Agenda (ADR-0070): which day a Round is on and how long is left, at `now` in the user's
 // `timeZone`. Days are calendar days there, not 24-hour periods, so a Round at 9:00 tomorrow is
@@ -134,33 +134,40 @@ const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZon
  * The heading of a day on the Agenda: "Today", "Tomorrow", or the date (`Friday, December 4,
  * 2026`). Null, for Rounds not scheduled yet, is "Not scheduled yet".
  */
-export function dayHeading(day: string | null, now: Date, timeZone: string) {
-  if (day === null) return 'Not scheduled yet';
+export function dayHeading(
+  day: string | null,
+  now: Date,
+  timeZone: string,
+  t: TFunction<'applications'>,
+) {
+  if (day === null) return t('common.notScheduledYet');
 
   const days = daysFromToday(day, now, timeZone);
 
-  if (days === 0) return 'Today';
+  if (days === 0) return t('format.today');
 
-  if (days === 1) return 'Tomorrow';
+  if (days === 1) return t('format.tomorrow');
 
   return fullDate.format(utcDay(day));
 }
 
-/** In `days` calendar days: "today", "tomorrow", "in 3 days". */
-const inDays = (days: number) => {
-  if (days === 0) return 'today';
+/** A take-home due in `days` calendar days: "Due today", "Due tomorrow", "Due in 3 days". */
+const dueIn = (days: number, t: TFunction<'applications'>) => {
+  if (days === 0) return t('format.dueToday');
 
-  return days === 1 ? 'tomorrow' : `in ${days} days`;
+  return days === 1 ? t('format.dueTomorrow') : t('format.dueInDays', { count: days });
 };
 
-/** `135` → "2 h 15 min", `40` → "40 min", `120` → "2 h". */
-const hoursAndMinutes = (minutes: number) => {
-  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
-  const rest = minutes % MINUTES_PER_HOUR;
+/** `135` → "in 2 h 15 min", `40` → "in 40 min", `120` → "in 2 h". */
+const inHoursAndMinutes = (total: number, t: TFunction<'applications'>) => {
+  const hours = Math.floor(total / MINUTES_PER_HOUR);
+  const minutes = total % MINUTES_PER_HOUR;
 
-  if (hours === 0) return `${rest} min`;
+  if (hours === 0) return t('format.inMinutes', { minutes });
 
-  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+  return minutes === 0
+    ? t('format.inHours', { hours })
+    : t('format.inHoursMinutes', { hours, minutes });
 };
 
 /**
@@ -169,33 +176,38 @@ const hoursAndMinutes = (minutes: number) => {
  * a take-home. Null for one not scheduled yet. A take-home whose day has passed (the page was left
  * open overnight) is "Past due".
  */
-export function timeLeft({ startsAt, dueOn }: OrderedRound, now: Date, timeZone: string) {
+export function timeLeft(
+  { startsAt, dueOn }: OrderedRound,
+  now: Date,
+  timeZone: string,
+  t: TFunction<'applications'>,
+) {
   if (dueOn !== null) {
     const days = daysFromToday(dueOn, now, timeZone);
 
-    return days < 0 ? 'Past due' : `Due ${inDays(days)}`;
+    return days < 0 ? t('format.pastDue') : dueIn(days, t);
   }
 
   if (startsAt === null) return null;
 
   const days = daysFromToday(dayOf(startsAt, timeZone), now, timeZone);
 
-  if (days === 1) return 'Tomorrow';
+  if (days === 1) return t('format.tomorrow');
 
-  if (days > 1) return inDays(days);
+  if (days > 1) return t('format.inDays', { count: days });
 
   const minutes = Math.ceil((startsAt.getTime() - now.getTime()) / MS_PER_MINUTE);
 
-  return days < 0 || minutes <= 0 ? 'Started' : `in ${hoursAndMinutes(minutes)}`;
+  return days < 0 || minutes <= 0 ? t('format.started') : inHoursAndMinutes(minutes, t);
 }
 
 const timeOfDay = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
 
 /** The time a Round starts in the user's time zone, "Due" for a take-home, null if unscheduled. */
-export function agendaTime({ startsAt, dueOn }: OrderedRound) {
+export function agendaTime({ startsAt, dueOn }: OrderedRound, t: TFunction<'applications'>) {
   if (startsAt) return timeOfDay.format(startsAt);
 
-  return dueOn === null ? null : 'Due';
+  return dueOn === null ? null : t('format.due');
 }
 
 /** Rounds of one day on the Agenda, or of none (`day` null) for those not scheduled yet. */
