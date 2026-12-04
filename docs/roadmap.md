@@ -448,7 +448,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      it from `update-user` and sign-up: a 400 (`FIELD_NOT_ALLOWED` in Better Auth 1.7). Null is
      "the default Theme", so nobody is stored as Corporate by accident. In
      `packages/contract/src/identity.ts`: `Theme = Schema.Literals(['fantasy', 'corporate'])`,
-     every Theme the product defines, and `ThemeChoice = Schema.Struct({ theme: Schema.NullOr(Theme) })`. A new group, `HttpApiGroup.make('me')` with the prefix `/api/me`,
+     every Theme the product defines, and
+     `ThemeChoice = Schema.Struct({ theme: Schema.NullOr(Theme) })`. A new group,
+     `HttpApiGroup.make('me')` with the prefix `/api/me`,
      behind `Authorization` (identity's `identity` group stays public), holds one endpoint,
      `setTheme`: `PUT /api/me/theme`, with `ThemeChoice` as its payload and its success: 200 with
      the stored value, read back from the update (`RETURNING`). The Theme is the whole resource
@@ -488,12 +490,16 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    - **The Mode** is today's `ThemeProvider` logic under its own name, in
      `design-system/theme/ModeProvider.tsx`: `MODES = ['system', 'light', 'dark']`, the type
      `Mode` (replacing `ThemePreference`), `ModeProvider` and `useMode()` (`mode`, `setMode`),
-     remembered in `localStorage` under `roundtable.mode` and applied to `data-mode` in a `useLayoutEffect`, so it lands before the first paint. Moved once: on load, if `roundtable.theme` exists, its value is written to
+     remembered in `localStorage` under `roundtable.mode` and applied to `data-mode` in a
+     `useLayoutEffect`, so it lands before the first paint. Moved once: on load, if
+     `roundtable.theme` exists, its value is written to
      `roundtable.mode` when that key is missing and the value is `system`, `light` or `dark`, and
      `roundtable.theme` is removed either way, so it is never read again. A `roundtable.mode`
      holding anything else is `system`. Storage that throws (a private window) falls back as
      today. The account menu's Appearance keeps its three Mode items, now reading `useMode()`.
-   - **The Theme:** `ThemeProvider` and `useTheme()` (`theme`, `setTheme(value: string | null | undefined)`) now mean the Theme; `ThemeProvider.tsx` still imports the token and base CSS. It
+   - **The Theme:** `ThemeProvider` and `useTheme()`
+     (`theme`, `setTheme(value: string | null | undefined)`) now mean the Theme;
+     `ThemeProvider.tsx` still imports the token and base CSS. It
      starts from the cache, `roundtable.look`, through `toTheme`, and applies the Theme to
      `data-theme` in a `useLayoutEffect`, so the first paint is already in it; the signed-out pages
      keep it. React renders nothing before that (the page is an empty `#root`), so no script in
