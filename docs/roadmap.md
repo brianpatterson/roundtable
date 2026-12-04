@@ -334,7 +334,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    - **`FormDialog`** joins the design system beside `Dialog`. `FormDialog` creates something;
      `Dialog` (an alert dialog) stays for confirmations and the small edits in place it already
      holds (Edit schedule, Self-rating, Prep notes, Edit prep task, the Renames, Report a
-     problem), which don't move in this step. Report a problem creates a report but stays on `Dialog`: an exception left for later. `FormDialog` is a form in Base UI's ordinary dialog
+     problem), which don't move in this step. Report a problem creates a report too, and moves onto `FormDialog` in this step's last ticket. `FormDialog` is a form in Base UI's ordinary dialog
      with pointer dismissal off: Escape and the caller's Cancel close it, a click outside never
      does. Its props:
      - `open` and `onOpenChange`, controlled as `Dialog`'s are;
@@ -364,14 +364,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      which calls the same hook (so `/applications` has two instances, one per caller), and its
      empty text ("Add your first one above") points at that button instead. The dialog, titled
      "New application", holds today's fields (Company, Job title, Job link, Persona) and the
-     actions Cancel, Save for later and Add as applied, in that order. Enter still adds as applied:
-     Add as applied is the only submit button, and Save for later is a plain button that sets the
-     status to `saved` and then submits the form (`requestSubmit()`). Once added, the lists are
-     asked again and the app goes to the new Application's page
-     (`/applications/$applicationId`). `NewApplicationForm` goes.
+     actions Cancel, Save for later and Add as applied, in that order. Enter still adds as applied: Add as applied is the only submit button, so Enter clicks it. The status is a ref both buttons set when clicked, as `NewApplicationForm` keeps it today: Add as applied sets `applied`, and Save for later, a plain button, sets `saved` and then submits the form (`requestSubmit()`). A test pins it: Save for later with Company empty, then Company filled in and Enter, adds it as applied. Once added, the dialog closes, the lists are asked again and the app goes to the new Application's page (`/applications/$applicationId`), whose heading takes focus (see **Focus on a new page**). `NewApplicationForm` goes.
    - **New persona:** a New persona button beside the Personas page's heading opens a dialog
-     titled "New persona" for the name. Once added, the Personas list is asked again and awaited
-     before the app goes to the new Persona's page, which finds it in that list. The button stays
+     titled "New persona" for the name. Once added, the Personas list is asked again and awaited, then the dialog closes and the app goes to the new Persona's page, which finds it in that list and whose heading takes focus (see **Focus on a new page**). The button stays
      enabled at `MAX_PERSONAS`: the dialog then shows why there's no room in place of the field,
      with Close as its only action. While the list is still loading, the field shows and the API's
      own limit error would show under it. `AddPersonaForm` goes.
@@ -380,7 +375,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      closes, the page stays where it is, and a `status` snackbar says "Round added." (it doesn't
      name the Round). The inline form goes.
    - **The skill library dialog:** personas exports `useSkillLibraryDialog()`, returning
-     `{ open, dialog }`. It's a `FormDialog` titled "Skill library" whose form adds a Skill (Add
+     `{ open, dialog }`. It's a `FormDialog` titled "Skill library". Until `useSkills()` has loaded it shows "Loading…" as the Skills page does today, and the add field appears once the Skills are in. Its form adds a Skill (Add
      clears the field and the dialog stays open), with the library's list below it (rename,
      archive, restore, archived ones in a collapsed section, as the Skills page has them today)
      and Close as its only action. At `MAX_SKILLS` the add field is disabled with today's "library
@@ -391,14 +386,13 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      that link to `/skills` today (`personasPage.skillLibrary`, `personaPage.noSkills`,
      `roundPrep.library`) are reworded or dropped, so nothing links to `/skills` any more.
      `/skills` goes with `SkillsPage`: there are no users with links to keep, so the address now shows the shell's "Page not found".
+   - **Focus on a new page:** an Application's page and a Persona's page give their `<h2>` `tabIndex={-1}` and focus it when they open, as the Skills page's heading is focusable today. Neither dialog's opener survives the move (the page's button unmounts; the top bar's would pull focus back to the old page), so the new page's heading is where a keyboard or screen-reader user lands. Each ticket's browser test checks it.
    - **Headings:** each button sits beside its heading at every width, laid out in the module's own
      CSS (no new component). Prep tasks and Tags stay inline.
    - **Browser tests:** each ticket rewrites the tests that created things through its inline form,
      and checks its open dialog with `expectAccessible` and `screenshotThemes`.
 
-   Five tickets, a linear chain, each blocked by the one before (applications' catalog is shared
-   by the second, fourth and fifth, personas' by the third and fifth): `FormDialog`, then New
-   application, New persona, Add round and the skill library dialog. No ADR: when to use `Dialog`
+   Six tickets, a linear chain, each blocked by the one before (applications' catalog is shared by the second, fourth and fifth, personas' by the third and fifth): `FormDialog`, then New application, New persona, Add round, the skill library dialog, and Report a problem onto `FormDialog` (support; the shell's browser test that finds it as an `alertdialog` finds a `dialog` instead). No ADR: when to use `Dialog`
    and when `FormDialog` lives in their doc comments and `docs/architecture.md`.
 
 3. **Text in catalogs** (factory, first; planned 2026-12-02): every user-facing string, the
