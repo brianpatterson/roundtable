@@ -23,6 +23,12 @@ current state as a whole.
 - After a build, `.github/factory/merge-main.sh` merges in a main that changed only `.github/`,
   `.claude/` or `CLAUDE.md`, which the agent's sandbox can't write, and pushes with a fresh App
   token ([ADR-0072](../adr/0072-factory-merges-main-after-the-build.md)).
+- Then it hands the ticket to the owner if the agent published a branch other than the ticket's
+  own, or changed the factory's rules ([ADR-0047](../adr/0047-factory-dispatcher.md)).
+  `.github/factory/other-lane-builds.sh` names the other lane's ticket building at the same time,
+  whose pull request isn't this agent's, and `classify-head.sh` sorts each branch into the ticket's
+  own, that ticket's (checked against the base it was built on) or foreign
+  ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
 - `.github/workflows/resolve-conflicts.yml` merges main into a factory PR that conflicts with it,
   after every merge and when the sweeper finds one, and has the implementer resolve it;
   `pnpm check:adrs` catches two ADRs taking one number, the usual cause

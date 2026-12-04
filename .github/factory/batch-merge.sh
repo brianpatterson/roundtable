@@ -9,8 +9,10 @@
 #   batch-merge.sh update <spec> <sha>   merge main into batch/<spec>, which is at <sha>
 #   batch-merge.sh pr <spec> <sha>       open the Batch pull request from batch/<spec>, at <sha>, and
 #                                        start Retro on the Batch
-#   batch-merge.sh spec <ticket>         print the Spec whose Batch the Ticket is in (empty for none),
-#                                        for factory.yml to pick the build's base branch
+#   batch-merge.sh spec <ticket>         print the Spec whose Batch the Ticket is in (empty for none)
+#   batch-merge.sh base <ticket>         print the branch the Ticket builds into: batch/<spec> when
+#                                        that branch exists, else main. factory.yml's build starts
+#                                        there, and checks the other lane's branch against its own
 #
 # `merge` merges only when all of these hold on the head <sha>, read from GitHub, else the first that
 # doesn't is the reason:
@@ -160,6 +162,18 @@ spec_of() {
       }
     }' --jq '.data.repository.issue.parent // empty
       | select([.labels.nodes[].name] | index("retro") | not) | .number'
+}
+
+# The branch a Ticket builds into (ADR-0082): its Batch branch when it has one, else main. Fails
+# when its Spec can't be read; a Batch branch that can't be read is taken as missing, as before.
+base_of() {
+  local spec
+  spec=$(spec_of "$1") || return 1
+  if [ -n "$spec" ] && [ -n "$(head_of "batch/$spec")" ]; then
+    echo "batch/$spec"
+  else
+    echo main
+  fi
 }
 
 # The head of a branch, or empty when it doesn't exist. On a 404, gh still prints the error's JSON
@@ -394,10 +408,10 @@ The Batch of #$spec ([ADR-0082](../blob/main/docs/adr/0082-batch-branches-throug
 
 step=${1:-} number=${2:-} sha=${3:-}
 [[ $number =~ ^[1-9][0-9]*$ ]] || {
-  echo "usage: batch-merge.sh open|merge|update|pr|spec <number> [<sha>]" >&2
+  echo "usage: batch-merge.sh open|merge|update|pr|spec|base <number> [<sha>]" >&2
   exit 2
 }
-# Each step loads only the helpers it uses: `spec` runs from $RUNNER_TEMP in factory.yml's build
+# Each step loads only the helpers it uses: `spec` and `base` run from $RUNNER_TEMP in factory.yml's build
 # (test-copied-sources.sh checks what's copied there).
 case "$step" in
   open) open_branch "$number" ;;
@@ -413,8 +427,9 @@ case "$step" in
     ;;
   pr) open_pull_request "$number" "${sha:?sha}" ;;
   spec) spec_of "$number" ;;
+  base) base_of "$number" ;;
   *)
-    echo "usage: batch-merge.sh open|merge|update|pr|spec <number> [<sha>]" >&2
+    echo "usage: batch-merge.sh open|merge|update|pr|spec|base <number> [<sha>]" >&2
     exit 2
     ;;
 esac
