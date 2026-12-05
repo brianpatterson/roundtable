@@ -215,21 +215,23 @@ jobs:
           .github/factory/guard-secrets.sh <<<"$RESULT" || exit 1
           spec=$(gh issue view "$PARENT" -R "$GITHUB_REPOSITORY" --json title,state)
 
-          body=$(jq -r --arg parent "$PARENT" --arg run "$RUN_URL" '
-            (.findings | sort_by({"high": 0, "medium": 1, "low": 2}[.severity])) as $findings |
-            "<!-- retro-of-#\($parent) -->\n## Retrospective of #\($parent)\n\n\(.summary)\n\n" +
+          # buildable.sh sorts the findings most severe first and says which the factory can build.
+          body=$(.github/factory/buildable.sh retro <<<"$RESULT" | jq -r --arg parent "$PARENT" --arg run "$RUN_URL" '
+            .findings as $findings |
+            "<!-- retro-of-#\($parent) -->\n## Retrospective of #\($parent)\n\n" +
+            (if .buildable != "" then "\(.buildable)\n\n" else "" end) + "\(.summary)\n\n" +
             (if ($findings | length) == 0 then "No findings.\n" else
               "| # | Severity | Category | Finding |\n| --- | --- | --- | --- |\n" +
               ([$findings | to_entries[] | "| \(.key + 1) | \(.value.severity) | \(.value.category) | \(.value.title) |"] | join("\n")) + "\n\n" +
               ([$findings | to_entries[] | .value as $f |
-                "### \(.key + 1). \($f.title)\n\n**\($f.severity)**, \($f.category)\n\n\($f.change)\n\n" +
+                "### \(.key + 1). \($f.title)\n\n**\($f.severity)**, \($f.category), \({"factory": "the factory can build it", "hand": "built by hand", "unknown": "no files named"}[$f.builder])\n\n\($f.change)\n\n" +
                 "**Evidence**\n\n" + ($f.evidence | map("- \(.)") | join("\n")) + "\n\n" +
                 (if ($f.files | length) > 0 then "**Files**\n\n" + ($f.files | map("- `\(.)`") | join("\n")) + "\n\n" else "" end) +
                 "**Acceptance criteria**\n\n" + ($f.acceptance_criteria | map("- \(.)") | join("\n")) + "\n"
               ] | join("\n"))
             end) +
             "\n<sub>From the batch retrospective ([run](\($run)), ADR-0064). Not labeled `ready`. Apply it with `/plan-step <this issue>`: one pull request that `Closes` it. Or file each finding worth building as a sub-issue of this one (a hand-built one too, with `Closes` in its pull request), and this closes itself when the last sub-issue does. Either way, comment on the findings you decline so the next retrospective knows.</sub>"
-          ' <<<"$RESULT")
+          ')
           .github/factory/guard-secrets.sh <<<"$body" || exit 1
 
           gh label create retro -R "$GITHUB_REPOSITORY" --color 5319e7 \

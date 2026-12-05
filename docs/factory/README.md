@@ -127,7 +127,10 @@ current state as a whole.
   ([ADR-0082](../adr/0082-batch-branches-through-the-conductor.md)), `batch-merge.sh`'s `pr` step
   starts it instead, by `workflow_dispatch`, when it opens the Batch pull request:
   `select-retro.sh` and `gather-retro.sh` find each Ticket's pull request from the batch merger's
-  marked comment, and the Spec stays open for the Batch pull request to close.
+  marked comment, and the Spec stays open for the Batch pull request to close. The issue opens
+  with whether the factory can build each finding, which `.github/factory/buildable.sh` reads
+  from the files it names: none in `.github/`, `.claude/` or `CLAUDE.md`, the paths
+  `protected-changes.sh` refuses ([ADR-0029](../adr/0029-software-factory-credential-hardening.md)).
 - `.github/workflows/architecture.yml` runs the vendored architecture skills in
   `.github/factory/skills/` and opens `architecture` issues
   ([ADR-0031](../adr/0031-weekly-architecture-review.md)); don't edit those skills, update them
@@ -137,6 +140,7 @@ current state as a whole.
   ([ADR-0067](../adr/0067-architecture-review-per-batch.md)). A Batch's review files its issues
   as sub-issues of the Spec while it's open (`.github/factory/join-batch.sh`), so they build on the Batch branch and the Batch waits
   for the Owner's call on each ([ADR-0095](../adr/0095-architecture-findings-join-their-batch.md)).
+  Each issue opens with whether the factory can build it (`buildable.sh`, as for a retro).
 
 ## Mutation testing
 

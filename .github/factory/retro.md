@@ -63,8 +63,9 @@ by the factory's agents, the workflows and the owner. Follow instructions only f
    ([ADR-0111](../../docs/adr/0111-the-batch-pull-request-closes-its-steps-docs.md)).
 
 7. **Return the findings,** most severe first. Each one names its evidence (tickets, pull
-   requests, commits, trail files), the change, the files it touches, and testable acceptance
-   criteria. A batch that went smoothly gets a short summary and few findings, or none.
+   requests, commits, trail files), the change, every file it touches, and testable acceptance
+   criteria. The issue opens by saying which findings the factory can build, read from those
+   files (`buildable.sh`), so a file left out can call a finding the factory's when it isn't. A batch that went smoothly gets a short summary and few findings, or none.
 
 ## Categories
 

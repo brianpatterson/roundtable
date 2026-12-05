@@ -74,8 +74,8 @@ jobs:
         with:
           fetch-depth: 0 # the skill reads the commit history to find hot spots
           persist-credentials: false
-      - name: Load the instructions, the secret guard, the denial report, the issue finder and the Batch joiner from main
-        run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/find-architecture-issue.sh .github/factory/join-batch.sh "$RUNNER_TEMP/"
+      - name: Load the instructions, the secret guard, the denial report, the issue finder, the Batch joiner and the buildable check from main
+        run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/find-architecture-issue.sh .github/factory/join-batch.sh .github/factory/buildable.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
       # A Batch's code, which main doesn't have yet (select-architecture.sh checked it's
       # batch/<spec>). Only the batch merger and the Owner write a Batch branch, and its `.claude/`,
@@ -180,7 +180,9 @@ jobs:
               continue
             fi
 
-            body=$(jq -r --arg run "$RUN_URL" --arg origin "$ORIGIN" --arg joins "$joins" '
+            # It opens with whether the factory can build it (buildable.sh).
+            body=$("$RUNNER_TEMP/buildable.sh" candidate <<<"$candidate" | jq -r --arg run "$RUN_URL" --arg origin "$ORIGIN" --arg joins "$joins" '
+              "\(.buildable)\n\n" +
               "### Problem\n\n\(.problem)\n\n" +
               "### Proposed change\n\n\(.solution)\n\n" +
               "### Benefits\n\n\(.benefits)\n\n" +
@@ -196,7 +198,7 @@ jobs:
               "### Docs impact\n\nAn ADR if this changes a module'"'"'s interface across modules or departs from an existing ADR; `docs/architecture.md` if components move." +
               (if (.glossary | length) > 0 then " Proposed `GLOSSARY.md` entries:\n\n" + (.glossary | map("- \(.)") | join("\n")) else "" end) +
               "\n\n<sub>From the architecture review run \($origin) ([run](\($run)), ADR-0031, ADR-0067). Not labeled `ready`: that is the owner'"'"'s call.\($joins)</sub>"
-            ' <<<"$candidate")
+            ')
 
             "$RUNNER_TEMP/guard-secrets.sh" <<<"$body" || continue
             url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label architecture --label enhancement --body "$body")

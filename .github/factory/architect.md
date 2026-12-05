@@ -30,8 +30,9 @@ Return the structured output:
 
 - `candidates`: every candidate in your report, most valuable first, each with `title` (a short
   imperative, like "Deepen the App assembly"), `strength` (`Strong`, `Worth exploring` or
-  `Speculative`, as the skill defines them), `files`, `problem`, `solution`, `benefits` (in terms
-  of locality, leverage and tests), `adr_conflict` (empty, or which ADR it contradicts and why it's
+  `Speculative`, as the skill defines them), `files` (every file the change touches: the issue
+  opens by saying whether the factory can build it, read from them), `problem`, `solution`,
+  `benefits` (in terms of locality, leverage and tests), `adr_conflict` (empty, or which ADR it contradicts and why it's
   worth reopening), `questions` (each `question` with its `recommendation`), `glossary`
   (proposed `GLOSSARY.md` entries, or empty), `acceptance_criteria` and `out_of_scope`.
 - `acceptance_criteria`: Given/When/Then lines the implementer turns into tests, for what this
