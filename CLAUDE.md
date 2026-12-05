@@ -31,7 +31,7 @@ each module is what a future service or microfrontend would become.
     (`en.ts`) from `index.ts`, and owns its own query keys. The shell maps routes to the pages (ADR-0049); `docs/architecture.md`
     lists both.
   - `design-system/`: our Material-style components on Base UI, styled with CSS Modules and the
-    `--ds-*` tokens in `tokens/`, plus the `ThemeProvider` (light, dark, system)
+    `--ds-*` tokens in `tokens/`, plus the `ModeProvider` (light, dark, system: `data-mode`) and the `ThemeProvider` (the Theme: `data-theme`)
     ([ADR-0024](docs/adr/0024-design-system.md)). Everything is imported from its `index.ts`.
   - `shared/`: web-only plumbing (the API client instance, and in `i18n/` the `errors` catalog).
   - Component tests: Vitest + jsdom + Testing Library, colocated (`Button.test.tsx`). Query by

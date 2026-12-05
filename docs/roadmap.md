@@ -437,7 +437,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    The retro's pull request that closes the step also removes what only held while it was being
    built: the reviewer's exemption for text already inline, and rule 12's two "until" sentences.
 
-4. **Theme and Mode** (factory, after step 2; planned 2026-12-04): the plumbing for Themes, with
+4. ✅ **Theme and Mode** (built 2026-12-04, [#515](https://github.com/brianpatterson/roundtable/issues/515), merged as Batch [#520](https://github.com/brianpatterson/roundtable/pull/520)): the plumbing for Themes, with
    Corporate the only one. Nobody can choose a Theme yet: the account menu's Theme choice is built
    in step 5, with Fantasy, when there is something to choose. Decided 2026-12-04:
    - **The column and the endpoint** (identity,
