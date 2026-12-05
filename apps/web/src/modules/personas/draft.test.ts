@@ -1,7 +1,8 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryClient } from '@tanstack/react-query';
 import type { Document, Fork } from '@roundtable/contract';
 import { makeApiClient } from '@roundtable/contract/client';
 import { describe, expect, it, vi } from 'vitest';
+import { isUnauthorized } from '../../shared/api-errors';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { SAVE_DELAY_MS, createDrafts, type Clock, type Draft, type OpenOptions } from './draft';
 import { documentQueryKey } from './queries';
@@ -262,6 +263,72 @@ describe('Draft: autosave', () => {
     draft.edit('A');
 
     expect(subscriber).not.toHaveBeenCalled();
+  });
+});
+
+// An ended session is the shell's: it hears every write's failure through the app's MutationCache.
+describe('Draft: the session ended', () => {
+  /** Drafts whose app cache records every failed write, as the shell's hears them. */
+  function setUpHeard() {
+    const persona = fake.seedPersona();
+    const heard: Error[] = [];
+
+    const queryClient = new QueryClient({
+      mutationCache: new MutationCache({ onError: (error) => void heard.push(error) }),
+    });
+
+    const { clock, advance } = testClock();
+    const drafts = createDrafts({ api, queryClient, clock });
+
+    const open = async (options?: OpenOptions) =>
+      drafts.open(await api.getDocument(persona.id, 'resume'), options);
+
+    return { heard, open, advance };
+  }
+
+  const unauthorized = () => fake.calls().filter((call) => call.status === 401);
+
+  it('tells the app cache, not the page, and sends nothing more', async () => {
+    const { heard, open, advance } = setUpHeard();
+    const onSaveFailed = vi.fn();
+    const draft = await open({ onSaveFailed });
+
+    fake.endSession();
+    draft.edit('Ada');
+    advance(SAVE_DELAY_MS);
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    await settled(draft);
+
+    expect(heard.map(isUnauthorized)).toEqual([true]);
+    expect(onSaveFailed).not.toHaveBeenCalled();
+    expect(draft.getState()).toEqual({ text: 'Ada', status: undefined, changedElsewhere: false });
+
+    draft.edit('Ada!');
+    advance(SAVE_DELAY_MS * 5);
+    draft.flush();
+
+    expect(await draft.saveNow()).toBe(false);
+    expect(unauthorized()).toHaveLength(1);
+  });
+
+  it('tells the app cache of any other failure too, and the page, and tries again', async () => {
+    const { heard, open, advance } = setUpHeard();
+    const onSaveFailed = vi.fn();
+    const draft = await open({ onSaveFailed });
+
+    fake.on('documents.put', serverError);
+    draft.edit('Ada');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(heard).toHaveLength(1);
+    expect(onSaveFailed).toHaveBeenCalledOnce();
+
+    draft.edit('Ada!');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(fake.received('documents.put')).toHaveLength(2);
   });
 });
 

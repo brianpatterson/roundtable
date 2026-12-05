@@ -17,7 +17,7 @@ import { useNavigate } from '../../shared/navigate';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { DraftEditor } from './DraftEditor';
-import { isPersonaNotFound, isUnauthorized } from './errors';
+import { isPersonaNotFound } from './errors';
 import { useDocument, usePersonas, useVersions, versionsQueryKey } from './queries';
 import { useDraft, useDraftSaving } from './useDraft';
 
@@ -109,9 +109,7 @@ function DocumentEditor({
 
   // Every save is the Draft's (`draft.ts`); the editor shows its state and tells it what changed.
   const { draft, state } = useDraft(initial, {
-    onSaveFailed: (error) => {
-      if (!isUnauthorized(error)) showSnackbar(errorText(error));
-    },
+    onSaveFailed: (error) => showSnackbar(errorText(error)),
   });
 
   return (

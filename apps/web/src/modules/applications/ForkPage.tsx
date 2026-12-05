@@ -7,7 +7,6 @@ import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { DraftEditor, ReadOnlyDocument, useDocumentNames, useForkDraft } from '../personas';
 import { DiscardForkDialog } from './DiscardForkDialog';
-import { isUnauthorized } from './errors';
 import styles from './ForkPage.module.css';
 import { forkQueryKey } from './queries';
 import { useLoadedFork, type LoadedFork } from './useLoadedFork';
@@ -123,9 +122,7 @@ function ForkEditor(loaded: LoadedFork) {
 
   // Every save is the Draft's (`draft.ts`), as a Document's draft's are; a sent Fork locks it.
   const { draft, state } = useForkDraft(fork, forkQueryKey(application.id, fork.kind), {
-    onSaveFailed: (error) => {
-      if (!isUnauthorized(error)) showSnackbar(errorText(error));
-    },
+    onSaveFailed: (error) => showSnackbar(errorText(error)),
   });
 
   return (

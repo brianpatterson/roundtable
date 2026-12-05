@@ -10,6 +10,11 @@ import { SignInPage } from './SignInPage';
 export interface SignedIn {
   readonly userName: string;
   readonly userEmail: string;
+  /**
+   * The account's Theme as the session returns it, null for the default. Not decoded: identity
+   * doesn't know which Themes the design system has, so the shell checks it.
+   */
+  readonly theme: string | null;
   readonly signOut: () => Promise<void>;
   /** Why the last sign-out didn't happen (the user is still signed in), or null. */
   readonly signOutError: string | null;
@@ -128,6 +133,7 @@ export function AuthGate({
   return children({
     userName: session.data.user.name,
     userEmail: session.data.user.email,
+    theme: session.data.user.theme ?? null,
     signOut,
     // Built here from identity's catalog: the shell renders it as it is.
     signOutError: signOutFailed ? t('authGate.signOutFailed') : null,

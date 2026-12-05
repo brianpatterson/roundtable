@@ -45,13 +45,16 @@ test('the account menu works from the keyboard: Appearance and Report a problem'
   const appearance = menu.getByRole('group', { name: 'Appearance' });
 
   await appearance.getByRole('menuitemradio', { name: 'Dark' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+  // The Mode is its own axis: the Theme stays Corporate.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'corporate');
   await expect(appearance.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute(
     'aria-checked',
     'true',
   );
   await appearance.getByRole('menuitemradio', { name: 'System' }).click();
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+  await expect(page.locator('html')).not.toHaveAttribute('data-mode');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'corporate');
 
   // Report a problem opens its dialog; closing it returns focus to the account button.
   await menu.getByRole('menuitem', { name: 'Report a problem' }).click();

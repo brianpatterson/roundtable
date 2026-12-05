@@ -74,6 +74,7 @@ import {
   type RoundSchedule,
   type RoundTag,
   type Skill,
+  type ThemeChoice,
   type UpdateApplication,
   type UpdatePersona,
   type UpdatePrepTask,
@@ -145,9 +146,11 @@ export interface FakeUser {
   readonly id: string;
   readonly name: string;
   readonly email: string;
+  /** The account's Theme, not decoded (as Better Auth answers it); null is the default. */
+  readonly theme: string | null;
 }
 
-const ADA: FakeUser = { id: 'user-1', name: 'Ada', email: 'ada@example.com' };
+const ADA: FakeUser = { id: 'user-1', name: 'Ada', email: 'ada@example.com', theme: null };
 
 type Params = { readonly id: string };
 
@@ -166,6 +169,7 @@ type DocumentParams = Params & { readonly kind: DocumentKind };
 export interface Received {
   'system.health': object;
   'identity.authConfig': object;
+  'me.setTheme': ThemeChoice;
   'applications.list': object;
   'applications.get': Params;
   'applications.create': CreateApplication;
@@ -245,7 +249,9 @@ export function createFakeApi() {
   let documents: Document[] = [];
   let versions: Version[] = [];
   let forks: Fork[] = [];
-  let user: FakeUser | null = ADA;
+  /** Ada's account, kept across sign-out and sign-in: what `user` is while she's signed in. */
+  let account: FakeUser = ADA;
+  let user: FakeUser | null = account;
   let protectedCallsLeft = Number.POSITIVE_INFINITY;
   let sessionNumber = 1;
   let providers: readonly AuthProvider[] = [];
@@ -424,6 +430,23 @@ export function createFakeApi() {
           'identity.authConfig',
           {},
           Effect.sync(() => ({ providers })),
+        ),
+      ),
+    ),
+  );
+
+  const MeFake = HttpApiBuilder.group(RoundtableApi, 'me', (handlers) =>
+    Effect.succeed(
+      handlers.handle('setTheme', ({ payload }) =>
+        answer(
+          'me.setTheme',
+          payload,
+          Effect.sync(() => {
+            account = { ...account, theme: payload.theme };
+            user = account;
+
+            return { theme: payload.theme };
+          }),
         ),
       ),
     ),
@@ -1286,11 +1309,11 @@ export function createFakeApi() {
     ),
     // Any email and password sign in as Ada, for as long as the test needs.
     authRoute('/api/auth/sign-in/email', 'auth.signIn', () => {
-      user = ADA;
+      user = account;
       sessionNumber += 1;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
 
-      const { session, user: signedIn } = sessionOf(ADA);
+      const { session, user: signedIn } = sessionOf(account);
 
       return Response.json({ redirect: false, token: session.token, user: signedIn });
     }),
@@ -1305,6 +1328,7 @@ export function createFakeApi() {
     Layer.provide([
       SystemFake,
       IdentityFake,
+      MeFake,
       ApplicationsFake,
       AgendaFake,
       SkillsFake,
@@ -1542,6 +1566,16 @@ export function createFakeApi() {
       providers = offered;
     },
 
+    /**
+     * Gives the account a Theme, as `PUT /api/me/theme` would, without the call: Better Auth's
+     * session answers it as `user.theme`. Not decoded, so a test can seed one the app doesn't know.
+     */
+    seedUserTheme(theme: string | null) {
+      account = { ...account, theme };
+
+      if (user) user = account;
+    },
+
     /** Signs the user out on the server: Better Auth's session answers null, the API 401. */
     endSession() {
       user = null;
@@ -1567,7 +1601,8 @@ export function createFakeApi() {
       documents = [];
       versions = [];
       forks = [];
-      user = ADA;
+      account = ADA;
+      user = account;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
       sessionNumber = 1;
       providers = [];

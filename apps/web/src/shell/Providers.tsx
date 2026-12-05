@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { SnackbarProvider, ThemeProvider, createSnackbars, type Snackbars } from '../design-system';
+import { ModeProvider, SnackbarProvider, ThemeProvider, type Snackbars } from '../design-system';
 import { sessionEnded } from '../modules/identity';
 import { isUnauthorized } from '../shared/api-errors';
 import { errorText } from '../shared/i18n';
@@ -25,7 +25,8 @@ const reportUnauthorized = (error: Error) => {
 
 /**
  * The server-state cache. Every query and mutation that fails with Unauthorized goes to identity's
- * `sessionEnded`, which returns the user to sign-in (session expiry, see docs/architecture.md).
+ * `sessionEnded`, which returns the user to sign-in (session expiry, see docs/architecture.md),
+ * a Draft's autosave included: personas' `draft.ts` runs each save as a mutation of this cache.
  * A mutation that opts in with `meta: { errorSnackbar: true }` shows any other error's text from the
  * `errors` catalog (`errorText`) in `snackbars`: an ended session is never the module's to report.
  */
@@ -48,19 +49,29 @@ export function createQueryClient(snackbars: Snackbars) {
   });
 }
 
-const appSnackbars = createSnackbars();
-
-const appQueryClient = createQueryClient(appSnackbars);
-
-/** App-wide providers every module relies on: the theme, snackbars and server-state cache. */
-export function Providers({ children }: { children: ReactNode }) {
+/**
+ * App-wide providers every module relies on: the Mode, the Theme, snackbars and server-state cache.
+ * The caller creates `snackbars` (`createSnackbars`) and `queryClient` (`createQueryClient`) once:
+ * main.tsx for the app, `shell/testing.tsx` for each whole-shell test, which looks inside the cache.
+ */
+export function Providers({
+  snackbars,
+  queryClient,
+  children,
+}: {
+  readonly snackbars: Snackbars;
+  readonly queryClient: QueryClient;
+  readonly children: ReactNode;
+}) {
   const { t } = useTranslation('shell');
 
   return (
-    <ThemeProvider>
-      <SnackbarProvider snackbars={appSnackbars} dismissLabel={t('dismiss')}>
-        <QueryClientProvider client={appQueryClient}>{children}</QueryClientProvider>
-      </SnackbarProvider>
-    </ThemeProvider>
+    <ModeProvider>
+      <ThemeProvider>
+        <SnackbarProvider snackbars={snackbars} dismissLabel={t('dismiss')}>
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        </SnackbarProvider>
+      </ThemeProvider>
+    </ModeProvider>
   );
 }

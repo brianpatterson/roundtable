@@ -555,10 +555,14 @@ describe('what the contract accepts', () => {
     'page that is a URL': [{ ...report, pagePath: 'https://example.com/' }, false],
     'page that is not a path': [{ ...report, pagePath: 'settings' }, false],
     'with diagnostics': [
-      { ...report, diagnostics: { theme: 'dark', requests: [], errors: [] } },
-      { ...report, diagnostics: { theme: 'dark', requests: [], errors: [] } },
+      { ...report, diagnostics: { mode: 'dark', requests: [], errors: [] } },
+      { ...report, diagnostics: { mode: 'dark', requests: [], errors: [] } },
     ],
-    'diagnostics with an unknown theme': [{ ...report, diagnostics: { theme: 'pink' } }, false],
+    'diagnostics with an unknown mode': [{ ...report, diagnostics: { mode: 'pink' } }, false],
+    "an older build's theme is dropped": [
+      { ...report, diagnostics: { theme: 'dark' } },
+      { ...report, diagnostics: {} },
+    ],
     'a negative status': [
       {
         ...report,
@@ -570,6 +574,22 @@ describe('what the contract accepts', () => {
 
   it.each(Object.entries(reportCases))('report: %s', (_name, [input, decoded]) => {
     const exit = Schema.decodeUnknownExit(contract.CreateReport)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  const themeChoiceCases = {
+    fantasy: [{ theme: 'fantasy' }, { theme: 'fantasy' }],
+    corporate: [{ theme: 'corporate' }, { theme: 'corporate' }],
+    'null, the default Theme': [{ theme: null }, { theme: null }],
+    'an unknown Theme': [{ theme: 'pink' }, false],
+    'a Theme in the wrong case': [{ theme: 'Corporate' }, false],
+    'no theme': [{}, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(themeChoiceCases))('theme choice: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.ThemeChoice)(input);
 
     if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
     else expect(exit).toEqual(Exit.succeed(decoded));
@@ -736,6 +756,7 @@ describe('the contract matches the routes the server answers', () => {
     });
 
     expect([...declared].sort()).toEqual(served);
+    expect(served).toContain('PUT /api/me/theme');
   });
 });
 
