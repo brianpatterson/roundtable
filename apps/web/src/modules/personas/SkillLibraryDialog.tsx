@@ -62,6 +62,7 @@ function SkillLibrary({
   const full = (skills.data?.length ?? 0) >= MAX_SKILLS;
 
   function onSubmit(event: FormEvent) {
+    // Stryker disable next-line CallExpression: FormDialog prevents the submit's default before it calls this
     event.preventDefault();
 
     // Until the library has loaded there's no field to send, and at the limit it's disabled.
@@ -72,6 +73,7 @@ function SkillLibrary({
     setProblem(why);
 
     // The client sends the name trimmed (the contract's SkillName), so it's trimmed here first.
+    // Stryker disable next-line MethodExpression: the client's SkillName schema trims the name as it sends it
     if (!why) create.mutate({ name: name.trim() });
   }
 
