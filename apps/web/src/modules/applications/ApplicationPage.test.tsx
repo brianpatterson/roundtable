@@ -11,6 +11,7 @@ import { ApplicationDocuments } from './ApplicationDocuments';
 import { ApplicationPage } from './ApplicationPage';
 import { ApplicationsTable } from './ApplicationsTable';
 import { ForkPage } from './ForkPage';
+import { applicationQueryKey } from './queries';
 
 // The page calls the real typed client, answered by the in-memory API. Its Rounds have their
 // own tests (Rounds.test.tsx).
@@ -47,18 +48,22 @@ const hold = () => {
 const renderPage = (
   applicationId: string,
   page: ReactNode = <ApplicationPage applicationId={applicationId} />,
+  // A cache that already holds something, for a page opened after other pages used it.
+  given?: QueryClient,
 ) => {
   // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
   const appSnackbars = createSnackbars();
 
-  const queryClient = new QueryClient({
-    mutationCache: new MutationCache({
-      onError: (error, _variables, _context, mutation) => {
-        if (mutation.meta?.errorSnackbar) appSnackbars.show(error.message);
-      },
-    }),
-    defaultOptions: { queries: { retry: false } },
-  });
+  const queryClient =
+    given ??
+    new QueryClient({
+      mutationCache: new MutationCache({
+        onError: (error, _variables, _context, mutation) => {
+          if (mutation.meta?.errorSnackbar) appSnackbars.show(error.message);
+        },
+      }),
+      defaultOptions: { queries: { retry: false } },
+    });
 
   const router = createTestRouter(page, '/elsewhere');
 
@@ -203,6 +208,95 @@ describe('ApplicationPage', () => {
     // The Persona row waits for the Personas, which come separately.
     expect(await screen.findByRole('link', { name: 'Add a persona' })).toBeDefined();
     expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  it('reads Loading… while the Application itself is on its way', async () => {
+    const { held, release } = hold();
+
+    fake.on('applications.get', async () => {
+      await held;
+
+      return undefined;
+    });
+    renderPage(ACME_ID);
+
+    expect((await screen.findByText('Loading…')).tagName).toBe('P');
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Back to my applications' })).toBeNull();
+
+    release();
+    expect(await screen.findByRole('heading', { name: 'Acme' })).toBeDefined();
+  });
+
+  it('keeps its heading out of the Tab order: Tab from the top reaches the way back first', async () => {
+    renderPage(ACME_ID);
+
+    const heading = await screen.findByRole('heading', { name: 'Acme' });
+
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    heading.blur();
+    await userEvent.tab();
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('link', { name: 'Back to my applications' }),
+    );
+  });
+
+  it('doesn’t take focus again when the Application comes back after going missing', async () => {
+    let missing = false;
+
+    fake.on('applications.get', () =>
+      missing ? Response.json({ _tag: 'ApplicationNotFound' }, { status: 404 }) : undefined,
+    );
+    renderPage(
+      ACME_ID,
+      <>
+        <ApplicationPage applicationId={ACME_ID} />
+        <ApplicationsTable />
+      </>,
+    );
+
+    const heading = await screen.findByRole('heading', { name: 'Acme' });
+
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+
+    const status = await screen.findByRole('combobox', { name: 'Status for Acme' });
+
+    const changeStatus = async (name: string) => {
+      await userEvent.click(status);
+      await userEvent.click(await screen.findByRole('option', { name }));
+    };
+
+    // Deleted in another tab: the refresh after a status change finds none.
+    missing = true;
+    await changeStatus('Offer');
+    expect(await screen.findByRole('heading', { name: 'Application not found' })).toBeDefined();
+
+    // Back again: the user is still at the status control, and stays there.
+    missing = false;
+    await changeStatus('Applied');
+    expect(await screen.findByRole('heading', { name: 'Acme' })).toBeDefined();
+    await waitFor(() => expect(fields().Status).toBe('Applied'));
+    expect(document.activeElement).toBe(status);
+  });
+
+  it('shows the Application once it loads, when a failed refresh left an error behind', async () => {
+    const acme = fake.application(ACME_ID);
+
+    if (!acme) throw new Error('Acme is missing');
+
+    // Another page had it, then failed to refresh it: the cache holds the Application and an error.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    queryClient.setQueryData(applicationQueryKey(ACME_ID), acme);
+    await queryClient.prefetchQuery({
+      queryKey: applicationQueryKey(ACME_ID),
+      queryFn: () => Promise.reject(new Error('The server is down')),
+    });
+    renderPage(ACME_ID, undefined, queryClient);
+
+    expect(await screen.findByRole('heading', { name: 'Acme' })).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
