@@ -312,6 +312,43 @@ describe('SkillLibraryDialog: adding', () => {
     await waitFor(() => expect(fake.received('skills.update')).toEqual([{ archived: true }]));
   });
 
+  it('clears a taken name’s message once the name is changed', async () => {
+    fake.on('skills.create', nameTaken(false));
+    await openLibrary();
+
+    await addSkill('Coding');
+    expect(await screen.findByText('You already have a skill with that name.')).toBeDefined();
+
+    await userEvent.type(nameField(), 's');
+
+    expect(screen.queryByText('You already have a skill with that name.')).toBeNull();
+    expect(nameField().getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('doesn’t send a name left in the field once the library fills up', async () => {
+    for (let i = 0; i < MAX_SKILLS - 1; i += 1) fake.seedSkill({ name: `Skill ${i}` });
+
+    await openLibrary();
+    await userEvent.type(nameField(), 'Coding');
+
+    // Another tab adds the last Skill; archiving one here asks for the list again.
+    fake.seedSkill({ name: `Skill ${MAX_SKILLS}` });
+    await userEvent.click(screen.getByRole('button', { name: 'Archive Skill 0' }));
+    await waitFor(() => expect(nameField()).toHaveProperty('disabled', true));
+    expect(nameField()).toHaveProperty('value', 'Coding');
+
+    // A submit (the field and Add skill are disabled, but the form is still one) sends nothing.
+    const form = closeButton().closest('form');
+
+    if (form) fireEvent.submit(form);
+
+    // A request made after the submit, so one the submit made would have arrived by its end.
+    await userEvent.click(screen.getByRole('button', { name: 'Archive Skill 1' }));
+    await waitFor(() => expect(fake.received('skills.update')).toHaveLength(2));
+    expect(fake.received('skills.create')).toEqual([]);
+    expect(nameField()).toHaveProperty('value', 'Coding');
+  });
+
   it('keeps the field enabled, without the note, below the limit', async () => {
     for (let i = 0; i < MAX_SKILLS - 1; i += 1) fake.seedSkill({ name: `Skill ${i}` });
 
@@ -375,6 +412,45 @@ describe('SkillLibraryDialog: renaming', () => {
     ).toBeDefined();
     expect(field).toHaveProperty('value', 'Coding');
     expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    await userEvent.type(field, 's');
+
+    expect(within(dialog).queryByText('You already have a skill with that name.')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('says what a new name changes, and shows Rename beside each Skill', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+    await openLibrary();
+
+    expect(screen.getByRole('button', { name: 'Rename Algorithms' }).textContent).toBe('Rename');
+
+    const { dialog } = await openRename('Algorithms');
+    const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
+
+    expect(description?.textContent).toBe('The new name shows wherever this skill is named.');
+  });
+
+  it('asks the server again for the Skills only after a rename, not the Personas', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+    fake.seedPersona({ name: 'Backend engineer' });
+    await openLibrary();
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'Every persona', hidden: true }).textContent).toBe(
+        'Backend engineer',
+      ),
+    );
+
+    const { dialog } = await openRename('Algorithms');
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Data structures');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(activeNames()).toEqual(['Data structures']));
+    expect(fake.received('skills.list')).toHaveLength(2);
+    expect(fake.received('personas.list')).toHaveLength(1);
   });
 
   it('says a name of only spaces is blank, keeps the dialog open and sends nothing', async () => {
@@ -480,6 +556,7 @@ describe('SkillLibraryDialog: renaming', () => {
     expect(await within(dialog).findByText('Enter a skill name.')).toBeDefined();
 
     await userEvent.type(field, 'Coding');
+    expect(within(dialog).queryByText('Enter a skill name.')).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
@@ -562,6 +639,53 @@ describe('SkillLibraryDialog: archiving and restoring', () => {
     expect(archivedToggle().textContent).toBe('Archived (1)');
     await waitFor(() => expect(document.activeElement).toBe(archivedToggle()));
     expect(await screen.findByText('Restored Algorithms.')).toBeDefined();
+  });
+
+  it('shows Archive beside an active Skill and Restore beside an archived one', async () => {
+    fake.seedSkill({ name: 'Algorithms', archivedAt: new Date() });
+    fake.seedSkill({ name: 'Coding' });
+    await openLibrary();
+
+    await userEvent.click(archivedToggle());
+
+    expect(screen.getByRole('button', { name: 'Archive Coding' }).textContent).toBe('Archive');
+    expect(screen.getByRole('button', { name: 'Restore Algorithms' }).textContent).toBe('Restore');
+  });
+
+  it('moves focus only once per archive, not again when a Skill is added later', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+    await openLibrary();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Archive Algorithms' }));
+    await waitFor(() => expect(document.activeElement).toBe(archivedToggle()));
+
+    await userEvent.type(nameField(), 'Coding{Enter}');
+
+    await waitFor(() => expect(activeNames()).toEqual(['Coding']));
+    expect(document.activeElement).toBe(nameField());
+  });
+
+  it('archives a Skill whose answer comes after the library is closed, and stays usable', async () => {
+    fake.seedSkill({ name: 'Algorithms' });
+
+    const { override, release } = hold();
+
+    fake.on('skills.update', override);
+    await openLibrary();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Archive Algorithms' }));
+    await waitFor(() => expect(fake.received('skills.update')).toHaveLength(1));
+    await userEvent.click(closeButton());
+    await libraryGone();
+
+    release();
+
+    expect(await screen.findByText('Archived Algorithms.')).toBeDefined();
+    expect(document.activeElement).toBe(opener());
+
+    await userEvent.click(opener());
+
+    expect(await screen.findByRole('dialog', { name: 'Skill library' })).toBeDefined();
   });
 
   it('focuses the name field once nothing is archived any more', async () => {
