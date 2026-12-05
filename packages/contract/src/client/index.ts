@@ -22,6 +22,7 @@ import {
   type RoundOutcome,
   type RoundRating,
   type RoundSchedule,
+  type ThemeChoice,
   type UpdateApplication,
   type UpdatePersona,
   type UpdatePrepTask,
@@ -60,6 +61,7 @@ export function makeApiClient(options: ApiClientOptions) {
 
   return {
     authConfig: () => run((client) => client.identity.authConfig()),
+    setTheme: (payload: ThemeChoice) => run((client) => client.me.setTheme({ payload })),
     listApplications: () => run((client) => client.applications.list()),
     getApplication: (id: string) => run((client) => client.applications.get({ params: { id } })),
     createApplication: (payload: CreateApplication) =>

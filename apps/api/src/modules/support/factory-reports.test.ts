@@ -12,7 +12,7 @@ const TOKEN = 'factory-token-0123456789abcdef0123456789abcdef';
 
 const diagnostics = {
   viewport: { width: 360, height: 740 },
-  theme: 'dark',
+  mode: 'dark',
   requests: [{ method: 'GET', path: '/api/applications', status: 500, secondsBefore: 4 }],
   errors: [
     { message: 'TypeError: x is undefined', stack: 'at List (List.tsx:12)', secondsBefore: 3 },
@@ -133,7 +133,7 @@ describe('the factory reads a report', () => {
 
     await t.db
       .update(userReports)
-      .set({ diagnostics: sql`'{"theme":"pink"}'::jsonb` })
+      .set({ diagnostics: sql`'{"mode":"pink"}'::jsonb` })
       .where(eq(userReports.id, id));
 
     const res = await read(t, id, `Bearer ${TOKEN}`);

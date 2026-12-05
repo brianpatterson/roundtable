@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Briefcase,
@@ -27,8 +27,9 @@ import {
   NavigationItem,
   TopAppBar,
   useExpandedLayout,
+  useMode,
   useTheme,
-  type ThemePreference,
+  type Mode,
 } from '../design-system';
 import { useNewApplicationDialog } from '../modules/applications';
 import { AuthGate, type SignedIn } from '../modules/identity';
@@ -53,7 +54,7 @@ export function App() {
   );
 }
 
-const MODE_ICONS: Record<ThemePreference, ReactNode> = {
+const MODE_ICONS: Record<Mode, ReactNode> = {
   system: <Monitor size={20} />,
   light: <Sun size={20} />,
   dark: <Moon size={20} />,
@@ -72,7 +73,15 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
   // Widening past the breakpoint (a tablet turned) closes the modal drawer, so narrowing again
   // doesn't bring it back open by itself.
   if (expanded && drawerOpen) setDrawerOpen(false);
-  const { preference, setPreference } = useTheme();
+  const { mode, setMode } = useMode();
+  const { setTheme } = useTheme();
+
+  // The session's Theme applies, and is cached for the next visit's first paint, on sign-in and
+  // whenever it changes. Signing out leaves the cache as it is.
+  useEffect(() => {
+    setTheme(account.theme);
+  }, [account.theme, setTheme]);
+
   const accountButton = useRef<HTMLButtonElement>(null);
 
   const report = useReportProblem({
@@ -118,11 +127,7 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
                 <span>{account.userEmail}</span>
               </MenuHeader>
               <MenuSeparator />
-              <MenuRadioGroup
-                label={t('appearance')}
-                value={preference}
-                onValueChange={setPreference}
-              >
+              <MenuRadioGroup label={t('appearance')} value={mode} onValueChange={setMode}>
                 <MenuRadioItem value="system" icon={MODE_ICONS.system}>
                   {t('mode.system')}
                 </MenuRadioItem>

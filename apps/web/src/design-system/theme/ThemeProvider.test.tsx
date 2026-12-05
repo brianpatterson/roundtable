@@ -1,28 +1,32 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { THEME_PREFERENCES, ThemeProvider, useTheme } from './ThemeProvider';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ThemeProvider, useTheme } from './ThemeProvider';
 
-/** The shell's account menu offers these choices; here, a button for each. */
-function ThemeButtons() {
-  const { preference, setPreference } = useTheme();
+/** Stands in for the shell, which sets the Theme the session holds. */
+function ThemeSetter() {
+  const { theme, setTheme } = useTheme();
 
-  return THEME_PREFERENCES.map((option) => (
-    <button
-      key={option}
-      type="button"
-      aria-pressed={option === preference}
-      onClick={() => setPreference(option)}
-    >
-      {option}
-    </button>
-  ));
+  return (
+    <>
+      <p>Theme: {theme}</p>
+      <button type="button" onClick={() => setTheme('corporate')}>
+        corporate
+      </button>
+      <button type="button" onClick={() => setTheme(null)}>
+        none
+      </button>
+      <button type="button" onClick={() => setTheme('fantasy')}>
+        fantasy
+      </button>
+    </>
+  );
 }
 
-function renderThemeSelect() {
-  render(
+function renderTheme() {
+  return render(
     <ThemeProvider>
-      <ThemeButtons />
+      <ThemeSetter />
     </ThemeProvider>,
   );
 }
@@ -34,36 +38,103 @@ async function pick(label: string) {
 describe('ThemeProvider', () => {
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
     delete document.documentElement.dataset.theme;
   });
 
-  it('follows the system until the viewer picks a theme', () => {
-    renderThemeSelect();
+  it('always sets data-theme, to the default without a cached Theme', () => {
+    renderTheme();
 
-    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(screen.getByText('Theme: corporate')).toBeDefined();
+    expect(document.documentElement.dataset.theme).toBe('corporate');
   });
 
-  it('applies and remembers a picked theme', async () => {
-    renderThemeSelect();
-    await pick('dark');
+  it('starts from the cached Theme', () => {
+    window.localStorage.setItem('roundtable.look', 'corporate');
+    renderTheme();
 
-    expect(screen.getByRole('button', { name: 'dark' }).getAttribute('aria-pressed')).toBe('true');
-
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(window.localStorage.getItem('roundtable.theme')).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('corporate');
   });
 
-  it('starts from the remembered theme', () => {
-    window.localStorage.setItem('roundtable.theme', 'light');
-    renderThemeSelect();
+  it.each(['dark', 'fantasy', 'garbage'])(
+    'starts from the default for a cached %s, and leaves the cache as it is',
+    (cached) => {
+      window.localStorage.setItem('roundtable.look', cached);
+      renderTheme();
 
-    expect(document.documentElement.dataset.theme).toBe('light');
+      expect(screen.getByText('Theme: corporate')).toBeDefined();
+      expect(document.documentElement.dataset.theme).toBe('corporate');
+      expect(window.localStorage.getItem('roundtable.look')).toBe(cached);
+    },
+  );
+
+  it('caches a Theme it has', async () => {
+    renderTheme();
+    await pick('corporate');
+
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+    expect(window.localStorage.getItem('roundtable.look')).toBe('corporate');
   });
 
-  it('ignores a stored value it does not know', () => {
-    window.localStorage.setItem('roundtable.theme', 'sepia');
-    renderThemeSelect();
+  it.each(['none', 'fantasy'])('forgets the cache for %s', async (label) => {
+    window.localStorage.setItem('roundtable.look', 'corporate');
+    renderTheme();
+    await pick(label);
 
-    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+    expect(window.localStorage.getItem('roundtable.look')).toBeNull();
+  });
+
+  it('keeps setTheme the same across renders', () => {
+    const seen = new Set<unknown>();
+
+    function Capture() {
+      seen.add(useTheme().setTheme);
+
+      return null;
+    }
+
+    const view = render(
+      <ThemeProvider>
+        <Capture />
+      </ThemeProvider>,
+    );
+
+    view.rerender(
+      <ThemeProvider>
+        <Capture />
+      </ThemeProvider>,
+    );
+
+    expect(seen.size).toBe(1);
+  });
+
+  it('uses the default, and nothing throws, when storage throws', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    renderTheme();
+
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+
+    await pick('corporate');
+    await pick('none');
+
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+
+  it('throws outside a ThemeProvider', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(() => render(<ThemeSetter />)).toThrow('useTheme must be used inside a ThemeProvider');
   });
 });

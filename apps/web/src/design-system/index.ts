@@ -79,9 +79,8 @@ export { TopAppBar, type TopAppBarProps } from './components/TopAppBar/TopAppBar
 
 export { useExpandedLayout } from './layout/useExpandedLayout';
 
-export {
-  THEME_PREFERENCES,
-  ThemeProvider,
-  useTheme,
-  type ThemePreference,
-} from './theme/ThemeProvider';
+export { MODES, ModeProvider, useMode, type Mode } from './theme/ModeProvider';
+
+export { ThemeProvider, useTheme } from './theme/ThemeProvider';
+
+export { DEFAULT_THEME, THEMES, isAvailableTheme, toTheme, type Theme } from './theme/themes';

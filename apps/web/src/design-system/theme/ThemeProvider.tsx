@@ -1,64 +1,63 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from 'react';
+import { DEFAULT_THEME, isAvailableTheme, toTheme, type Theme } from './themes';
 import '../tokens/tokens.css';
 import '../tokens/base.css';
 
-export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const;
+/** The last Theme the account had, so the next visit paints in it before the session loads. */
+const STORAGE_KEY = 'roundtable.look';
 
-export type ThemePreference = (typeof THEME_PREFERENCES)[number];
-
-const STORAGE_KEY = 'roundtable.theme';
-
-const isThemePreference = (value: string | null): value is ThemePreference =>
-  THEME_PREFERENCES.some((preference) => preference === value);
-
-// Storage can be missing or throw (private windows, blocked site data): fall back to the system.
-function readPreference(): ThemePreference {
+function readTheme(): Theme {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-
-    return isThemePreference(stored) ? stored : 'system';
+    return toTheme(window.localStorage.getItem(STORAGE_KEY));
   } catch {
-    return 'system';
+    return DEFAULT_THEME;
   }
 }
 
-function writePreference(preference: ThemePreference) {
+/**
+ * Caches a Theme the account chose, or forgets it when it chose none (or one this build doesn't
+ * have), so a later change of the default reaches everyone who never chose (ADR-0099).
+ */
+function cacheTheme(value: string | null | undefined) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, preference);
+    if (isAvailableTheme(value)) window.localStorage.setItem(STORAGE_KEY, value);
+    else window.localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // Not remembered across visits, but the theme still applies for this one.
+    // Not cached across visits, but the Theme still applies for this one.
   }
 }
 
 interface ThemeContextValue {
-  readonly preference: ThemePreference;
-  readonly setPreference: (preference: ThemePreference) => void;
+  readonly theme: Theme;
+  readonly setTheme: (value: string | null | undefined) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 /**
- * Applies the theme: `data-theme` on <html> selects the tokens' color scheme. "system" removes
- * the attribute, so the operating system's light or dark setting decides.
+ * Applies the Theme: `data-theme` on <html>, always set. Corporate's tokens are the bare `:root`
+ * base (ADR-0110); another Theme overrides them under `:root[data-theme='…']`.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState(readPreference);
+  const [theme, setThemeState] = useState(readTheme);
 
-  useEffect(() => {
-    const root = document.documentElement;
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
-    if (preference === 'system') delete root.dataset.theme;
-    else root.dataset.theme = preference;
-  }, [preference]);
+  const setTheme = useCallback((value: string | null | undefined) => {
+    setThemeState(toTheme(value));
+    cacheTheme(value);
+  }, []);
 
-  function setPreference(next: ThemePreference) {
-    setPreferenceState(next);
-    writePreference(next);
-  }
-
-  return (
-    <ThemeContext.Provider value={{ preference, setPreference }}>{children}</ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme(): ThemeContextValue {

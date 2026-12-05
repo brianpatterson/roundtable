@@ -60,3 +60,22 @@ export class OptionalSession extends HttpApiMiddleware.Service<
 export class IdentityApi extends HttpApiGroup.make('identity').add(
   HttpApiEndpoint.get('authConfig', '/api/auth-config', { success: AuthConfig }),
 ) {}
+
+/** Every Theme the product defines (ADR-0103); null on an account means the default one. */
+export const Theme = Schema.Literals(['fantasy', 'corporate']);
+
+export type Theme = typeof Theme.Type;
+
+/** The body of `PUT /api/me/theme` and its answer: the user's Theme, or null for the default. */
+export const ThemeChoice = Schema.Struct({ theme: Schema.NullOr(Theme) });
+
+export type ThemeChoice = typeof ThemeChoice.Type;
+
+/**
+ * The signed-in user's own account settings that Better Auth doesn't own. Its Theme is set here,
+ * never through Better Auth's update-user, which refuses it (ADR-0103).
+ */
+export class MeApi extends HttpApiGroup.make('me')
+  .add(HttpApiEndpoint.put('setTheme', '/theme', { payload: ThemeChoice, success: ThemeChoice }))
+  .middleware(Authorization)
+  .prefix('/api/me') {}

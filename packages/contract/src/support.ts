@@ -82,7 +82,8 @@ export const DIAGNOSTIC_STACK_MAX = 4000;
  */
 export const ReportDiagnostics = Schema.Struct({
   viewport: Schema.optional(Schema.Struct({ width: Count(100_000), height: Count(100_000) })),
-  theme: Schema.optional(Schema.Literals(['light', 'dark', 'system'])),
+  /** The Mode (ADR-0099). A build before it sent `theme`, which decoding drops as an extra key. */
+  mode: Schema.optional(Schema.Literals(['light', 'dark', 'system'])),
   /** The latest API requests, oldest first: path without its query, and 0 for a network failure. */
   requests: Schema.optional(
     Schema.Array(

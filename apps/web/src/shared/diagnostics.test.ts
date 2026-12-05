@@ -137,6 +137,16 @@ describe('collectDiagnostics', () => {
 
     expect(diagnostics.requests?.[0]?.secondsBefore).toBe(12);
     expect(diagnostics.errors?.[0]?.secondsBefore).toBe(12);
-    expect(diagnostics.theme).toBe('system');
+    expect(diagnostics.mode).toBe('system');
+  });
+
+  it('sends the Mode <html> has', () => {
+    document.documentElement.dataset.mode = 'dark';
+
+    try {
+      expect(collectDiagnostics().mode).toBe('dark');
+    } finally {
+      delete document.documentElement.dataset.mode;
+    }
   });
 });

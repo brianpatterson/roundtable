@@ -167,20 +167,20 @@ describe('ReportProblem', () => {
   });
 
   it('attaches what the browser saw: the window, the theme and the errors it hit', async () => {
-    document.documentElement.dataset['theme'] = 'dark';
+    document.documentElement.dataset['mode'] = 'dark';
     recordError({ message: 'TypeError: list is undefined' });
     renderReport();
     await openForm();
     await userEvent.type(screen.getByLabelText('What went wrong?'), 'The list vanished');
     await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
     await screen.findByRole('status');
-    delete document.documentElement.dataset['theme'];
+    delete document.documentElement.dataset['mode'];
 
     expect(received).toEqual([
       expect.objectContaining({
         diagnostics: {
           viewport: { width: window.innerWidth, height: window.innerHeight },
-          theme: 'dark',
+          mode: 'dark',
           requests: [],
           errors: [
             expect.objectContaining({ message: 'TypeError: list is undefined', secondsBefore: 0 }),

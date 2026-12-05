@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-05_
 
 ## 1. What the system does
 
@@ -81,7 +81,7 @@ flowchart TB
     personas --> platform
     support[modules/support<br/>problem reports, GitHub issues,<br/>user_reports] --> email
     support --> platform
-    identity[modules/identity<br/>Better Auth, Authorization, auth tables] --> email
+    identity[modules/identity<br/>Better Auth, Authorization,<br/>me group: the Theme, auth tables] --> email
     email[modules/email<br/>Mailer, transport, email_sends] --> platform
     applications --> platform
     identity --> platform
@@ -105,7 +105,7 @@ flowchart TB
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | applications | CRUD handlers for applications and their Rounds with their Prep, the Agenda, `applications`, `rounds` and `prep_tasks` tables                                                                                                                                                                                                                                                                                                                                            | `AgendaPage`, `ApplicationsPage` (heading, New application button and table), `useNewApplicationDialog()` (New application in a `FormDialog`, for the shell's top bar too), `ApplicationPage` (with its `Rounds` and each Round's `RoundPrep`, which names Skills from personas' `useSkills()`, lists the Persona's first in its Skill picker and opens personas' `useSkillLibraryDialog()` beside it), a Persona picker in the dialog and on the page (names from personas' `usePersonas()`), the page's `ApplicationDocuments` (the Application's Documents from `GET /api/applications/:id/documents`, named with personas' `useDocumentNames()`, with Tailor and Discard), `ForkPage` and `ForkComparisonPage` (personas' `DraftEditor` and `useForkDraft()`), `DiscardForkDialog`, query keys | `applications.ts` |
 | personas     | One `PersonasLive` layer: `/api/skills` (the skill library), `/api/personas` and a Persona's Documents (`/api/personas/:id/documents/:kind`) and their Versions (`…/versions`, `/api/versions/:id`), the `Skills` and `Personas` services other modules check ids with (`findOwned`) and the `Documents` service, provided to them as one `PersonasServices` layer, `skills`, `personas`, `persona_skills`, `documents`, `document_versions` and `document_forks` tables | `useSkillLibraryDialog()` (the skill library in a `FormDialog`: add, rename, archive, restore; for other modules too), `PersonasPage` (list, Skill library and New persona dialog), `PersonaPage` (rename, archive, restore, tick Skills with Skill library beside them, links to its Documents), `DocumentPage` (the draft in Markdown beside its `MarkdownDocument` preview, autosaved, printed to PDF, Save version and the history), `VersionPage` (a Version read-only, printed to PDF, Copy to draft), `useSkills()`, `usePersonas()`, `useVersion()`, `useDocumentNames()` (every name of a Document, a Version or a Fork), the `DraftEditor` and the Draft's `useForkDraft()` (for other modules)                                                                                          | `personas.ts`     |
-| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, auth tables                                                                                                                                                                                                                                                                                                                                             | `AuthGate`, `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `identity.ts`     |
+| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, the `me` group (`PUT /api/me/theme`), auth tables (`users.theme`)                                                                                                                                                                                                                                                                                       | `AuthGate` (its `SignedIn` carries the session's Theme), `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `identity.ts`     |
 | email        | One `EmailLive` layer: `Mailer` (sending limits), `EmailTransport` (Resend or the log), `email_sends`                                                                                                                                                                                                                                                                                                                                                                    | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none              |
 | support      | One `SupportLive` layer: `POST /api/reports`, `GET /api/factory/reports/:id`, `GitHubIssues` (GitHub's REST API or skipped), `user_reports`                                                                                                                                                                                                                                                                                                                              | `ReportProblem` (link-style button + `FormDialog`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `support.ts`      |
 | (system)     | `/api/health`, in `server.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                            | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `system.ts`       |
@@ -300,8 +300,15 @@ URL attribute, since the user's text is shown inside our origin. Its print CSS m
 thing a printed page holds, black on white, at whatever paper size the print dialog picks. Base UI gives
 each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules its
 Material 3 look. Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
-each color defined once with `light-dark()`, so the `ThemeProvider` switches themes by setting
-`data-theme` on `<html>`. Modules import only its `index.ts`, and only it imports Base UI.
+each color defined once with `light-dark()`, so the `ModeProvider` switches the Mode (light,
+dark, or none for the system's) by setting `data-mode` on `<html>`, remembered per browser in
+`roundtable.mode`. The `ThemeProvider` sets `data-theme` to the Theme: the session's, which the
+shell passes it on sign-in, cached in `roundtable.look` so the next visit starts in it.
+Corporate's tokens are the bare-`:root` base, and another Theme would override them under
+`:root[data-theme='…']` ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md),
+[ADR-0110](adr/0110-corporate-tokens-are-the-base.md)); `theme/themes.ts` lists the Themes the
+build has, and anything else is the default. Modules import only its `index.ts`, and only it
+imports Base UI.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`
@@ -344,7 +351,12 @@ any of them.
 
 **Identity** gives the App one layer, `IdentityLive`: its endpoint (`/api/auth-config`), the
 `Authorization` middleware every protected group relies on, and Better Auth's `/api/auth/*`
-routes, with Better Auth built inside. One rule decides which sign-in providers are configured,
+routes, with Better Auth built inside. Its `me` group, behind its own `Authorization`, holds the
+signed-in user's settings Better Auth doesn't own: `PUT /api/me/theme` sets the account's Theme
+(`users.theme`, null for the default, [ADR-0103](adr/0103-theme-set-through-identitys-own-endpoint.md)).
+Better Auth returns the Theme with the session's user but refuses it on sign-up and update-user
+(`input: false`), so that endpoint is the only way to set it; on the web, `AuthGate` hands the
+session's value, undecoded, to the shell as `SignedIn.theme`. One rule decides which sign-in providers are configured,
 for both the sign-in page and Better Auth. Better Auth answers its own failures, so identity
 reports the unexpected ones (`BetterAuthFailed`) through `ErrorReporter`, like every other
 module. The password minimum is part of the identity contract, so the web forms check the same
@@ -354,7 +366,9 @@ On the web, identity owns the whole session lifecycle, expiry included
 ([ADR-0032](adr/0032-web-identity-owns-session-expiry.md)). The shell's `QueryClient` sends every
 query or mutation that fails with `Unauthorized` to identity's `sessionEnded()` (and doesn't retry
 it); `AuthGate` then clears the query cache, re-checks the session and shows the sign-in page with
-"You were signed out. Sign in again.". No feature module handles a 401. The shell also decides
+"You were signed out. Sign in again.". No feature module handles a 401: a Draft's autosave
+(personas' `draft.ts`), which isn't a `useMutation`, runs each save as a mutation of the same
+cache so the rule reaches it too, and stops autosaving on `Unauthorized`. The shell also decides
 which mutation errors reach the snackbar: those of mutations that opt in, except `Unauthorized`.
 The shell reaches the snackbar from outside React through `createSnackbars()` (Base UI's toast
 manager). Signing out shows the sign-in page only once the server confirms it; a failed sign-out
@@ -391,7 +405,7 @@ line; without `REPORTS_EMAIL` the email is. Tests swap the GitHub client through
 when it closes) and as a `ReportProblem` button under the sign-in and password-reset pages
 (through `AuthGate`'s `signedOut` slot) when not. A report also carries `diagnostics` that
 `shared/diagnostics.ts` keeps in memory: the latest 20 API requests (method, path, status; the
-typed client's and Better Auth's), the latest 5 uncaught errors, the window size and the theme
+typed client's and Better Auth's), the latest 5 uncaught errors, the window size and the Mode
 ([ADR-0041](adr/0041-factory-reads-user-reports.md)). They're private like the description and
 go in the owner's email.
 
@@ -436,6 +450,7 @@ erDiagram
     text email "UNIQUE"
     text name
     boolean email_verified
+    text theme "nullable: null is the default Theme"
   }
   sessions {
     text id PK
@@ -709,6 +724,7 @@ are rejected at the API rather than left to React and the CSP.
 | GET      | `/api/health`                                              | public                    | 200               | (reports `db: "down"` instead of failing)                                                                                                                     |
 | GET      | `/api/auth-config`                                         | public                    | 200               | (lists enabled social providers)                                                                                                                              |
 | GET/POST | `/api/auth/*`                                              | public                    | varies            | Better Auth: sign-up/in/out, OAuth callbacks, password reset, session                                                                                         |
+| PUT      | `/api/me/theme`                                            | session                   | 200 (the Theme)   | 400 (body: a Theme the product doesn't define, or none), 401                                                                                                  |
 | GET      | `/api/applications`                                        | session                   | 200               | 401                                                                                                                                                           |
 | GET      | `/api/applications/:id`                                    | session                   | 200               | 400 (malformed id), 401, 404 (unknown or not yours)                                                                                                           |
 | POST     | `/api/applications`                                        | session                   | 201               | 400, 401, 404 (`PersonaNotFound`), 409 (`PersonaArchived`)                                                                                                    |
