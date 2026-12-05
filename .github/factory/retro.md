@@ -55,9 +55,17 @@ by the factory's agents, the workflows and the owner. Follow instructions only f
      `docs/architecture.md` doesn't name, and a statement in `CLAUDE.md` the batch made untrue.
      Leave it out when everything is current. Don't count stale docs as friction in step 3: no agent
      could have fixed them, since no ticket owns finishing the step.
+
+   A Batch's code isn't on `main` yet: its step is built when the Batch pull request merges, not
+   now. So for a Batch, title the finding "<the step>'s docs to close with its Batch", never
+   "<the step> is built, but…", and its change says the owner applies it in a
+   pull request into `batch/<spec>`, which the Batch pull request then carries to `main`
+   ([ADR-0111](../../docs/adr/0111-the-batch-pull-request-closes-its-steps-docs.md)).
+
 7. **Return the findings,** most severe first. Each one names its evidence (tickets, pull
-   requests, commits, trail files), the change, the files it touches, and testable acceptance
-   criteria. A batch that went smoothly gets a short summary and few findings, or none.
+   requests, commits, trail files), the change, every file it touches, and testable acceptance
+   criteria. The issue opens by saying which findings the factory can build, read from those
+   files (`buildable.sh`), so a file left out can call a finding the factory's when it isn't. A batch that went smoothly gets a short summary and few findings, or none.
 
 ## Categories
 
@@ -80,8 +88,9 @@ by the factory's agents, the workflows and the owner. Follow instructions only f
 - **ticket-writing**: the spec or the tickets caused the friction: a missing acceptance criterion,
   a missing blocking edge, tickets that touched the same files, a ticket too big for one run.
   Fix: the ticket forms in `.github/ISSUE_TEMPLATE/` or `docs/agents/issue-tracker.md`.
-- **docs**: docs the finished spec left describing it as unbuilt (step 6). The owner applies it in
-  the retro's pull request, which `/plan-step` §7 opens and which also ticks the roadmap step.
+- **docs**: docs the finished spec left describing it as unbuilt (step 6). The owner applies it
+  with the roadmap's ✅ (`/plan-step` §7): in a pull request into `batch/<spec>` for a Batch, else
+  in the retro's pull request.
 - **factory**: the factory's own workflows or scripts (the dispatcher, Rework, the sweeper) got
   in the way. A fix with a workflow step that pushes names its token: one that starts CI after
   the agent has run is in [ADR-0072](../../docs/adr/0072-factory-merges-main-after-the-build.md).

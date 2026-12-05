@@ -18,6 +18,11 @@ that has been deployed. So:
   files, or both adding a migration).
 - Closing a blocker by hand or as not planned stops its dependents with `needs-human`. If its work
   is already merged, remove the dependency first, then close it.
+- A Ticket of a Batch that a human builds goes on the factory's branch name,
+  `claude/issue-<n>-<slug>`, with its pull request into `batch/<spec>`, and stays open after the
+  merge: the batch merger finds that pull request only by its branch, records the merge and closes
+  the Ticket with its marker ([ADR-0088](../adr/0088-batch-merger-gates-as-built.md)). A Ticket
+  closed by hand has no marker, so the dispatcher and the retro can't see its merge.
 - A ticket that waits on work a human builds (a hand-made pull request) needs an issue for that
   work to be blocked by. Open that issue **before** the pull request merges, and put
   `Closes #<issue>` in the pull request: a `Closes` for an issue that doesn't exist yet at merge

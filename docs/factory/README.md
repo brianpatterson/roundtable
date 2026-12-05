@@ -121,11 +121,16 @@ current state as a whole.
   `.github/factory/agent-trail.sh` keeps of each agent run, and opens one `retro` issue of fixes to
   the factory's environment ([ADR-0064](../adr/0064-factory-retro-per-batch.md)), plus one `docs`
   finding for what the finished spec left stale; `/plan-step` §7 applies them and ticks the
-  step's roadmap entry ([ADR-0098](../adr/0098-close-a-steps-docs-with-its-retro.md)). For a Batch
+  step's roadmap entry ([ADR-0098](../adr/0098-close-a-steps-docs-with-its-retro.md)), for a
+  Batch in a pull request into its Batch branch, so the Batch pull request marks the step built
+  ([ADR-0111](../adr/0111-the-batch-pull-request-closes-its-steps-docs.md)). For a Batch
   ([ADR-0082](../adr/0082-batch-branches-through-the-conductor.md)), `batch-merge.sh`'s `pr` step
   starts it instead, by `workflow_dispatch`, when it opens the Batch pull request:
   `select-retro.sh` and `gather-retro.sh` find each Ticket's pull request from the batch merger's
-  marked comment, and the Spec stays open for the Batch pull request to close.
+  marked comment, and the Spec stays open for the Batch pull request to close. The issue opens
+  with whether the factory can build each finding, which `.github/factory/buildable.sh` reads
+  from the files it names: none in `.github/`, `.claude/` or `CLAUDE.md`, the paths
+  `protected-changes.sh` refuses ([ADR-0029](../adr/0029-software-factory-credential-hardening.md)).
 - `.github/workflows/architecture.yml` runs the vendored architecture skills in
   `.github/factory/skills/` and opens `architecture` issues
   ([ADR-0031](../adr/0031-weekly-architecture-review.md)); don't edit those skills, update them
@@ -135,6 +140,7 @@ current state as a whole.
   ([ADR-0067](../adr/0067-architecture-review-per-batch.md)). A Batch's review files its issues
   as sub-issues of the Spec while it's open (`.github/factory/join-batch.sh`), so they build on the Batch branch and the Batch waits
   for the Owner's call on each ([ADR-0095](../adr/0095-architecture-findings-join-their-batch.md)).
+  Each issue opens with whether the factory can build it (`buildable.sh`, as for a retro).
 
 ## Mutation testing
 
