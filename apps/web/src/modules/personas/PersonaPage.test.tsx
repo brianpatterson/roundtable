@@ -100,6 +100,24 @@ describe('PersonaPage: not found', () => {
       '/personas',
     );
     expect(screen.queryByText('Backend engineer')).toBeNull();
+    expect(
+      screen.getByText('The link may be wrong, or the persona may belong to another account.'),
+    ).toBeDefined();
+  });
+
+  it('says it’s loading while the Personas load', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+    const { override, release } = hold();
+
+    fake.on('personas.list', override);
+    renderPage(persona.id);
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('heading')).toBeNull();
+
+    release();
+
+    expect(await screen.findByRole('heading', { name: 'Backend engineer' })).toBeDefined();
   });
 
   it('shows why the Personas couldn’t load, with a link back', async () => {
@@ -320,6 +338,12 @@ describe('PersonaPage: renaming', () => {
     const { button, dialog, field } = await openRename();
 
     expect(dialog.getAttribute('aria-labelledby')).not.toBeNull();
+    expect(screen.getByRole('alertdialog', { name: 'Rename Backend engineer' })).toBe(dialog);
+    expect(
+      screen.getByRole('alertdialog', {
+        description: 'The new name shows wherever this persona is named.',
+      }),
+    ).toBe(dialog);
     expect(field).toHaveProperty('value', 'Backend engineer');
     expect(field.getAttribute('maxLength')).toBe(String(MAX_PERSONA_NAME));
 
@@ -663,6 +687,8 @@ describe('PersonaPage: Skills', () => {
     expect(heading.compareDocumentPosition(screen.getByText('Loading…'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+    expect(screen.queryByRole('group', { name: 'Skills' })).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
 
     release();
 

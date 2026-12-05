@@ -83,6 +83,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the heading always renders, so the ref is set when the effect runs
     heading.current?.focus();
   }, [persona.id]);
 
@@ -278,6 +279,7 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
       (skill) => skill.archivedAt === null || persona.skillIds.includes(skill.id),
     ) ?? [];
 
+  // Stryker disable next-line BooleanLiteral: anyActive is read only once skills.data is set, so the fallback never shows
   const anyActive = skills.data?.some((skill) => skill.archivedAt === null) ?? false;
   const full = listed.filter((skill) => has(skill.id)).length >= MAX_PERSONA_SKILLS;
 
