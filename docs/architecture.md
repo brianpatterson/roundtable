@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-05_
 
 ## 1. What the system does
 
@@ -366,7 +366,9 @@ On the web, identity owns the whole session lifecycle, expiry included
 ([ADR-0032](adr/0032-web-identity-owns-session-expiry.md)). The shell's `QueryClient` sends every
 query or mutation that fails with `Unauthorized` to identity's `sessionEnded()` (and doesn't retry
 it); `AuthGate` then clears the query cache, re-checks the session and shows the sign-in page with
-"You were signed out. Sign in again.". No feature module handles a 401. The shell also decides
+"You were signed out. Sign in again.". No feature module handles a 401: a Draft's autosave
+(personas' `draft.ts`), which isn't a `useMutation`, runs each save as a mutation of the same
+cache so the rule reaches it too, and stops autosaving on `Unauthorized`. The shell also decides
 which mutation errors reach the snackbar: those of mutations that opt in, except `Unauthorized`.
 The shell reaches the snackbar from outside React through `createSnackbars()` (Base UI's toast
 manager). Signing out shows the sign-in page only once the server confirms it; a failed sign-out

@@ -7,6 +7,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { Document, DocumentKind, Fork, PutDocument } from '@roundtable/contract';
 import type { ApiClient } from '@roundtable/contract/client';
+import { isUnauthorized } from '../../shared/api-errors';
 import { isDraftChanged, isForkLocked } from './errors';
 import { documentQueryKey } from './queries';
 
@@ -79,7 +80,11 @@ export interface Draft {
 }
 
 export interface OpenOptions {
-  /** A save failed for any reason but `DraftChanged` or a lock; the next pause tries again. */
+  /**
+   * A save failed for any reason but `DraftChanged`, a lock or an ended session (`Unauthorized`,
+   * which the shell handles through the mutation cache and which stops autosave); the next pause
+   * tries again.
+   */
   readonly onSaveFailed?: (error: Error) => void;
 }
 
@@ -143,12 +148,19 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
     for (const listener of listeners) listener();
   };
 
-  /** The one way anything is written: counted while it's sent, and cached once it lands. */
-  const put = async <T extends Saved>(target: Target<T>, payload: PutDocument) => {
+  /**
+   * The one way anything is written: counted while it's sent (from the moment it's asked for), sent
+   * through `send`, and cached once it lands.
+   */
+  const put = async <T extends Saved>(
+    target: Target<T>,
+    payload: PutDocument,
+    send: (write: () => Promise<T>) => Promise<T> = (write) => write(),
+  ) => {
     count(target.key, 1);
 
     try {
-      const saved = await target.put(payload);
+      const saved = await send(() => target.put(payload));
 
       queryClient.setQueryData(target.queryKey, saved);
 
@@ -157,6 +169,18 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
       count(target.key, -1);
     }
   };
+
+  /**
+   * Runs an autosave as a mutation of the app's cache, so the shell's MutationCache hears how it
+   * failed, as it does every other write's: an Unauthorized returns to sign-in from there. Sent
+   * whatever the browser thinks of the network, and never retried by the cache: the Draft decides.
+   * `replace` doesn't need it: Copy to draft calls it from a mutation of its own.
+   */
+  const asMutation = <T>(send: () => Promise<T>) =>
+    queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: send, networkMode: 'always', retry: false })
+      .execute(undefined);
 
   const documentTarget = (personaId: string, kind: DocumentKind): Target<Document> => ({
     key: documentKey(personaId, kind),
@@ -184,7 +208,7 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
     let again = false;
     // the save being sent, which settles (never rejects) once it's answered,
     let inFlight = Promise.resolve();
-    // and whether autosave stopped: changed elsewhere, locked, or discarded.
+    // and whether autosave stopped: changed elsewhere, locked, discarded, or the session ended.
     let stopped = false;
 
     let state: DraftState = { text: initial.text, status: undefined, changedElsewhere: false };
@@ -214,7 +238,7 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
       busy = true;
       set({ status: 'saving' });
 
-      inFlight = put(target, { text: sent, revision: saved.revision })
+      inFlight = put(target, { text: sent, revision: saved.revision }, asMutation)
         .then(
           (answer) => {
             saved = { text: answer.text, revision: answer.revision };
@@ -227,6 +251,11 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
             } else if (target.locks(error)) {
               stopped = true;
               set({ status: undefined, locked: error });
+            } else if (isUnauthorized(error)) {
+              // The shell heard it through the mutation cache and returns to sign-in; a retry
+              // can't bring the session back, and the page has nothing of its own to say.
+              stopped = true;
+              set({ status: undefined });
             } else {
               onSaveFailed?.(error);
               set({ status: 'failed' });

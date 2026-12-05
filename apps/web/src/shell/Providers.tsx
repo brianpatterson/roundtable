@@ -31,7 +31,8 @@ const reportUnauthorized = (error: Error) => {
 
 /**
  * The server-state cache. Every query and mutation that fails with Unauthorized goes to identity's
- * `sessionEnded`, which returns the user to sign-in (session expiry, see docs/architecture.md).
+ * `sessionEnded`, which returns the user to sign-in (session expiry, see docs/architecture.md),
+ * a Draft's autosave included: personas' `draft.ts` runs each save as a mutation of this cache.
  * A mutation that opts in with `meta: { errorSnackbar: true }` shows any other error's text from the
  * `errors` catalog (`errorText`) in `snackbars`: an ended session is never the module's to report.
  */
