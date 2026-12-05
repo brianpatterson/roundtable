@@ -7,8 +7,6 @@ import {
 } from '@roundtable/contract';
 import { causedBy } from '../../shared/api-errors';
 
-export { isUnauthorized } from '../../shared/api-errors';
-
 export const isPersonaNotFound = causedBy(PersonaNotFound);
 
 export const isDraftChanged = causedBy(DraftChanged);

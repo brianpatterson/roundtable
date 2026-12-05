@@ -137,6 +137,37 @@ describe('App: session expiry', () => {
     expectSignedInCacheCleared(queryClient);
   });
 
+  it('returns to the sign-in page, with a notice and no snackbar, when a Document’s autosave answers 401', async () => {
+    const persona = fake.seedPersona();
+    const queryClient = await renderShell(`/personas/${persona.id}/documents/resume`);
+    const field = await screen.findByRole('textbox', { name: 'Resume' });
+
+    fake.endSession();
+    await userEvent.type(field, 'Ada');
+
+    await expectSignInPageWithNotice();
+    expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
+    expectSignedInCacheCleared(queryClient);
+  });
+
+  it('returns to the sign-in page, with a notice and no snackbar, when a Fork’s autosave answers 401', async () => {
+    const persona = fake.seedPersona();
+    const version = fake.seedVersion(persona.id, 'resume', 'From v1');
+    const application = fake.seedApplication({ status: 'saved', personaId: persona.id });
+
+    fake.seedFork(application.id, 'resume', version.id, 'Tailored');
+
+    const queryClient = await renderShell(`/applications/${application.id}/documents/resume`);
+    const field = await screen.findByRole('textbox', { name: 'Tailored resume' });
+
+    fake.endSession();
+    await userEvent.type(field, ' for Acme');
+
+    await expectSignInPageWithNotice();
+    expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
+    expectSignedInCacheCleared(queryClient);
+  });
+
   it('shows the signed-in app once the user signs in again, and no notice after signing out', async () => {
     fake.expireSessionAfter(0);
     const queryClient = await renderShell();

@@ -308,21 +308,6 @@ describe('DocumentPage: autosave', () => {
     expect(field).toHaveProperty('value', 'Ada');
     expect(saveStatus().textContent).toBe('Not saved');
   });
-
-  it('shows no snackbar when a save fails because the session ended', async () => {
-    const persona = fake.seedPersona();
-
-    renderPage(persona.id, 'resume');
-
-    const field = await editor();
-
-    // The shell signs the user out on a 401; the page has nothing to add.
-    fake.endSession();
-    await userEvent.type(field, 'Ada');
-
-    await waitFor(() => expect(saveStatus().textContent).toBe('Not saved'), SAVED);
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
 });
 
 describe('DocumentPage: changed elsewhere', () => {
