@@ -80,7 +80,10 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
    if your environment assigns a generic branch name (a session id) or says to push only there,
    create and push a descriptively named branch from `main` instead, without asking. One branch
    per PR; after a merge, start the next change on a new branch from `main`. (The factory's branches are named by its
-   action, `claude/issue-<n>-…`.)
+   action, `claude/issue-<n>-…`.) A Ticket of a Batch built by hand uses that name too,
+   `claude/issue-<n>-<slug>`, with its pull request into `batch/<spec>`. Leave the Ticket open after
+   merging: the Conductor then starts the batch merger, which records the merge and closes the
+   Ticket with its marker (ADR-0088). Don't close it yourself.
    A PR needn't be up to date with `main` to merge (ADR-0035), but update it first ("Update
    branch") when it adds a migration or changes dependencies: a deploy rollback can't undo a migration.
    Small fixes found along the way that are outside the PR's purpose (a wrong command in a doc, a

@@ -206,6 +206,11 @@ close them. Report the spec and ticket numbers with their links.
 When the owner says to, `gh issue edit <n> --add-label ready` on each ticket, never the spec, and
 check the labels with `gh issue view`. The dispatcher builds them in edge order from there.
 
+A ticket the owner builds by hand instead (one in an owner path, say) still belongs to the Batch:
+tell them its branch is `claude/issue-<n>-<slug>`, its pull request goes into `batch/<spec>`, and
+the ticket stays open after the merge for the batch merger to record and close
+([ADR-0088](../../../docs/adr/0088-batch-merger-gates-as-built.md)).
+
 ## 7. Apply a retro
 
 Most findings change `.github/`, `.claude/` or `CLAUDE.md`, which the factory's sandbox can't
