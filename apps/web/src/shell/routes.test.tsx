@@ -1,11 +1,15 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setUpFakeApi } from '../shared/testing/fake-api';
+import { setUpApp } from './testing';
 
 // The app's pages (ADR-0049), through the whole shell at the browser's own URL, against the
 // in-memory API: signing in, the applications table and each application's page.
 const fake = setUpFakeApi();
+
+/** Opens the app at a path, as typing it in the address bar (or reloading it) would. */
+const openApp = setUpApp();
 
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 const MISSING_ID = '00000000-0000-4000-8000-000000000009';
@@ -15,46 +19,6 @@ beforeEach(() => {
   // Unscheduled, so the Agenda reads the same whenever the test runs.
   fake.seedRound(ACME_ID);
 });
-
-afterEach(() => {
-  window.history.replaceState(null, '', '/');
-  // The Appearance test picks a Mode; whatever happens in it, no later test starts dark.
-  window.localStorage.clear();
-  delete document.documentElement.dataset.mode;
-  delete document.documentElement.dataset.theme;
-});
-
-// Better Auth's session store unsubscribes from `window` a second after the last test unmounts
-// it. Wait for that here, or it runs after jsdom has torn the window down and throws.
-afterAll(() => new Promise((resolve) => setTimeout(resolve, 1100)));
-
-/** Opens the app at `path`, as typing it in the address bar (or reloading it) would. */
-const openApp = async (path = '/') => {
-  window.history.replaceState(null, '', path);
-  // Better Auth keeps the session in a store created with the client, which outlives a test.
-  // Fresh modules give each test a new one (see App.test.tsx).
-  vi.resetModules();
-  const { App } = await import('./App');
-  const { createQueryClient } = await import('./Providers');
-
-  const { ModeProvider, SnackbarProvider, ThemeProvider, createSnackbars } =
-    await import('../design-system');
-
-  const { QueryClientProvider } = await import('@tanstack/react-query');
-  const snackbars = createSnackbars();
-
-  render(
-    <ModeProvider>
-      <ThemeProvider>
-        <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
-          <QueryClientProvider client={createQueryClient(snackbars)}>
-            <App />
-          </QueryClientProvider>
-        </SnackbarProvider>
-      </ThemeProvider>
-    </ModeProvider>,
-  );
-};
 
 const findApplicationPage = async (company = 'Acme') => {
   expect(await screen.findByRole('heading', { name: company })).toBeDefined();
@@ -157,7 +121,6 @@ describe('App: the Agenda and the Applications table', () => {
   });
 
   it('switches light and dark from Appearance in the account menu, and remembers it', async () => {
-    window.localStorage.clear();
     await openApp('/');
     await findAgenda();
 
@@ -177,6 +140,24 @@ describe('App: the Agenda and the Applications table', () => {
 
     expect(document.documentElement.dataset.mode).toBe('dark');
     expect(window.localStorage.getItem('roundtable.mode')).toBe('dark');
+  });
+
+  // Runs right after the test above picked Dark: `setUpApp` puts back what it changed.
+  it('starts the next test in the system Mode and the default Theme, with nothing stored', async () => {
+    expect(window.localStorage.length).toBe(0);
+    expect(document.documentElement.dataset.mode).toBeUndefined();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+
+    await openApp('/');
+    await findAgenda();
+    await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+
+    expect(
+      within(await screen.findByRole('menu'))
+        .getByRole('menuitemradio', { name: 'System' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(document.documentElement.dataset.theme).toBe('corporate');
   });
 
   it('shows Page not found at /skills', async () => {
