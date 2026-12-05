@@ -153,6 +153,18 @@ describe('App: the Agenda and the Applications table', () => {
     }
   });
 
+  it('shows an icon before each choice in Appearance', async () => {
+    await openApp('/');
+    await findAgenda();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+
+    const choices = within(await screen.findByRole('menu')).getAllByRole('menuitemradio');
+
+    // System, the chosen one, shows its check after its label as well.
+    expect(choices.map((choice) => choice.querySelectorAll('svg').length)).toEqual([2, 1, 1]);
+  });
+
   it('switches light and dark from Appearance in the account menu, and remembers it', async () => {
     await openApp('/');
     await findAgenda();
@@ -180,19 +192,7 @@ describe('App: the Agenda and the Applications table', () => {
     expect(window.localStorage.getItem('roundtable.mode')).toBe('light');
   });
 
-  it('shows an icon before each choice in Appearance', async () => {
-    await openApp('/');
-    await findAgenda();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Account' }));
-
-    const choices = within(await screen.findByRole('menu')).getAllByRole('menuitemradio');
-
-    // System, the chosen one, shows its check after its label as well.
-    expect(choices.map((choice) => choice.querySelectorAll('svg').length)).toEqual([2, 1, 1]);
-  });
-
-  // Runs right after the test above picked Dark: `setUpApp` puts back what it changed.
+  // Runs right after the test above picked Light: `setUpApp` puts back what it changed.
   it('starts the next test in the system Mode and the default Theme, with nothing stored', async () => {
     expect(window.localStorage.length).toBe(0);
     expect(document.documentElement.dataset.mode).toBeUndefined();
