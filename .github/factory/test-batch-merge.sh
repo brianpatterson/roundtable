@@ -254,16 +254,28 @@ for sql in 'ALTER TABLE "applications" ALTER COLUMN "status" SET DATA TYPE "appl
   jq --arg sql "+$sql" '.[1].patch = $sql' "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
   expect_in "drizzle's own SQL merges: $sql" "$(run merge 10 "$SHA")" "#10: merged #52"
 done
-# Every migration in the repository merges, but the two with hand-written SQL and identity's own.
-for sql in "$here"/../../apps/api/drizzle/*/migration.sql; do
+# Every migration in the repository merges, but identity's own and the two with hand-written SQL.
+# Identity's are told by their SQL, so a new one needs no edit here: a statement that creates,
+# alters or drops one of identity's tables. A foreign key that only REFERENCES users doesn't count.
+# This pattern is written apart from batch-merge.sh's on purpose, so each checks the other.
+identity_table='^\s*(CREATE|ALTER|DROP)\s+TABLE\s+"(users|sessions|accounts|verifications)"'
+replay() {
+  local sql=$1 folder
   folder=$(basename "$(dirname "$sql")")
   good
   jq --argjson patch "$(patch "$sql")" '.[1].patch = $patch' "$work/files.json" >"$work/edit.json" && mv "$work/edit.json" "$work/files.json"
-  case "$folder" in
-    *_add_auth | *_application_status_rework | *_drop_screening_status)
-      expect_in "the repository's $folder is the Owner's" "$(run merge 10 "$SHA")" "#10: handed over (" ;;
-    *) expect_in "the repository's $folder merges" "$(run merge 10 "$SHA")" "#10: merged #52" ;;
-  esac
+  if grep -Eiq "$identity_table" "$sql"; then
+    expect_in "the repository's $folder changes identity's tables, so it's the Owner's" "$(run merge 10 "$SHA")" "#10: handed over ("
+  else
+    case "$folder" in
+      *_application_status_rework | *_drop_screening_status)
+        expect_in "the repository's $folder has hand-written SQL, so it's the Owner's" "$(run merge 10 "$SHA")" "#10: handed over (" ;;
+      *) expect_in "the repository's $folder merges" "$(run merge 10 "$SHA")" "#10: merged #52" ;;
+    esac
+  fi
+}
+for sql in "$here"/../../apps/api/drizzle/*/migration.sql; do
+  replay "$sql"
 done
 
 good
