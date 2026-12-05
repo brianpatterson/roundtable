@@ -2,11 +2,12 @@ import { useMutation } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Button, useSnackbar } from '../design-system';
+import { Button, createSnackbars, useSnackbar } from '../design-system';
 import { api } from '../shared/api';
 import { serverError, setUpFakeApi } from '../shared/testing/fake-api';
-import { Providers } from './Providers';
+import { Providers, createQueryClient } from './Providers';
 
 function ShowsASnackbar() {
   const showSnackbar = useSnackbar();
@@ -46,12 +47,19 @@ beforeEach(() => {
 /** The change fails with a 500, which has nothing to do with the session. */
 const failChanges = () => fake.on('applications.update', serverError);
 
-const changeStatus = async (errorSnackbar: boolean, id?: string) => {
+/** Renders `children` in the app's providers, with their own snackbars and cache, as main.tsx does. */
+const renderInProviders = (children: ReactNode) => {
+  const snackbars = createSnackbars();
+
   render(
-    <Providers>
-      <ChangesStatus errorSnackbar={errorSnackbar} id={id} />
+    <Providers snackbars={snackbars} queryClient={createQueryClient(snackbars)}>
+      {children}
     </Providers>,
   );
+};
+
+const changeStatus = async (errorSnackbar: boolean, id?: string) => {
+  renderInProviders(<ChangesStatus errorSnackbar={errorSnackbar} id={id} />);
   await userEvent.click(screen.getByRole('button', { name: 'Change status' }));
   // The mutation has settled, and the shell has seen its error.
   await screen.findByText('Change failed');
@@ -59,11 +67,7 @@ const changeStatus = async (errorSnackbar: boolean, id?: string) => {
 
 describe('Providers', () => {
   it('mounts the snackbars once for every module inside it', async () => {
-    render(
-      <Providers>
-        <ShowsASnackbar />
-      </Providers>,
-    );
+    renderInProviders(<ShowsASnackbar />);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe("Couldn't save.");

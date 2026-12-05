@@ -1,13 +1,15 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
 import { serverError, setUpFakeApi } from '../shared/testing/fake-api';
+import { setUpApp } from './testing';
 
 // Session expiry, for every module at once: the whole shell renders against the in-memory API.
 // The session answers with a user; then the server's session expires, the way one runs out:
 // applications calls answer 401 and Better Auth's session answers null.
 const fake = setUpFakeApi();
+const renderApp = setUpApp();
 
 beforeEach(() => {
   fake.seedApplication({ company: 'Acme', jobTitle: 'Engineer', status: 'applied' });
@@ -15,10 +17,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  window.history.replaceState(null, '', '/');
-  window.localStorage.clear();
-  delete document.documentElement.dataset.mode;
-  delete document.documentElement.dataset.theme;
 });
 
 /** How many calls answered `status`, and from which endpoint. */
@@ -28,41 +26,8 @@ const answered = (status: number) => fake.calls().filter((call) => call.status =
 const failedReads = () =>
   answered(500).filter((call) => call.endpoint === 'applications.list').length;
 
-// Better Auth's session store unsubscribes from `window` a second after the last test unmounts
-// it. Wait for that here, or it runs after jsdom has torn the window down and throws.
-afterAll(() => new Promise((resolve) => setTimeout(resolve, 1100)));
-
 /** Renders the whole app at `path`: by default the applications table, which these tests use. */
-const renderShell = async (path = '/applications') => {
-  window.history.replaceState(null, '', path);
-  // Better Auth keeps the session in a store created with the client, which outlives a test
-  // (it stays subscribed for a second after unmount). Fresh modules give each test a new one.
-  vi.resetModules();
-  const { App } = await import('./App');
-  const { createQueryClient } = await import('./Providers');
-
-  const { ModeProvider, SnackbarProvider, ThemeProvider, createSnackbars } =
-    await import('../design-system');
-
-  const { QueryClientProvider } = await import('@tanstack/react-query');
-  // The app's own cache setup, in a client the test can look inside.
-  const snackbars = createSnackbars();
-  const queryClient = createQueryClient(snackbars);
-
-  render(
-    <ModeProvider>
-      <ThemeProvider>
-        <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
-          <QueryClientProvider client={queryClient}>
-            <App />
-          </QueryClientProvider>
-        </SnackbarProvider>
-      </ThemeProvider>
-    </ModeProvider>,
-  );
-
-  return queryClient;
-};
+const renderShell = (path = '/applications') => renderApp(path);
 
 /** Every query and mutation of the signed-in app is gone; only the sign-in page's own remain. */
 const expectSignedInCacheCleared = (queryClient: QueryClient) => {

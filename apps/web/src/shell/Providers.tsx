@@ -2,13 +2,7 @@ import type { ReactNode } from 'react';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import {
-  ModeProvider,
-  SnackbarProvider,
-  ThemeProvider,
-  createSnackbars,
-  type Snackbars,
-} from '../design-system';
+import { ModeProvider, SnackbarProvider, ThemeProvider, type Snackbars } from '../design-system';
 import { sessionEnded } from '../modules/identity';
 import { isUnauthorized } from '../shared/api-errors';
 import { errorText } from '../shared/i18n';
@@ -55,19 +49,27 @@ export function createQueryClient(snackbars: Snackbars) {
   });
 }
 
-const appSnackbars = createSnackbars();
-
-const appQueryClient = createQueryClient(appSnackbars);
-
-/** App-wide providers every module relies on: the Mode, the Theme, snackbars and server-state cache. */
-export function Providers({ children }: { children: ReactNode }) {
+/**
+ * App-wide providers every module relies on: the Mode, the Theme, snackbars and server-state cache.
+ * The caller creates `snackbars` (`createSnackbars`) and `queryClient` (`createQueryClient`) once:
+ * main.tsx for the app, `shell/testing.tsx` for each whole-shell test, which looks inside the cache.
+ */
+export function Providers({
+  snackbars,
+  queryClient,
+  children,
+}: {
+  readonly snackbars: Snackbars;
+  readonly queryClient: QueryClient;
+  readonly children: ReactNode;
+}) {
   const { t } = useTranslation('shell');
 
   return (
     <ModeProvider>
       <ThemeProvider>
-        <SnackbarProvider snackbars={appSnackbars} dismissLabel={t('dismiss')}>
-          <QueryClientProvider client={appQueryClient}>{children}</QueryClientProvider>
+        <SnackbarProvider snackbars={snackbars} dismissLabel={t('dismiss')}>
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
         </SnackbarProvider>
       </ThemeProvider>
     </ModeProvider>
