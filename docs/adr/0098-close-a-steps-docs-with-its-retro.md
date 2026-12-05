@@ -1,6 +1,6 @@
 # 0098. Close a step's docs with its batch's retro
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0111](0111-the-batch-pull-request-closes-its-steps-docs.md) (a Batch's step docs are closed on its Batch branch, so the Batch pull request marks the step built)
 - **Date:** 2026-12-02
 
 ## Context
