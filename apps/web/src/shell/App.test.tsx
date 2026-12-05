@@ -262,6 +262,21 @@ describe("App: the session's Theme", () => {
     expect(document.documentElement.dataset.theme).toBe('corporate');
   });
 
+  it('applies a Theme the account changes to while signed in', async () => {
+    fake.seedUserTheme(null);
+    await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    expect(window.localStorage.getItem('roundtable.look')).toBeNull();
+
+    // Changed on the server (another tab); Better Auth finds out when the tab is shown again.
+    fake.seedUserTheme('corporate');
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await waitFor(() => expect(window.localStorage.getItem('roundtable.look')).toBe('corporate'));
+    expect(screen.getByRole('row', { name: /Acme/ })).toBeDefined();
+  });
+
   it('leaves the cached Theme as it is when the user signs out', async () => {
     fake.seedUserTheme('corporate');
     await renderShell();

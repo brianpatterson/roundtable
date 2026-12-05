@@ -42,6 +42,29 @@ const currentPages = () =>
     .filter((link) => link.getAttribute('aria-current') === 'page')
     .map((link) => link.textContent);
 
+/**
+ * Makes the window phone-sized until `vi.unstubAllGlobals()`: jsdom has no `matchMedia` of its
+ * own. Returns `resize`, which widens (true) or narrows (false) it again.
+ */
+const narrowWindow = () => {
+  let wide = false;
+  const listeners = new Set<() => void>();
+
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return wide;
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+
+  return (toWide: boolean) =>
+    act(() => {
+      wide = toWide;
+      listeners.forEach((listener) => listener());
+    });
+};
+
 describe('App: the Agenda and the Applications table', () => {
   it('shows the Agenda at /, marked as the current page', async () => {
     await openApp('/');
@@ -83,24 +106,34 @@ describe('App: the Agenda and the Applications table', () => {
     expect(window.location.pathname).toBe('/personas');
   });
 
+  it('names the app in the top bar', async () => {
+    await openApp('/');
+    await findAgenda();
+
+    expect(
+      within(screen.getByRole('banner')).getByRole('heading', { level: 1, name: 'Roundtable' }),
+    ).toBeDefined();
+  });
+
+  it('opens the New application dialog from the top bar on a phone', async () => {
+    narrowWindow();
+
+    try {
+      await openApp('/personas');
+      await screen.findByRole('heading', { name: 'Personas' });
+
+      await userEvent.click(
+        within(screen.getByRole('banner')).getByRole('button', { name: 'New application' }),
+      );
+
+      expect(await screen.findByRole('dialog', { name: 'New application' })).toBeDefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('closes the phone’s drawer when the window widens, so it isn’t open again on narrowing', async () => {
-    // A window whose width the test sets: jsdom has no `matchMedia` of its own.
-    let wide = false;
-    const listeners = new Set<() => void>();
-
-    vi.stubGlobal('matchMedia', () => ({
-      get matches() {
-        return wide;
-      },
-      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
-      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
-    }));
-
-    const resize = (toWide: boolean) =>
-      act(() => {
-        wide = toWide;
-        listeners.forEach((listener) => listener());
-      });
+    const resize = narrowWindow();
 
     try {
       await openApp('/');
@@ -118,6 +151,18 @@ describe('App: the Agenda and the Applications table', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('shows an icon before each choice in Appearance', async () => {
+    await openApp('/');
+    await findAgenda();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+
+    const choices = within(await screen.findByRole('menu')).getAllByRole('menuitemradio');
+
+    // System, the chosen one, shows its check after its label as well.
+    expect(choices.map((choice) => choice.querySelectorAll('svg').length)).toEqual([2, 1, 1]);
   });
 
   it('switches light and dark from Appearance in the account menu, and remembers it', async () => {
@@ -140,9 +185,14 @@ describe('App: the Agenda and the Applications table', () => {
 
     expect(document.documentElement.dataset.mode).toBe('dark');
     expect(window.localStorage.getItem('roundtable.mode')).toBe('dark');
+
+    await userEvent.click(within(appearance).getByRole('menuitemradio', { name: 'Light' }));
+
+    expect(document.documentElement.dataset.mode).toBe('light');
+    expect(window.localStorage.getItem('roundtable.mode')).toBe('light');
   });
 
-  // Runs right after the test above picked Dark: `setUpApp` puts back what it changed.
+  // Runs right after the test above picked Light: `setUpApp` puts back what it changed.
   it('starts the next test in the system Mode and the default Theme, with nothing stored', async () => {
     expect(window.localStorage.length).toBe(0);
     expect(document.documentElement.dataset.mode).toBeUndefined();
