@@ -4,6 +4,7 @@ import {
   DIAGNOSTIC_MESSAGE_MAX,
   DIAGNOSTIC_REQUESTS_MAX,
   DIAGNOSTIC_STACK_MAX,
+  REPORT_PAGE_PATH_MAX,
 } from '@roundtable/contract';
 import {
   clearDiagnostics,
@@ -63,6 +64,29 @@ describe('recordingFetch', () => {
     ]);
   });
 
+  it('notes a request with no method given as GET', async () => {
+    await answering(200)('/api/applications');
+
+    expect(collectDiagnostics().requests).toEqual([
+      { method: 'GET', path: '/api/applications', status: 200, secondsBefore: 0 },
+    ]);
+  });
+
+  it("cuts the method and path to the contract's limits", async () => {
+    const long = `/api/${'p'.repeat(REPORT_PAGE_PATH_MAX)}`;
+
+    await answering(200)(long, { method: 'version-control' });
+
+    expect(collectDiagnostics().requests).toEqual([
+      {
+        method: 'VERSION-CO',
+        path: long.slice(0, REPORT_PAGE_PATH_MAX),
+        status: 200,
+        secondsBefore: 0,
+      },
+    ]);
+  });
+
   it(`keeps only the latest ${DIAGNOSTIC_REQUESTS_MAX}, oldest first`, async () => {
     for (let i = 0; i < DIAGNOSTIC_REQUESTS_MAX + 3; i++) await answering(200)(`/api/x/${i}`);
 
@@ -114,6 +138,12 @@ describe('recordUncaughtErrors', () => {
     ]);
   });
 
+  it('notes a thrown non-Error with no message as an unknown error', () => {
+    window.dispatchEvent(new ErrorEvent('error', { error: 42 }));
+
+    expect(collectDiagnostics().errors).toEqual([{ message: 'Unknown error', secondsBefore: 0 }]);
+  });
+
   it('notes an unhandled rejection', () => {
     const event = new Event('unhandledrejection');
 
@@ -140,11 +170,11 @@ describe('collectDiagnostics', () => {
     expect(diagnostics.mode).toBe('system');
   });
 
-  it('sends the Mode <html> has', () => {
-    document.documentElement.dataset.mode = 'dark';
+  it.each(['light', 'dark'] as const)('sends the Mode <html> has: %s', (mode) => {
+    document.documentElement.dataset.mode = mode;
 
     try {
-      expect(collectDiagnostics().mode).toBe('dark');
+      expect(collectDiagnostics().mode).toBe(mode);
     } finally {
       delete document.documentElement.dataset.mode;
     }
