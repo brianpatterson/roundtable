@@ -14,7 +14,7 @@ import { Alert, Button, Link, PageHeader, TextField, useSnackbar } from '../../d
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
-import { BackToPersonas } from './backLinks';
+import { BackToPersona, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { DraftEditor } from './DraftEditor';
@@ -92,17 +92,6 @@ export function DocumentPage({
 
   // A new editor for another Document, so the last one saves what it holds as it goes.
   return <DocumentEditor key={editorKey} persona={persona} kind={kind} initial={draft.data} />;
-}
-
-/** The Document page's way back: to its Persona's page. */
-function BackToPersona({ persona }: { readonly persona: Persona }) {
-  const { t } = useTranslation('personas');
-
-  return (
-    <Link to="/personas/$personaId" params={{ personaId: persona.id }}>
-      {t('common.backTo', { name: persona.name })}
-    </Link>
-  );
 }
 
 function DocumentEditor({

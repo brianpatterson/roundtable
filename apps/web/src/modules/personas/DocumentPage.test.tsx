@@ -197,6 +197,8 @@ describe('DocumentPage: not found', () => {
     const back = await screen.findByRole('link', { name: 'Back to Backend engineer' });
 
     expect(back.getAttribute('href')).toBe(`/personas/${persona.id}`);
+    // The page is under the Persona's path, but isn't the Persona's page itself.
+    expect(back.getAttribute('aria-current')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Document' })).toBeDefined();
     expect(screen.getByText('Loading…')).toBeDefined();
 
@@ -215,9 +217,11 @@ describe('DocumentPage: the Document', () => {
     const field = await editor();
 
     expect(screen.getByRole('heading', { name: 'Resume · Backend engineer' })).toBeDefined();
-    expect(
-      screen.getByRole('link', { name: 'Back to Backend engineer' }).getAttribute('href'),
-    ).toBe(`/personas/${persona.id}`);
+    const back = screen.getByRole('link', { name: 'Back to Backend engineer' });
+
+    expect(back.getAttribute('href')).toBe(`/personas/${persona.id}`);
+    // The Document is under the Persona's path, but isn't the Persona's page itself.
+    expect(back.getAttribute('aria-current')).toBeNull();
     expect(field).toHaveProperty('value', '# Ada Lovelace\n\nAnalyst.');
     expect(field.getAttribute('maxLength')).toBe(String(MAX_DOCUMENT_TEXT));
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
