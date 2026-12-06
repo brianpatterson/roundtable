@@ -143,8 +143,12 @@ module's or a Frame's CSS (rule 12).
 
 The art is SVG made for us: the prototype generated the Scenes with Python scripts
 (feTurbulence textures, drawn shapes) rather than drawing each by hand or using photographs, which
-the owner turned down. Step 5's piece 4 copies the Scenes in from the prototype branch, or redraws
-them, as its author judges.
+the owner turned down. The six Scenes are committed beside this file, in
+[`2026-12-step-5-looks/art/`](2026-12-step-5-looks/art/) (`wartable`, `maproom` and `armory`, each
+`-day` and `-night`), with the script that writes them,
+[`make-wartable.py`](2026-12-step-5-looks/make-wartable.py): `python3 make-wartable.py` from that
+folder regenerates them byte for byte. Step 5's piece 4 moves them into the design system, or
+redraws them, as its author judges.
 
 ## The signed-out pages
 

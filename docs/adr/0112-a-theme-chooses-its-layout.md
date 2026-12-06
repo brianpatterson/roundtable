@@ -72,7 +72,7 @@ The parts:
     black and over pure white, meets WCAG's minimum: `on-surface`, `on-surface-variant`,
     `primary` and `error` at 4.5:1, `outline` at 3:1. Every page Surface's own opacity is at least the minimum,
     and every piece of text and every control a Frame shows sits on a page Surface, never
-    straight on a Scene (a logo is exempt). A unit test computes the contrast from the tokens
+    straight on a Scene (the brand's roundel and wordmark are exempt, under WCAG 1.4.3's logotype exception). A unit test computes the contrast from the tokens
     for every fill a page Surface uses, and checks every page Surface's opacity against the
     minimum, in every Theme and Mode.
   - **Display and label type roles:** a heading face, and small tracked capitals for labels and
