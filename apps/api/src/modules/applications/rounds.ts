@@ -116,6 +116,7 @@ const withLockedRound = <A, E>(
   Effect.gen(function* () {
     const user = yield* CurrentUser;
 
+    // Stryker disable StringLiteral: only BEGIN or COMMIT can fail with a SqlError here, which no test can make happen, and one let through is a 500 as the defect is
     return yield* db
       .transaction((tx) =>
         Effect.gen(function* () {
@@ -126,6 +127,8 @@ const withLockedRound = <A, E>(
       )
       .pipe(Effect.catchTag('SqlError', Effect.die));
   });
+
+// Stryker restore StringLiteral
 
 /**
  * Changes the signed-in user's Round `path`: `change` gets the Round as it is, locked, and writes
