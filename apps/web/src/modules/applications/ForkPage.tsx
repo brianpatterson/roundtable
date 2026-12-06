@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Fork } from '@roundtable/contract';
-import { Button, Link, useSnackbar } from '../../design-system';
+import { Button, Link, PageHeader, useSnackbar } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { DraftEditor, ReadOnlyDocument, useDocumentNames, useForkDraft } from '../personas';
@@ -43,7 +43,7 @@ export function ForkPage({
   return <ForkEditor key={editorKey} {...loaded} />;
 }
 
-/** The back link and the heading: "Resume, tailored from v3 · Acme". */
+/** The page's header: back to the Application, and "Resume, tailored from v3 · Acme". */
 function ForkHeader({
   application,
   fork,
@@ -54,8 +54,10 @@ function ForkHeader({
   const name = useDocumentNames().fork({ kind: fork.kind, versionNumber: version.number });
 
   return (
-    <>
-      <p>
+    <PageHeader
+      headingId={headingId}
+      title={t('forkPage.heading', { fork: name, company: application.company })}
+      back={
         <Link
           to="/applications/$applicationId"
           params={{ applicationId: application.id }}
@@ -63,11 +65,8 @@ function ForkHeader({
         >
           {t('common.backTo', { name: application.company })}
         </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {t('forkPage.heading', { fork: name, company: application.company })}
-      </h2>
-    </>
+      }
+    />
   );
 }
 

@@ -1,8 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { isApplicationId, type Application } from '@roundtable/contract';
-import { Alert, Link, Select, useSnackbar, type SelectOption } from '../../design-system';
+import {
+  Alert,
+  Link,
+  PageHeader,
+  Select,
+  useSnackbar,
+  type SelectOption,
+} from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { usePersonas } from '../personas';
@@ -29,6 +36,7 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
 
   const application = useApplication(applicationId, wellFormed);
   const heading = useRef<HTMLHeadingElement>(null);
+  const headingId = useId();
   const focusedFor = useRef<string>(undefined);
   const loaded = application.data !== undefined && application.data !== null;
 
@@ -46,21 +54,23 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
 
   if (!wellFormed || application.data === null) {
     return (
-      <section className={styles.page}>
-        <h2>{t('applicationPage.notFound')}</h2>
+      <section className={styles.page} aria-labelledby={headingId}>
+        <PageHeader headingId={headingId} title={t('applicationPage.notFound')} back={backLink} />
         <p>{t('applicationPage.notFoundDescription')}</p>
-        <p>{backLink}</p>
       </section>
     );
   }
 
-  if (application.isPending) return <p>{t('common.loading')}</p>;
-
-  if (application.isError) {
+  // Until it has loaded, the company isn't known: the page is headed by what it is.
+  if (application.isPending || application.isError) {
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(application.error)}</Alert>
-        <p>{backLink}</p>
+      <section className={styles.page} aria-labelledby={headingId}>
+        <PageHeader headingId={headingId} title={t('applicationPage.kind')} back={backLink} />
+        {application.isPending ? (
+          <p>{t('common.loading')}</p>
+        ) : (
+          <Alert tone="error">{errorText(application.error)}</Alert>
+        )}
       </section>
     );
   }
@@ -68,11 +78,8 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const { company, jobTitle, jobUrl, status, appliedAt, personaId } = application.data;
 
   return (
-    <section className={styles.page}>
-      <p>{backLink}</p>
-      <h2 ref={heading} tabIndex={-1}>
-        {company}
-      </h2>
+    <section className={styles.page} aria-labelledby={headingId}>
+      <PageHeader headingId={headingId} title={company} back={backLink} headingRef={heading} />
       <dl className={styles.fields}>
         <dt>{t('common.jobTitle')}</dt>
         <dd>{jobTitle}</dd>

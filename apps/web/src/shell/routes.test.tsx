@@ -110,9 +110,11 @@ describe('App: the Agenda and the Applications table', () => {
     await openApp('/');
     await findAgenda();
 
-    expect(
-      within(screen.getByRole('banner')).getByRole('heading', { level: 1, name: 'Roundtable' }),
-    ).toBeDefined();
+    const title = screen.getByRole('heading', { level: 1, name: 'Roundtable' });
+
+    // jsdom calls every `header` a banner, the page's header in `main` too, which a browser doesn't.
+    expect(screen.getAllByRole('banner')).toContain(title.closest('header'));
+    expect(title.closest('main')).toBeNull();
   });
 
   it('opens the New application dialog from the top bar on a phone', async () => {
