@@ -566,40 +566,72 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
      needs the factory's screenshot scripts and reviewer prompt changed with it, which only the
      owner can do, and gains nothing with one Theme.
 
-5. **Fantasy and Corporate looks** (by hand): Corporate's refreshed tokens (palette chosen by
-   prototype); Fantasy's heraldic palette, a serif for headings, its framed placeholders and its
-   labels (Adventure Log, Quest, Trial, Training), a Fantasy sibling of each module's catalog
-   that overrides only the keys naming those nouns. The `errors` namespace gets none: error
-   messages stay plain (ADR-0100), even those that name a Round or an Application. Fantasy joins
-   `THEMES` and becomes `DEFAULT_THEME` here, not before. With two Themes, the account menu's
-   Appearance gains the Theme choice, built here: a radio group of the Themes beside the Mode's,
-   whose change calls `PUT /api/me/theme`, applies the stored value and refetches the session, so
-   the shell's effect on the session's Theme doesn't put the old one back. The browser tests'
-   `signUp` first sets each test account's Theme to Corporate through the same endpoint (an Owner
-   path, `e2e/support.ts`), so the pages under test don't change with the default; the Fantasy
-   screenshot and axe runs set `data-theme` themselves (below). The problem report's
-   diagnostics gain the Theme beside the Mode, as `theme`. Reusing the name has two costs: any report stored before step 4
-   holds a Mode in `theme`, so it loses its diagnostics, and a browser tab still running a build
-   from before step 4 sends a Mode there, so its report is refused with a 400. The owner accepted
-   both (2026-12-02): there are no users yet, so no reports or open tabs are expected from before
-   step 4 ships.
-   The browser tests' `screenshotThemes` and `expectAccessible` (`e2e/support.ts`) run every
-   Theme in `THEMES` × light and dark, completing
-   ADR-0099's "all four": for each Theme they set `data-theme` on `<html>` directly, without a
-   reload, so an open menu or dialog stays open, emulate each color scheme as today, then put
-   `data-theme` back. They import `design-system/theme/themes.ts` itself rather than the design
-   system's `index.ts`, which pulls in React and CSS that Playwright can't load: the one exception
-   to importing the design system through its `index.ts`, with a comment saying why. A screenshot
-   becomes `<name>-<theme>-<mode>.png`, so the factory's
-   `preferred-screenshots.sh`, `test-load-screenshots.sh` and `reviewer.md` change with it, and
-   `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since each name now
-   gives four files. A session refetch that changes the session's Theme runs the shell's
-   `setTheme` and could reset `data-theme` mid-loop; the loop must hold against it. Step 5 also
-   decides whether the first frame, painted from the bare `:root` tokens before React runs
-   (Corporate's), needs a pre-paint script now that Fantasy is the default; the CSP allows no
-   inline script, so it would be a file of its own.
+5. **Fantasy and Corporate looks** (picked by prototype 2026-12-05,
+   [ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): Corporate is **Soft cards**, Fantasy is
+   **At the Table**, a virtual tabletop. The prototype stays on the unmerged branch
+   `prototype/palettes` as the reference; its code is rebuilt here, not promoted. A Theme now
+   chooses the shell's layout (ADR-0112), so the step has five pieces, in order, each leaving a
+   working app. Which are factory work and which are built by hand is decided when the step is
+   planned.
+   1. **Tokens and containers:** the new token roles (surface materials, the minimum surface
+      opacity, display and label type, motion), the `Surface` and `SectionHeader` components, and
+      every box a module draws today moved onto them, so a module's `.module.css` keeps only
+      layout. Corporate's values only, so the app looks as it does today.
+   2. **Page headers:** `PageHeader` and the slot a Frame renders it in. Every page's `h2` moves
+      into it and stays the page region's accessible name and focus target.
+   3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel". The shell's frame becomes
+      the Corporate Frame, chosen by Theme.
+   4. **Fantasy's Frame and art** (by hand):
+      - At the Table's Frame: the brand, a Chronicle panel for navigation, the title plaque, the
+        identity at the top right, the New quest dock, and the page in the largest panel;
+      - its Scenes, one per route, crossfading: the Adventure Log at a round table seen from
+        above, Quests in a map room (zoomed in for one Quest), Personas in an armory, each
+        hand-drawn SVG in light and dark;
+      - its tokens: palette F2 "Gules and or", a frosted surface with a gilt edge;
+      - self-hosted web fonts, the phone layout, and a signed-out Frame;
+      - its labels (Adventure Log, Quest, Trial, Training), in a Fantasy sibling of each module's
+        catalog that overrides only the keys naming those nouns. The `errors` namespace gets
+        none: error messages stay plain (ADR-0100), even those that name a Round or an
+        Application.
+
+      The level and XP the prototype shows wait for the feature behind them.
+
+   5. **The Theme choice:**
+      - **`THEMES`:** Fantasy joins `THEMES` and becomes `DEFAULT_THEME` here, not before.
+      - **The account menu:** with two Themes, its Appearance gains the Theme choice, a radio group
+        of the Themes beside the Mode's. A change calls `PUT /api/me/theme`, applies the stored
+        value and refetches the session, so the shell's effect on the session's Theme doesn't put
+        the old one back.
+      - **First render:** the shell picks the Frame from the cached Theme on its first render, so
+        nothing jumps when the session loads.
+      - **The browser tests' accounts:** `signUp` first sets each test account's Theme to
+        Corporate through the same endpoint (an Owner path, `e2e/support.ts`), so the pages under
+        test don't change with the default.
+      - **The problem report:** its diagnostics gain the Theme beside the Mode, as `theme`. Reusing
+        the name has two costs: any report stored before step 4 holds a Mode in `theme`, so it
+        loses its diagnostics, and a browser tab still running a build from before step 4 sends a
+        Mode there, so its report is refused with a 400. The owner accepted both (2026-12-02):
+        there are no users yet, so no reports or open tabs are expected from before step 4 ships.
+      - **Screenshots and axe:** `screenshotThemes` and `expectAccessible` (`e2e/support.ts`) run
+        every Theme in `THEMES` × light and dark, completing ADR-0099's "all four".
+        - Each Theme is now a different layout (ADR-0112), so they switch it through the Theme
+          provider, not by setting `data-theme` on `<html>` directly as planned before. Step 5
+          decides how a screenshot of an open menu or dialog survives the switch.
+        - They import `design-system/theme/themes.ts` itself rather than the design system's
+          `index.ts`, which pulls in React and CSS that Playwright can't load: the one exception
+          to importing the design system through its `index.ts`, with a comment saying why.
+        - A screenshot becomes `<name>-<theme>-<mode>.png`, so the factory's
+          `preferred-screenshots.sh`, `test-load-screenshots.sh` and `reviewer.md` change with
+          it, and `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since
+          each name now gives four files.
+        - axe can't judge text over a Scene, so a test pins the minimum surface opacity instead.
+        - A session refetch that changes the session's Theme could switch it mid-loop; the loop
+          must hold against it.
+      - **The first frame:** before React runs, it is painted from the bare `:root` tokens
+        (Corporate's). Step 5 decides whether that needs a pre-paint script now that Fantasy is
+        the default. The CSP allows no inline script, so it would be a file of its own.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
-   slots. A Theme choice joins a first-run flow when one is built.
+   slots, and more Scenes. A Theme choice joins a first-run flow when one is built.
 
 ## Phase 4: The job-search workflow
 

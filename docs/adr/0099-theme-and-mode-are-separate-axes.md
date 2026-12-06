@@ -1,6 +1,6 @@
 # 0099. Make Theme (Fantasy, Corporate) and Mode (light, dark, system) separate axes
 
-- **Status:** Accepted, amended by [ADR-0110](0110-corporate-tokens-are-the-base.md) (Corporate's tokens are the base)
+- **Status:** Accepted, amended by [ADR-0110](0110-corporate-tokens-are-the-base.md) (Corporate's tokens are the base) and [ADR-0112](0112-a-theme-chooses-its-layout.md) (a Theme chooses the shell's layout)
 - **Date:** 2026-12-02
 
 ## Context
