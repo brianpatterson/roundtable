@@ -1,12 +1,13 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { MAX_PERSONA_NAME, MAX_PERSONAS } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider, type TestRouter } from '../../shared/testing/router';
-import { PersonasPage, usePersonas } from './index';
+import { PersonasPage, usePersonas, useSkills } from './index';
 
 // The page calls the real typed client, answered by the in-memory API (ADR-0071). The fake keeps
 // Personas in name order but enforces no name rule or limit, so a 409 is an override.
@@ -20,6 +21,53 @@ function PersonaNames() {
   const personas = usePersonas();
 
   return <output aria-label="Every persona">{personas.data?.map((p) => p.name).join(', ')}</output>;
+}
+
+/** The skill library's names, as a Round's prep shows them: something else the app asks for. */
+function SkillNames() {
+  const skills = useSkills();
+
+  return <output aria-label="Every skill">{skills.data?.map((s) => s.name).join(', ')}</output>;
+}
+
+/** The router a test rendered, for `PersonasAndPersona` to follow. */
+let shownRouter: TestRouter | undefined;
+
+const subscribeToPath = (onChange: () => void) =>
+  shownRouter?.subscribe('onResolved', onChange) ?? (() => {});
+
+const currentPath = () => shownRouter?.state.location.pathname;
+
+/** Whether the New persona dialog was still open over a Persona's page as it opened. */
+let dialogOverOpenedPage: boolean | undefined;
+
+/**
+ * The page, and below it, away from /personas, a stand-in for a Persona's page: a heading that
+ * takes focus as it opens, as PersonaPage's does, and notes any dialog still open over it, which
+ * would take focus back as it closed.
+ */
+function PersonasAndPersona() {
+  const path = useSyncExternalStore(subscribeToPath, currentPath);
+  const opened = path !== '/personas';
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!opened) return;
+
+    dialogOverOpenedPage = screen.queryByRole('dialog', { name: 'New persona' }) !== null;
+    heading.current?.focus();
+  }, [opened]);
+
+  return (
+    <>
+      <PersonasPage />
+      {opened && (
+        <h2 ref={heading} tabIndex={-1}>
+          A persona’s page
+        </h2>
+      )}
+    </>
+  );
 }
 
 /**
@@ -42,17 +90,22 @@ const hold = (answer?: () => Response) => {
   return { override, release };
 };
 
-/** Renders the page without waiting for the Personas, for a test of what shows before they load. */
-const renderLoading = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-  const router = createTestRouter(
+/**
+ * Renders the page without waiting for the Personas, for a test of what shows before they load.
+ * `queryClient` stands in for the app's, and `ui` for what else shows with the page.
+ */
+const renderLoading = ({
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  ui = (
     <>
       <PersonasPage />
       <PersonaNames />
-    </>,
-    '/personas',
-  );
+    </>
+  ),
+}: { readonly queryClient?: QueryClient; readonly ui?: ReactNode } = {}) => {
+  const router = createTestRouter(ui, '/personas');
+
+  shownRouter = router;
 
   // The skill library's dialog shows its snackbars through the provider, as in the app.
   render(
@@ -67,8 +120,8 @@ const renderLoading = () => {
 };
 
 /** Renders the page and waits for the Personas to load. */
-const renderPage = async () => {
-  const router = renderLoading();
+const renderPage = async (options?: Parameters<typeof renderLoading>[0]) => {
+  const router = renderLoading(options);
 
   // The router renders the page a tick later: it's there once New persona is.
   await screen.findByRole('button', { name: 'New persona' });
@@ -308,6 +361,42 @@ describe('PersonasPage: adding', () => {
     expect(activeRows()).toEqual([['Manager', '0 skills']]);
   });
 
+  it('asks again for the Personas only, not for the rest of what the app shows', async () => {
+    fake.seedSkill({ name: 'Coding' });
+
+    // The skill library is on screen too, as a Round's prep shows it.
+    const router = await renderPage({
+      ui: (
+        <>
+          <PersonasPage />
+          <SkillNames />
+        </>
+      ),
+    });
+
+    await waitFor(() => expect(fake.received('skills.list')).toHaveLength(1));
+    await addPersona('Manager');
+    await newPersonaPath(router);
+    await dialogGone();
+
+    expect(fake.received('personas.list')).toHaveLength(2);
+    expect(fake.received('skills.list')).toHaveLength(1);
+  });
+
+  it('closes before the new Persona’s page opens, so focus stays on that page', async () => {
+    dialogOverOpenedPage = undefined;
+    const router = await renderPage({ ui: <PersonasAndPersona /> });
+
+    await addPersona('Manager');
+    await newPersonaPath(router);
+
+    const heading = await screen.findByRole('heading', { name: 'A persona’s page' });
+
+    expect(dialogOverOpenedPage).toBe(false);
+    await dialogGone();
+    expect(document.activeElement).toBe(heading);
+  });
+
   it('disables its buttons while the Persona is being added, and Escape doesn’t close it', async () => {
     const { override, release } = hold();
 
@@ -383,6 +472,28 @@ describe('PersonasPage: adding', () => {
     expect(screen.queryByText('Enter a persona name.')).toBeNull();
   });
 
+  it('starts no request for a blank name, so the app hears of no failed one', async () => {
+    // The app's MutationCache hears every failed request, as the shell's does.
+    const failures: unknown[] = [];
+
+    const queryClient = new QueryClient({
+      mutationCache: new MutationCache({ onError: (error) => void failures.push(error) }),
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const router = await renderPage({ queryClient });
+
+    await addPersona('   ');
+    expect(await screen.findByText('Enter a persona name.')).toBeDefined();
+
+    await userEvent.type(nameField(), 'Manager');
+    await userEvent.click(screen.getByRole('button', { name: 'Add persona' }));
+    await newPersonaPath(router);
+
+    expect(fake.received('personas.create')).toEqual([{ name: 'Manager' }]);
+    expect(failures).toEqual([]);
+  });
+
   it.each([
     ['Cancel', () => userEvent.click(screen.getByRole('button', { name: 'Cancel' }))],
     ['Escape', () => userEvent.keyboard('{Escape}')],
@@ -430,6 +541,32 @@ describe('PersonasPage: adding', () => {
     await dialogGone();
     expect(fake.received('personas.create')).toEqual([]);
     await waitFor(() => expect(document.activeElement).toBe(newPersonaButton()));
+  });
+
+  it('sends nothing once the Personas arrive at the limit, though a name was typed before', async () => {
+    for (let i = 0; i < MAX_PERSONAS; i += 1) fake.seedPersona({ name: `Persona ${i}` });
+
+    const { override, release } = hold();
+
+    fake.on('personas.list', override);
+    renderLoading();
+    expect(await screen.findByText('Loading…')).toBeDefined();
+
+    const dialog = await openDialog();
+
+    await userEvent.type(nameField(), 'Manager');
+    release();
+
+    const note = await within(dialog).findByText(/You've reached the limit/);
+
+    // The field is gone, but the form is still one, and the name typed is still held.
+    const form = note.closest('form');
+
+    if (form) fireEvent.submit(form);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await dialogGone();
+    expect(fake.received('personas.create')).toEqual([]);
   });
 
   it('offers the field, without the note, below the limit', async () => {

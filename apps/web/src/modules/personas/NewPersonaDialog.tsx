@@ -54,6 +54,7 @@ function NewPersonaForm({
   });
 
   function onSubmit(event: FormEvent) {
+    // Stryker disable next-line CallExpression: FormDialog prevents the default before it calls onSubmit
     event.preventDefault();
 
     // At the limit there's no field and no submit button: nothing to send.
@@ -64,6 +65,7 @@ function NewPersonaForm({
     setProblem(why);
 
     // The client sends the name trimmed (the contract's PersonaName), so it's trimmed here first.
+    // Stryker disable next-line MethodExpression: the client's PersonaName trims what it sends too
     if (!why) create.mutate({ name: name.trim() });
   }
 
