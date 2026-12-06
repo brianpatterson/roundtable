@@ -34,8 +34,8 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <main className={styles.page}>
-      <h1>{t('common.appName')}</h1>
+    // The page's `main` and its `h1` (the wordmark) are the Frame's, around it (AuthGate's `frame`).
+    <div className={styles.page}>
       <h2>{t('resetPasswordPage.title')}</h2>
       {!token ? (
         <Alert tone="error">{t('resetPasswordPage.invalidLink')}</Alert>
@@ -66,6 +66,6 @@ export function ResetPasswordPage() {
           )}
         </form>
       )}
-    </main>
+    </div>
   );
 }

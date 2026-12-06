@@ -34,15 +34,16 @@ interface EndedSession {
  * Shows the sign-in and password-reset pages until there's a session, then renders `children`
  * with the signed-in user. The shell decides what that is, so identity never imports the shell.
  * When the API stops accepting the session (`sessionEnded()`), it goes back to sign-in.
- * `signedOut` is shown under the sign-in and password-reset pages (the shell's "Report a
- * problem"), so identity needn't know what it is.
+ * `frame` lays out what's shown before there's a session (the sign-in and password-reset pages,
+ * and the loading state): the shell passes the Theme's signed-out Frame (ADR-0112), so identity
+ * needn't know what it is. Without one, they're shown as they are.
  */
 export function AuthGate({
   children,
-  signedOut,
+  frame = (content) => content,
 }: {
   children: (signedIn: SignedIn) => ReactNode;
-  signedOut?: ReactNode;
+  frame?: (content: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation('identity');
   const queryClient = useQueryClient();
@@ -85,24 +86,12 @@ export function AuthGate({
   // Signed in again: the old session, and the notice about it, no longer apply.
   if (ended && sessionId !== undefined && sessionId !== ended.id) setEnded(undefined);
 
-  if (window.location.pathname === '/reset-password') {
-    return (
-      <>
-        <ResetPasswordPage />
-        {signedOut}
-      </>
-    );
-  }
+  if (window.location.pathname === '/reset-password') return frame(<ResetPasswordPage />);
 
-  if (session.isPending && !loadedOnce) return <main>{t('authGate.loading')}</main>;
+  if (session.isPending && !loadedOnce) return frame(<p>{t('authGate.loading')}</p>);
 
   if (!session.data || session.data.session.id === ended?.id) {
-    return (
-      <>
-        <SignInPage sessionEnded={ended?.expired ?? false} />
-        {signedOut}
-      </>
-    );
+    return frame(<SignInPage sessionEnded={ended?.expired ?? false} />);
   }
 
   const signedInId = session.data.session.id;

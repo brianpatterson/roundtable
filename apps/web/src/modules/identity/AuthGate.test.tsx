@@ -37,6 +37,10 @@ let firstSession: Session | null;
 /** What it answers for each check after the first, in order; null (expired) once they run out. */
 let laterSessions: (Session | null)[];
 
+/** The first check waits for this: a test can hold it back until `releaseFirstCheck()`. */
+let firstAnswered: Promise<void>;
+let releaseFirstCheck: () => void;
+
 /** Checks after the first wait for this: a test can hold them back until `releaseRecheck()`. */
 let recheckAnswered: Promise<void>;
 let releaseRecheck: () => void;
@@ -77,7 +81,7 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
   if (pathname === '/api/auth/get-session') {
     sessionChecks += 1;
 
-    if (sessionChecks === 1) return Promise.resolve(Response.json(firstSession));
+    if (sessionChecks === 1) return firstAnswered.then(() => Response.json(firstSession));
 
     const later = laterSessions[sessionChecks - 2] ?? null;
 
@@ -131,6 +135,7 @@ let lastSignedIn: SignedIn | undefined;
 beforeEach(() => {
   firstSession = signedIn;
   laterSessions = [];
+  firstAnswered = Promise.resolve();
   recheckAnswered = Promise.resolve();
   sessionChecks = 0;
   signOutStatus = 200;
@@ -157,6 +162,13 @@ const holdRechecks = () => {
   });
 };
 
+/** Holds back the server's answer to the first session check, so the gate stays loading. */
+const holdFirstCheck = () => {
+  firstAnswered = new Promise((resolve) => {
+    releaseFirstCheck = resolve;
+  });
+};
+
 /** Lets any request the gate would make go out, so a test can check it didn't. */
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
@@ -170,7 +182,7 @@ const renderGate = async () => {
   queryClient.setQueryData(['signed-in-data'], 'cached');
   render(
     <QueryClientProvider client={queryClient}>
-      <identity.AuthGate signedOut={<p>Signed-out extra</p>}>
+      <identity.AuthGate frame={(content) => <section aria-label="Test frame">{content}</section>}>
         {(signedInView) => {
           lastSignedIn = signedInView;
           const { userName, userEmail, signOut, signOutError } = signedInView;
@@ -191,13 +203,16 @@ const renderGate = async () => {
   return { sessionEnded: identity.sessionEnded, queryClient };
 };
 
+/** The test frame `renderGate` passes, if it's shown. */
+const testFrame = () => screen.queryByRole('region', { name: 'Test frame' });
+
 describe('AuthGate: what it shows', () => {
-  it('gives the signed-in view the user’s name and email, without the signed-out extra', async () => {
+  it('gives the signed-in view the user’s name and email, outside the frame', async () => {
     await renderGate();
 
     expect(await screen.findByText('Signed in as Ada')).toBeDefined();
     expect(screen.getByText('Email ada@example.com')).toBeDefined();
-    expect(screen.queryByText('Signed-out extra')).toBeNull();
+    expect(testFrame()).toBeNull();
   });
 
   it.each([
@@ -213,25 +228,44 @@ describe('AuthGate: what it shows', () => {
     expect(lastSignedIn?.theme).toBe(theme ?? null);
   });
 
-  it('shows the signed-out extra under the sign-in page', async () => {
+  it('shows the sign-in page inside the frame', async () => {
     firstSession = null;
     await renderGate();
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
-    expect(screen.getByText('Signed-out extra')).toBeDefined();
+    const heading = await screen.findByRole('heading', { name: 'Sign in' });
+
+    expect(testFrame()?.contains(heading)).toBe(true);
   });
 
-  it('shows the signed-out extra under the password-reset page', async () => {
+  it('shows the password-reset page inside the frame', async () => {
     window.history.replaceState(null, '', '/reset-password?token=abc');
 
     try {
       await renderGate();
 
-      expect(await screen.findByText('Signed-out extra')).toBeDefined();
+      const heading = await screen.findByRole('heading', { name: 'Choose a new password' });
+
+      expect(testFrame()?.contains(heading)).toBe(true);
       expect(screen.queryByText('Signed in as Ada')).toBeNull();
     } finally {
       window.history.replaceState(null, '', '/');
     }
+  });
+
+  it('shows the loading state inside the frame, with no main of its own, until the session answers', async () => {
+    holdFirstCheck();
+    await renderGate();
+
+    const loading = await screen.findByText('Loading…');
+
+    expect(loading.tagName).toBe('P');
+    expect(testFrame()?.contains(loading)).toBe(true);
+    expect(screen.queryByRole('main')).toBeNull();
+
+    act(() => releaseFirstCheck());
+
+    expect(await screen.findByText('Signed in as Ada')).toBeDefined();
+    expect(testFrame()).toBeNull();
   });
 
   it('keeps the sign-up page and its notice while the session is re-checked after signing up', async () => {

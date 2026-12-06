@@ -5,8 +5,6 @@ import type { AuthError } from './auth-errors';
 // provider buttons' names (GitHub, Google) stay in `SignInPage.tsx`: they're names, not words.
 export const en = {
   common: {
-    // The heading on identity's pages: identity's own, as modules never share keys.
-    appName: 'Roundtable',
     // A new password's rule, under the field. `{{min}}` is a limit, always above one: no plural.
     passwordHint: 'At least {{min}} characters',
     // Better Auth's errors, keyed by its codes as they are (`auth-errors.ts` maps them), with its
