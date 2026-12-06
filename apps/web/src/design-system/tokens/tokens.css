@@ -81,13 +81,14 @@
    * containing block for fixed descendants. An edge is a `border` shorthand. Opacities are plain
    * numbers, never in light-dark(): contrast.test.ts checks every fill at the minimum opacity.
    */
+  /* A page is a soft white card on the tinted canvas in Corporate: Soft cards */
   --ds-surface-page-fill: var(--ds-color-surface);
   --ds-surface-page-opacity: 1;
   --ds-surface-page-blur: none;
   --ds-surface-page-edge: none;
-  --ds-surface-page-radius: 0px;
-  --ds-surface-page-shadow: none;
-  --ds-surface-page-padding: 0px;
+  --ds-surface-page-radius: var(--ds-shape-extra-large);
+  --ds-surface-page-shadow: var(--ds-elevation-card);
+  --ds-surface-page-padding: 28px var(--ds-space-8);
   /* A group is a tinted block in Corporate: Soft cards */
   --ds-surface-group-fill: var(--ds-color-surface-container-low);
   --ds-surface-group-opacity: 1;
@@ -97,14 +98,28 @@
   --ds-surface-group-shadow: none;
   --ds-surface-group-padding: var(--ds-space-3) var(--ds-space-4);
   --ds-surface-opacity-min: 1;
-  /* What a Frame without a Scene sits on: always opaque */
-  --ds-canvas: var(--ds-color-surface);
+  /* What a Frame without a Scene sits on: always opaque. Corporate's is tinted, under its cards */
+  --ds-canvas: var(--ds-color-surface-container);
+
+  /*
+   * The Frame's chrome: the top app bar's fill and bottom edge (a `border` shorthand), the standard
+   * navigation drawer's fill, and its items' shape and current-page indicator. Corporate's bar and
+   * drawer sit straight on the canvas (ADR-0113), with pill items, the current one in primary.
+   */
+  --ds-top-app-bar-fill: var(--ds-canvas);
+  --ds-top-app-bar-edge: none;
+  --ds-navigation-drawer-fill: transparent;
+  --ds-navigation-item-shape: var(--ds-shape-full);
+  --ds-navigation-item-active-fill: var(--ds-color-primary);
+  --ds-navigation-item-active-ink: var(--ds-color-on-primary);
+  --ds-navigation-item-active-shadow: var(--ds-elevation-primary);
 
   /* Shape */
   --ds-shape-extra-small: 4px;
   --ds-shape-small: 8px;
   --ds-shape-medium: 12px;
   --ds-shape-large: 16px;
+  --ds-shape-extra-large: 20px;
   --ds-shape-full: 9999px;
 
   /* Spacing, on a 4px grid */
@@ -117,6 +132,9 @@
 
   /* Elevation */
   --ds-elevation-2: 0 1px 2px rgb(0 0 0 / 30%), 0 2px 6px 2px rgb(0 0 0 / 15%);
+  /* A card's soft lift off the canvas, and a soft glow in the primary color under a pill */
+  --ds-elevation-card: 0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px rgb(20 30 70 / 8%);
+  --ds-elevation-primary: 0 4px 12px color-mix(in srgb, var(--ds-color-primary) 30%, transparent);
 
   /* Motion */
   --ds-motion-short: 150ms cubic-bezier(0.2, 0, 0, 1);
