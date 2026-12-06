@@ -1,7 +1,15 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isVersionId, type Persona, type Version, type VersionSummary } from '@roundtable/contract';
-import { Alert, Button, Dialog, Link, MarkdownDocument, Select } from '../../design-system';
+import {
+  Alert,
+  Button,
+  Dialog,
+  Link,
+  MarkdownDocument,
+  Select,
+  Surface,
+} from '../../design-system';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
@@ -100,9 +108,9 @@ function VersionDetails({
         </Button>
       </div>
       <CompareWith version={version} />
-      <section aria-label={t('common.text')} className={styles.preview}>
+      <Surface as="section" aria-label={t('common.text')}>
         <MarkdownDocument text={version.text} />
-      </section>
+      </Surface>
       {copier.dialog}
     </section>
   );

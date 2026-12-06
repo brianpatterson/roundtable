@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { MAX_DOCUMENT_TEXT } from '@roundtable/contract';
-import { Alert, Button, MarkdownDocument, TextArea } from '../../design-system';
+import { Alert, Button, MarkdownDocument, Surface, TextArea } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import styles from './DocumentPage.module.css';
 import type { Draft, DraftState } from './draft';
@@ -122,7 +122,7 @@ export function DraftEditor({
           maxLength={MAX_DOCUMENT_TEXT}
           rows={20}
         />
-        <section aria-label={t('draftEditor.preview')} className={styles.preview}>
+        <Surface as="section" aria-label={t('draftEditor.preview')}>
           {text === '' ? (
             <p className={styles.placeholder}>
               <Trans
@@ -137,7 +137,7 @@ export function DraftEditor({
           ) : (
             <MarkdownDocument text={text} />
           )}
-        </section>
+        </Surface>
       </div>
     </>
   );
@@ -159,9 +159,9 @@ export function ReadOnlyDocument({
   return (
     <>
       <Toolbar actions={actions} />
-      <section aria-label={t('common.text')} className={styles.preview}>
+      <Surface as="section" aria-label={t('common.text')}>
         <MarkdownDocument text={text} />
-      </section>
+      </Surface>
     </>
   );
 }
