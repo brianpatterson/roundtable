@@ -594,9 +594,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
 
    2. **Page headers:** `PageHeader` and the slot a Frame renders it in, inside `<main>` (ADR-0112).
       Every signed-in page's `h2`, the not-found ones included, moves into it and stays the page
-      region's accessible name; the pages that focus their heading today still do. A page whose
-      heading has no region yet gets one. `PageHeader` also takes the page's back link, drawn
-      above the title so the reading order stays back link, then title. Only three actions move
+      region's accessible name; the pages that focus their heading today still do. A page whose heading has no region yet gets one, and a page's error and loading states get a
+      title in `PageHeader` too, so no region is left unnamed. `PageHeader` also takes the page's back link, drawn above the title so the reading order stays
+      back link, then title, on the not-found and error states as well. Only three actions move
       into it: New application, New persona and Skill library; the rest stay in the page. The
       signed-out pages keep their own form headings.
    3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel" and Soft cards' type, on
@@ -604,18 +604,21 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
       (Roboto, never loaded, goes). The palette and type land first, in a ticket of their own;
       group Surfaces become tinted blocks with a 12px radius. Then the Frame:
       - The shell's frame becomes the Corporate Frame, chosen by Theme. It draws the page card, a
-        page-level `Surface` 1000px wide at most; pages use only group-level ones. Its top bar
-        and drawer sit on the canvas, as [#538](https://github.com/brianpatterson/roundtable/issues/538)
-        allows.
-      - The page renders into one stable host and the shell's dialogs move out of the Frame. A
-        component test swaps in a stand-in Frame with a value typed and the New application
-        dialog open, and checks that both survive and that focus lands on the new Frame's
-        account button.
+        page-level `Surface` 1000px wide at most; pages use only group-level ones. Its top bar and drawer sit on the canvas, as
+        [ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md) allows; its ticket is
+        blocked by [#538](https://github.com/brianpatterson/roundtable/issues/538), which brings
+        that ADR.
+      - The page renders into one stable host and the shell's dialogs move out of the Frame. A component test swaps in a stand-in Frame twice: with a value typed and no dialog open, the
+        value survives and focus lands on the new Frame's account button; with the New
+        application dialog open and a value typed in it, both survive, focus stays in the dialog,
+        and closing it returns focus to the new Frame's New application button.
       - **The signed-out pages,** in a ticket of its own, since it changes identity, an Owner
         path: `AuthGate` takes a frame for the sign-in, reset-password and loading states, and
-        Corporate's signed-out Frame is built as the step 5 looks describe it. Its wordmark is
-        the page's `h1`, so the identity pages drop their own `<h1>Roundtable</h1>`, and their
-        page sizing (`auth.module.css`) moves into the Frame's card.
+        Corporate's signed-out Frame is built as the step 5 looks describe it. The Frame renders `<main>` around its card and the wordmark, the page's `h1`, in a
+        `<header>` above it; the identity pages and the loading state stop rendering their own
+        `<main>` and `<h1>Roundtable</h1>` (identity's then unused `common.appName` goes; the
+        wordmark reads the shell's), and their page sizing (`auth.module.css`) moves into the
+        Frame's card.
    4. **Fantasy's Frame and art:**
       - At the Table's Frame: the brand, a navigation panel (still named "Pages"), the title
         plaque across the top of the page panel, the account at the top right, the New quest dock, and the page in the largest
