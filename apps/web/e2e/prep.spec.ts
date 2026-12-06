@@ -237,6 +237,16 @@ test('lists the Persona’s Skills first in the prep task’s Skill picker', asy
 
   await form.getByRole('textbox', { name: 'Task' }).fill('Build a backfill');
   await form.getByRole('combobox', { name: 'Skill' }).focus();
+  // axe counts the open picker as modal (so its focus guards aren't violations) only when the
+  // backdrop is under five points at 12.5%, 50% and 87.5% of the window. Base UI cuts a hole in
+  // the backdrop over the trigger, so keep the trigger off them. The page ends just below the
+  // form, so the trigger can only move down: just below the lowest row, still in the window.
+  await form
+    .getByRole('combobox', { name: 'Skill' })
+    .evaluate((trigger) =>
+      window.scrollBy(0, trigger.getBoundingClientRect().top - (window.innerHeight * 0.875 + 8)),
+    );
+  await expect(form.getByRole('combobox', { name: 'Skill' })).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('ArrowDown');
 
   const listbox = page.getByRole('listbox');
