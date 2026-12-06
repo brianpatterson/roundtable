@@ -575,7 +575,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    step is planned.
    1. **Tokens and containers:**
       - the new token roles: surface materials, the minimum surface opacity (with its contrast
-        test), display and label type, and the crossfade and entrance durations beside
+        test, which also checks a Scene-less Frame's canvas,
+        [ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md)), display and label type, and the crossfade and entrance durations beside
         `--ds-motion-short`, with reduced motion honored;
       - the `Surface` and `SectionHeader` components;
       - every container a module draws today moved onto them, such as a day of the Agenda and the

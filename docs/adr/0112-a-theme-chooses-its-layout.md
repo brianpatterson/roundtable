@@ -1,6 +1,6 @@
 # 0112. Let each Theme choose the shell's layout, over shared components and tokens
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0113](0113-a-frame-without-a-scene-may-use-its-canvas.md) (a Frame without a Scene may put text on its canvas)
 - **Date:** 2026-12-05
 
 ## Context
