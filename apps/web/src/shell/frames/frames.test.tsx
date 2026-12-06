@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ComponentType } from 'react';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setUpFakeApi } from '../../shared/testing/fake-api';
+import { resetAppBetweenTests } from '../testing';
 import type { FrameProps } from './types';
 
 // Changing Frame keeps the page, the shell's dialogs and the page's header (ADR-0112): the page is
@@ -11,15 +12,7 @@ import type { FrameProps } from './types';
 // harness of the shell's own parts against the in-memory API.
 const fake = setUpFakeApi();
 
-afterEach(() => {
-  window.history.replaceState(null, '', '/');
-  window.localStorage.clear();
-  delete document.documentElement.dataset.mode;
-  delete document.documentElement.dataset.theme;
-});
-
-// Better Auth's session store unsubscribes from `window` a second after the last test unmounts it.
-afterAll(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+resetAppBetweenTests();
 
 /** Swaps the Frame the harness shows; `undefined` puts the Theme's back. */
 let showFrame: (frame: ComponentType<FrameProps> | undefined) => void = () => {};
