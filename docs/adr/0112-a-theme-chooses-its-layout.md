@@ -1,6 +1,6 @@
 # 0112. Let each Theme choose the shell's layout, over shared components and tokens
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0113](0113-a-frame-without-a-scene-may-use-its-canvas.md) (a Frame without a Scene may put text on its canvas)
 - **Date:** 2026-12-05
 
 ## Context
@@ -70,14 +70,10 @@ The parts:
   - **A minimum surface opacity.** It exists for contrast over any art: in every Theme and Mode,
     everything a Surface shows text or a control's edge in, composited at that opacity over pure
     black and over pure white, meets WCAG's minimum: `on-surface`, `on-surface-variant`,
-    `primary` and `error` at 4.5:1, `outline` at 3:1. Every page Surface's own opacity is at least the minimum.
-    In a Frame with a Scene, every piece of text and every control the Frame shows sits on a page
-    Surface, never straight on the Scene (the brand's roundel and wordmark are exempt, under WCAG 1.4.3's logotype exception). In a Frame without one, the
-    canvas is an opaque token fill whose own pairs meet the same ratios, and text and controls
-    may sit straight on it, as Corporate's drawer and top bar do. A decorative overlay on a page
-    Surface's fill, such as a highlight, a texture or a gradient, stays outside its text and
-    controls; a group Surface or a component on it carries its own fill and pairs. A unit test computes the contrast from the tokens
-    for every fill a page Surface uses and every Frame's canvas when it has no Scene, and checks every page Surface's opacity against the
+    `primary` and `error` at 4.5:1, `outline` at 3:1. Every page Surface's own opacity is at least the minimum,
+    and every piece of text and every control a Frame shows sits on a page Surface, never
+    straight on a Scene (the brand's roundel and wordmark are exempt, under WCAG 1.4.3's logotype exception). A unit test computes the contrast from the tokens
+    for every fill a page Surface uses, and checks every page Surface's opacity against the
     minimum, in every Theme and Mode.
   - **Display and label type roles:** a heading face, and small tracked capitals for labels and
     dates.
