@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useRef } from 'react';
 import { describe, expect, it } from 'vitest';
 import { api } from '../../shared/api';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
@@ -300,6 +301,57 @@ describe('useNewApplicationDialog', () => {
     await dialogGone();
     expect(sent()).toEqual([]);
     await waitFor(async () => expect(document.activeElement).toBe(await opener()));
+  });
+});
+
+/** A caller that names where focus returns: another button than the one that opened it. */
+function OpenerWithReturn() {
+  const target = useRef<HTMLButtonElement>(null);
+  const newApplication = useNewApplicationDialog({ returnFocusTo: target });
+
+  return (
+    <>
+      <button type="button" onClick={newApplication.open}>
+        New application
+      </button>
+      <button type="button" ref={target}>
+        Return here
+      </button>
+      {newApplication.dialog}
+    </>
+  );
+}
+
+describe('useNewApplicationDialog: returnFocusTo', () => {
+  const renderWithReturn = () =>
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <TestRouterProvider router={createTestRouter(<OpenerWithReturn />, '/applications')} />
+      </QueryClientProvider>,
+    );
+
+  it('leaves focus to the new page once it adds, rather than taking it there', async () => {
+    renderWithReturn();
+    await openDialog();
+    await fillIn();
+    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await dialogGone();
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Return here' }));
+  });
+
+  it('returns focus there, not to its opener, when it closes', async () => {
+    renderWithReturn();
+    await openDialog();
+    await userEvent.keyboard('{Escape}');
+
+    await dialogGone();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Return here' })),
+    );
   });
 });
 
