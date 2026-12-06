@@ -1,5 +1,6 @@
 /*
- * Design tokens (ADR-0024): Material 3's baseline roles and scales as CSS custom properties.
+ * Design tokens (ADR-0024): our own look's color roles and scales (ADR-0112), named after
+ * Material 3's roles, as CSS custom properties.
  * Components read only these. Each color is defined once with light-dark(), so switching the Mode
  * is just `color-scheme` (set from data-mode by the ModeProvider; no data-mode follows the
  * system). The bare :root values are Corporate's, the base every Theme starts from (ADR-0110):
@@ -19,28 +20,28 @@
 
 :root {
   /* Color roles */
-  --ds-color-primary: light-dark(#6750a4, #d0bcff);
-  --ds-color-on-primary: light-dark(#ffffff, #381e72);
-  --ds-color-primary-container: light-dark(#eaddff, #4f378b);
-  --ds-color-on-primary-container: light-dark(#21005d, #eaddff);
-  --ds-color-secondary-container: light-dark(#e8def8, #4a4458);
-  --ds-color-on-secondary-container: light-dark(#1d192b, #e8def8);
-  --ds-color-surface: light-dark(#fef7ff, #141218);
-  --ds-color-on-surface: light-dark(#1d1b20, #e6e0e9);
-  --ds-color-on-surface-variant: light-dark(#49454f, #cac4d0);
-  --ds-color-surface-container-low: light-dark(#f7f2fa, #1d1b20);
-  --ds-color-surface-container: light-dark(#f3edf7, #211f26);
-  --ds-color-surface-container-high: light-dark(#ece6f0, #2b2930);
-  --ds-color-outline: light-dark(#79747e, #938f99);
-  --ds-color-outline-variant: light-dark(#cac4d0, #49454f);
-  --ds-color-error: light-dark(#b3261e, #f2b8b5);
-  --ds-color-on-error: light-dark(#ffffff, #601410);
-  --ds-color-error-container: light-dark(#f9dedc, #8c1d18);
-  --ds-color-on-error-container: light-dark(#410e0b, #f9dedc);
+  --ds-color-primary: light-dark(#3057a3, #a4c5ff);
+  --ds-color-on-primary: light-dark(#ffffff, #03266d);
+  --ds-color-primary-container: light-dark(#d7e5ff, #183d86);
+  --ds-color-on-primary-container: light-dark(#001c5d, #d7e5ff);
+  --ds-color-secondary-container: light-dark(#d7e3ef, #35414e);
+  --ds-color-on-secondary-container: light-dark(#142332, #dce6f0);
+  --ds-color-surface: light-dark(#f7fafe, #0e1012);
+  --ds-color-on-surface: light-dark(#181b1f, #e2e5e9);
+  --ds-color-on-surface-variant: light-dark(#464b51, #bdc1c7);
+  --ds-color-surface-container-low: light-dark(#f0f4f8, #15171a);
+  --ds-color-surface-container: light-dark(#ebeff4, #1a1c1f);
+  --ds-color-surface-container-high: light-dark(#e4e8ed, #222427);
+  --ds-color-outline: light-dark(#70757c, #8c8f95);
+  --ds-color-outline-variant: light-dark(#c2c8cf, #464b51);
+  --ds-color-error: light-dark(#b02b27, #f7afa6);
+  --ds-color-on-error: light-dark(#ffffff, #5c0306);
+  --ds-color-error-container: light-dark(#ffdbd6, #811d1a);
+  --ds-color-on-error-container: light-dark(#4d0606, #ffdbd6);
   /* The inverse roles: a surface that contrasts with the page, for snackbars */
-  --ds-color-inverse-surface: light-dark(#322f35, #e6e0e9);
-  --ds-color-inverse-on-surface: light-dark(#f5eff7, #322f35);
-  --ds-color-inverse-primary: light-dark(#d0bcff, #6750a4);
+  --ds-color-inverse-surface: light-dark(#2c2e31, #e2e5e9);
+  --ds-color-inverse-on-surface: light-dark(#eff2f6, #2c2e31);
+  --ds-color-inverse-primary: light-dark(#a4c5ff, #3057a3);
   /* Dims the page behind a modal: Material's scrim role (black in both themes) at 32% */
   --ds-color-scrim: light-dark(rgb(0 0 0 / 32%), rgb(0 0 0 / 32%));
   /* Paper and ink: what a printed Document is, black on white in every theme */
@@ -54,18 +55,22 @@
   --ds-state-disabled-content: 38%;
   --ds-state-disabled-container: 12%;
 
-  /* Typography: Roboto when installed, otherwise the system font (no web font is loaded) */
-  --ds-font-family: Roboto, system-ui, sans-serif;
+  /* Typography: a humanist system sans, whichever the platform has (no web font is loaded) */
+  --ds-font-family: 'Avenir Next', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   --ds-font-family-mono: ui-monospace, monospace;
   --ds-type-headline-small: 400 1.5rem / 2rem var(--ds-font-family);
-  --ds-type-title-large: 400 1.375rem / 1.75rem var(--ds-font-family);
+  --ds-type-title-large: 600 1.125rem / 1.5rem var(--ds-font-family);
   --ds-type-title-medium: 500 1rem / 1.5rem var(--ds-font-family);
   --ds-type-body-large: 400 1rem / 1.5rem var(--ds-font-family);
   --ds-type-body-medium: 400 0.875rem / 1.25rem var(--ds-font-family);
   --ds-type-body-small: 400 0.75rem / 1rem var(--ds-font-family);
   --ds-type-label-large: 500 0.875rem / 1.25rem var(--ds-font-family);
-  /* Type roles a Theme restyles in one place: the page title, and labels such as a section's meta */
-  --ds-type-display: var(--ds-type-title-large);
+  /*
+   * Type roles a Theme restyles in one place: the page title, the app's name in the top app bar
+   * and on the signed-out pages, and labels such as a section's meta
+   */
+  --ds-type-display: 700 1.75rem / 2.25rem var(--ds-font-family);
+  --ds-type-wordmark: 800 1.25rem / 1 var(--ds-font-family);
   --ds-type-label: var(--ds-type-label-large);
   --ds-type-label-case: none;
   --ds-type-label-tracking: normal;
@@ -83,14 +88,14 @@
   --ds-surface-page-radius: 0px;
   --ds-surface-page-shadow: none;
   --ds-surface-page-padding: 0px;
-  /* A group draws no box in Corporate */
-  --ds-surface-group-fill: transparent;
+  /* A group is a tinted block in Corporate: Soft cards */
+  --ds-surface-group-fill: var(--ds-color-surface-container-low);
   --ds-surface-group-opacity: 1;
   --ds-surface-group-blur: none;
   --ds-surface-group-edge: none;
-  --ds-surface-group-radius: 0px;
+  --ds-surface-group-radius: var(--ds-shape-medium);
   --ds-surface-group-shadow: none;
-  --ds-surface-group-padding: 0px;
+  --ds-surface-group-padding: var(--ds-space-3) var(--ds-space-4);
   --ds-surface-opacity-min: 1;
   /* What a Frame without a Scene sits on: always opaque */
   --ds-canvas: var(--ds-color-surface);

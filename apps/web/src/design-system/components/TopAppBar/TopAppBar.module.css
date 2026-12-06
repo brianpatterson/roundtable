@@ -22,7 +22,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font: var(--ds-type-title-large);
+  font: var(--ds-type-wordmark);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
