@@ -105,7 +105,7 @@ describe('PersonaPage: not found', () => {
     ).toBeDefined();
   });
 
-  it('says it’s loading while the Personas load', async () => {
+  it('says it’s loading under a Persona heading and the way back while the Personas load', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
     const { override, release } = hold();
 
@@ -113,11 +113,20 @@ describe('PersonaPage: not found', () => {
     renderPage(persona.id);
 
     expect(await screen.findByText('Loading…')).toBeDefined();
-    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Persona' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Persona' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to my personas' })).toBeDefined();
 
     release();
 
     expect(await screen.findByRole('heading', { name: 'Backend engineer' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Backend engineer' })).toBeDefined();
+  });
+
+  it('names its not-found region by its heading', async () => {
+    renderPage(MISSING_ID);
+
+    expect(await screen.findByRole('region', { name: 'Persona not found' })).toBeDefined();
   });
 
   it('shows why the Personas couldn’t load, with a link back', async () => {
@@ -131,6 +140,7 @@ describe('PersonaPage: not found', () => {
     expect(screen.getByRole('link', { name: 'Back to my personas' })).toBeDefined();
     expect(screen.queryByText('Loading…')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Persona not found' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Persona' })).toBeDefined();
   });
 });
 

@@ -140,6 +140,13 @@ describe('VersionPage: not found', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
     );
+    expect(screen.getByRole('region', { name: 'Version' })).toBeDefined();
+  });
+
+  it('names its not-found region by its heading', async () => {
+    renderPage(MISSING_ID);
+
+    expect(await screen.findByRole('region', { name: 'Version not found' })).toBeDefined();
   });
 });
 
@@ -178,8 +185,26 @@ describe('VersionPage: the Version', () => {
 
     await waitFor(() => expect(queryClient.getQueryData(versionQueryKey(version.id))).toBeTruthy());
     expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Version' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to Resume' })).toBeDefined();
     personas.release();
 
+    expect(await screen.findByRole('heading', { name: heading })).toBeDefined();
+    expect(screen.getByRole('region', { name: heading })).toBeDefined();
+  });
+
+  it('reads Loading… under a Version heading and the way back while the Version loads', async () => {
+    const { version } = seed();
+    const versions = hold();
+
+    fake.on('versions.get', versions.override);
+    renderPage(version.id);
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Version' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Version' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to my personas' })).toBeDefined();
+    versions.release();
     expect(await screen.findByRole('heading', { name: heading })).toBeDefined();
   });
 

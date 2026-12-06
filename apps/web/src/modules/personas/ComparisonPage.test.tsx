@@ -154,8 +154,32 @@ describe('VersionsComparisonPage', () => {
     });
 
     expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Comparison' })).toBeDefined();
+    expect(linkTo('Back to Resume')).toBe(`/personas/${v1.personaId}/documents/resume`);
     third.release();
     expect(await screen.findByRole('heading', { name: 'Resume v1 → v3' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Resume v1 → v3' })).toBeDefined();
+  });
+
+  it('reads Loading… under a Comparison heading and the way back while the Versions load', async () => {
+    const { v1, v2 } = seed();
+    const versions = hold();
+
+    fake.on('versions.get', versions.override);
+    renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />);
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Comparison' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Comparison' })).toBeDefined();
+    expect(linkTo('Back to my personas')).toBe('/personas');
+    versions.release();
+    expect(await screen.findByRole('heading', { name: 'Resume v1 → v2' })).toBeDefined();
+  });
+
+  it('names its not-found region by its heading', async () => {
+    renderPage(<VersionsComparisonPage versionId={MISSING_ID} otherId="not-an-id" />);
+
+    expect(await screen.findByRole('region', { name: 'Version not found' })).toBeDefined();
   });
 
   it('marks neither Version’s link as the current page', async () => {
@@ -187,6 +211,7 @@ describe('VersionsComparisonPage', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
     );
+    expect(screen.getByRole('region', { name: 'Comparison' })).toBeDefined();
   });
 
   it.each([
@@ -342,5 +367,21 @@ describe('DraftComparisonPage', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
     );
+    expect(screen.getByRole('region', { name: 'Comparison' })).toBeDefined();
+    expect(linkTo('Back to Resume')).toBe(`/personas/${persona.id}/documents/resume`);
+  });
+
+  it('reads Loading… under a Comparison heading while the draft loads', async () => {
+    const { persona, v1 } = seed();
+    const draft = hold();
+
+    fake.on('documents.get', draft.override);
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v1.id} />);
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Comparison' })).toBeDefined();
+    draft.release();
+    expect(await screen.findByRole('heading', { name: 'Resume v1 → draft' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Resume v1 → draft' })).toBeDefined();
   });
 });

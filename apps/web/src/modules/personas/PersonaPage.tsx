@@ -9,7 +9,16 @@ import {
   type Persona,
   type Skill,
 } from '@roundtable/contract';
-import { Alert, Button, Checkbox, Dialog, Link, TextField, useSnackbar } from '../../design-system';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Dialog,
+  Link,
+  PageHeader,
+  TextField,
+  useSnackbar,
+} from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
@@ -40,31 +49,30 @@ export function PersonaPage({ personaId }: { readonly personaId: string }) {
   const errorText = useErrorText();
   const personas = usePersonas();
   const persona = personas.data?.find((p) => p.id === personaId);
+  const headingId = useId();
 
   if (!isPersonaId(personaId) || (personas.data && !persona)) {
     return (
-      <section className={styles.page}>
-        <h2>{t('personaPage.notFound')}</h2>
+      <section className={styles.page} aria-labelledby={headingId}>
+        <PageHeader headingId={headingId} title={t('personaPage.notFound')} back={<BackLink />} />
         <p>{t('common.personaElsewhere')}</p>
-        <p>
-          <BackLink />
-        </p>
       </section>
     );
   }
 
-  if (personas.isError) {
+  // Until the list has loaded, the name isn't known: the page is headed by what it is.
+  if (personas.isError || !persona) {
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(personas.error)}</Alert>
-        <p>
-          <BackLink />
-        </p>
+      <section className={styles.page} aria-labelledby={headingId}>
+        <PageHeader headingId={headingId} title={t('personaPage.kind')} back={<BackLink />} />
+        {personas.isError ? (
+          <Alert tone="error">{errorText(personas.error)}</Alert>
+        ) : (
+          <p>{t('common.loading')}</p>
+        )}
       </section>
     );
   }
-
-  if (!persona) return <p>{t('common.loading')}</p>;
 
   return <PersonaDetails persona={persona} />;
 }
@@ -114,12 +122,12 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <BackLink />
-      </p>
-      <h2 id={headingId} ref={heading} tabIndex={-1} className={styles.heading}>
-        {persona.name}
-      </h2>
+      <PageHeader
+        headingId={headingId}
+        title={persona.name}
+        back={<BackLink />}
+        headingRef={heading}
+      />
       {archived && <p>{t('personaPage.archivedNotice')}</p>}
       <div className={styles.actions}>
         <Button variant="outlined" onClick={() => renamer.open(persona)}>
@@ -285,7 +293,7 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
 
   return (
     <section className={styles.skills} aria-labelledby={headingId}>
-      <div className={styles.header}>
+      <div className={styles.skillsHeader}>
         <h3 id={headingId}>{t('personaPage.skills')}</h3>
         <Button variant="text" onClick={library.open}>
           {t('common.skillLibrary')}

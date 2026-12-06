@@ -1,21 +1,24 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Illustration, Link } from '../design-system';
+import { Illustration, Link, PageHeader } from '../design-system';
 import styles from './NotFoundPage.module.css';
 
 /** What a path with no page shows. */
 export function NotFoundPage() {
   const { t } = useTranslation('shell');
+  const headingId = useId();
 
   return (
-    <section className={styles.page}>
+    <section className={styles.page} aria-labelledby={headingId}>
+      <PageHeader
+        headingId={headingId}
+        title={t('notFoundPage.title')}
+        back={<Link to="/">{t('notFoundPage.backToAgenda')}</Link>}
+      />
       <div className={styles.art}>
         <Illustration name="not-found" />
       </div>
-      <h2>{t('notFoundPage.title')}</h2>
       <p>{t('notFoundPage.description')}</p>
-      <p>
-        <Link to="/">{t('notFoundPage.backToAgenda')}</Link>
-      </p>
     </section>
   );
 }

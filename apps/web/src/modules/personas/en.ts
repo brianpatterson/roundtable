@@ -73,6 +73,7 @@ export const en = {
     add: 'Add persona',
   },
   personaPage: {
+    kind: 'Persona',
     notFound: 'Persona not found',
     archivedNotice:
       "This persona is archived: it can't be picked for an application. Restore it to use it.",
@@ -100,6 +101,7 @@ export const en = {
     add: 'Add skill',
   },
   documentPage: {
+    kind: 'Document',
     notFound: 'Document not found',
     heading: '{{kind}} · {{persona}}',
     versions: 'Versions',
@@ -122,6 +124,7 @@ export const en = {
       'Nothing here yet. Write in Markdown <wide>on the left</wide><narrow>above</narrow>.',
   },
   versionPage: {
+    kind: 'Version',
     notFound: 'Version not found',
     elsewhere: 'The link may be wrong, or the version may belong to another account.',
     saved: 'Saved {{date}}',
@@ -133,6 +136,7 @@ export const en = {
     compare: 'Compare',
   },
   comparisonPage: {
+    kind: 'Comparison',
     compared: 'Compared',
     draft: 'Draft',
     removed: 'Removed:',
