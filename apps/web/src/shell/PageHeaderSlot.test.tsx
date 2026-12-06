@@ -5,8 +5,7 @@ import { Routes } from './router';
 import { setUpApp } from './testing';
 
 // Where the shell puts a page's header (ADR-0112): in the slot at the top of `main`, not inside
-// the page. No real page uses `PageHeader` yet, so the router's page is a stand-in here that
-// renders one in its region, as the pages will.
+// the page. The router's page is a stand-in here that renders one in its region, as the pages do.
 setUpFakeApi();
 
 const renderApp = setUpApp();
