@@ -290,7 +290,7 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader so far) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
+the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader, PageHeader with its PageHeaderSlot and PageHeaderSlotProvider so far) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
 (jsdiff): two texts of a Document as written, line by line (`diffLines`) with each changed line's
 words marked (`diffWordsWithSpace`) in a `<del>` or an `<ins>` and announced as "Removed" or
 "Added", side by side and one column on a phone, all set as text. `MarkdownDocument` is the one Document
@@ -314,7 +314,14 @@ Containers are the design system's too, so a Theme restyles them in one place: `
 `surface`, `surface-container` or `surface-container-low`) or the group level, only from the
 Surface tokens (`--ds-surface-{page,group}-{fill,opacity,blur,edge,radius,shadow,padding}`), and
 takes no `className` or `style`; `SectionHeader` is a section's heading, a bare `h2`–`h4` unless
-it has a `meta` beside it. The other token roles a Theme sets: `--ds-surface-opacity-min`,
+it has a `meta` beside it. `PageHeader` is a page's header (its back link, its `h2` in the
+display role, a subtitle and its actions, beside the title from 840px and under it below): the
+page says what its title is, and a Frame says where it goes by rendering a `PageHeaderSlot`. The
+header is one detached element, portaled into and placed in a layout effect (so it is in the
+document before the page's effects focus its heading), that moves into the last slot mounted, or
+stays in place when none is, and never remounts. The signed-in shell renders the
+`PageHeaderSlotProvider` above the Frame and the page, and the Frame's `PageHeaderSlot` is the
+first child of `<main>`. The other token roles a Theme sets: `--ds-surface-opacity-min`,
 `--ds-canvas` (the `body`'s background, what a Frame without a Scene sits on,
 [ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md)), the type roles
 `--ds-type-display` and `--ds-type-label` (with its case and tracking), and the durations
@@ -325,8 +332,8 @@ over black and white, and the canvas, against `on-surface`, `on-surface-variant`
 `error` at 4.5:1 and `outline` at 3:1, in every Theme and Mode.
 Planned in UX rework step 5 ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme
 brings a Frame, the shell's layout for it, over the same components; a Scene, a full-window
-picture per route, behind Fantasy's; and `PageHeader`, and modules move onto `Surface` and
-`SectionHeader` so they stop drawing their own containers. Until then the shell's one `Frame` is
+picture per route, behind Fantasy's; and modules move onto `Surface`, `SectionHeader` and
+`PageHeader` so they stop drawing their own containers and headings. Until then the shell's one `Frame` is
 Corporate's.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with

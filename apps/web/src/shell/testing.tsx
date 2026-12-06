@@ -1,5 +1,13 @@
 import { render } from '@testing-library/react';
+import type { ComponentType } from 'react';
 import { afterAll, afterEach, vi } from 'vitest';
+import type { RoutesProps } from './router';
+
+type DesignSystem = typeof import('../design-system');
+
+interface AppOptions {
+  readonly routes?: (designSystem: DesignSystem) => ComponentType<RoutesProps>;
+}
 
 /**
  * The whole app for one shell test file, mounted as main.tsx mounts it: the real `Providers`
@@ -20,22 +28,24 @@ export function setUpApp() {
 
   /**
    * Opens the app at `path`, as typing it in the address bar (or reloading it) would. Returns the
-   * query client, so the test can look inside the cache.
+   * query client, so the test can look inside the cache. `routes`, given this render's fresh design
+   * system (a component from the test's own import wouldn't share its contexts), builds stand-in
+   * pages for the Frame in place of the router's.
    */
-  return async (path: string) => {
+  return async (path: string, { routes }: AppOptions = {}) => {
     window.history.replaceState(null, '', path);
     // Better Auth keeps the session in a store created with the client, which outlives a test
     // (it stays subscribed for a second after unmount). Fresh modules give each test a new one.
     vi.resetModules();
     const { App } = await import('./App');
     const { Providers, createQueryClient } = await import('./Providers');
-    const { createSnackbars } = await import('../design-system');
-    const snackbars = createSnackbars();
+    const designSystem = await import('../design-system');
+    const snackbars = designSystem.createSnackbars();
     const queryClient = createQueryClient(snackbars);
 
     render(
       <Providers snackbars={snackbars} queryClient={queryClient}>
-        <App />
+        <App routes={routes?.(designSystem)} />
       </Providers>,
     );
 
