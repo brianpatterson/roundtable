@@ -298,8 +298,9 @@ template ([ADR-0081](adr/0081-render-documents-in-the-browser-and-print-to-pdf.m
 the only `dangerouslySetInnerHTML` in the app, configured to render no raw HTML, link, image or
 URL attribute, since the user's text is shown inside our origin. Its print CSS makes it the only
 thing a printed page holds, black on white, at whatever paper size the print dialog picks. Base UI gives
-each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules its
-Material 3 look. Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
+each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules our own
+look ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)), on the system font stack (no web font
+is loaded). Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
 each color defined once with `light-dark()`, so the `ModeProvider` switches the Mode (light,
 dark, or none for the system's) by setting `data-mode` on `<html>`, remembered per browser in
 `roundtable.mode`. The `ThemeProvider` sets `data-theme` to the Theme: the session's, which the

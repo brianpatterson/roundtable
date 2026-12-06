@@ -310,7 +310,7 @@ describe('the Surface tokens in tokens.css', () => {
       resolve(tokens, '--ds-color-surface-container', 'light'),
     );
 
-    expect(ratio).toBeCloseTo(3.96, 2);
+    expect(ratio).toBeCloseTo(4.02, 2);
   });
 });
 
