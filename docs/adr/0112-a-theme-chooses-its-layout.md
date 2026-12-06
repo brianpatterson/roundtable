@@ -61,12 +61,17 @@ components are the same in every Theme. The words, as the code will use them:
 The parts:
 
 - **Tokens** gain roles that every Theme fills:
-  - **Surface materials:** a panel's fill, its opacity, its backdrop blur, its edge and its
-    shadow. Corporate's are an opaque card with a soft shadow; Fantasy's are a frosted panel with
-    a gilt hairline.
+  - **Surface materials,** at two levels: a **page** Surface (the panel the page sits on, and
+    the Frame's other panels) and a **group** Surface (a Round, a day of the Agenda, inside a
+    page). Each level has a fill, an opacity, a backdrop blur, an edge, a radius and a shadow.
+    Corporate's page level is an opaque card with a soft shadow and its group level a tinted
+    block; Fantasy's page level is a frosted panel with a gilt hairline and its group level a
+    hairline outline with no fill.
   - **A minimum surface opacity.** It exists for contrast over any art: in every Theme and Mode,
-    text and secondary text on a Surface at that opacity, composited over pure black and over
-    pure white, meet 4.5:1. A unit test computes that from the tokens.
+    everything a Surface shows text or a control's edge in, composited at that opacity over pure
+    black and over pure white, meets WCAG's minimum: `on-surface`, `on-surface-variant`,
+    `primary` and `error` at 4.5:1, `outline` at 3:1. A unit test computes that from the tokens
+    for every fill a page Surface uses.
   - **Display and label type roles:** a heading face, and small tracked capitals for labels and
     dates.
   - **Motion:** the existing motion tokens (`--ds-motion-short`) gain the Scene crossfade's and
@@ -76,7 +81,8 @@ The parts:
   Corporate's values stay the base, on bare `:root` (ADR-0110).
 
 - **Components** stay one set (ADR-0024). The design system adds:
-  - **`Surface`**: a card in Corporate and a frosted panel in Fantasy. Modules use it, or another
+  - **`Surface`**, at the page or the group level: a card in Corporate and a frosted panel in
+    Fantasy. Modules use it, or another
     design-system component, instead of drawing their own containers and backgrounds. Lines
     between rows and a table's rules are layout, not containers: they stay in the module's CSS,
     on the outline tokens.
@@ -116,9 +122,19 @@ of both stands, and so does ADR-0110.
   title into `PageHeader`.
 - **The browser tests' Theme switch changes.** Setting `data-theme` can't change a layout React
   renders, and the browser tests share one account, so writing its Theme to the server would
-  change the other tests' pages. Instead the screenshot and axe helpers rewrite the session
-  response's Theme with `page.route` and reload; a test with a menu or dialog open passes a
-  callback that opens it again. No test hook ships in the production bundle.
+  change the other tests' pages. Instead the screenshot and axe helpers switch and reload:
+  - signed in, they rewrite the session response's Theme with `page.route`; signed out, where
+    there is no session, they seed the cached Theme (`roundtable.look`) before the reload;
+  - a test with a menu or dialog open passes a callback that opens it again. A reload drops
+    what was typed, so a test takes its screenshots before typing, or types again in the
+    callback;
+  - afterwards they remove the route, put back the Theme the test started in and reload, so the
+    rest of the test runs as it began;
+  - a Frame whose page scrolls inside a panel would cut a full-page screenshot at the window, so
+    they grow the viewport to the panel's scroll height before taking it.
+
+  No test hook ships in the production bundle.
+
 - **Every Theme × Mode × viewport is a different layout,** not a recoloring. The screenshots and
   axe runs grow with it. axe reports text over a picture as incomplete, not as a failure, so
   contrast there rests on the minimum surface opacity's test.
@@ -127,11 +143,20 @@ of both stands, and so does ADR-0110.
 - **The first paint gets harder** (ADR-0110). Before React runs, the bare `:root` tokens paint
   Corporate's surface. With Fantasy the default, that's a paint of the wrong Theme, and a Frame
   rendered once the session loads would jump. The Frame is chosen from the cached Theme on the
-  first render, not after the session, and that includes the loading state's Frame.
+  first render, not after the session, and that includes the loading state's Frame. When the
+  cache doesn't match the account, such as a Corporate account's first visit on a new browser,
+  the Frame changes once the session loads; that one jump is accepted.
 - **Scenes cost bytes and paint.** They load per Theme and per route, not up front. Backdrop
   blur and SVG filters are kept within what a modest laptop paints smoothly.
-- **Web fonts** for the display and label roles are self-hosted, because of the CSP. They are
-  added through the dependency register.
+- **Web fonts:** the prototype's faces are licensed system fonts that can't be shipped. Fantasy
+  gets openly licensed (OFL) stand-ins for its text, display and label roles, chosen in step 5
+  and self-hosted because of the CSP, through the dependency register. Corporate keeps a system
+  sans stack and loads no web font.
+- **One exception to WCAG, for now:** At the Table's candlelight flicker plays over the Scene
+  without end and has no pause control, against WCAG 2.2.2 (Pause, Stop, Hide). The owner
+  accepted it on 2026-12-05 for the first build; it is likely to be dropped or given a pause
+  control later. It is faint, ambient and behind the content, and it stops under reduced
+  motion.
 - **The level and XP** shown in the prototype are a future feature. No Frame keeps a place for
   them until that feature is designed.
 - **Revisit** if a third Theme needs a Frame that changes what the parts do and not just where

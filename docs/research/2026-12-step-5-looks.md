@@ -78,22 +78,22 @@ A friendly product app.
 - **Canvas:** the window is `surface-container`; the top bar and the drawer are transparent on it.
 - **The page:** one `surface` card, radius 20px, padding 28px 32px, shadow
   `0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px rgb(20 30 70 / 8%)`.
-- **Groups inside the page** (a Round, a day of the Agenda, a table's rows): `surface-container-low`
-  with radius 12 to 14px and no border.
+- **Groups inside the page** (the group Surface: a Round, a day of the Agenda, a table's rows):
+  `surface-container-low` with radius 12 to 14px and no border.
 - **Navigation:** pills in the drawer; the current page is filled `primary` with a soft primary
   shadow.
-- **Type:** a humanist sans (Avenir Next in the prototype); headline small 700 1.75rem, title
+- **Type:** a system humanist sans stack, no web font (Avenir Next on a Mac); headline small 700 1.75rem, title
   large 600 1.125rem; the wordmark 800 1.25rem.
 - **New application** stays in the top bar.
 
 ## Fantasy: At the Table
 
+A virtual tabletop, lightly Arthurian. The UI floats in panels over a Scene that fills the window.
 The colors below that aren't F2 roles are values for new Fantasy tokens, never raw colors in a
 module's or a Frame's CSS (rule 12).
 
-A virtual tabletop, lightly Arthurian. The UI floats in panels over a Scene that fills the window.
-
-- **Grid:** the whole window (`100dvh`), no page scroll. A top row (the brand and the account) over a side column of 212px (the navigation) and the page panel, gaps 12px by 14px,
+- **Grid:** the whole window (`100dvh`), no page scroll. A top row (the brand and the account)
+  over a side column of 212px (the navigation) and the page panel, gaps 12px by 14px,
   padding 10px 16px 16px. The page panel scrolls inside itself while the Scene stays put.
 - **Scenes,** one per route, each in a light (day) and a dark (night) version, crossfading over
   700ms when the route changes:
@@ -101,26 +101,70 @@ A virtual tabletop, lightly Arthurian. The UI floats in panels over a Scene that
   - **the map room** for Quests, and closer in (scaled up) for one Quest;
   - **the armory** for Personas and Versions.
 
-  A faint, slow candlelight flicker plays over the Scene (5s, alternating).
+  A faint, slow candlelight flicker plays over the Scene (5s, alternating), an exception to
+  WCAG 2.2.2 the owner accepted for now (ADR-0112).
 
-- **Panels:** a 1px gilt edge (`rgb(200 150 58 / 38%)`, a new Fantasy token), radius 6px, backdrop blur 10px with
+- **Panels** (the page Surface): a 1px gilt edge (`rgb(200 150 58 / 38%)`, a new Fantasy
+  token), radius 6px, backdrop blur 10px with
   saturation 1.15, an inner highlight and a shadow `0 10px 30px rgb(0 0 0 / 30%)`. They rise in
-  over 360ms, staggered by 60ms. The page panel's fill is `surface` at 80%, the side panel's `surface-container` at 90% (`surface-container-low` in dark), in both Modes. The prototype used less (70% for the page panel in dark), which fails ADR-0112's contrast rule.
-- **Minimum surface opacity:** 100% for Corporate (its Surfaces are opaque), 80% for Fantasy. On F2, composited over pure black and pure white, `on-surface` and `on-surface-variant` reach 4.5:1 at 74% on `surface`, 76% on `surface-container-low` and 78% on `surface-container`, in both Modes; 80% clears all three.
-- **The title plaque,** across the top of the page panel and part of it: the page's title, with an optional subtitle in small capitals, and the page's actions. The prototype floated it in the top row, outside the panel; it can't stay there, since the heading must stay inside `<main>` in the DOM and the focus order (ADR-0112).
+  over 360ms, staggered by 60ms. The page panel's fill is
+  `surface` and the side panel's `surface-container`, at the minimum opacity below. The
+  prototype used 70 to 90%, which fails ADR-0112's contrast rule, so the panels are less see-through
+  than the prototype's; the blur still shows the Scene's color through them.
+- **Groups inside the page** (the group Surface): no fill, a 1px `outline-variant` hairline,
+  radius 4px. They sit on the page panel, not on the Scene.
+- **Minimum surface opacity:** 100% for Corporate (its Surfaces are opaque); for Fantasy 92%
+  in light and 84% in dark. On F2, composited over pure black and over pure white, every role
+  ADR-0112's rule names passes from these opacities:
+
+  | Fill                    | Light | Dark |
+  | ----------------------- | ----- | ---- |
+  | `surface`               | 86%   | 78%  |
+  | `surface-container-low` | 89%   | 81%  |
+  | `surface-container`     | 91%   | 83%  |
+
+  `outline` (3:1) and `primary` set the light figures; text alone would pass at 74 to 78%.
+
+- **The title plaque,** across the top of the page panel and part of it: the page's title,
+  with an optional subtitle in small capitals, and the page's actions. The prototype floated it
+  in the top row, outside the panel; it can't stay there, since the heading must stay inside
+  `<main>` in the DOM and the focus order (ADR-0112).
 - **The account,** top right: the avatar and the name; it opens the account menu.
-- **The dock,** bottom center: New quest as a round crimson seal (`#9e2a2f`, `#e0565c` in dark, a new Fantasy token)
-  in a frosted ring.
+- **The dock,** bottom center: New quest as a round crimson seal (`#9e2a2f`, `#e0565c` in dark,
+  a new Fantasy token) in a frosted ring.
 - **The brand,** top left: a roundel (a ring parted gules and or, the table in miniature) and the
   wordmark.
-- **Type:** a book serif for text (Iowan Old Style or Baskerville), headline small 600 1.75rem;
-  labels and dates in tracked small capitals (600 0.6875rem, Copperplate in the prototype).
+- **Type:** a book serif for text, headline small 600 1.75rem; labels and dates in tracked small
+  capitals, 600 0.6875rem. The prototype used Iowan Old Style, Baskerville and Copperplate,
+  licensed system fonts we can't ship; the build picks openly licensed, self-hosted stand-ins
+  (ADR-0112).
 - **Shape:** radii 3, 4 and 6px.
 
 The art is SVG made for us: the prototype generated the Scenes with Python scripts
 (feTurbulence textures, drawn shapes) rather than drawing each by hand or using photographs, which
 the owner turned down. Step 5's piece 4 copies the Scenes in from the prototype branch, or redraws
 them, as its author judges.
+
+## The signed-out pages
+
+Signing in, resetting a password and the loading state before the session is known get a Frame of
+their own in each Theme ([ADR-0112](../adr/0112-a-theme-chooses-its-layout.md): identity's
+`AuthGate` takes it from the shell). The prototype didn't draw them; this is the design to build
+from.
+
+- **What they hold:** the brand, one page Surface with the form (or the loading message), and the
+  link to report a problem under it. No navigation, no account, no New application or New quest.
+  The form's heading stays the page's own, inside the Surface.
+- **Corporate:** the Soft cards canvas (`surface-container`), the wordmark centered above one
+  page card, the card 400px wide at most, centered in the window, with the same radius, padding
+  and shadow as the signed-in page card.
+- **Fantasy:** the round table Scene, the roundel and the wordmark centered above one frosted
+  page panel of the same width, centered over the table, so the sign-in reads as taking a seat at
+  it. The panel rises in as the signed-in panels do; the Scene doesn't change between the
+  signed-out pages.
+- **Phones:** the Surface goes full width with the window's margin; the Scene stays behind it.
+- **After signing in:** the signed-in Frame replaces it. In Fantasy the round table is already
+  the Adventure Log's Scene, so the table stays and only the panels change.
 
 ## What the prototype got wrong
 

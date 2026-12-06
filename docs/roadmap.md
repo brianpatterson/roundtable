@@ -581,7 +581,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
       - every container a module draws today moved onto them, such as a day of the Agenda and the
         Document preview. Lines between rows and table rules stay in the module's CSS.
 
-      The Surface tokens take today's values, so the app looks as it does today; the cards come
+      The Surface tokens, at the page and the group level, take today's values, so the app looks as it does today; the cards come
       with piece 3.
 
    2. **Page headers:** `PageHeader` and the slot a Frame renders it in, inside `<main>` (ADR-0112).
@@ -592,7 +592,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel". The shell's frame becomes
       the Corporate Frame, chosen by Theme, and `AuthGate` takes a frame for the signed-out pages
       and the loading state (ADR-0112). The page renders into one stable host and the shell's dialogs move out of the Frame, so a later Frame can swap in without remounting them.
-   4. **Fantasy's Frame and art** (by hand):
+   4. **Fantasy's Frame and art:**
       - At the Table's Frame: the brand, a navigation panel (still named "Pages"), the title
         plaque across the top of the page panel, the account at the top right, the New quest dock, and the page in the largest
         panel. The account menu, with Appearance, opens from the account; the dock holds only New
@@ -600,7 +600,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
       - Its Scenes, light and dark, crossfading by route: the round table for the Adventure Log
         and any route not listed, the map room for `/applications` and, closer in, every route under `/applications/…`; the armory for `/personas` and every route under `/personas/…` and `/versions/…`. The signed-out pages get the round table.
       - Its tokens: palette F2 "Gules and or", a frosted surface with a gilt edge.
-      - Self-hosted web fonts, the phone layout, and a signed-out Frame.
+      - Openly licensed, self-hosted web fonts (Corporate loads none), the phone layout, and the
+        signed-out Frame as the step 5 looks describe it.
       - Its labels (Adventure Log, Quest, Trial, Training), in a Fantasy sibling of each module's
         catalog and the shell's that overrides only the keys naming those nouns. The `errors`
         namespace gets none: error messages stay plain (ADR-0100), even those that name a Round
@@ -617,7 +618,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         value and refetches the session, so the shell's effect on the session's Theme doesn't put
         the old one back.
       - **First render:** the shell picks the Frame from the cached Theme on its first render, the
-        loading state's included, so nothing jumps when the session loads.
+        loading state's included, so nothing jumps when the session loads and the cache matches the account (ADR-0112
+        accepts the one jump when it doesn't).
       - **The browser tests' accounts:** the shared account that `e2e/auth.setup.ts` creates is
         set to Corporate through the same endpoint once it is confirmed, and the setup reloads and waits for the Corporate Frame before saving its storage state, so the cached Theme is Corporate too; and the signed-out specs
         seed the cached Theme as Corporate, so the pages under test don't change with the
@@ -632,8 +634,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         every Theme in `THEMES` × light and dark, completing ADR-0099's "all four".
         - Each Theme is a different layout, so they switch it as ADR-0112 says: rewrite the
           session response's Theme with `page.route` and reload, never by setting `data-theme`
-          and never through a test hook in the production bundle. A test with a menu or dialog
-          open passes a callback that opens it again.
+          and never through a test hook in the production bundle. Signed out, they seed the cached Theme instead. A test with a menu or dialog open passes a
+          callback that opens it again; afterwards the helpers put back the starting Theme, and a
+          Frame that scrolls inside a panel is captured whole (ADR-0112).
         - They import `design-system/theme/themes.ts` itself rather than the design system's
           `index.ts`, which pulls in React and CSS that Playwright can't load: the one exception
           to importing the design system through its `index.ts`, with a comment saying why.
