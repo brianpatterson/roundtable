@@ -14,6 +14,7 @@ import { Alert, Button, Link, PageHeader, TextField, useSnackbar } from '../../d
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
+import { BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { DraftEditor } from './DraftEditor';
@@ -51,12 +52,6 @@ export function DocumentPage({
   const [opened, setOpened] = useState<string>();
   const headingId = useId();
 
-  const backToPersonas = (
-    <Link to="/personas" activeOptions={{ exact: true }}>
-      {t('common.backToPersonas')}
-    </Link>
-  );
-
   if (
     !known ||
     !isPersonaId(personaId) ||
@@ -68,7 +63,7 @@ export function DocumentPage({
         <PageHeader
           headingId={headingId}
           title={t('documentPage.notFound')}
-          back={backToPersonas}
+          back={<BackToPersonas />}
         />
         <p>{t('common.personaElsewhere')}</p>
       </section>
@@ -86,7 +81,7 @@ export function DocumentPage({
         <PageHeader
           headingId={headingId}
           title={t('documentPage.kind')}
-          back={persona ? <BackToPersona persona={persona} /> : backToPersonas}
+          back={persona ? <BackToPersona persona={persona} /> : <BackToPersonas />}
         />
         {error ? <Alert tone="error">{errorText(error)}</Alert> : <p>{t('common.loading')}</p>}
       </section>

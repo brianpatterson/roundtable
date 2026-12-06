@@ -22,22 +22,12 @@ import {
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
+import { BackToPersonas } from './backLinks';
 import { useDocumentNames } from './documents';
 import { personaNameProblem } from './names';
 import styles from './Personas.module.css';
 import { personaListQueryKey, usePersonas, useSkills } from './queries';
 import { useSkillLibraryDialog } from './SkillLibraryDialog';
-
-function BackLink() {
-  const { t } = useTranslation('personas');
-
-  // Exact, or the router would mark it as the current page on every page below /personas.
-  return (
-    <Link to="/personas" activeOptions={{ exact: true }}>
-      {t('common.backToPersonas')}
-    </Link>
-  );
-}
 
 /**
  * A Persona's own page: its name, Rename and Archive (or Restore), and its Skills as checkboxes.
@@ -54,7 +44,11 @@ export function PersonaPage({ personaId }: { readonly personaId: string }) {
   if (!isPersonaId(personaId) || (personas.data && !persona)) {
     return (
       <section className={styles.page} aria-labelledby={headingId}>
-        <PageHeader headingId={headingId} title={t('personaPage.notFound')} back={<BackLink />} />
+        <PageHeader
+          headingId={headingId}
+          title={t('personaPage.notFound')}
+          back={<BackToPersonas />}
+        />
         <p>{t('common.personaElsewhere')}</p>
       </section>
     );
@@ -64,7 +58,7 @@ export function PersonaPage({ personaId }: { readonly personaId: string }) {
   if (personas.isError || !persona) {
     return (
       <section className={styles.page} aria-labelledby={headingId}>
-        <PageHeader headingId={headingId} title={t('personaPage.kind')} back={<BackLink />} />
+        <PageHeader headingId={headingId} title={t('personaPage.kind')} back={<BackToPersonas />} />
         {personas.isError ? (
           <Alert tone="error">{errorText(personas.error)}</Alert>
         ) : (
@@ -125,7 +119,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
       <PageHeader
         headingId={headingId}
         title={persona.name}
-        back={<BackLink />}
+        back={<BackToPersonas />}
         headingRef={heading}
       />
       {archived && <p>{t('personaPage.archivedNotice')}</p>}

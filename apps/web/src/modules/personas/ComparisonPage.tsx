@@ -14,7 +14,8 @@ import { useDocumentNames } from './documents';
 import { isPersonaNotFound } from './errors';
 import { useDocument, useVersion } from './queries';
 import { useDraftSaving } from './useDraft';
-import { BackToDocument, BackToPersonas, VersionNotFound } from './VersionPage';
+import { BackToDocument, BackToPersonas } from './backLinks';
+import { VersionNotFound } from './VersionPage';
 
 /**
  * A Comparison while what it compares is on its way, or failed to load: headed by what the page

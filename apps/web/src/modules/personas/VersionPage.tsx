@@ -5,7 +5,6 @@ import {
   Alert,
   Button,
   Dialog,
-  Link,
   MarkdownDocument,
   PageHeader,
   Select,
@@ -14,6 +13,7 @@ import {
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
+import { BackToDocument, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { usePersonas, useVersion, useVersions } from './queries';
@@ -54,38 +54,6 @@ export function VersionPage({ versionId }: { readonly versionId: string }) {
   }
 
   return <VersionDetails version={version.data} persona={persona} />;
-}
-
-/** The way back to the Personas page, from a page whose Document isn't known. */
-export function BackToPersonas() {
-  const { t } = useTranslation('personas');
-
-  return (
-    <Link to="/personas" activeOptions={{ exact: true }}>
-      {t('common.backToPersonas')}
-    </Link>
-  );
-}
-
-/** The way back to a Version's Document. */
-export function BackToDocument({
-  version,
-}: {
-  readonly version: Pick<Version, 'personaId' | 'kind'>;
-}) {
-  const { t } = useTranslation('personas');
-  const names = useDocumentNames();
-
-  return (
-    <Link
-      to="/personas/$personaId/documents/$kind"
-      params={{ personaId: version.personaId, kind: version.kind }}
-      // Exact, or the router would mark it current on the draft's Comparison, under the Document's path.
-      activeOptions={{ exact: true }}
-    >
-      {t('common.backTo', { name: names.kind(version.kind) })}
-    </Link>
-  );
 }
 
 /** What a page shows for a Version that isn't the user's, a missing one or a malformed id. */
