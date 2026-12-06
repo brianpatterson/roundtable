@@ -5,14 +5,15 @@ import {
   Alert,
   Button,
   Dialog,
-  Link,
   MarkdownDocument,
+  PageHeader,
   Select,
   Surface,
 } from '../../design-system';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
+import { BackToDocument, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { usePersonas, useVersion, useVersions } from './queries';
@@ -30,6 +31,7 @@ export function VersionPage({ versionId }: { readonly versionId: string }) {
   const version = useVersion(versionId, valid);
   const personas = usePersonas();
   const persona = personas.data?.find((p) => p.id === version.data?.personaId);
+  const headingId = useId();
 
   if (!valid || version.data === null || (version.data && personas.data && !persona)) {
     return <VersionNotFound />;
@@ -37,15 +39,19 @@ export function VersionPage({ versionId }: { readonly versionId: string }) {
 
   const error = version.error ?? personas.error;
 
-  if (error) {
+  if (error || !version.data || !persona) {
+    // Until both have loaded, the Version isn't known: the page is headed by what it is.
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(error)}</Alert>
+      <section className={styles.page} aria-labelledby={headingId}>
+        <PageHeader
+          headingId={headingId}
+          title={t('versionPage.kind')}
+          back={version.data ? <BackToDocument version={version.data} /> : <BackToPersonas />}
+        />
+        {error ? <Alert tone="error">{errorText(error)}</Alert> : <p>{t('common.loading')}</p>}
       </section>
     );
   }
-
-  if (!version.data || !persona) return <p>{t('common.loading')}</p>;
 
   return <VersionDetails version={version.data} persona={persona} />;
 }
@@ -53,16 +59,16 @@ export function VersionPage({ versionId }: { readonly versionId: string }) {
 /** What a page shows for a Version that isn't the user's, a missing one or a malformed id. */
 export function VersionNotFound() {
   const { t } = useTranslation('personas');
+  const headingId = useId();
 
   return (
-    <section className={styles.page}>
-      <h2>{t('versionPage.notFound')}</h2>
+    <section className={styles.page} aria-labelledby={headingId}>
+      <PageHeader
+        headingId={headingId}
+        title={t('versionPage.notFound')}
+        back={<BackToPersonas />}
+      />
       <p>{t('versionPage.elsewhere')}</p>
-      <p>
-        <Link to="/personas" activeOptions={{ exact: true }}>
-          {t('common.backToPersonas')}
-        </Link>
-      </p>
     </section>
   );
 }
@@ -84,17 +90,11 @@ function VersionDetails({
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link
-          to="/personas/$personaId/documents/$kind"
-          params={{ personaId: persona.id, kind: version.kind }}
-        >
-          {t('common.backTo', { name: names.kind(version.kind) })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {names.versionTitle(version, persona)}
-      </h2>
+      <PageHeader
+        headingId={headingId}
+        title={names.versionTitle(version, persona)}
+        back={<BackToDocument version={version} />}
+      />
       <p className={styles.hint}>
         {t('versionPage.saved', { date: version.createdAt.toLocaleDateString() })}
       </p>

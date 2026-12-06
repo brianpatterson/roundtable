@@ -10,11 +10,6 @@
   }
 }
 
-.heading {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .toolbar {
   display: flex;
   flex-wrap: wrap;

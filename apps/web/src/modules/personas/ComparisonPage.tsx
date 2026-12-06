@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   isDocumentKind,
@@ -7,14 +7,38 @@ import {
   type Document,
   type Version,
 } from '@roundtable/contract';
-import { Alert, Comparison, Link } from '../../design-system';
+import { Alert, Comparison, Link, PageHeader } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { isPersonaNotFound } from './errors';
 import { useDocument, useVersion } from './queries';
 import { useDraftSaving } from './useDraft';
+import { BackToDocument, BackToPersonas } from './backLinks';
 import { VersionNotFound } from './VersionPage';
+
+/**
+ * A Comparison while what it compares is on its way, or failed to load: headed by what the page
+ * is, since its title isn't known yet, with the way back and Loading… or why it failed.
+ */
+function ComparisonPending({
+  back,
+  error,
+}: {
+  readonly back: ReactNode;
+  readonly error: Error | null;
+}) {
+  const { t } = useTranslation('personas');
+  const errorText = useErrorText();
+  const headingId = useId();
+
+  return (
+    <section className={styles.page} aria-labelledby={headingId}>
+      <PageHeader headingId={headingId} title={t('comparisonPage.kind')} back={back} />
+      {error ? <Alert tone="error">{errorText(error)}</Alert> : <p>{t('common.loading')}</p>}
+    </section>
+  );
+}
 
 /**
  * A Comparison (GLOSSARY.md) of two Versions of one Document: the lower-numbered one before,
@@ -28,8 +52,6 @@ export function VersionsComparisonPage({
   readonly versionId: string;
   readonly otherId: string;
 }) {
-  const { t } = useTranslation('personas');
-  const errorText = useErrorText();
   const valid = isVersionId(versionId) && isVersionId(otherId);
   const first = useVersion(versionId, valid);
   const second = useVersion(otherId, valid);
@@ -47,15 +69,16 @@ export function VersionsComparisonPage({
 
   const error = first.error ?? second.error;
 
-  if (error) {
+  if (error || !first.data || !second.data) {
+    const known = first.data ?? second.data;
+
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(error)}</Alert>
-      </section>
+      <ComparisonPending
+        back={known ? <BackToDocument version={known} /> : <BackToPersonas />}
+        error={error}
+      />
     );
   }
-
-  if (!first.data || !second.data) return <p>{t('common.loading')}</p>;
 
   const [before, after] =
     first.data.number <= second.data.number ? [first.data, second.data] : [second.data, first.data];
@@ -76,19 +99,11 @@ function VersionsComparison({
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link
-          to="/personas/$personaId/documents/$kind"
-          params={{ personaId: before.personaId, kind: before.kind }}
-          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows at /versions/…, never under the Document's path, so the link is never current either way
-          activeOptions={{ exact: true }}
-        >
-          {t('common.backTo', { name: names.kind(before.kind) })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {names.versionsComparisonTitle(before, after)}
-      </h2>
+      <PageHeader
+        headingId={headingId}
+        title={names.versionsComparisonTitle(before, after)}
+        back={<BackToDocument version={before} />}
+      />
       <ul className={styles.compared} aria-label={t('comparisonPage.compared')}>
         {[before, after].map((version) => (
           <li key={version.id}>
@@ -129,8 +144,6 @@ export function DraftComparisonPage({
   readonly kind: string;
   readonly versionId: string;
 }) {
-  const { t } = useTranslation('personas');
-  const errorText = useErrorText();
   const known = isDocumentKind(kind);
   const valid = known && isPersonaId(personaId) && isVersionId(versionId);
   const version = useVersion(versionId, valid);
@@ -155,15 +168,14 @@ export function DraftComparisonPage({
 
   const error = version.error ?? draft.error;
 
-  if (error) {
+  if (error || !version.data || !draft.data || saving) {
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(error)}</Alert>
-      </section>
+      <ComparisonPending
+        back={version.data ? <BackToDocument version={version.data} /> : <BackToPersonas />}
+        error={error}
+      />
     );
   }
-
-  if (!version.data || !draft.data || saving) return <p>{t('common.loading')}</p>;
 
   return <DraftComparison version={version.data} draft={draft.data} />;
 }
@@ -181,18 +193,11 @@ function DraftComparison({
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link
-          to="/personas/$personaId/documents/$kind"
-          params={{ personaId: version.personaId, kind: version.kind }}
-          activeOptions={{ exact: true }}
-        >
-          {t('common.backTo', { name: names.kind(version.kind) })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {names.draftComparisonTitle(version)}
-      </h2>
+      <PageHeader
+        headingId={headingId}
+        title={names.draftComparisonTitle(version)}
+        back={<BackToDocument version={version} />}
+      />
       <p>
         <Link
           to="/versions/$versionId"

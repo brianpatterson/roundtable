@@ -124,9 +124,12 @@ describe('App: the Agenda and the Applications table', () => {
       await openApp('/personas');
       await screen.findByRole('heading', { name: 'Personas' });
 
-      await userEvent.click(
-        within(screen.getByRole('banner')).getByRole('button', { name: 'New application' }),
-      );
+      // jsdom calls the page's header a banner too: the top bar is the one with the app's title.
+      const topBar = screen
+        .getAllByRole('banner')
+        .find((banner) => within(banner).queryByRole('heading', { level: 1 }) !== null);
+
+      await userEvent.click(within(topBar!).getByRole('button', { name: 'New application' }));
 
       expect(await screen.findByRole('dialog', { name: 'New application' })).toBeDefined();
     } finally {
@@ -219,6 +222,8 @@ describe('App: the Agenda and the Applications table', () => {
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeDefined();
     expect(window.location.pathname).toBe('/skills');
     expect(screen.queryByText('System design')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Page not found' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to the agenda' }).getAttribute('href')).toBe('/');
   });
 
   it('shows the Personas page at /personas, marked as the current page', async () => {

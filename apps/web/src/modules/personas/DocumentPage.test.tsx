@@ -163,6 +163,45 @@ describe('DocumentPage: not found', () => {
       'Something went wrong. Please try again.',
     );
     expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Document' })).toBeDefined();
+  });
+
+  it('names its not-found region by its heading', async () => {
+    renderPage(MISSING_ID, 'resume');
+
+    expect(await screen.findByRole('region', { name: 'Document not found' })).toBeDefined();
+  });
+
+  it('reads Loading… under a Document heading and the way back while the Personas load', async () => {
+    fake.seedPersona();
+
+    const personas = hold();
+
+    fake.on('personas.list', personas.override);
+    renderPage(MISSING_ID, 'resume');
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Document' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Document' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to my personas' })).toBeDefined();
+    personas.release();
+  });
+
+  it('leads back to the Persona while the draft loads, once the Persona is known', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+    const draft = hold();
+
+    fake.on('documents.get', draft.override);
+    renderPage(persona.id, 'resume');
+
+    const back = await screen.findByRole('link', { name: 'Back to Backend engineer' });
+
+    expect(back.getAttribute('href')).toBe(`/personas/${persona.id}`);
+    expect(screen.getByRole('heading', { name: 'Document' })).toBeDefined();
+    expect(screen.getByText('Loading…')).toBeDefined();
+
+    draft.release();
+    expect(await screen.findByRole('heading', { name: 'Resume · Backend engineer' })).toBeDefined();
   });
 });
 

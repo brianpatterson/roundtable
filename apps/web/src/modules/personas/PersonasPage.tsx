@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_PERSONAS, type Persona } from '@roundtable/contract';
-import { Alert, Button, Link } from '../../design-system';
+import { Alert, Button, Link, PageHeader } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useNewPersonaDialog } from './NewPersonaDialog';
 import styles from './Personas.module.css';
@@ -28,7 +28,7 @@ function PersonaItem({ persona }: { readonly persona: Persona }) {
 
 /**
  * The Personas page: the user's Personas (GLOSSARY.md), with Skill library and New persona buttons
- * beside the heading, each opening its dialog. Each Persona links to its own page, where it's
+ * as its header's actions, each opening its dialog. Each Persona links to its own page, where it's
  * renamed, archived and given its Skills. Archived Personas sit in a collapsed section below the
  * active ones, as in the skill library.
  */
@@ -47,18 +47,27 @@ export function PersonasPage() {
 
   return (
     <section className={styles.page} aria-labelledby="personas-heading">
-      <div className={styles.header}>
-        <h2 id="personas-heading">{t('personasPage.title')}</h2>
-        <div className={styles.headerActions}>
-          <Button variant="text" onClick={library.open}>
-            {t('common.skillLibrary')}
-          </Button>
-          <Button variant="tonal" onClick={newPersona.open}>
-            <Plus size={20} aria-hidden="true" />
-            {t('personasPage.newPersona')}
-          </Button>
-        </div>
-      </div>
+      {/* Before the header, so that when the page goes (New persona opens the Persona's page) the
+          dialogs unmount while their openers, in the header, are still in the document: a dialog
+          that can't return focus to its opener sends it to an earlier one, such as the phone's
+          navigation button, away from the next page's heading. Both portal to the body. */}
+      {newPersona.dialog}
+      {library.dialog}
+      <PageHeader
+        headingId="personas-heading"
+        title={t('personasPage.title')}
+        actions={
+          <>
+            <Button variant="text" onClick={library.open}>
+              {t('common.skillLibrary')}
+            </Button>
+            <Button variant="tonal" onClick={newPersona.open}>
+              <Plus size={20} aria-hidden="true" />
+              {t('personasPage.newPersona')}
+            </Button>
+          </>
+        }
+      />
       {personas.isPending && <p>{t('common.loading')}</p>}
       {personas.isError && <Alert tone="error">{errorText(personas.error)}</Alert>}
       {personas.data?.length === 0 && <p>{t('personasPage.empty')}</p>}
@@ -91,8 +100,6 @@ export function PersonasPage() {
           </ul>
         </div>
       )}
-      {newPersona.dialog}
-      {library.dialog}
     </section>
   );
 }
