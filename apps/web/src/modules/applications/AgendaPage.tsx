@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { prepProgress, type AgendaRound } from '@roundtable/contract';
-import { Alert, Link } from '../../design-system';
+import { Alert, Link, SectionHeader, Surface } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import styles from './AgendaPage.module.css';
@@ -89,36 +89,40 @@ export function AgendaPage() {
           const headingId = `agenda-${day ?? 'unscheduled'}`;
 
           return (
-            <section key={headingId} className={styles.day} aria-labelledby={headingId}>
-              <h3 id={headingId}>{dayHeading(day, now, timeZone, t)}</h3>
-              <ul className={styles.rounds}>
-                {rounds.map((round) => (
-                  <li key={round.id} className={styles.round}>
-                    <span className={styles.when}>
-                      {round.startsAt ? (
-                        <time dateTime={round.startsAt.toISOString()}>{agendaTime(round, t)}</time>
-                      ) : (
-                        agendaTime(round, t)
-                      )}
-                    </span>
-                    <span className={styles.left}>{timeLeft(round, now, timeZone, t)}</span>
-                    <span className={styles.what}>
-                      <Link
-                        to="/applications/$applicationId"
-                        params={{ applicationId: round.applicationId }}
-                      >
-                        {t('agendaPage.application', {
-                          company: round.company,
-                          jobTitle: round.jobTitle,
-                        })}
-                      </Link>
-                      <span>{interviewTypeLabel(round.interviewType, t)}</span>
-                      <PrepProgress round={round} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <Surface key={headingId} as="section" aria-labelledby={headingId}>
+              <div className={styles.day}>
+                <SectionHeader id={headingId} title={dayHeading(day, now, timeZone, t)} />
+                <ul className={styles.rounds}>
+                  {rounds.map((round) => (
+                    <li key={round.id} className={styles.round}>
+                      <span className={styles.when}>
+                        {round.startsAt ? (
+                          <time dateTime={round.startsAt.toISOString()}>
+                            {agendaTime(round, t)}
+                          </time>
+                        ) : (
+                          agendaTime(round, t)
+                        )}
+                      </span>
+                      <span className={styles.left}>{timeLeft(round, now, timeZone, t)}</span>
+                      <span className={styles.what}>
+                        <Link
+                          to="/applications/$applicationId"
+                          params={{ applicationId: round.applicationId }}
+                        >
+                          {t('agendaPage.application', {
+                            company: round.company,
+                            jobTitle: round.jobTitle,
+                          })}
+                        </Link>
+                        <span>{interviewTypeLabel(round.interviewType, t)}</span>
+                        <PrepProgress round={round} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Surface>
           );
         })}
     </section>
