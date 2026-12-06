@@ -318,7 +318,7 @@ Designed 2026-12-02. A new layout, creation in dialogs, and two Themes, Fantasy 
 in light and dark ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md)), with the UI's text in
 message catalogs ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)). The words are in
 [`GLOSSARY.md`](../GLOSSARY.md) (Theme, Mode, and the _Fantasy:_ labels). It pauses Phase 4 after
-step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build order: 3, then 2, then 4** (decided 2026-12-02). With the catalogs and the review rule in place first, the dialogs and the Appearance controls are written into the catalog from the start instead of having their text moved twice. Each is a factory Spec of its own, planned with `/plan-step` once the one before it has merged. Each step leaves a working app:
+step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build order: 3, then 2, then 4** (decided 2026-12-02). With the catalogs and the review rule in place first, the dialogs and the Appearance controls are written into the catalog from the start instead of having their text moved twice. Each is a factory Spec of its own, planned with `/plan-step` once the one before it has merged; step 5 is part Spec, part by hand (below). Each step leaves a working app:
 
 1. ✅ **Shell** (built 2026-12-02, by hand): in the design system, generic `TopAppBar`, `NavigationDrawer` (permanent
    on wide screens, a modal drawer from a menu button on phones), `Menu`, `IconButton`, `Avatar`
@@ -574,32 +574,48 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    leaving a working app. Pieces 1 to 3 are a factory Spec (planned 2026-12-05). Pieces 4 and 5
    are built by hand rather than as a factory Spec (2026-12-05): piece 4 needs packages only the
    owner adds (its fonts) and judgment on the art, and piece 5's screenshots change
-   `e2e/support.ts` and the factory's own scripts, which the factory can't write.
+   the factory's own scripts, which it can't write (`.github/factory/`), and `e2e/support.ts`,
+   which it can't merge without the owner.
    1. **Tokens and containers:**
-      - the new token roles: surface materials, the minimum surface opacity (with its contrast
-        test), display and label type, and the crossfade and entrance durations beside
-        `--ds-motion-short`, with reduced motion honored;
+      - the new token roles: surface materials at the page and group levels (a padding among
+        them), the minimum surface opacity with its contrast test, display and label type (the
+        label role carries its own case and letter-spacing tokens, since the `font` shorthand
+        can't), and the crossfade and entrance durations beside `--ds-motion-short`, with reduced
+        motion honored;
       - the `Surface` and `SectionHeader` components;
-      - every container a module draws today moved onto them, such as a day of the Agenda and the
-        Document preview. Lines between rows and table rules stay in the module's CSS.
+      - every container a module draws today moved onto them, such as a day of the Agenda, a
+        Round and the Document previews. Lines between rows and table rules stay in the module's
+        CSS.
 
-      The Surface tokens, at the page and the group level, take today's values, so the app looks
-      as it does today; the cards come with piece 3. Corporate's values for the new roles:
-      entrance and crossfade `0ms`, so nothing animates, and a label role equal to today's
-      `label-large`, with no capitals.
+      Corporate's values keep the app looking as it does today: the group level draws no box (the
+      Document preview loses its border until piece 3 tints the groups); the display role is
+      today's `headline-small`; the label role is today's `label-large`, case `none` and
+      letter-spacing `normal`; entrance and crossfade are `0ms`, so nothing animates.
 
    2. **Page headers:** `PageHeader` and the slot a Frame renders it in, inside `<main>` (ADR-0112).
       Every signed-in page's `h2`, the not-found ones included, moves into it and stays the page
-      region's accessible name and focus target; a page whose heading has no region yet gets one.
-      Its actions (New application, New persona, Skill library) move with it. The signed-out
-      pages keep their own headings.
+      region's accessible name; the pages that focus their heading today still do. A page whose
+      heading has no region yet gets one. `PageHeader` also takes the page's back link, drawn
+      above the title so the reading order stays back link, then title. Only three actions move
+      into it: New application, New persona and Skill library; the rest stay in the page. The
+      signed-out pages keep their own form headings.
    3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel" and Soft cards' type, on
       the system stack `'Avenir Next', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
-      (Roboto, never loaded, goes). The palette and type land before the Frame. The shell's frame becomes
-      the Corporate Frame, chosen by Theme, and `AuthGate` takes a frame for the signed-out pages
-      and the loading state (ADR-0112). The Frame draws the page card, a page-level `Surface`; pages use only group-level ones. The
-      page renders into one stable host and the shell's dialogs move out of the Frame, so a later
-      Frame can swap in without remounting them; a test proves it with a stand-in Frame.
+      (Roboto, never loaded, goes). The palette and type land first, in a ticket of their own;
+      group Surfaces become tinted blocks with a 12px radius. Then the Frame:
+      - The shell's frame becomes the Corporate Frame, chosen by Theme. It draws the page card, a
+        page-level `Surface` 1000px wide at most; pages use only group-level ones. Its top bar
+        and drawer sit on the canvas, as [#538](https://github.com/brianpatterson/roundtable/issues/538)
+        allows.
+      - The page renders into one stable host and the shell's dialogs move out of the Frame. A
+        component test swaps in a stand-in Frame with a value typed and the New application
+        dialog open, and checks that both survive and that focus lands on the new Frame's
+        account button.
+      - **The signed-out pages,** in a ticket of its own, since it changes identity, an Owner
+        path: `AuthGate` takes a frame for the sign-in, reset-password and loading states, and
+        Corporate's signed-out Frame is built as the step 5 looks describe it. Its wordmark is
+        the page's `h1`, so the identity pages drop their own `<h1>Roundtable</h1>`, and their
+        page sizing (`auth.module.css`) moves into the Frame's card.
    4. **Fantasy's Frame and art:**
       - At the Table's Frame: the brand, a navigation panel (still named "Pages"), the title
         plaque across the top of the page panel, the account at the top right, the New quest dock, and the page in the largest
@@ -614,7 +630,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         catalog and the shell's that overrides only the keys naming those nouns. The `errors`
         namespace gets none: error messages stay plain (ADR-0100), even those that name a Round
         or an Application.
-      - Component tests that render the Fantasy Frame directly, since Fantasy isn't in `THEMES` until piece 5 and no browser test sees it before then; and a test that switches between the two Frames with a value typed and a dialog open, and checks both survive and focus lands on the account button.
+      - Component tests that render the Fantasy Frame directly, since Fantasy isn't in `THEMES` until piece 5 and no browser test sees it before then; and piece 3's stand-in Frame test run again with the real Fantasy Frame, focus landing on its account button.
 
       No level or XP: they wait for the feature behind them.
 
