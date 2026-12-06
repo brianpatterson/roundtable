@@ -64,6 +64,36 @@
   --ds-type-body-medium: 400 0.875rem / 1.25rem var(--ds-font-family);
   --ds-type-body-small: 400 0.75rem / 1rem var(--ds-font-family);
   --ds-type-label-large: 500 0.875rem / 1.25rem var(--ds-font-family);
+  /* Type roles a Theme restyles in one place: the page title, and labels such as a section's meta */
+  --ds-type-display: var(--ds-type-title-large);
+  --ds-type-label: var(--ds-type-label-large);
+  --ds-type-label-case: none;
+  --ds-type-label-tracking: normal;
+
+  /*
+   * Surfaces: what Surface draws, at two levels (ADR-0113). A blur is the whole backdrop-filter
+   * value (`none` or `blur(…)`), never a bare length: anything but `none` makes the element a
+   * containing block for fixed descendants. An edge is a `border` shorthand. Opacities are plain
+   * numbers, never in light-dark(): contrast.test.ts checks every fill at the minimum opacity.
+   */
+  --ds-surface-page-fill: var(--ds-color-surface);
+  --ds-surface-page-opacity: 1;
+  --ds-surface-page-blur: none;
+  --ds-surface-page-edge: none;
+  --ds-surface-page-radius: 0px;
+  --ds-surface-page-shadow: none;
+  --ds-surface-page-padding: 0px;
+  /* A group draws no box in Corporate */
+  --ds-surface-group-fill: transparent;
+  --ds-surface-group-opacity: 1;
+  --ds-surface-group-blur: none;
+  --ds-surface-group-edge: none;
+  --ds-surface-group-radius: 0px;
+  --ds-surface-group-shadow: none;
+  --ds-surface-group-padding: 0px;
+  --ds-surface-opacity-min: 1;
+  /* What a Frame without a Scene sits on: always opaque */
+  --ds-canvas: var(--ds-color-surface);
 
   /* Shape */
   --ds-shape-extra-small: 4px;
@@ -85,4 +115,7 @@
 
   /* Motion */
   --ds-motion-short: 150ms cubic-bezier(0.2, 0, 0, 1);
+  /* Bare durations, off in Corporate: a cross-fade between pages, and a page Surface's entrance */
+  --ds-motion-crossfade: 0ms;
+  --ds-motion-entrance: 0ms;
 }

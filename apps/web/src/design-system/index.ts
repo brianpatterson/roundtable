@@ -56,6 +56,8 @@ export {
   type NavigationDrawerProps,
 } from './components/NavigationDrawer/NavigationDrawer';
 
+export { SectionHeader, type SectionHeaderProps } from './components/SectionHeader/SectionHeader';
+
 export {
   Select,
   type SelectGroup,
@@ -70,6 +72,8 @@ export {
   type SnackbarTone,
   type Snackbars,
 } from './components/Snackbar/Snackbar';
+
+export { Surface, type SurfaceFill, type SurfaceProps } from './components/Surface/Surface';
 
 export { TextArea, type TextAreaProps } from './components/TextArea/TextArea';
 

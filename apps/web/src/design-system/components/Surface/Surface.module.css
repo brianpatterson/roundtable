@@ -1,0 +1,64 @@
+/*
+ * A Surface is drawn only from the Surface tokens (tokens.css). Its fill is mixed with transparent
+ * at the level's opacity, its blur is the whole backdrop-filter value, and its edge a border.
+ */
+.surface {
+  box-sizing: border-box;
+}
+
+.group {
+  padding: var(--ds-surface-group-padding);
+  border: var(--ds-surface-group-edge);
+  border-radius: var(--ds-surface-group-radius);
+  background: color-mix(
+    in srgb,
+    var(--ds-surface-group-fill) calc(var(--ds-surface-group-opacity) * 100%),
+    transparent
+  );
+  box-shadow: var(--ds-surface-group-shadow);
+  backdrop-filter: var(--ds-surface-group-blur);
+}
+
+.page {
+  /* Set on every page Surface, so a nested one never inherits its parent's fill */
+  --surface-fill: var(--ds-surface-page-fill);
+
+  padding: var(--ds-surface-page-padding);
+  border: var(--ds-surface-page-edge);
+  border-radius: var(--ds-surface-page-radius);
+  background: color-mix(
+    in srgb,
+    var(--surface-fill) calc(var(--ds-surface-page-opacity) * 100%),
+    transparent
+  );
+  box-shadow: var(--ds-surface-page-shadow);
+  backdrop-filter: var(--ds-surface-page-blur);
+  animation: entrance var(--ds-motion-entrance) cubic-bezier(0.2, 0, 0, 1);
+}
+
+.page.surfaceContainer {
+  --surface-fill: var(--ds-color-surface-container);
+}
+
+.page.surfaceContainerLow {
+  --surface-fill: var(--ds-color-surface-container-low);
+}
+
+@keyframes entrance {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface {
+    animation: none;
+    transition: none;
+  }
+}
