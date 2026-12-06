@@ -19,7 +19,7 @@ the top bar. Fantasy is **At the Table**, a virtual tabletop:
 - each page has a Scene, a picture that fills the window and crossfades as you move between pages;
 - the UI floats over the Scene in translucent panels with a fine gilt edge, and the page sits in
   the largest panel;
-- the page's title sits on a plaque at the top center;
+- the page's title sits on a plaque across the top of the page panel;
 - the account (avatar and name, opening the account menu) is at the top right;
 - New quest sits in a round dock at the bottom.
 
@@ -82,9 +82,7 @@ The parts:
     on the outline tokens.
   - **`SectionHeader`**: a group's heading, such as a day in the Agenda.
   - **`PageHeader`**: the page's title (and an optional subtitle and actions). A page renders
-    it, and the Frame decides where it shows by rendering the design system's slot for it. The
-    slot is always inside `<main>`, before the page's content in the DOM; a Frame moves it only
-    visually (to the card's top in Corporate, to the top plaque in Fantasy). The heading stays
+    it, and the Frame decides where it shows by rendering the design system's slot for it. The slot is always inside `<main>`, at the top of the page's panel and before its content, so the DOM, the focus order and what's on screen agree: the top of the card in Corporate, a plaque across the top of the page panel in Fantasy. A Frame never moves it elsewhere, not even visually. The heading stays
     the page region's accessible name and focus target. With no slot mounted (a component test),
     `PageHeader` renders in place.
   - **`Scene`**: a full-window backdrop drawn from a Theme's art, by name, in the current Mode's
@@ -97,9 +95,7 @@ The parts:
   - **Signed-out and loading:** identity's `AuthGate` takes a frame for its signed-out pages and
     its loading state, as `Routes` takes `frame` today, so the shell frames them by Theme and
     identity still doesn't know the Theme.
-  - **Switching Theme keeps the page.** The page and the open dialogs keep their place in the
-    React tree when the Frame changes, so nothing the user typed is lost, and focus moves to the
-    new Frame's account button.
+  - **Switching Theme keeps the page.** The shell renders the page into one host element whose identity never changes, and each Frame attaches that element to its page panel, so changing Frame doesn't remount the page and nothing the user typed is lost. The shell's own dialogs (New application, Report a problem) render outside the Frame for the same reason. Focus moves to the new Frame's account button.
 - **Art** is the Theme's, kept in the design system with its tokens. Each picture has a light and
   a dark version. At the Table's art is SVG made for us, by hand or by script; the owner
   preferred it to photographs.

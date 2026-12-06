@@ -591,24 +591,21 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
       pages keep their own headings.
    3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel". The shell's frame becomes
       the Corporate Frame, chosen by Theme, and `AuthGate` takes a frame for the signed-out pages
-      and the loading state (ADR-0112). Switching Frame keeps the page mounted and moves focus to
-      the account button.
+      and the loading state (ADR-0112). The page renders into one stable host and the shell's dialogs move out of the Frame, so a later Frame can swap in without remounting them.
    4. **Fantasy's Frame and art** (by hand):
       - At the Table's Frame: the brand, a navigation panel (still named "Pages"), the title
-        plaque, the account at the top right, the New quest dock, and the page in the largest
+        plaque across the top of the page panel, the account at the top right, the New quest dock, and the page in the largest
         panel. The account menu, with Appearance, opens from the account; the dock holds only New
         quest.
       - Its Scenes, light and dark, crossfading by route: the round table for the Adventure Log
-        and any route not listed, the map room for `/applications` (closer in below the list),
-        the armory for `/personas` and `/versions`. The signed-out pages get the round table.
+        and any route not listed, the map room for `/applications` and, closer in, every route under `/applications/…`; the armory for `/personas` and every route under `/personas/…` and `/versions/…`. The signed-out pages get the round table.
       - Its tokens: palette F2 "Gules and or", a frosted surface with a gilt edge.
       - Self-hosted web fonts, the phone layout, and a signed-out Frame.
       - Its labels (Adventure Log, Quest, Trial, Training), in a Fantasy sibling of each module's
         catalog and the shell's that overrides only the keys naming those nouns. The `errors`
         namespace gets none: error messages stay plain (ADR-0100), even those that name a Round
         or an Application.
-      - Component tests that render the Fantasy Frame directly, since Fantasy isn't in `THEMES`
-        until piece 5 and no browser test sees it before then.
+      - Component tests that render the Fantasy Frame directly, since Fantasy isn't in `THEMES` until piece 5 and no browser test sees it before then; and a test that switches between the two Frames with a value typed and a dialog open, and checks both survive and focus lands on the account button.
 
       No level or XP: they wait for the feature behind them.
 
@@ -622,7 +619,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
       - **First render:** the shell picks the Frame from the cached Theme on its first render, the
         loading state's included, so nothing jumps when the session loads.
       - **The browser tests' accounts:** the shared account that `e2e/auth.setup.ts` creates is
-        set to Corporate through the same endpoint once it is confirmed, and the signed-out specs
+        set to Corporate through the same endpoint once it is confirmed, and the setup reloads and waits for the Corporate Frame before saving its storage state, so the cached Theme is Corporate too; and the signed-out specs
         seed the cached Theme as Corporate, so the pages under test don't change with the
         default. The test of the Theme choice itself signs up an account of its own.
       - **The problem report:** its diagnostics gain the Theme beside the Mode, as `theme`, typed

@@ -88,10 +88,12 @@ A friendly product app.
 
 ## Fantasy: At the Table
 
+The colors below that aren't F2 roles are values for new Fantasy tokens, never raw colors in a
+module's or a Frame's CSS (rule 12).
+
 A virtual tabletop, lightly Arthurian. The UI floats in panels over a Scene that fills the window.
 
-- **Grid:** the whole window (`100dvh`), no page scroll. A top row (the brand, the title plaque,
-  the account) over a side column of 212px (the navigation) and the page panel, gaps 12px by 14px,
+- **Grid:** the whole window (`100dvh`), no page scroll. A top row (the brand and the account) over a side column of 212px (the navigation) and the page panel, gaps 12px by 14px,
   padding 10px 16px 16px. The page panel scrolls inside itself while the Scene stays put.
 - **Scenes,** one per route, each in a light (day) and a dark (night) version, crossfading over
   700ms when the route changes:
@@ -101,14 +103,13 @@ A virtual tabletop, lightly Arthurian. The UI floats in panels over a Scene that
 
   A faint, slow candlelight flicker plays over the Scene (5s, alternating).
 
-- **Panels:** a 1px gilt edge (`rgb(200 150 58 / 38%)`), radius 6px, backdrop blur 10px with
+- **Panels:** a 1px gilt edge (`rgb(200 150 58 / 38%)`, a new Fantasy token), radius 6px, backdrop blur 10px with
   saturation 1.15, an inner highlight and a shadow `0 10px 30px rgb(0 0 0 / 30%)`. They rise in
-  over 360ms, staggered by 60ms. The page panel's fill is `surface` at 74% (70% in dark), the side
-  panel's `surface-container` at 90% (in dark the prototype named a role the tokens lack; use
-  `surface-container-low` at 88%).
-- **The title plaque,** top center: the page's title, with an optional subtitle in small capitals.
+  over 360ms, staggered by 60ms. The page panel's fill is `surface` at 80%, the side panel's `surface-container` at 90% (`surface-container-low` in dark), in both Modes. The prototype used less (70% for the page panel in dark), which fails ADR-0112's contrast rule.
+- **Minimum surface opacity:** 100% for Corporate (its Surfaces are opaque), 80% for Fantasy. On F2, composited over pure black and pure white, `on-surface` and `on-surface-variant` reach 4.5:1 at 74% on `surface`, 76% on `surface-container-low` and 78% on `surface-container`, in both Modes; 80% clears all three.
+- **The title plaque,** across the top of the page panel and part of it: the page's title, with an optional subtitle in small capitals, and the page's actions. The prototype floated it in the top row, outside the panel; it can't stay there, since the heading must stay inside `<main>` in the DOM and the focus order (ADR-0112).
 - **The account,** top right: the avatar and the name; it opens the account menu.
-- **The dock,** bottom center: New quest as a round crimson seal (`#9e2a2f`, `#e0565c` in dark)
+- **The dock,** bottom center: New quest as a round crimson seal (`#9e2a2f`, `#e0565c` in dark, a new Fantasy token)
   in a frosted ring.
 - **The brand,** top left: a roundel (a ring parted gules and or, the table in miniature) and the
   wordmark.
