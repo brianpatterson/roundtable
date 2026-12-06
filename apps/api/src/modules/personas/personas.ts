@@ -75,6 +75,7 @@ export class Personas extends Context.Service<
         Effect.gen(function* () {
           const ids = rows.map((row) => row.id);
 
+          // Stryker disable ArrayDeclaration: with no rows there's nothing to match a link to, so the answer is empty whatever links holds
           const links =
             ids.length === 0
               ? []
@@ -86,6 +87,7 @@ export class Personas extends Context.Service<
                   .orderBy(asc(nameKey(skills.name)), asc(skills.id))
                   .pipe(Effect.orDie);
 
+          // Stryker restore ArrayDeclaration
           return rows.map((row): Persona => ({
             ...row,
             skillIds: links.filter((link) => link.personaId === row.id).map((link) => link.skillId),
@@ -96,6 +98,7 @@ export class Personas extends Context.Service<
       // through `withSkills` inside its transaction.
       const library = yield* Library.make({
         table: personas,
+        // Stryker disable next-line StringLiteral: any key other than the skills one serializes the same changes; only its distinctness is used
         lock: 'personas',
         max: MAX_PERSONAS,
         isId: isPersonaId,
@@ -141,12 +144,14 @@ export class Personas extends Context.Service<
             Effect.gen(function* () {
               const skill = yield* ownedSkill(tx, userId, skillId);
 
+              // Stryker disable ObjectLiteral: only whether a row comes back is read, and selecting no columns still returns the row
               const [linked] = yield* tx
                 .select({ skillId: personaSkills.skillId })
                 .from(personaSkills)
                 .where(and(eq(personaSkills.personaId, id), eq(personaSkills.skillId, skillId)))
                 .pipe(Effect.orDie);
 
+              // Stryker restore ObjectLiteral
               // One it has already stays, archived or not: adding it again changes nothing.
               if (!linked) {
                 if (skill.archivedAt !== null) return yield* new SkillArchived();
@@ -157,6 +162,7 @@ export class Personas extends Context.Service<
                   .where(eq(personaSkills.personaId, id))
                   .pipe(Effect.orDie);
 
+                // Stryker disable next-line OptionalChaining: count(*) without group by always returns one row
                 if ((links?.count ?? 0) >= MAX_PERSONA_SKILLS) {
                   return yield* new TooManyPersonaSkills();
                 }
