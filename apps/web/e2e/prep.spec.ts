@@ -247,6 +247,29 @@ test('lists the Persona’s Skills first in the prep task’s Skill picker', asy
       window.scrollBy(0, trigger.getBoundingClientRect().top - (window.innerHeight * 0.875 + 8)),
     );
   await expect(form.getByRole('combobox', { name: 'Skill' })).toBeInViewport({ ratio: 1 });
+
+  // If the page couldn't scroll far enough, fail here rather than at axe's aria-hidden-focus:
+  // none of the five sample points (the centre and 12.5%/87.5% across and down) is on the trigger.
+  const pointsOnTrigger = await form
+    .getByRole('combobox', { name: 'Skill' })
+    .evaluate((trigger) => {
+      const box = trigger.getBoundingClientRect();
+      const { innerWidth: width, innerHeight: height } = window;
+
+      const points = [
+        { x: 0.5, y: 0.5 },
+        { x: 0.125, y: 0.125 },
+        { x: 0.875, y: 0.125 },
+        { x: 0.125, y: 0.875 },
+        { x: 0.875, y: 0.875 },
+      ].map((point) => ({ x: point.x * width, y: point.y * height }));
+
+      return points.filter(
+        ({ x, y }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+      ).length;
+    });
+
+  expect(pointsOnTrigger).toBe(0);
   await page.keyboard.press('ArrowDown');
 
   const listbox = page.getByRole('listbox');
