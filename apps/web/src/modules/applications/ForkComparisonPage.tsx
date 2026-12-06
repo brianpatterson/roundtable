@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Comparison, Link } from '../../design-system';
+import { Comparison, Link, PageHeader } from '../../design-system';
 import { useDocumentNames } from '../personas';
 import styles from './ForkPage.module.css';
 import { useLoadedFork } from './useLoadedFork';
@@ -29,18 +29,19 @@ export function ForkComparisonPage({
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link
-          to="/applications/$applicationId/documents/$kind"
-          params={{ applicationId: fork.applicationId, kind: fork.kind }}
-          activeOptions={{ exact: true }}
-        >
-          {t('common.backTo', { name: names.fork(naming) })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {names.forkComparisonTitle(naming)}
-      </h2>
+      <PageHeader
+        headingId={headingId}
+        title={names.forkComparisonTitle(naming)}
+        back={
+          <Link
+            to="/applications/$applicationId/documents/$kind"
+            params={{ applicationId: fork.applicationId, kind: fork.kind }}
+            activeOptions={{ exact: true }}
+          >
+            {t('common.backTo', { name: names.fork(naming) })}
+          </Link>
+        }
+      />
       <p>
         <Link
           to="/versions/$versionId"

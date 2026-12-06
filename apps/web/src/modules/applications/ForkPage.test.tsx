@@ -500,6 +500,16 @@ describe('ForkPage: not found', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
     );
+    expect(screen.getByRole('region', { name: 'Tailored document' })).toBeDefined();
+    expect(linkTo('Back to the application')).toBe(`/applications/${application.id}`);
+  });
+
+  it('names its not-found region by its heading', async () => {
+    renderPage(<ForkPage applicationId={MISSING_ID} kind="resume" />);
+
+    expect(
+      await screen.findByRole('region', { name: 'Tailored document not found' }),
+    ).toBeDefined();
   });
 });
 
@@ -526,6 +536,10 @@ describe('ForkPage: loading', () => {
 
     expect(screen.getByText('Loading…')).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
+    // The page is never unnamed, and the way back is there before it loads.
+    expect(screen.getByRole('region', { name: 'Tailored document' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Tailored document' })).toBeDefined();
+    expect(linkTo('Back to the application')).toBe(`/applications/${application.id}`);
 
     release();
 
@@ -558,6 +572,7 @@ describe('ForkComparisonPage', () => {
     });
 
     expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Tailored document' })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Resume v3 → tailored' })).toBeNull();
 
     release();

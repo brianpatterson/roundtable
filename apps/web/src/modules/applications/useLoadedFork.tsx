@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   isApplicationId,
@@ -7,7 +7,7 @@ import {
   type Fork,
   type Version,
 } from '@roundtable/contract';
-import { Alert, Link } from '../../design-system';
+import { Alert, Link, PageHeader } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useForkSaving, useVersion } from '../personas';
 import styles from './ForkPage.module.css';
@@ -49,56 +49,89 @@ export function useLoadedFork(
   const version = useVersion(fork.data?.versionId ?? '', Boolean(fork.data));
   const saving = useForkSaving(applicationId, forkKind);
 
-  if (!wellFormed || application.data === null) return { instead: <ForkNotFound /> };
+  if (!wellFormed || application.data === null) {
+    return {
+      instead: (
+        <ForkInstead title={t('useLoadedFork.notFound')}>
+          <p>{t('useLoadedFork.notFoundDescription')}</p>
+        </ForkInstead>
+      ),
+    };
+  }
 
   const error = application.error ?? forkError ?? version.error;
 
   if (error) {
     return {
       instead: (
-        <section className={styles.page}>
+        <ForkInstead title={t('useLoadedFork.kind')} applicationId={applicationId}>
           <Alert tone="error">{errorText(error)}</Alert>
-        </section>
+        </ForkInstead>
       ),
     };
   }
 
-  if (!application.data) return { instead: <p>{t('common.loading')}</p> };
+  const loading = (
+    <ForkInstead title={t('useLoadedFork.kind')} applicationId={applicationId}>
+      <p>{t('common.loading')}</p>
+    </ForkInstead>
+  );
+
+  if (!application.data) return { instead: loading };
 
   if (!known || fork.data === null || version.data === null) {
-    return { instead: <ForkNotFound applicationId={applicationId} /> };
+    return {
+      instead: (
+        <ForkInstead title={t('useLoadedFork.notFound')} applicationId={applicationId}>
+          <p>{t('useLoadedFork.notFoundDescription')}</p>
+        </ForkInstead>
+      ),
+    };
   }
 
-  if (!fork.data || !version.data || (waitForSaves && saving)) {
-    return { instead: <p>{t('common.loading')}</p> };
-  }
+  if (!fork.data || !version.data || (waitForSaves && saving)) return { instead: loading };
 
   return { loaded: { application: application.data, fork: fork.data, version: version.data } };
 }
 
-/** What a Fork's pages show when there's no Fork: a way back to its Application, if there's one. */
-function ForkNotFound({ applicationId }: { readonly applicationId?: string }) {
+/**
+ * What a Fork's pages show instead of the Fork (not found, a failure, Loading…): a header titled
+ * `title` with a way back to its Application, if there's one, then `children`.
+ */
+function ForkInstead({
+  title,
+  applicationId,
+  children,
+}: {
+  readonly title: string;
+  readonly applicationId?: string;
+  readonly children: ReactNode;
+}) {
   const { t } = useTranslation('applications');
+  const headingId = useId();
 
   return (
-    <section className={styles.page}>
-      <h2>{t('useLoadedFork.notFound')}</h2>
-      <p>{t('useLoadedFork.notFoundDescription')}</p>
-      <p>
-        {applicationId === undefined ? (
-          <Link to="/applications" activeOptions={{ exact: true }}>
-            {t('common.backToApplications')}
-          </Link>
-        ) : (
-          <Link
-            to="/applications/$applicationId"
-            params={{ applicationId }}
-            activeOptions={{ exact: true }}
-          >
-            {t('useLoadedFork.backToApplication')}
-          </Link>
-        )}
-      </p>
+    <section className={styles.page} aria-labelledby={headingId}>
+      <PageHeader
+        headingId={headingId}
+        title={title}
+        back={
+          applicationId === undefined ? (
+            <Link to="/applications" activeOptions={{ exact: true }}>
+              {t('common.backToApplications')}
+            </Link>
+          ) : (
+            <Link
+              to="/applications/$applicationId"
+              params={{ applicationId }}
+              activeOptions={{ exact: true }}
+            >
+              {t('useLoadedFork.backToApplication')}
+            </Link>
+          )
+        }
+      />
+      {children}
     </section>
   );
 }

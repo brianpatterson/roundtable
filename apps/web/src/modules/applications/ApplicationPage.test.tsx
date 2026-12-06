@@ -210,7 +210,7 @@ describe('ApplicationPage', () => {
     expect(screen.queryByText('Loading…')).toBeNull();
   });
 
-  it('reads Loading… while the Application itself is on its way', async () => {
+  it('reads Loading… under an Application heading and the way back while the Application is on its way', async () => {
     const { held, release } = hold();
 
     fake.on('applications.get', async () => {
@@ -221,11 +221,27 @@ describe('ApplicationPage', () => {
     renderPage(ACME_ID);
 
     expect((await screen.findByText('Loading…')).tagName).toBe('P');
-    expect(screen.queryByRole('heading')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Back to my applications' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Application' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Application' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to my applications' })).toBeDefined();
 
     release();
     expect(await screen.findByRole('heading', { name: 'Acme' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Acme' })).toBeDefined();
+  });
+
+  it('heads a failure Application, so its region is named', async () => {
+    fake.on('applications.get', serverError);
+    renderPage(ACME_ID);
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('region', { name: 'Application' })).toBeDefined();
+  });
+
+  it('names its not-found region by its heading', async () => {
+    renderPage(MISSING_ID);
+
+    expect(await screen.findByRole('region', { name: 'Application not found' })).toBeDefined();
   });
 
   it('keeps its heading out of the Tab order: Tab from the top reaches the way back first', async () => {
