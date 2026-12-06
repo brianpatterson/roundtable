@@ -48,13 +48,6 @@
   }
 }
 
-.preview {
-  min-width: 0;
-  padding: var(--ds-space-4);
-  border: 1px solid var(--ds-color-outline-variant);
-  border-radius: var(--ds-shape-small);
-}
-
 .placeholder {
   margin: 0;
   color: var(--ds-color-on-surface-variant);
