@@ -571,8 +571,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    **At the Table**, a virtual tabletop. Their palettes, measurements and Scenes are recorded in
    [the step 5 looks](research/2026-12-step-5-looks.md); build from that, not from the prototype.
    A Theme now chooses the shell's layout (ADR-0112), so the step has five pieces, in order, each
-   leaving a working app. Which are factory work and which are built by hand is decided when the
-   step is planned.
+   leaving a working app. Pieces 1 to 3 are a factory Spec (planned 2026-12-05). Pieces 4 and 5
+   are built by hand rather than as a factory Spec (2026-12-05): piece 4 needs packages only the
+   owner adds (its fonts) and judgment on the art, and piece 5's screenshots change
+   `e2e/support.ts` and the factory's own scripts, which the factory can't write.
    1. **Tokens and containers:**
       - the new token roles: surface materials, the minimum surface opacity (with its contrast
         test), display and label type, and the crossfade and entrance durations beside
@@ -581,17 +583,23 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
       - every container a module draws today moved onto them, such as a day of the Agenda and the
         Document preview. Lines between rows and table rules stay in the module's CSS.
 
-      The Surface tokens, at the page and the group level, take today's values, so the app looks as it does today; the cards come
-      with piece 3.
+      The Surface tokens, at the page and the group level, take today's values, so the app looks
+      as it does today; the cards come with piece 3. Corporate's values for the new roles:
+      entrance and crossfade `0ms`, so nothing animates, and a label role equal to today's
+      `label-large`, with no capitals.
 
    2. **Page headers:** `PageHeader` and the slot a Frame renders it in, inside `<main>` (ADR-0112).
       Every signed-in page's `h2`, the not-found ones included, moves into it and stays the page
       region's accessible name and focus target; a page whose heading has no region yet gets one.
       Its actions (New application, New persona, Skill library) move with it. The signed-out
       pages keep their own headings.
-   3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel". The shell's frame becomes
+   3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel" and Soft cards' type, on
+      the system stack `'Avenir Next', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
+      (Roboto, never loaded, goes). The palette and type land before the Frame. The shell's frame becomes
       the Corporate Frame, chosen by Theme, and `AuthGate` takes a frame for the signed-out pages
-      and the loading state (ADR-0112). The page renders into one stable host and the shell's dialogs move out of the Frame, so a later Frame can swap in without remounting them.
+      and the loading state (ADR-0112). The Frame draws the page card, a page-level `Surface`; pages use only group-level ones. The
+      page renders into one stable host and the shell's dialogs move out of the Frame, so a later
+      Frame can swap in without remounting them; a test proves it with a stand-in Frame.
    4. **Fantasy's Frame and art:**
       - At the Table's Frame: the brand, a navigation panel (still named "Pages"), the title
         plaque across the top of the page panel, the account at the top right, the New quest dock, and the page in the largest
