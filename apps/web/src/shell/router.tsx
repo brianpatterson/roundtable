@@ -5,7 +5,15 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import {
   AgendaPage,
   ApplicationPage,
@@ -27,18 +35,55 @@ import { NotFoundPage } from './NotFoundPage';
 // component, with the URL's params passed as props, so no module knows the router or another
 // module. Data loads through TanStack Query, not the router's loaders.
 
-/** What every page is shown in (the top bar, the navigation), given by `Routes`'s caller. */
-type Frame = (page: ReactNode) => ReactNode;
-
-export interface RoutesProps {
-  readonly frame: Frame;
+/**
+ * The stable page host (ADR-0112): the page, rendered once into one detached element, and the
+ * anchor that attaches that element wherever a Frame places it. Changing Frame moves the element;
+ * the page never remounts, so nothing typed in it is lost.
+ */
+export interface PageHost {
+  /** The page, portalled into the host element. Render it once, beside the Frame. */
+  readonly portal: ReactNode;
+  /** Where the page goes: the Frame places it, and it attaches the host element there. */
+  readonly anchor: ReactNode;
 }
 
-const FrameContext = createContext<Frame>((page) => page);
+/** What every page is shown in (the signed-in shell), given by `Routes`'s caller. */
+type Shell = (page: PageHost) => ReactNode;
 
-/** Every page, in its frame, inside the router, so the frame's links know the current page. */
+export interface RoutesProps {
+  readonly shell: Shell;
+}
+
+const ShellContext = createContext<Shell>(({ portal, anchor }) => (
+  <>
+    {anchor}
+    {portal}
+  </>
+));
+
+/** Attaches the host element here while it's mounted; another anchor takes it after. */
+function PageAnchor({ host }: { readonly host: HTMLElement }) {
+  const place = useRef<HTMLDivElement>(null);
+
+  // A layout effect, so the page is in the document before its own effects focus anything.
+  useLayoutEffect(() => {
+    place.current?.append(host);
+
+    return () => host.remove();
+  }, [host]);
+
+  return <div ref={place} />;
+}
+
+/**
+ * Every page, in the shell, inside the router, so the Frame's links know the current page. The
+ * router is made once per signed-in session, and so is the host element.
+ */
 function Layout() {
-  return useContext(FrameContext)(<Outlet />);
+  const shell = useContext(ShellContext);
+  const [host] = useState(() => document.createElement('div'));
+
+  return shell({ portal: createPortal(<Outlet />, host), anchor: <PageAnchor host={host} /> });
 }
 
 const rootRoute = createRootRoute({ component: Layout, notFoundComponent: NotFoundPage });
@@ -170,16 +215,16 @@ declare module '@tanstack/react-router' {
 }
 
 /**
- * The signed-in pages, at the browser's URL, each inside `frame`. The shell renders it inside
+ * The signed-in pages, at the browser's URL, each inside `shell`. The shell renders it inside
  * `AuthGate`, so a link opened while signed out shows sign-in first and then this page, still at
  * the same URL: the router is made when it mounts, after sign-in.
  */
-export function Routes({ frame }: RoutesProps) {
+export function Routes({ shell }: RoutesProps) {
   const [router] = useState(createAppRouter);
 
   return (
-    <FrameContext value={frame}>
+    <ShellContext value={shell}>
       <RouterProvider router={router} />
-    </FrameContext>
+    </ShellContext>
   );
 }

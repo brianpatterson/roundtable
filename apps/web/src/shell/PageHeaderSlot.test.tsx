@@ -1,48 +1,31 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { setUpFakeApi } from '../shared/testing/fake-api';
-import { Routes } from './router';
 import { setUpApp } from './testing';
 
-// Where the shell puts a page's header (ADR-0112): in the slot at the top of `main`, not inside
-// the page. The router's page is a stand-in here that renders one in its region, as the pages do.
-setUpFakeApi();
+// Where the shell puts a page's header (ADR-0112): in the Frame's slot at the top of the page's
+// card in `main`, not inside the page, though the page renders it through the stable page host.
+const fake = setUpFakeApi();
 
 const renderApp = setUpApp();
 
 describe("App: the page's header", () => {
-  it('puts the heading in the slot at the top of main, before the page, which it still names', async () => {
-    await renderApp('/applications', {
-      routes: ({ PageHeader }) =>
-        function StandInRoutes({ frame }) {
-          // The real router and Frame, with the stand-in in place of the route's page.
-          return (
-            <Routes
-              frame={() =>
-                frame(
-                  <section aria-labelledby="stand-in-heading">
-                    <PageHeader headingId="stand-in-heading" title="Stand-in page" />
-                    <p>The stand-in page's content</p>
-                  </section>,
-                )
-              }
-            />
-          );
-        },
-    });
+  it('puts the heading in the slot at the top of the card, before the page, which it still names', async () => {
+    fake.seedApplication({ company: 'Acme', jobTitle: 'Engineer' });
+    await renderApp('/applications');
 
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Stand-in page' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Applications' });
     const main = screen.getByRole('main');
-    const page = screen.getByRole('region', { name: 'Stand-in page' });
-    const content = screen.getByText("The stand-in page's content");
+    const page = screen.getByRole('region', { name: 'Applications' });
+    const table = await screen.findByRole('table');
+    // The card is main's only child, and the slot the card's first.
+    const slot = main.firstElementChild?.firstElementChild;
 
-    expect(main.contains(heading)).toBe(true);
+    expect(main.childElementCount).toBe(1);
+    expect(slot?.contains(heading)).toBe(true);
+    expect(slot?.contains(page)).toBe(false);
     expect(page.contains(heading)).toBe(false);
-    // The slot is main's first child, before the page; the heading is inside it.
-    expect(main.firstElementChild?.contains(heading)).toBe(true);
-    expect(main.firstElementChild?.contains(page)).toBe(false);
-    expect(
-      heading.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(main.contains(page)).toBe(true);
+    expect(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
