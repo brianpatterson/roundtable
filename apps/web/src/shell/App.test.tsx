@@ -292,6 +292,23 @@ describe("App: the session's Theme", () => {
   });
 });
 
+describe('App: signed out', () => {
+  it("shows the sign-in page in the Theme's signed-out Frame: one main, the wordmark as the one h1", async () => {
+    fake.endSession();
+    await renderShell('/');
+
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Sign in' });
+    const main = screen.getByRole('main');
+
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([
+      'Roundtable',
+    ]);
+    expect(main.contains(heading)).toBe(true);
+    expect(within(main).getByRole('button', { name: 'Report a problem' })).toBeDefined();
+  });
+});
+
 describe('App: report a problem', () => {
   /** Sends a report through the form; `open` shows it (a button, or the account menu's item). */
   const sendReport = async (description: string, open: () => Promise<void>) => {

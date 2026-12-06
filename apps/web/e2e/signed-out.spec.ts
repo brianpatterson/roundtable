@@ -5,7 +5,17 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 test('the sign-in page', async ({ page }, testInfo) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Sign in' })).toBeVisible();
+
+  // The signed-out Frame (ADR-0112): one main, holding the form and "Report a problem", and the
+  // wordmark as the page's only h1.
+  const main = page.getByRole('main');
+
+  await expect(main).toHaveCount(1);
+  await expect(main.getByRole('heading', { level: 2, name: 'Sign in' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Report a problem' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Roundtable');
 
   await expectAccessible(page);
   await screenshotThemes(page, testInfo, 'sign-in');

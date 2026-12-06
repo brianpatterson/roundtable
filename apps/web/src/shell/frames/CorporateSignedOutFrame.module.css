@@ -1,0 +1,31 @@
+/* Layout only (CLAUDE.md rule 12): the canvas and the card's look are tokens. */
+.header {
+  display: flex;
+  justify-content: center;
+  padding: var(--ds-space-8) var(--ds-space-4) 0;
+}
+
+.wordmark {
+  margin: 0;
+  color: var(--ds-color-on-surface);
+  font: var(--ds-type-wordmark);
+}
+
+/* Centered horizontally, a fixed distance from the top: never vertically, so it doesn't jump. */
+.main {
+  display: flex;
+  justify-content: center;
+  padding: var(--ds-space-6) var(--ds-space-4);
+}
+
+/* The card is capped here, since a Surface takes no className; on a phone it fills the width. */
+.card {
+  width: 100%;
+  max-width: 400px;
+}
+
+.report {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--ds-space-4);
+}

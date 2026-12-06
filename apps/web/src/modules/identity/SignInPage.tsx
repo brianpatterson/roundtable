@@ -113,8 +113,8 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
   }
 
   return (
-    <main className={styles.page}>
-      <h1>{t('common.appName')}</h1>
+    // The page's `main` and its `h1` (the wordmark) are the Frame's, around it (AuthGate's `frame`).
+    <div className={styles.page}>
       <h2>{t(`signInPage.title.${modeKey[mode]}`)}</h2>
 
       {mode !== 'forgot' && config.data && config.data.providers.length > 0 && (
@@ -205,6 +205,6 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
           </Button>
         )}
       </p>
-    </main>
+    </div>
   );
 }
