@@ -70,8 +70,11 @@ The parts:
   - **A minimum surface opacity.** It exists for contrast over any art: in every Theme and Mode,
     everything a Surface shows text or a control's edge in, composited at that opacity over pure
     black and over pure white, meets WCAG's minimum: `on-surface`, `on-surface-variant`,
-    `primary` and `error` at 4.5:1, `outline` at 3:1. A unit test computes that from the tokens
-    for every fill a page Surface uses.
+    `primary` and `error` at 4.5:1, `outline` at 3:1. Every page Surface's own opacity is at least the minimum,
+    and every piece of text and every control a Frame shows sits on a page Surface, never
+    straight on a Scene (a logo is exempt). A unit test computes the contrast from the tokens
+    for every fill a page Surface uses, and checks every page Surface's opacity against the
+    minimum, in every Theme and Mode.
   - **Display and label type roles:** a heading face, and small tracked capitals for labels and
     dates.
   - **Motion:** the existing motion tokens (`--ds-motion-short`) gain the Scene crossfade's and

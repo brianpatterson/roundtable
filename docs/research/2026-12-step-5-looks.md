@@ -129,9 +129,10 @@ module's or a Frame's CSS (rule 12).
   with an optional subtitle in small capitals, and the page's actions. The prototype floated it
   in the top row, outside the panel; it can't stay there, since the heading must stay inside
   `<main>` in the DOM and the focus order (ADR-0112).
-- **The account,** top right: the avatar and the name; it opens the account menu.
+- **The account,** top right, on a small page Surface of its own: the avatar and the name; it
+  opens the account menu.
 - **The dock,** bottom center: New quest as a round crimson seal (`#9e2a2f`, `#e0565c` in dark,
-  a new Fantasy token) in a frosted ring.
+  a new Fantasy token) in a frosted ring, itself a page Surface.
 - **The brand,** top left: a roundel (a ring parted gules and or, the table in miniature) and the
   wordmark.
 - **Type:** a book serif for text, headline small 600 1.75rem; labels and dates in tracked small
@@ -153,7 +154,8 @@ their own in each Theme ([ADR-0112](../adr/0112-a-theme-chooses-its-layout.md): 
 from.
 
 - **What they hold:** the brand, one page Surface with the form (or the loading message), and the
-  link to report a problem under it. No navigation, no account, no New application or New quest.
+  link to report a problem at the bottom of it, inside the Surface, never on the
+  Scene. No navigation, no account, no New application or New quest.
   The form's heading stays the page's own, inside the Surface.
 - **Corporate:** the Soft cards canvas (`surface-container`), the wordmark centered above one
   page card, the card 400px wide at most, centered in the window, with the same radius, padding
