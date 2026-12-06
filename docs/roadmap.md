@@ -585,40 +585,58 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
       - the `Surface` and `SectionHeader` components;
       - every container a module draws today moved onto them, such as a day of the Agenda, a
         Round and the Document previews. Lines between rows and table rules stay in the module's
-        CSS.
+        CSS, except a Round's own bottom line and padding, which go when it becomes a group
+        Surface.
 
-      Corporate's values keep the app looking as it does today: the group level draws no box (the
-      Document preview loses its border until piece 3 tints the groups); the display role is
-      today's `headline-small`; the label role is today's `label-large`, case `none` and
-      letter-spacing `normal`; entrance and crossfade are `0ms`, so nothing animates.
+      Corporate's values keep the app looking as it does today: the group level draws no box and
+      has no padding (the Document preview loses its border until piece 3 tints the groups); the
+      display role is today's `title-large`, the page titles' style; the label role is today's
+      `label-large`, case `none` and letter-spacing `normal`; entrance and crossfade are `0ms`, so
+      nothing animates.
 
    2. **Page headers:** `PageHeader` and the slot a Frame renders it in, inside `<main>` (ADR-0112).
-      Every signed-in page's `h2`, the not-found ones included, moves into it and stays the page
-      region's accessible name; the pages that focus their heading today still do. A page whose heading has no region yet gets one, and a page's error and loading states get a
-      title in `PageHeader` too, so no region is left unnamed. `PageHeader` also takes the page's back link, drawn above the title so the reading order stays
-      back link, then title, on the not-found and error states as well. Only three actions move
-      into it: New application, New persona and Skill library; the rest stay in the page. The
-      signed-out pages keep their own form headings.
+      Its title takes the display role.
+      - Every signed-in page's `h2`, the not-found ones included, moves into it and stays the page
+        region's accessible name; the pages that focus their heading today still do. A page whose
+        heading has no region yet gets one.
+      - A page's error and loading states get a title too, the page's kind ("Application",
+        "Persona") while the real one isn't known, so no region is left unnamed.
+      - `PageHeader` takes the page's back link, drawn above the title so the reading order stays
+        back link, then title, on the not-found and error states as well.
+      - Only three actions move into it: the Applications page's New application, New persona and
+        Skill library; the rest stay in the page.
+
+      The signed-out pages keep their own form headings.
+
    3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel" and Soft cards' type, on
       the system stack `'Avenir Next', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif`
-      (Roboto, never loaded, goes). The palette and type land first, in a ticket of their own;
-      group Surfaces become tinted blocks with a 12px radius. Then the Frame:
+      (Roboto, never loaded, goes). The palette and type land first, in a ticket of their own:
+      the display role becomes 700 1.75rem, and group Surfaces become tinted blocks with a 12px
+      radius and 12px 16px padding. Then the Frame:
       - The shell's frame becomes the Corporate Frame, chosen by Theme. It draws the page card, a
-        page-level `Surface` 1000px wide at most; pages use only group-level ones. Its top bar and drawer sit on the canvas, as
-        [ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md) allows; its ticket is
-        blocked by [#538](https://github.com/brianpatterson/roundtable/issues/538), which brings
-        that ADR.
-      - The page renders into one stable host and the shell's dialogs move out of the Frame. A component test swaps in a stand-in Frame twice: with a value typed and no dialog open, the
-        value survives and focus lands on the new Frame's account button; with the New
-        application dialog open and a value typed in it, both survive, focus stays in the dialog,
-        and closing it returns focus to the new Frame's New application button.
+        page-level `Surface` 1000px wide at most; pages use only group-level ones.
+      - Its top bar and drawer sit on the canvas, as
+        [ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md) allows, and the
+        contrast test gains the canvas's fill in both Modes. Its ticket is blocked by
+        [#538](https://github.com/brianpatterson/roundtable/issues/538), which brings that ADR.
+      - The page renders into one stable host and the shell's dialogs move out of the Frame. A
+        component test swaps in a stand-in Frame three times:
+        - with a value typed and no dialog open, the value survives and focus lands on the new
+          Frame's account button;
+        - with the Frame's New application dialog open and a value typed in it, both survive,
+          focus stays in the dialog, and closing it returns focus to the new Frame's New
+          application button;
+        - with the New persona dialog open from its `PageHeader` action, closing it after the
+          swap returns focus to the new header's New persona button.
       - **The signed-out pages,** in a ticket of its own, since it changes identity, an Owner
         path: `AuthGate` takes a frame for the sign-in, reset-password and loading states, and
-        Corporate's signed-out Frame is built as the step 5 looks describe it. The Frame renders `<main>` around its card and the wordmark, the page's `h1`, in a
-        `<header>` above it; the identity pages and the loading state stop rendering their own
-        `<main>` and `<h1>Roundtable</h1>` (identity's then unused `common.appName` goes; the
-        wordmark reads the shell's), and their page sizing (`auth.module.css`) moves into the
-        Frame's card.
+        Corporate's signed-out Frame is built as the step 5 looks describe it, its card 400px
+        wide at most with 28px 32px padding. The Frame renders `<main>` around its card and the
+        wordmark, the page's `h1`, in a `<header>` above it. The identity pages and the loading
+        state stop rendering their own `<main>` and `<h1>Roundtable</h1>` (identity's then
+        unused `common.appName` goes; the wordmark reads the shell's), and `auth.module.css`'s
+        `.page` keeps only its column and gap: its width, margin and padding go.
+
    4. **Fantasy's Frame and art:**
       - At the Table's Frame: the brand, a navigation panel (still named "Pages"), the title
         plaque across the top of the page panel, the account at the top right, the New quest dock, and the page in the largest
@@ -633,7 +651,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         catalog and the shell's that overrides only the keys naming those nouns. The `errors`
         namespace gets none: error messages stay plain (ADR-0100), even those that name a Round
         or an Application.
-      - Component tests that render the Fantasy Frame directly, since Fantasy isn't in `THEMES` until piece 5 and no browser test sees it before then; and piece 3's stand-in Frame test run again with the real Fantasy Frame, focus landing on its account button.
+      - Component tests that render the Fantasy Frame directly, since Fantasy isn't in `THEMES` until piece 5 and no browser test sees it before then; and piece 3's stand-in Frame test run again with the real Fantasy Frame,
+        focus landing on its account button, and on its New quest button when its dialog closes.
 
       No level or XP: they wait for the feature behind them.
 
