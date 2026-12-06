@@ -1,6 +1,6 @@
 # 0112. Let each Theme choose the shell's layout, over shared components and tokens
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
 
 ## Context
@@ -10,16 +10,17 @@ may also change typography, shape, density and the art, … never a component's 
 behavior", and "Revisit if a Theme ever needs different components or layout: that is a
 different design language, not a Theme."
 
-UX rework step 5 picked the two looks by prototype (branch `prototype/palettes`, 2026-12-04 and
-05). Corporate is **Soft cards**: a tinted canvas, the page on a white rounded card, pill
-navigation in the side drawer, New application in the top bar. Fantasy is **At the Table**, a
-virtual tabletop:
+UX rework step 5 picked the two looks by prototype, 2026-12-04 and 05. The prototype lives on a
+local branch that is never pushed; what it settled is recorded in
+[the step 5 looks](../research/2026-12-step-5-looks.md). Corporate is **Soft cards**: a tinted
+canvas, the page on a white rounded card, pill navigation in the side drawer, New application in
+the top bar. Fantasy is **At the Table**, a virtual tabletop:
 
-- each page has a hand-drawn scene that fills the window and crossfades as you move between pages;
-- the UI floats over the scene in translucent panels with a fine gilt edge, and the page sits in
+- each page has a Scene, a picture that fills the window and crossfades as you move between pages;
+- the UI floats over the Scene in translucent panels with a fine gilt edge, and the page sits in
   the largest panel;
 - the page's title sits on a plaque at the top center;
-- the level is a token at the top right;
+- the account (avatar and name, opening the account menu) is at the top right;
 - New quest sits in a round dock at the bottom.
 
 No set of token values turns one of these into the other. The prototype also shows the cost of
@@ -36,7 +37,7 @@ tokens are the base that other Themes override. Modules must still never know wh
 ## Options considered
 
 1. **Tokens only** (ADR-0099 as written). One layout for all Themes. At the Table can't be built:
-   it needs a title plaque, a dock, scenes and floating panels.
+   it needs a title plaque, a dock, Scenes and floating panels.
 2. **Each Theme restyles the modules' markup** with CSS of its own, as the prototype did. No new
    components, but every Theme couples to every module's private classes, and the next Theme
    breaks on any markup change.
@@ -44,43 +45,64 @@ tokens are the base that other Themes override. Modules must still never know wh
    kept accessible twice, and modules have to pick a set, so they learn the Theme.
 4. **A layout (Frame) per Theme, over one set of components and tokens.** The shell picks the
    Theme's Frame. Frames arrange the same parts (the brand, the navigation, the page's title, the
-   identity, the main action and the page) differently. Tokens gain the roles both looks need,
+   account, the main action and the page) differently. Tokens gain the roles both looks need,
    and the design system gains the few components that let modules stop drawing their own boxes.
 
 ## Decision
 
 Option 4. **A Theme is its tokens, its Frame, its art and its catalog variant (ADR-0100).** Its
-components are the same in every Theme.
+components are the same in every Theme. The words, as the code will use them:
+
+- a **Frame** is a shell component that lays out the signed-in or signed-out app for one Theme
+  (the shell's `Frame` today is Corporate's);
+- a **Scene** is a full-window picture behind a Frame, named by the route;
+- a **Surface** is what a module puts a group of content on.
+
+The parts:
 
 - **Tokens** gain roles that every Theme fills:
   - **Surface materials:** a panel's fill, its opacity, its backdrop blur, its edge and its
     shadow. Corporate's are an opaque card with a soft shadow; Fantasy's are a frosted panel with
     a gilt hairline.
-  - **A minimum surface opacity** that keeps text contrast over any art.
+  - **A minimum surface opacity.** It exists for contrast over any art: in every Theme and Mode,
+    text and secondary text on a Surface at that opacity, composited over pure black and over
+    pure white, meet 4.5:1. A unit test computes that from the tokens.
   - **Display and label type roles:** a heading face, and small tracked capitals for labels and
     dates.
-  - **Motion:** the scene crossfade and the panels' entrance.
+  - **Motion:** the existing motion tokens (`--ds-motion-short`) gain the Scene crossfade's and
+    the panels' entrance durations. Under `prefers-reduced-motion: reduce` the crossfade, the
+    entrance and any ambient animation become an instant change.
 
   Corporate's values stay the base, on bare `:root` (ADR-0110).
 
 - **Components** stay one set (ADR-0024). The design system adds:
-  - **`Surface`**: what a module puts a group of content on, a card in Corporate and a frosted
-    panel in Fantasy. Modules use it, or another design-system component, instead of styling
-    their own containers, borders and backgrounds.
+  - **`Surface`**: a card in Corporate and a frosted panel in Fantasy. Modules use it, or another
+    design-system component, instead of drawing their own containers and backgrounds. Lines
+    between rows and a table's rules are layout, not containers: they stay in the module's CSS,
+    on the outline tokens.
   - **`SectionHeader`**: a group's heading, such as a day in the Agenda.
   - **`PageHeader`**: the page's title (and an optional subtitle and actions). A page renders
-    it, and the Frame decides where it shows by rendering the design system's slot for it. In
-    Corporate the slot is at the top of the page's card; in Fantasy it's the top plaque. The
-    heading stays the page region's accessible name and focus target, wherever it's drawn.
-  - **`Scene`**: a full-window backdrop drawn from a Theme's art, by name.
+    it, and the Frame decides where it shows by rendering the design system's slot for it. The
+    slot is always inside `<main>`, before the page's content in the DOM; a Frame moves it only
+    visually (to the card's top in Corporate, to the top plaque in Fantasy). The heading stays
+    the page region's accessible name and focus target. With no slot mounted (a component test),
+    `PageHeader` renders in place.
+  - **`Scene`**: a full-window backdrop drawn from a Theme's art, by name, in the current Mode's
+    version.
 - **Frames** live in the shell, one per Theme, and the shell renders the current Theme's. A Frame
   arranges the parts above and nothing else:
   - It never contains a module's logic, and modules never import it or learn the Theme.
   - The shell maps each route to a Scene for the Frames that use one, as it already maps routes
     to pages (ADR-0049).
-  - The signed-out pages get a Frame per Theme too.
+  - **Signed-out and loading:** identity's `AuthGate` takes a frame for its signed-out pages and
+    its loading state, as `Routes` takes `frame` today, so the shell frames them by Theme and
+    identity still doesn't know the Theme.
+  - **Switching Theme keeps the page.** The page and the open dialogs keep their place in the
+    React tree when the Frame changes, so nothing the user typed is lost, and focus moves to the
+    new Frame's account button.
 - **Art** is the Theme's, kept in the design system with its tokens. Each picture has a light and
-  a dark version. At the Table's art is hand-drawn SVG; the owner preferred it to photographs.
+  a dark version. At the Table's art is SVG made for us, by hand or by script; the owner
+  preferred it to photographs.
 - **Material 3** stops being the target look. Components keep Base UI underneath and ADR-0024's
   rules (tokens only, one door in), but Corporate is our own look, not stock Material, and
   Fantasy isn't Material at all.
@@ -96,25 +118,26 @@ of both stands, and so does ADR-0110.
 - **Modules lose their own containers.** Their `.module.css` keeps only layout (rule 12), and
   every box a module draws today moves onto `Surface` or `SectionHeader`. Every page moves its
   title into `PageHeader`.
-- **The browser tests' Theme switch changes.** Step 5 planned to switch Theme by setting
-  `data-theme` directly, so that an open menu or dialog stays open. That can't change a layout
-  React renders, so the switch has to go through the Theme provider. Step 5 decides how a
-  screenshot of an open menu survives that.
+- **The browser tests' Theme switch changes.** Setting `data-theme` can't change a layout React
+  renders, and the browser tests share one account, so writing its Theme to the server would
+  change the other tests' pages. Instead the screenshot and axe helpers rewrite the session
+  response's Theme with `page.route` and reload; a test with a menu or dialog open passes a
+  callback that opens it again. No test hook ships in the production bundle.
 - **Every Theme × Mode × viewport is a different layout,** not a recoloring. The screenshots and
-  axe runs grow with it. axe can't judge text over a picture, so contrast there rests on the
-  minimum surface opacity, which a test pins.
+  axe runs grow with it. axe reports text over a picture as incomplete, not as a failure, so
+  contrast there rests on the minimum surface opacity's test.
 - **Phones need At the Table's own answer:** the page panel goes full width, the navigation
   becomes a sheet, and the dock stays. The prototype doesn't settle it.
-- **The first frame gets harder** (ADR-0110). Before React runs, the bare `:root` tokens paint
-  Corporate's surface. With Fantasy the default, that's a frame of the wrong Theme, and a Frame
+- **The first paint gets harder** (ADR-0110). Before React runs, the bare `:root` tokens paint
+  Corporate's surface. With Fantasy the default, that's a paint of the wrong Theme, and a Frame
   rendered once the session loads would jump. The Frame is chosen from the cached Theme on the
-  first render, not after the session.
+  first render, not after the session, and that includes the loading state's Frame.
 - **Scenes cost bytes and paint.** They load per Theme and per route, not up front. Backdrop
   blur and SVG filters are kept within what a modest laptop paints smoothly.
 - **Web fonts** for the display and label roles are self-hosted, because of the CSP. They are
   added through the dependency register.
-- **The level and XP** shown in the prototype are a future feature: a module that fills a slot
-  the Fantasy Frame offers. Corporate can leave that slot empty.
+- **The level and XP** shown in the prototype are a future feature. No Frame keeps a place for
+  them until that feature is designed.
 - **Revisit** if a third Theme needs a Frame that changes what the parts do and not just where
   they are, or if the Frames start to diverge in behavior. That would be a second app, not a
   Theme.

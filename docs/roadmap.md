@@ -568,55 +568,75 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
 
 5. **Fantasy and Corporate looks** (picked by prototype 2026-12-05,
    [ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): Corporate is **Soft cards**, Fantasy is
-   **At the Table**, a virtual tabletop. The prototype stays on the unmerged branch
-   `prototype/palettes` as the reference; its code is rebuilt here, not promoted. A Theme now
-   chooses the shell's layout (ADR-0112), so the step has five pieces, in order, each leaving a
-   working app. Which are factory work and which are built by hand is decided when the step is
-   planned.
-   1. **Tokens and containers:** the new token roles (surface materials, the minimum surface
-      opacity, display and label type, motion), the `Surface` and `SectionHeader` components, and
-      every box a module draws today moved onto them, so a module's `.module.css` keeps only
-      layout. Corporate's values only, so the app looks as it does today.
-   2. **Page headers:** `PageHeader` and the slot a Frame renders it in. Every page's `h2` moves
-      into it and stays the page region's accessible name and focus target.
-   3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel". The shell's frame becomes
-      the Corporate Frame, chosen by Theme.
-   4. **Fantasy's Frame and art** (by hand):
-      - At the Table's Frame: the brand, a Chronicle panel for navigation, the title plaque, the
-        identity at the top right, the New quest dock, and the page in the largest panel;
-      - its Scenes, one per route, crossfading: the Adventure Log at a round table seen from
-        above, Quests in a map room (zoomed in for one Quest), Personas in an armory, each
-        hand-drawn SVG in light and dark;
-      - its tokens: palette F2 "Gules and or", a frosted surface with a gilt edge;
-      - self-hosted web fonts, the phone layout, and a signed-out Frame;
-      - its labels (Adventure Log, Quest, Trial, Training), in a Fantasy sibling of each module's
-        catalog that overrides only the keys naming those nouns. The `errors` namespace gets
-        none: error messages stay plain (ADR-0100), even those that name a Round or an
-        Application.
+   **At the Table**, a virtual tabletop. Their palettes, measurements and Scenes are recorded in
+   [the step 5 looks](research/2026-12-step-5-looks.md); build from that, not from the prototype.
+   A Theme now chooses the shell's layout (ADR-0112), so the step has five pieces, in order, each
+   leaving a working app. Which are factory work and which are built by hand is decided when the
+   step is planned.
+   1. **Tokens and containers:**
+      - the new token roles: surface materials, the minimum surface opacity (with its contrast
+        test), display and label type, and the crossfade and entrance durations beside
+        `--ds-motion-short`, with reduced motion honored;
+      - the `Surface` and `SectionHeader` components;
+      - every container a module draws today moved onto them, such as a day of the Agenda and the
+        Document preview. Lines between rows and table rules stay in the module's CSS.
 
-      The level and XP the prototype shows wait for the feature behind them.
+      The Surface tokens take today's values, so the app looks as it does today; the cards come
+      with piece 3.
+
+   2. **Page headers:** `PageHeader` and the slot a Frame renders it in, inside `<main>` (ADR-0112).
+      Every signed-in page's `h2`, the not-found ones included, moves into it and stays the page
+      region's accessible name and focus target; a page whose heading has no region yet gets one.
+      Its actions (New application, New persona, Skill library) move with it. The signed-out
+      pages keep their own headings.
+   3. **Corporate's Frame:** Soft cards, on palette C2 "Navy and steel". The shell's frame becomes
+      the Corporate Frame, chosen by Theme, and `AuthGate` takes a frame for the signed-out pages
+      and the loading state (ADR-0112). Switching Frame keeps the page mounted and moves focus to
+      the account button.
+   4. **Fantasy's Frame and art** (by hand):
+      - At the Table's Frame: the brand, a navigation panel (still named "Pages"), the title
+        plaque, the account at the top right, the New quest dock, and the page in the largest
+        panel. The account menu, with Appearance, opens from the account; the dock holds only New
+        quest.
+      - Its Scenes, light and dark, crossfading by route: the round table for the Adventure Log
+        and any route not listed, the map room for `/applications` (closer in below the list),
+        the armory for `/personas` and `/versions`. The signed-out pages get the round table.
+      - Its tokens: palette F2 "Gules and or", a frosted surface with a gilt edge.
+      - Self-hosted web fonts, the phone layout, and a signed-out Frame.
+      - Its labels (Adventure Log, Quest, Trial, Training), in a Fantasy sibling of each module's
+        catalog and the shell's that overrides only the keys naming those nouns. The `errors`
+        namespace gets none: error messages stay plain (ADR-0100), even those that name a Round
+        or an Application.
+      - Component tests that render the Fantasy Frame directly, since Fantasy isn't in `THEMES`
+        until piece 5 and no browser test sees it before then.
+
+      No level or XP: they wait for the feature behind them.
 
    5. **The Theme choice:**
-      - **`THEMES`:** Fantasy joins `THEMES` and becomes `DEFAULT_THEME` here, not before.
+      - **`THEMES`:** Fantasy joins `THEMES` and becomes `DEFAULT_THEME` here, not before. The
+        shell's component tests default the session to Corporate, with a test per Frame.
       - **The account menu:** with two Themes, its Appearance gains the Theme choice, a radio group
         of the Themes beside the Mode's. A change calls `PUT /api/me/theme`, applies the stored
         value and refetches the session, so the shell's effect on the session's Theme doesn't put
         the old one back.
-      - **First render:** the shell picks the Frame from the cached Theme on its first render, so
-        nothing jumps when the session loads.
-      - **The browser tests' accounts:** `signUp` first sets each test account's Theme to
-        Corporate through the same endpoint (an Owner path, `e2e/support.ts`), so the pages under
-        test don't change with the default.
-      - **The problem report:** its diagnostics gain the Theme beside the Mode, as `theme`. Reusing
-        the name has two costs: any report stored before step 4 holds a Mode in `theme`, so it
-        loses its diagnostics, and a browser tab still running a build from before step 4 sends a
-        Mode there, so its report is refused with a 400. The owner accepted both (2026-12-02):
-        there are no users yet, so no reports or open tabs are expected from before step 4 ships.
+      - **First render:** the shell picks the Frame from the cached Theme on its first render, the
+        loading state's included, so nothing jumps when the session loads.
+      - **The browser tests' accounts:** the shared account that `e2e/auth.setup.ts` creates is
+        set to Corporate through the same endpoint once it is confirmed, and the signed-out specs
+        seed the cached Theme as Corporate, so the pages under test don't change with the
+        default. The test of the Theme choice itself signs up an account of its own.
+      - **The problem report:** its diagnostics gain the Theme beside the Mode, as `theme`, typed
+        as the contract's `Theme`. Reusing the name has two costs: any report stored before step 4
+        holds a Mode in `theme`, so it loses its diagnostics, and a browser tab still running a
+        build from before step 4 sends a Mode there, so its report is refused with a 400. The
+        owner accepted both (2026-12-02): there are no users yet, so no reports or open tabs are
+        expected from before step 4 ships.
       - **Screenshots and axe:** `screenshotThemes` and `expectAccessible` (`e2e/support.ts`) run
         every Theme in `THEMES` × light and dark, completing ADR-0099's "all four".
-        - Each Theme is now a different layout (ADR-0112), so they switch it through the Theme
-          provider, not by setting `data-theme` on `<html>` directly as planned before. Step 5
-          decides how a screenshot of an open menu or dialog survives the switch.
+        - Each Theme is a different layout, so they switch it as ADR-0112 says: rewrite the
+          session response's Theme with `page.route` and reload, never by setting `data-theme`
+          and never through a test hook in the production bundle. A test with a menu or dialog
+          open passes a callback that opens it again.
         - They import `design-system/theme/themes.ts` itself rather than the design system's
           `index.ts`, which pulls in React and CSS that Playwright can't load: the one exception
           to importing the design system through its `index.ts`, with a comment saying why.
@@ -624,10 +644,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           `preferred-screenshots.sh`, `test-load-screenshots.sh` and `reviewer.md` change with
           it, and `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since
           each name now gives four files.
-        - axe can't judge text over a Scene, so a test pins the minimum surface opacity instead.
-        - A session refetch that changes the session's Theme could switch it mid-loop; the loop
-          must hold against it.
-      - **The first frame:** before React runs, it is painted from the bare `:root` tokens
+        - A browser test with reduced motion emulated checks that the Scenes don't animate.
+      - **The first paint:** before React runs, it is painted from the bare `:root` tokens
         (Corporate's). Step 5 decides whether that needs a pre-paint script now that Fantasy is
         the default. The CSP allows no inline script, so it would be a file of its own.
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same

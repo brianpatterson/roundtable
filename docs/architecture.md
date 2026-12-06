@@ -309,6 +309,10 @@ Corporate's tokens are the bare-`:root` base, and another Theme would override t
 [ADR-0110](adr/0110-corporate-tokens-are-the-base.md)); `theme/themes.ts` lists the Themes the
 build has, and anything else is the default. Modules import only its `index.ts`, and only it
 imports Base UI.
+Planned in UX rework step 5 ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme
+brings a Frame, the shell's layout for it, over the same components; a Scene, a full-window
+picture per route, behind Fantasy's; and `Surface`, `SectionHeader` and `PageHeader`, so modules
+stop drawing their own containers. Until then the shell's one `Frame` is Corporate's.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`
