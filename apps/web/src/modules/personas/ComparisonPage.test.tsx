@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
@@ -87,6 +87,16 @@ describe('VersionsComparisonPage', () => {
     expect(marked('ins')).toEqual(['Engineer']);
   });
 
+  it('announces removed and added words, so color isn’t the only cue', async () => {
+    const { v1, v2 } = seed();
+
+    renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />);
+    await screen.findByRole('heading', { name: 'Resume v1 → v2' });
+
+    expect(screen.getAllByText('Removed:')).toHaveLength(1);
+    expect(screen.getAllByText('Added:')).toHaveLength(1);
+  });
+
   it('links back to the Document and to each Version’s page', async () => {
     const { persona, v1, v2 } = seed();
 
@@ -94,6 +104,11 @@ describe('VersionsComparisonPage', () => {
     await screen.findByRole('heading', { name: 'Resume v1 → v2' });
 
     expect(linkTo('Back to Resume')).toBe(`/personas/${persona.id}/documents/resume`);
+    expect(
+      within(screen.getByRole('list', { name: 'Compared' }))
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Resume v1', 'Resume v2 – Sent to Acme']);
     expect(linkTo('Resume v1')).toBe(`/versions/${v1.id}`);
     expect(linkTo('Resume v2 – Sent to Acme')).toBe(`/versions/${v2.id}`);
   });
@@ -218,6 +233,43 @@ describe('DraftComparisonPage', () => {
     expect(screen.getByText('Draft')).toBeDefined();
     expect(marked('del')).toEqual(['Acme']);
     expect(marked('ins')).toEqual(['Initech']);
+  });
+
+  it('announces removed and added words, so color isn’t the only cue', async () => {
+    const { persona, v3 } = seed();
+
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v3.id} />);
+    await screen.findByRole('heading', { name: 'Resume v3 → draft' });
+
+    expect(screen.getAllByText('Removed:')).toHaveLength(1);
+    expect(screen.getAllByText('Added:')).toHaveLength(1);
+  });
+
+  it('says there are no differences when the draft is the Version’s text', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'cover-letter', 'Dear Acme,');
+
+    const version = fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,');
+
+    renderPage(
+      <DraftComparisonPage personaId={persona.id} kind="cover-letter" versionId={version.id} />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Cover letter v1 → draft' })).toBeDefined();
+    expect(screen.getByText('No differences')).toBeDefined();
+  });
+
+  it('shows Loading… until the draft comes', async () => {
+    const { persona, v1 } = seed();
+    const draft = hold();
+
+    fake.on('documents.get', draft.override);
+    renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v1.id} />);
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    draft.release();
+    expect(await screen.findByRole('heading', { name: 'Resume v1 → draft' })).toBeDefined();
   });
 
   it('links back to the Document and to the Version’s page', async () => {
