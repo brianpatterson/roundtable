@@ -1,0 +1,32 @@
+/* Layout only (CLAUDE.md rule 12): the canvas, the card and the chrome's fills are tokens. */
+.frame {
+  min-height: 100dvh;
+}
+
+/* The drawer beside the page on wide screens; on a phone it's modal and takes no room here. */
+.body {
+  display: flex;
+  align-items: flex-start;
+}
+
+/* The page's card is capped here, since a Surface takes no className. */
+.main {
+  flex: 1;
+  min-width: 0;
+  max-width: 1000px;
+  box-sizing: border-box;
+  padding: var(--ds-space-6) var(--ds-space-4);
+}
+
+/* Centered in what the drawer leaves, from the expanded width (useExpandedLayout) up. */
+@media (min-width: 840px) {
+  .main {
+    margin: 0 auto;
+    padding: var(--ds-space-6);
+  }
+}
+
+.accountName {
+  color: var(--ds-color-on-surface);
+  font: var(--ds-type-title-medium);
+}

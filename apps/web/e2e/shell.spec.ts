@@ -92,6 +92,30 @@ test('New application in the top bar opens the dialog from any page and opens wh
   await expect(page.getByRole('heading', { name: company })).toBeFocused();
 });
 
+test("Corporate's Frame puts the page and its header on a card, and New application gives focus back on Escape", async ({
+  page,
+}, testInfo) => {
+  await page.goto('/applications');
+
+  const main = page.getByRole('main');
+
+  // The header sits in the card's slot at the top of main, before the page it names.
+  await expect(main.getByRole('heading', { name: 'Applications', level: 2 })).toBeVisible();
+  await expectAccessible(page);
+  await screenshotThemes(page, testInfo, 'shell-soft-cards');
+
+  const opener = page.getByRole('banner').getByRole('button', { name: 'New application' });
+
+  await opener.click();
+
+  const dialog = page.getByRole('dialog', { name: 'New application' });
+
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
 test('on a phone, the drawer takes focus when it opens and gives it back on Escape', async ({
   page,
 }) => {

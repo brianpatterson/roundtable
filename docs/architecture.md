@@ -322,20 +322,37 @@ header is one detached element, portaled into and placed in a layout effect (so 
 document before the page's effects focus its heading), that moves into the last slot mounted, or
 stays in place when none is, and never remounts. The signed-in shell renders the
 `PageHeaderSlotProvider` above the Frame and the page, and the Frame's `PageHeaderSlot` is the
-first child of `<main>`. The other token roles a Theme sets: `--ds-surface-opacity-min`,
+first child of its page Surface in `<main>`. The other token roles a Theme sets: `--ds-surface-opacity-min`,
 `--ds-canvas` (the `body`'s background, what a Frame without a Scene sits on,
-[ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md)), the type roles
+[ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md)), the Frame's chrome
+(`--ds-top-app-bar-fill` and `--ds-top-app-bar-edge`, the standard drawer's
+`--ds-navigation-drawer-fill`, and `--ds-navigation-item-shape` with the current page's
+`--ds-navigation-item-active-{fill,ink,shadow}`), the type roles
 `--ds-type-display` and `--ds-type-label` (with its case and tracking), and the durations
-`--ds-motion-crossfade` and `--ds-motion-entrance`. Corporate's values keep today's look: a page
-Surface is the plain surface, a group draws no box, and nothing moves. `tokens/contrast.test.ts`
+`--ds-motion-crossfade` and `--ds-motion-entrance`. Corporate's look is **Soft cards**
+([the step 5 looks](research/2026-12-step-5-looks.md)): a `surface-container` canvas that the top
+bar and the standard drawer sit on with no fill or edge of their own (the bar's fill is the canvas,
+opaque, since it's sticky; the phone's modal drawer keeps its own), pill navigation with the current
+page in `primary`, the page on a page Surface that is a white card (radius
+`--ds-shape-extra-large`, a soft `--ds-elevation-card` shadow, 28px by 32px of padding), a group as
+a tinted block, and nothing moves. `tokens/contrast.test.ts`
 reads `tokens.css` and checks every page fill and group fill, composited at the minimum opacity
 over black and white, and the canvas, against `on-surface`, `on-surface-variant`, `primary` and
 `error` at 4.5:1 and `outline` at 3:1, in every Theme and Mode.
-Planned in UX rework step 5 ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme
-brings a Frame, the shell's layout for it, over the same components; a Scene, a full-window
-picture per route, behind Fantasy's; and modules move onto `Surface`, `SectionHeader` and
-`PageHeader` so they stop drawing their own containers and headings. Until then the shell's one `Frame` is
-Corporate's.
+**Frames** ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme brings a Frame, the
+shell's layout for it, over the same components. `shell/frames/` holds them: `types.ts`'s
+`FrameProps` (the account, the page's anchor, `onNewApplication`, `onReportProblem`, and the refs
+for the account and New application buttons) and `index.ts`'s `FRAMES`, one Frame per Theme,
+Corporate's `CorporateFrame` only so far. The signed-in shell (`shell/SignedInShell.tsx`) renders
+`FRAMES[theme]` for the current Theme, and keeps outside it whatever must outlive a change of
+Frame: the `PageHeaderSlotProvider`, the session's Theme effect, and the New application and Report
+a problem dialogs, which return focus through the refs to whichever Frame is showing. The **stable
+page host**: the router's root `Layout` renders the page (`<Outlet />`) once, through a portal, into
+one detached element made once per signed-in session, and the Frame places the host's anchor where
+the page goes, which attaches that element there. Changing Frame moves the element and never
+remounts the page, so nothing typed in it is lost; focus then moves to the new Frame's account
+button, unless it's in a dialog. Still to come in step 5: the signed-out pages' Frame, Fantasy's
+Frame with a Scene (a full-window picture per route) behind it, and the Theme picker.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`

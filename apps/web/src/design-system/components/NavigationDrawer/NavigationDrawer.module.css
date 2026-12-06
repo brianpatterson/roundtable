@@ -6,6 +6,7 @@
   width: 240px;
   height: calc(100dvh - 64px);
   padding: var(--ds-space-3);
+  background: var(--ds-navigation-drawer-fill);
   overflow-y: auto;
 }
 
@@ -81,7 +82,7 @@
   gap: var(--ds-space-3);
   min-height: 56px;
   padding: 0 var(--ds-space-6) 0 var(--ds-space-4);
-  border-radius: var(--ds-shape-full);
+  border-radius: var(--ds-navigation-item-shape);
   color: var(--ds-color-on-surface-variant);
   font: var(--ds-type-label-large);
   text-decoration: none;
@@ -110,10 +111,16 @@
     outline-offset: -2px;
   }
 
-  /* The current page (the router sets aria-current): Material's active indicator. */
+  /* The current page (the router sets aria-current): the Theme's active indicator. */
   &[aria-current='page'] {
-    background: var(--ds-color-secondary-container);
-    color: var(--ds-color-on-secondary-container);
+    background: var(--ds-navigation-item-active-fill);
+    color: var(--ds-navigation-item-active-ink);
+    box-shadow: var(--ds-navigation-item-active-shadow);
+  }
+
+  /* Its hover state layer is the ink it shows, so it stays visible on the indicator. */
+  &[aria-current='page']::before {
+    background: var(--ds-navigation-item-active-ink);
   }
 }
 

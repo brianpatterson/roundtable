@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * Material's "expanded" window class starts at 840px: wide enough for a navigation drawer beside
- * the page. The same width is written where else it's needed: the shell's `App.module.css` and
+ * the page. The same width is written where else it's needed: the shell's `CorporateFrame.module.css` and
  * `PageHeader.module.css` (media queries can't read a custom property), and the browser tests'
  * `e2e/support.ts`.
  */

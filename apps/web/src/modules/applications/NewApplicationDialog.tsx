@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ApplicationStatus, Persona } from '@roundtable/contract';
@@ -10,6 +10,14 @@ import { useNavigate } from '../../shared/navigate';
 import { usePersonas } from '../personas';
 import { NO_PERSONA, personaIdOf, personaOptions } from './persona';
 import { applicationsQueryKey } from './queries';
+
+export interface NewApplicationDialogOptions {
+  /**
+   * Where focus goes when the dialog closes without adding, in place of the button that opened it:
+   * the shell's top bar button, which a Frame change replaces while the dialog is open.
+   */
+  readonly returnFocusTo?: RefObject<HTMLElement | null>;
+}
 
 export interface NewApplicationDialog {
   /** Opens it empty, with no error from an earlier try. */
@@ -23,18 +31,23 @@ export interface NewApplicationDialog {
  * button (the top bar, the Applications page). Once added, it closes and opens the new
  * Application's page, whose heading then takes focus.
  */
-export function useNewApplicationDialog(): NewApplicationDialog {
+export function useNewApplicationDialog({
+  returnFocusTo,
+}: NewApplicationDialogOptions = {}): NewApplicationDialog {
   // Asked as soon as the caller renders, not when the dialog opens, so the Persona field doesn't
   // appear after the others; and here, so opening the dialog doesn't ask again.
   const personas = usePersonas();
 
-  return useDialog((dialog) => <NewApplicationForm dialog={dialog} personas={personas.data} />);
+  return useDialog((dialog) => (
+    <NewApplicationForm dialog={dialog} personas={personas.data} returnFocusTo={returnFocusTo} />
+  ));
 }
 
 function NewApplicationForm({
   dialog,
   personas,
-}: {
+  returnFocusTo,
+}: NewApplicationDialogOptions & {
   readonly dialog: DialogState<void>;
   /** The user's Personas, once loaded. */
   readonly personas: readonly Persona[] | undefined;
@@ -54,11 +67,14 @@ function NewApplicationForm({
   // React re-renders.
   // Stryker disable next-line StringLiteral: every submit sets it first, so its initial value is never sent
   const status = useRef<ApplicationStatus>('applied');
+  // Once added, the new page's heading takes focus: `returnFocusTo` would take it back.
+  const [added, setAdded] = useState(false);
 
   const create = useDialogMutation(dialog, {
     mutationFn: api.createApplication,
     onSuccess: (application) => {
       // Closed before the page opens, so focus can go to the new page's heading.
+      setAdded(true);
       dialog.close();
       // Not awaited: the list (and the Agenda under its key) refreshes while the page opens.
       void queryClient.invalidateQueries({ queryKey: applicationsQueryKey });
@@ -88,6 +104,7 @@ function NewApplicationForm({
     <FormDialog
       open={dialog.open}
       onOpenChange={dialog.onOpenChange}
+      returnFocusTo={added ? undefined : returnFocusTo}
       title={t('newApplicationDialog.title')}
       onSubmit={onSubmit}
       pending={pending}
