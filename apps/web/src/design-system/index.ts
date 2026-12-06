@@ -56,6 +56,13 @@ export {
   type NavigationDrawerProps,
 } from './components/NavigationDrawer/NavigationDrawer';
 
+export {
+  PageHeader,
+  PageHeaderSlot,
+  PageHeaderSlotProvider,
+  type PageHeaderProps,
+} from './components/PageHeader/PageHeader';
+
 export { SectionHeader, type SectionHeaderProps } from './components/SectionHeader/SectionHeader';
 
 export {

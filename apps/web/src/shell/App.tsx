@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Briefcase,
@@ -25,6 +25,8 @@ import {
   MenuSeparator,
   NavigationDrawer,
   NavigationItem,
+  PageHeaderSlot,
+  PageHeaderSlotProvider,
   TopAppBar,
   useExpandedLayout,
   useMode,
@@ -36,11 +38,12 @@ import { AuthGate, type SignedIn } from '../modules/identity';
 import { ReportProblem, useReportProblem } from '../modules/support';
 import styles from './App.module.css';
 import './i18n';
-import { Routes } from './router';
+import { Routes, type RoutesProps } from './router';
 
 // The shell (ADR-0023): composes the modules and owns the layout around them. Modules never
-// import each other or the shell; what one needs from another arrives here as props.
-export function App() {
+// import each other or the shell; what one needs from another arrives here as props. `routes`
+// renders the pages inside the Frame: the router's, unless a shell test stands a page in.
+export function App({ routes: Pages = Routes }: { readonly routes?: ComponentType<RoutesProps> }) {
   return (
     <AuthGate
       signedOut={
@@ -49,7 +52,12 @@ export function App() {
         </footer>
       }
     >
-      {(account) => <Routes frame={(page) => <Frame account={account}>{page}</Frame>} />}
+      {(account) => (
+        // Above the Frame and the page, so a page's header moves between Frames' slots.
+        <PageHeaderSlotProvider>
+          <Pages frame={(page) => <Frame account={account}>{page}</Frame>} />
+        </PageHeaderSlotProvider>
+      )}
     </AuthGate>
   );
 }
@@ -172,6 +180,7 @@ function Frame({ account, children }: { account: SignedIn; children: ReactNode }
           </NavigationItem>
         </NavigationDrawer>
         <main className={styles.main}>
+          <PageHeaderSlot />
           {account.signOutError && <Alert tone="error">{account.signOutError}</Alert>}
           {children}
         </main>

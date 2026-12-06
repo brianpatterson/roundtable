@@ -30,6 +30,10 @@ import { NotFoundPage } from './NotFoundPage';
 /** What every page is shown in (the top bar, the navigation), given by `Routes`'s caller. */
 type Frame = (page: ReactNode) => ReactNode;
 
+export interface RoutesProps {
+  readonly frame: Frame;
+}
+
 const FrameContext = createContext<Frame>((page) => page);
 
 /** Every page, in its frame, inside the router, so the frame's links know the current page. */
@@ -170,7 +174,7 @@ declare module '@tanstack/react-router' {
  * `AuthGate`, so a link opened while signed out shows sign-in first and then this page, still at
  * the same URL: the router is made when it mounts, after sign-in.
  */
-export function Routes({ frame }: { frame: Frame }) {
+export function Routes({ frame }: RoutesProps) {
   const [router] = useState(createAppRouter);
 
   return (
