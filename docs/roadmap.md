@@ -578,10 +578,12 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    which it can't merge without the owner.
    1. **Tokens and containers:**
       - the new token roles: surface materials at the page and group levels (a padding among
-        them), the minimum surface opacity with its contrast test, display and label type (the
-        label role carries its own case and letter-spacing tokens, since the `font` shorthand
-        can't), and the crossfade and entrance durations beside `--ds-motion-short`, with reduced
-        motion honored;
+        them), the minimum surface opacity with its contrast test (which also checks a
+        Scene-less Frame's canvas,
+        [ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md)), display and label
+        type (the label role carries its own case and letter-spacing tokens, since the `font`
+        shorthand can't), and the crossfade and entrance durations beside `--ds-motion-short`,
+        with reduced motion honored;
       - the `Surface` and `SectionHeader` components;
       - every container a module draws today moved onto them, such as a day of the Agenda, a
         Round and the Document previews. Lines between rows and table rules stay in the module's
@@ -617,7 +619,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         page-level `Surface` 1000px wide at most; pages use only group-level ones.
       - Its top bar and drawer sit on the canvas, as
         [ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md) allows, and the
-        contrast test gains the canvas's fill in both Modes. Its ticket is blocked by
+        contrast test checks the canvas's new fill in both Modes. Its ticket is blocked by
         [#538](https://github.com/brianpatterson/roundtable/issues/538), which brings that ADR.
       - The page renders into one stable host and the shell's dialogs move out of the Frame. A
         component test swaps in a stand-in Frame three times:

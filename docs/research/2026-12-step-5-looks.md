@@ -76,6 +76,11 @@ apart by color alone.
 A friendly product app.
 
 - **Canvas:** the window is `surface-container`; the top bar and the drawer are transparent on it.
+  Soft cards has no Scene, so its navigation and New application sit straight on this opaque
+  canvas rather than on a page Surface, as
+  [ADR-0113](../adr/0113-a-frame-without-a-scene-may-use-its-canvas.md) allows for a Frame without
+  a Scene; the canvas's pairs meet the same ratios as the Surfaces', and the contrast test
+  (ADR-0113) checks them.
 - **The page:** one `surface` card, radius 20px, padding 28px 32px, shadow
   `0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px rgb(20 30 70 / 8%)`.
 - **Groups inside the page** (the group Surface: a Round, a day of the Agenda, a table's rows):
@@ -106,7 +111,11 @@ module's or a Frame's CSS (rule 12).
 
 - **Panels** (the page Surface): a 1px gilt edge (`rgb(200 150 58 / 38%)`, a new Fantasy
   token), radius 6px, backdrop blur 10px with
-  saturation 1.15, an inner highlight and a shadow `0 10px 30px rgb(0 0 0 / 30%)`. They rise in
+  saturation 1.15, an inner highlight and a shadow `0 10px 30px rgb(0 0 0 / 30%)`. The
+  highlight is confined to the panel's edge, a hairline just inside the gilt one, never under
+  the title plaque, a row or a control: the contrast test checks only the fill (ADR-0112,
+  [ADR-0113](../adr/0113-a-frame-without-a-scene-may-use-its-canvas.md)), so a
+  lighter overlay under light text in dark Mode would lower the contrast it proves. They rise in
   over 360ms, staggered by 60ms. The page panel's fill is
   `surface` and the side panel's `surface-container`, at the minimum opacity below. The
   prototype used 70 to 90%, which fails ADR-0112's contrast rule, so the panels are less see-through
