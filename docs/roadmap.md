@@ -605,8 +605,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         "Persona") while the real one isn't known, so no region is left unnamed.
       - `PageHeader` takes the page's back link, drawn above the title so the reading order stays
         back link, then title, on the not-found and error states as well.
-      - Only three actions move into it: the Applications page's New application, New persona and
-        Skill library; the rest stay in the page.
+      - Only three actions move into it: the Applications page's New application, and the Personas page's New persona and
+        Skill library; the rest stay in the page, the Persona page's Skill library included.
 
       The signed-out pages keep their own form headings.
 
