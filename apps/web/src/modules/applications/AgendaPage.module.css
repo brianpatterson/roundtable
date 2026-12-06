@@ -4,6 +4,7 @@
   gap: var(--ds-space-4);
 }
 
+/* A day's heading and its Rounds, inside the day's Surface. */
 .day {
   display: flex;
   flex-direction: column;

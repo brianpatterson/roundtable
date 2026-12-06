@@ -11,19 +11,17 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-1);
+  gap: var(--ds-space-4);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* A Round: its heading, its Outcome, its Self-rating, its Tags, then its Prep. */
+/* A Round, inside its Surface: its heading, its Outcome, its Self-rating, its Tags, then its Prep. */
 .round {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-2);
-  padding-bottom: var(--ds-space-3);
-  border-bottom: 1px solid var(--ds-color-outline-variant);
 }
 
 /* The Round's name and when it is, with its buttons beside them. */
