@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/node';
 import { eq } from 'drizzle-orm';
-import { Effect, Layer, Schema } from 'effect';
+import { Effect, Layer, Redacted, Schema } from 'effect';
 import { ReportRateLimited } from '@roundtable/contract';
 import { Sentry } from '../../platform/observability/error-tracking.js';
 import { setupTestApp, signUp, type Json, type TestApp } from '#test/helpers';
@@ -576,6 +576,30 @@ describe('without a GitHub App', () => {
     const skipped = lines.find((line) => line.includes('GitHub issue skipped'));
 
     expect(skipped).toContain(`User report ${(await storedReports(t))[0]?.id}`);
+  });
+});
+
+// The GitHub App's four settings go together: with any one missing, no GitHub client is built.
+// The key is not a key, so a GitHub client would refuse to build and the app wouldn't answer.
+const GITHUB_APP = {
+  GITHUB_ISSUES_APP_ID: '123',
+  GITHUB_ISSUES_INSTALLATION_ID: '42',
+  GITHUB_ISSUES_PRIVATE_KEY: Redacted.make('not-a-key'),
+  GITHUB_ISSUES_REPOSITORY: 'owner/repo',
+};
+
+describe.each(Object.keys(GITHUB_APP))('with the GitHub App but no %s', (missing) => {
+  const t = setupTestApp({
+    env: { REPORTS_EMAIL: OWNER, ...GITHUB_APP, [missing]: undefined },
+  });
+
+  beforeAll(() => t.migrate());
+  beforeEach(() => t.reset());
+  afterAll(() => t.close());
+
+  it('stores the report and skips the issue, as with no GitHub App', async () => {
+    expect((await report(t, valid)).statusCode).toBe(201);
+    expect(emailHead(t)).toContain('GitHub issue: not opened: no GitHub App is configured');
   });
 });
 
