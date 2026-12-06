@@ -1,7 +1,7 @@
 # 0113. Let a Frame without a Scene put text on its canvas, and keep overlays off text
 
 - **Status:** Accepted
-- **Date:** 2026-12-05
+- **Date:** 2026-12-06
 
 ## Context
 
