@@ -128,7 +128,14 @@ export function PageHeader({
 
     if (here === null) return undefined;
 
-    if (slots !== null) return slots.addHeader({ element, place: here });
+    if (slots !== null) {
+      const removeHeader = slots.addHeader({ element, place: here });
+
+      return () => {
+        removeHeader();
+        element.remove();
+      };
+    }
 
     here.append(element);
 

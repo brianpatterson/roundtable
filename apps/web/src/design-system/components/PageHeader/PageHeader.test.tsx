@@ -249,6 +249,8 @@ describe('PageHeader: in a slot', () => {
 
     expect(screen.queryByRole('heading')).toBeNull();
     expect(slot().textContent).toBe('');
+    // The PageHeaderSlot holds no element either: the header's detached wrapper is gone too.
+    expect(slot().firstElementChild?.childElementCount).toBe(0);
   });
 });
 
