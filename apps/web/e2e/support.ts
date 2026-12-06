@@ -52,7 +52,12 @@ async function expectAccessibleNow(page: Page) {
         ),
   );
 
+  // Base UI's focus guards are empty aria-hidden spans that send focus back into an open popup.
+  // axe excuses them (aria-hidden-focus) only when it decides a modal is open, by finding one
+  // fixed element under five sample points of the window; the Select's backdrop has a hole over
+  // its trigger, so a trigger on a sample point made a correct page fail (#558).
   const results = await new AxeBuilder({ page })
+    .exclude('[data-base-ui-focus-guard]')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
 
