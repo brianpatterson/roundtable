@@ -74,9 +74,10 @@ The parts:
     In a Frame with a Scene, every piece of text and every control the Frame shows sits on a page
     Surface, never straight on the Scene (the brand's roundel and wordmark are exempt, under WCAG 1.4.3's logotype exception). In a Frame without one, the
     canvas is an opaque token fill whose own pairs meet the same ratios, and text and controls
-    may sit straight on it, as Corporate's drawer and top bar do. Anything drawn over a page
-    Surface's fill, such as a highlight, stays outside its text and controls. A unit test computes the contrast from the tokens
-    for every fill a page Surface uses, and checks every page Surface's opacity against the
+    may sit straight on it, as Corporate's drawer and top bar do. A decorative overlay on a page
+    Surface's fill, such as a highlight, a texture or a gradient, stays outside its text and
+    controls; a group Surface or a component on it carries its own fill and pairs. A unit test computes the contrast from the tokens
+    for every fill a page Surface uses and every Frame's canvas when it has no Scene, and checks every page Surface's opacity against the
     minimum, in every Theme and Mode.
   - **Display and label type roles:** a heading face, and small tracked capitals for labels and
     dates.

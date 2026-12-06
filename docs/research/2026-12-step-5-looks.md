@@ -78,7 +78,7 @@ A friendly product app.
 - **Canvas:** the window is `surface-container`; the top bar and the drawer are transparent on it.
   Soft cards has no Scene, so its navigation and New application sit straight on this opaque
   canvas rather than on a page Surface, as ADR-0112 allows for a Frame without a Scene; the
-  canvas's pairs meet the same ratios as the Surfaces'.
+  canvas's pairs meet the same ratios as the Surfaces', and ADR-0112's contrast test checks them.
 - **The page:** one `surface` card, radius 20px, padding 28px 32px, shadow
   `0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px rgb(20 30 70 / 8%)`.
 - **Groups inside the page** (the group Surface: a Round, a day of the Agenda, a table's rows):
