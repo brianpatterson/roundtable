@@ -92,8 +92,9 @@ the owner always merges.
    it, and the disable hides every later mutant of its kind (#338). An equivalent mutant left alive
    and named meets the ticket: check its reason, and raise no finding asking for a disable. A
    disable is the implementer's choice, and only a `next-line` comment or a `disable` … `restore`
-   pair at most 20 lines apart merges without the owner
-   ([ADR-0087](../../docs/adr/0087-verify-disable-restore-pairs.md)); asking for another kind
+   pair at most 20 lines apart, `next-line` comments inside it included, merges without the owner
+   ([ADR-0087](../../docs/adr/0087-verify-disable-restore-pairs.md),
+   [ADR-0118](../../docs/adr/0118-nested-next-line-disables.md)); asking for another kind
    hands a pull request that could merge itself to the owner. For
    each new test, ask whether it checks behavior a user or caller sees, or only pins an
    implementation detail to kill a mutant (a class name, a call count, a log string). The second

@@ -1,6 +1,6 @@
 # 0087. Check a `disable` … `restore` pair like a `next-line` comment, by what Stryker says it hides
 
-- **Status:** Accepted
+- **Status:** Accepted; `next-line` disables inside a pair no longer make it `other`, and a mutant both name counts for the `next-line` one, by [ADR-0118](0118-nested-next-line-disables.md)
 - **Date:** 2026-11-29
 - **Amends:** [ADR-0084](0084-verify-stryker-disables.md) (which comments the disable check tests,
   and how it finds their mutants)
