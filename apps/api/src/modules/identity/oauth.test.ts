@@ -141,6 +141,25 @@ describe('GitHub sign-in', () => {
     expect(result.location).toMatch(/^\/\?error=account_not_linked/);
   });
 
+  it('keeps a GitHub account with an unconfirmed email when someone signs up with that email', async () => {
+    fakeGitHub(githubUser('unconfirmed@example.com', false));
+    expect((await signInWithGitHub(t)).signedIn).toBe(true);
+
+    const [before] = await t.db
+      .select()
+      .from(users)
+      .where(eq(users.email, 'unconfirmed@example.com'));
+
+    expect(before?.emailVerified).toBe(false);
+
+    await signUpUnverified(t, 'unconfirmed@example.com');
+
+    const after = await t.db.select().from(users).where(eq(users.email, 'unconfirmed@example.com'));
+    expect(after.map((u) => u.id)).toEqual([before?.id]);
+    const linked = await t.db.select().from(accounts).where(eq(accounts.userId, before!.id));
+    expect(linked.map((a) => a.providerId)).toEqual(['github']);
+  });
+
   it("refuses to link when GitHub hasn't verified the email", async () => {
     await signUp(t, 'owner@example.com');
     // An attacker's GitHub account lists the owner's address without having verified it.
