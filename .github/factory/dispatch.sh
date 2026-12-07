@@ -30,7 +30,7 @@ GH=${GH:-gh}
 # The decision, from a state gather() builds (ages in minutes):
 #   {open, closed: null | deployed | merged | unmerged, ready: null | {approved, nightly, at, age},
 #    edited_after_ready, held: null | needs-human | needs-info, answered, building: null | {age, has_pr},
-#    owners_turn, blockers: [{number, open, closed, active, held}], others_building: [number],
+#    nightly_run, owners_turn, blockers: [{number, open, closed, active, held}], others_building: [number],
 #    parked: [number]}
 # `closed` is what closed an issue: a pull request or commit whose merge commit the latest
 # successful deploy includes (deployed) or doesn't yet (merged), or nothing (unmerged: closed by
@@ -192,6 +192,9 @@ gather() {
        answered: (($labels | index("needs-info")) != null and $answered),
        building: (if ($labels | index("building")) != null
                   then {age: (if $building != null then age($building.createdAt) else 0 end), has_pr: ($i.closedByPullRequestsReferences.nodes | length > 0)} else null end),
+       # A Mutation ticket the nightly run opened whose last `ready` label was its own, on or off now:
+       # `needs-info` takes `ready` off, and with it `.ready.nightly` (ADR-0115).
+       nightly_run: ($nightly and $ready != null and ($ready.actor.login // "") == "github-actions"),
        owners_turn: any(($i.closedByPullRequestsReferences.nodes // [])[];
          .commits.nodes[0].commit.status.context != null
          or any((.labels.nodes // [])[]; .name == "needs-human")),
@@ -360,7 +363,7 @@ while read -r number; do
     failed=1
     continue
   fi
-  if jq -e '.open and .ready.nightly == true and .held != null' <<<"$state" >/dev/null; then
+  if jq -e '.open and .nightly_run and .held != null' <<<"$state" >/dev/null; then
     echo "#$number: parked; it is labeled \`$(jq -r .held <<<"$state")\` (ADR-0115)."
     parked=$(jq -c --argjson n "$number" '. + [$n]' <<<"$parked")
   fi

@@ -48,6 +48,7 @@ const ticket = (patch: Partial<TicketState> = {}): TicketState => ({
   closed: null,
   labels: ['ready'],
   ready: approval,
+  nightlyRun: false,
   held: null,
   handedBack: null,
   answered: false,
@@ -422,7 +423,13 @@ describe('two lanes (ADR-0080)', () => {
   const mutationApproval: Ready = { ...approval, by: 'github-actions', nightly: true };
 
   const mutation = (patch: Partial<TicketState> = {}) =>
-    ticket({ number: 40, labels: ['ready', 'mutation'], ready: mutationApproval, ...patch });
+    ticket({
+      number: 40,
+      labels: ['ready', 'mutation'],
+      ready: mutationApproval,
+      nightlyRun: true,
+      ...patch,
+    });
 
   const queuedMutation = item({ number: 40, ticket: known(mutation()) });
   const queuedOwners = item({ number: 12, ticket: known(ticket({ number: 12 })) });
@@ -494,6 +501,7 @@ describe('two lanes (ADR-0080)', () => {
           number,
           labels: ['ready', 'mutation', 'building'],
           ready: mutationApproval,
+          nightlyRun: true,
           ...ticketPatch,
         }),
       ),
@@ -516,7 +524,10 @@ describe('two lanes (ADR-0080)', () => {
 
   const answering = item({
     number: 43,
-    ticket: known(mutation({ number: 43, labels: ['mutation', 'needs-info'], held: 'needs-info' })),
+    // `needs-info` takes the `ready` label off, so no Approval is left to read the lane from.
+    ticket: known(
+      mutation({ number: 43, labels: ['mutation', 'needs-info'], ready: null, held: 'needs-info' }),
+    ),
   });
 
   test('one Mutation ticket Parked on the Owner frees the lane: the next one builds (ADR-0115)', () => {
@@ -532,6 +543,30 @@ describe('two lanes (ADR-0080)', () => {
 
     assert.equal(waits && outcome(waits), 'waiting: nothing');
     assert.match(waits?.reason ?? '', /#41 is in flight until it is merged/);
+  });
+
+  test('a Mutation ticket answered and labeled `ready` again is not Parked: it builds', () => {
+    const answered = item({
+      number: 43,
+      ticket: known(
+        mutation({ number: 43, labels: ['ready', 'mutation', 'needs-info'], answered: true }),
+      ),
+    });
+
+    const decisions = all([reviewed, answered, queuedMutation]);
+
+    assert.ok(
+      decisions.some((decision) => outcome(decision) === 'building: start build'),
+      'one Parked beside it, so a Mutation ticket starts',
+    );
+  });
+
+  test("two Parked and one that couldn't be read: the wait names the unreadable one", () => {
+    const unreadable = item({ number: 9, ticket: unknown });
+    const waits = all([reviewed, handedOver, unreadable, queuedMutation]).at(-1);
+
+    assert.equal(waits && outcome(waits), 'waiting: nothing');
+    assert.match(waits?.reason ?? '', /#9 couldn't be read/);
   });
 
   test('two Parked hold the lane, whichever way each waits, and name both (ADR-0115)', () => {

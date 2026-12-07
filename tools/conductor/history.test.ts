@@ -176,6 +176,7 @@ function inFlight(number: number, at: string, nightly: boolean): WorkItemState {
         since: at,
         voided: false,
       },
+      nightlyRun: nightly,
       held: null,
       handedBack: null,
       answered: false,

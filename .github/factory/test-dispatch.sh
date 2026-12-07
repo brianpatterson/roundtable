@@ -170,6 +170,10 @@ jq '.data.repository.issue.number = 56 | .data.repository.issue.closedByPullRequ
   [{number: 95, labels: {nodes: [{name: "factory"}, {name: "needs-human"}]}, commits: {nodes: [{commit: {status: null}}]}}]' \
   "$work/issue-51.json" >"$work/issue-56.json"
 issue 55 OPEN '["mutation","ready","needs-human"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions)]" '[]' '[]' github-actions
+# #57: one the implementer stopped on (`needs-info`, which takes `ready` off): parked. #58: one
+# answered and labeled `ready` again: not.
+issue 57 OPEN '["mutation","needs-info"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions),$(labeled 2026-11-20T11:00:00Z needs-info github-actions)]" '[]' '[]' github-actions
+issue 58 OPEN '["mutation","needs-info","ready"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions),$(labeled 2026-11-20T11:00:00Z needs-info github-actions),$(labeled 2026-11-20T11:30:00Z ready github-actions)]" '[]' '[]' github-actions
 echo '[]' >"$work/mutation.json"
 echo '[{"headSha":"dep"}]' >"$work/deploy.json"
 echo '[{"number":10},{"number":11},{"number":12},{"number":13},{"number":17}]' >"$work/ready.json"
@@ -413,10 +417,25 @@ expect_in "verify passes a mutation ticket built beside a parked one" "$output" 
 echo '[{"number":55,"labels":[{"name":"mutation"},{"name":"needs-human"}]}]' >"$work/mutation.json"
 output=$(GITHUB_OUTPUT=$work/out DRY_RUN=true run --verify 51)
 expect_in "and refuses it beside two" "$output" "#51: refused"
+# `needs-info` takes `ready` off, but the ticket is still the nightly run's, so it's parked; answered
+# and labeled `ready` again, it isn't.
+expect_in "a mutation ticket waiting for answers is still the nightly run's" "$(run --state 57 | jq -c .nightly_run)" true
+echo '[{"number":54}]' >"$work/building.json"
+echo '[{"number":47}]' >"$work/ready.json"
+echo '[{"number":57,"labels":[{"name":"mutation"},{"name":"needs-info"}]}]' >"$work/mutation.json"
+output=$(DRY_RUN=true run)
+expect_in "a mutation ticket waiting for answers is parked" "$output" "#57: parked"
+expect_in "so with one more parked, the nightly lane holds" "$output" "#47: queue"
+echo '[{"number":58,"labels":[{"name":"mutation"},{"name":"needs-info"},{"name":"ready"}]}]' >"$work/mutation.json"
+output=$(DRY_RUN=true run)
+case "$output" in *"#58: parked"*) fail "an answered mutation ticket labeled ready again counted as parked: [$output]" ;; esac
+expect_in "an answered one isn't parked, so the lane moves on" "$output" "#47: start"
+echo '[]' >"$work/mutation.json"
 # A handed-over mutation ticket that can't be read counts as parked: it holds the nightly lane at
 # most, never the owner's.
 echo '[]' >"$work/building.json"
 echo '[{"number":20}]' >"$work/ready.json"
+echo '[{"number":55,"labels":[{"name":"mutation"},{"name":"needs-human"}]}]' >"$work/mutation.json"
 output=$(FAIL_READ=55 DRY_RUN=true run) || true
 expect_in "an unreadable handed-over mutation ticket counts as parked" "$output" "Couldn't read #55; it counts as parked."
 expect_in "and leaves the owner's lane free" "$output" "#20: start"

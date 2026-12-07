@@ -46,6 +46,10 @@ Option 4.
   (`needs-info`), or its pull request reviewed and left to the Owner by `mutation-merge.sh`. A
   reviewed pull request `mutation-merge.sh` is about to merge, or to update with `main` first, is
   not Parked: it is still in flight.
+- **Whose lane.** `needs-info` takes the `ready` label off, and with it the Approval the lane is
+  read from. So Parked reads the lane from what that Approval was built from: the `mutation`
+  label, the nightly run as the ticket's author, and the run as the one who added its last
+  `ready` label, on or off now (`nightlyRun` in the Conductor, `nightly_run` in `dispatch.sh`).
 - **The mark.** When `mutation-merge.sh` leaves a pull request to the Owner, it sets a
   `mutation-merge` status (success, "Yours to merge") on the head, once, beside the comment it
   already posts. A new head has none, so a push puts the pull request back in flight. The

@@ -1388,7 +1388,9 @@ const nightly = (state: WorkItemState): boolean =>
  * hold it.
  */
 function parked(state: WorkItemState, decision: Decision): boolean {
-  if (!nightly(state) || !state.ticket.known || state.ticket.value?.open !== true) return false;
+  // Not `nightly`: `needs-info` takes the `ready` label off, and with it the Approval it reads.
+  if (!state.ticket.known || state.ticket.value?.nightlyRun !== true || !state.ticket.value.open)
+    return false;
 
   if (WAITING_ON_OWNER.includes(decision.state)) return true;
 
@@ -1516,7 +1518,12 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       return item.decision;
     }
 
-    if (started === undefined && inFlight.length === 0 && parked.length >= PARKED_LIMIT) {
+    if (
+      started === undefined &&
+      inFlight.length === 0 &&
+      unreadable.length === 0 &&
+      parked.length >= PARKED_LIMIT
+    ) {
       return wait(
         item.state.number,
         'waiting',
