@@ -54,8 +54,11 @@ Option 4.
   `mutation-merge` status (success, "Yours to merge") on the head, once, beside the comment it
   already posts. A new head has none, so a push puts the pull request back in flight. The
   Conductor reads it with the head's other statuses: `reviewed` with that status is Parked, as
-  are `needs-human` and `needs-info`. `dispatch.sh` reads it, and the pull request's
-  `needs-human` label, in `gather` (`owners_turn`).
+  are `needs-human` and `needs-info`. `dispatch.sh`, which doesn't know the decision state, reads
+  the mark together with a `factory` status of success, the Owner's turn
+  ([ADR-0063](0063-factory-status-check.md)), or the pull request's `needs-human` label, in
+  `gather` (`owners_turn`). The mark alone isn't enough: `mutation-merge.sh` may set it before CI
+  and the Review finish.
 - **One Parked frees the lane.** A Parked Mutation ticket holds no slot, so the next Mutation
   ticket builds beside it.
 - **Two Parked hold it.** While two or more are Parked, no Mutation ticket starts, and the ones

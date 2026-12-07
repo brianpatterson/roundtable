@@ -49,8 +49,10 @@ GH=${GH:-gh}
 # with what it waits on. Only direct blockers are checked: an active blocker that is itself blocked by
 # an idle issue gets its own warning, on its own ticket, once it's labeled `ready`.
 # `owners_turn` is true when an open pull request that closes it waits on the owner: labeled
-# `needs-human`, or its head carries the `mutation-merge` status, which mutation-merge.sh sets on a
-# head it leaves to the owner rather than merging (ADR-0115). `parked` lists the other
+# `needs-human`, or reviewed and left to them, which its head shows as the `mutation-merge` status
+# (mutation-merge.sh's mark, set on a head it won't merge) beside a `factory` status of success (the
+# owner's turn, ADR-0063). The mark alone isn't enough: mutation-merge.sh may set it before CI and
+# the review finish, and the Conductor parks only a `reviewed` one (ADR-0115). `parked` lists the other
 # nightly tickets that wait on the owner; two hold the nightly lane (ADR-0115).
 # Prints {action: ignore | ok | release | unlabel | human | stuck | wait | queue | start, reason}.
 # shellcheck disable=SC2016 # backticks are Markdown
@@ -131,7 +133,12 @@ query='query($owner: String!, $name: String!, $number: Int!) {
         nodes {
           number
           labels(first: 50) { nodes { name } }
-          commits(last: 1) { nodes { commit { status { context(name: "mutation-merge") { state } } } } }
+          commits(last: 1) {
+            nodes { commit { status {
+              marked: context(name: "mutation-merge") { state }
+              factory: context(name: "factory") { state }
+            } } }
+          }
         }
       }
       parent { number }
@@ -196,8 +203,9 @@ gather() {
        # `needs-info` takes `ready` off, and with it `.ready.nightly` (ADR-0115).
        nightly_run: ($nightly and $ready != null and ($ready.actor.login // "") == "github-actions"),
        owners_turn: any(($i.closedByPullRequestsReferences.nodes // [])[];
-         .commits.nodes[0].commit.status.context != null
-         or any((.labels.nodes // [])[]; .name == "needs-human")),
+         (.commits.nodes[0].commit.status // {}) as $s
+         | ($s.marked != null and ($s.factory.state // "") == "SUCCESS")
+           or any((.labels.nodes // [])[]; .name == "needs-human")),
        spec: ($i.parent.number // null),
        blockers: [$i.blockedBy.nodes[] | {number, open: (.state == "OPEN"), sha: (.timelineItems | sha),
          # The batch merger closed it, merged into its Batch branch (ADR-0082): its comment names the
@@ -367,8 +375,9 @@ while read -r number; do
     echo "#$number: parked; it is labeled \`$(jq -r .held <<<"$state")\` (ADR-0115)."
     parked=$(jq -c --argjson n "$number" '. + [$n]' <<<"$parked")
   fi
-done < <("$GH" issue list -R "$repo" --label mutation --state open --limit 100 --json number,labels \
-  --jq '.[] | select(any(.labels[].name; . == "needs-human" or . == "needs-info")) | .number')
+done < <(for held in needs-human needs-info; do
+  "$GH" issue list -R "$repo" --label mutation --label "$held" --state open --limit 100 --json number --jq '.[].number'
+done)
 
 # The dispatcher labeled ISSUE `building` and started this run. Everything else must still hold, as
 # if it were deciding now; if not, release it and say why, and the next sweep decides again.
