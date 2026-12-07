@@ -10,7 +10,7 @@ export function BackToPersonas() {
   return <BackLink to="/personas">{t('common.backToPersonas')}</BackLink>;
 }
 
-/** The way back to a Persona's page, from its Documents. */
+/** The way back to a Persona's page, from its Document. */
 export function BackToPersona({ persona }: { readonly persona: Pick<Persona, 'id' | 'name'> }) {
   const { t } = useTranslation('personas');
 
