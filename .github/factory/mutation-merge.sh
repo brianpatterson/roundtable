@@ -100,7 +100,7 @@ to_owner() {
   say "$number" "the Owner's ($reason)"
   if [ "${DRY_RUN:-}" != true ]; then
     marked=$("$GH" api "repos/$repo/commits/$sha/statuses?per_page=100" \
-      --jq '[.[] | select(.context == "mutation-merge")] | length')
+      --jq '[.[] | select(.context == "mutation-merge" and .creator.login == "github-actions[bot]")] | length')
     [ "$marked" != 0 ] || "$GH" api -X POST "repos/$repo/statuses/$sha" -f state=success \
       -f context=mutation-merge -f description="Yours to merge: the factory won't merge it itself" >/dev/null
   fi

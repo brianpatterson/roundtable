@@ -508,17 +508,18 @@ describe('two lanes (ADR-0080)', () => {
       pullRequest: known(pullRequest(patch)),
     });
 
+  /** The status `mutation-merge.sh` sets on a head it leaves to the Owner. */
+  const marked: PullRequestState['statuses'] = known([
+    {
+      context: 'mutation-merge',
+      state: 'success',
+      description: "Yours to merge: the factory won't merge it itself",
+      at: ago(5),
+    },
+  ]);
+
   /** Reviewed, and left to the Owner by `mutation-merge.sh`, which marks its head. */
-  const reviewed = mutationOnPr(41, {
-    statuses: known([
-      {
-        context: 'mutation-merge',
-        state: 'success',
-        description: "Yours to merge: the factory won't merge it itself",
-        at: ago(5),
-      },
-    ]),
-  });
+  const reviewed = mutationOnPr(41, { statuses: marked });
 
   const handedOver = mutationOnPr(42, { labels: ['factory', 'needs-human'] });
 
@@ -615,6 +616,21 @@ describe('two lanes (ADR-0080)', () => {
     });
 
     for (const states of [[checking], [checking, reviewed]]) {
+      const waits = all([...states, queuedMutation]).at(-1);
+
+      assert.equal(waits && outcome(waits), 'waiting: nothing');
+      assert.match(waits?.reason ?? '', /#45 is in flight until it is merged/);
+    }
+  });
+
+  test('a Mutation pull request mutation-merge marked before CI and the Review finished still holds the lane', () => {
+    const markedEarly = mutationOnPr(45, {
+      checks: known([passed({ status: 'in_progress', conclusion: null, completedAt: null })]),
+      review: known(null),
+      statuses: marked,
+    });
+
+    for (const states of [[markedEarly], [markedEarly, handedOver]]) {
       const waits = all([...states, queuedMutation]).at(-1);
 
       assert.equal(waits && outcome(waits), 'waiting: nothing');
