@@ -359,11 +359,21 @@ function batchAt(raw: RawWorkItem, when: number): BatchState | null {
   };
 }
 
+/**
+ * The relay's job (`pull-request-event.yml`, ADR-0115): it runs on every pull request event to wake
+ * the Conductor, so its check run says nothing about CI. Counted as CI, a finished relay would read
+ * as "CI passed" on a head where CI never started. `test-conductor-wiring.sh` keeps the job's name
+ * and this one in step.
+ */
+export const RELAY_CHECK = 'relay';
+
 function checksAt(raw: RawWorkItem, head: string, when: number): CheckState[] {
   const latest = new Map<string, { started: number; check: CheckState }>();
   const counts = new Map<string, number>();
 
   for (const run of checksOf(raw, head)) {
+    if (run.name === RELAY_CHECK) continue;
+
     const started = run.startedAt;
 
     if (started === null || started > when) continue;

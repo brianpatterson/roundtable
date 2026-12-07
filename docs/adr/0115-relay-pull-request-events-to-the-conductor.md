@@ -40,6 +40,13 @@ events `conductor.yml` took, and `conductor.yml` wakes on its `workflow_run` ins
 - The Conductor wakes on pull request events again, with GitHub's default left in place.
 - A fork's pull request from a first-time contributor waits for the Owner's approval before the
   relay runs; the clock still covers it.
+- GitHub doesn't run `pull_request` workflows for activity on a pull request that has a merge
+  conflict, which `pull_request_target` didn't have to deal with. A label, edit or ready-for-review
+  on a conflicting pull request no longer wakes the Conductor, so the clock picks it up, the
+  conflict resolver's Work items included.
+- The relay's job adds a check run, `relay`, to every pull request head. The Conductor leaves it
+  out of CI (`observe.ts`'s `RELAY_CHECK`, pinned to the job's name by the wiring test): counted,
+  a finished relay would read as "CI passed" on a head where CI never started.
 - Review's `pull_request_target` trigger (the Owner's `review` label) is blocked the same way, and
   is left for its own change: Review still runs after CI passes on each new commit.
 - Revisit if GitHub drops `workflow_run` for runs of `pull_request` workflows, or limits it the
