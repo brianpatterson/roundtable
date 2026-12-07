@@ -50,7 +50,8 @@ export function Surface(props: SurfaceProps) {
 
   const className =
     props.level === 'page'
-      ? [styles.surface, styles.page, FILL_CLASS[props.fill ?? 'surface']].filter(Boolean).join(' ')
+      ? // Stryker disable next-line MethodExpression: without the filter, a missing fill class only adds a trailing space, which leaves the element's class list the same
+        [styles.surface, styles.page, FILL_CLASS[props.fill ?? 'surface']].filter(Boolean).join(' ')
       : `${styles.surface} ${styles.group}`;
 
   return (
