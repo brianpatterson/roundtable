@@ -3,8 +3,8 @@
 # request without the Owner, for mutation-merge.sh (ADR-0080) and batch-merge.sh (ADR-0082), so a
 # fix to one reaches both.
 #
-#   check_runs <sha>             every check run on the commit, as [{name, status, conclusion}],
-#                                but the relay's
+#   check_runs <sha>             every check run on the commit, except the relay's (below), as
+#                                [{name, status, conclusion}]
 #   failed_checks <checks>       the names of those that didn't pass, comma-separated; empty for none
 #   reviewed_ready <pr> <sha>    whether the review says ✅ Ready for <sha>; returns 2 when the read fails
 #

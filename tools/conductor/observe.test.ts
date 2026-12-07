@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Json } from './json.ts';
-import { observe, RELAY_CHECK } from './observe.ts';
+import { RELAY_CHECK } from './evidence.ts';
+import { observe } from './observe.ts';
 import type { RawWorkItem } from './raw.ts';
 import type { Fact, PullRequestState, TicketState } from './state.ts';
 

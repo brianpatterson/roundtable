@@ -55,13 +55,13 @@ expect "the relay takes the pull request events the Conductor reacts to" \
 grep -qx 'permissions: {}' "$workflows/pull-request-event.yml" || fail "the relay asks for token permissions it doesn't need"
 grep -q 'actions/checkout' "$workflows/pull-request-event.yml" && fail "the relay checks out code, which it must never do"
 grep -q 'secrets\.' "$workflows/pull-request-event.yml" && fail "the relay reads a secret, which it must never hold"
-# The Conductor leaves the relay's check run out of CI (observe.ts's RELAY_CHECK), so the two names
+# The Conductor leaves the relay's check run out of CI (evidence.ts's RELAY_CHECK), so the two names
 # must match: a renamed job would read as "CI passed" on a head where CI never started.
 expect "the relay's job is the check run the mergers leave out of CI" \
   "$(grep -oE '^relay_check=[a-z-]+$' "$here/merge-gates.sh" | sed 's/^relay_check=//')" \
   "$(sed -n '/^jobs:/{n;p;}' "$workflows/pull-request-event.yml" | sed -E 's/^  ([a-z-]+):$/\1/')"
 expect "the relay's job is the check run the Conductor leaves out of CI" \
-  "$(grep -oE "^export const RELAY_CHECK = '[a-z-]+';" "$conductor/observe.ts" | sed -E "s/.*'(.*)'.*/\1/")" \
+  "$(grep -oE "^export const RELAY_CHECK = '[a-z-]+';" "$conductor/evidence.ts" | sed -E "s/.*'(.*)'.*/\1/")" \
   "$(sed -n '/^jobs:/{n;p;}' "$workflows/pull-request-event.yml" | sed -E 's/^  ([a-z-]+):$/\1/')"
 
 # The run limits: limits.sh against policy.ts's `limits` (ADR-0093).
