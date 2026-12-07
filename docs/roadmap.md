@@ -897,7 +897,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             sign-in page before it signs up, which a first-time visitor lands on, and on the
             signed-in Fantasy Frame, as it is and with the account menu open: production's
             default Frames are
-            axe-scanned from the release that makes it the default (ADR-0100).
+            axe-scanned from the release that makes them the default (ADR-0100).
 
           This is how ADR-0100's "each test account's Theme is set to Corporate" is met: the
           browser tests have no per-test sign-up, so the shared account is the one set.
