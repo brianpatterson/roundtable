@@ -35,8 +35,9 @@ function Counter() {
   return <button onClick={() => setCount(count + 1)}>{`Clicked ${count}`}</button>;
 }
 
-// Its parts, its place without a slot and focus on arrival are `Page`'s, tested in `Page.test.tsx`
-// through `Page`, which every page renders it through. These are the slot's own rules.
+// What `Page` decides (focus on arrival, the header in place inside a page) is tested in
+// `Page.test.tsx`, through `Page`. This file holds the slot's own rules, plus what only a bare
+// `PageHeader` reaches: rendering outside any provider and leaving out the parts it isn't given.
 describe('PageHeader: in a slot', () => {
   it('goes in the slot, and nothing stays in place', () => {
     render(
