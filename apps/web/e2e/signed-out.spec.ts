@@ -1,3 +1,4 @@
+// Covers: identity, support
 import { expect, test } from '@playwright/test';
 import { expectAccessible, screenshotThemes } from './support';
 

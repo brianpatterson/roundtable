@@ -1,3 +1,4 @@
+// Covers: shell
 import { expect, test } from '@playwright/test';
 import { expectAccessible, openNavigation, screenshotThemes } from './support';
 
