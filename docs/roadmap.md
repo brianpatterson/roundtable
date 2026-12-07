@@ -771,7 +771,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             plurals come from `en`, and changing back to `en` restores English;
           - the language is right before the first render: `shell/i18n.ts` initialises i18next's
             `lng` from the cached Theme, read through the same function `ThemeProvider` uses
-            (the design system exports it, so `roundtable.look` has one home). An effect can't do
+            (4c exports `readTheme` from the design system, private today, so `roundtable.look` keeps one home). An effect can't do
             this: children's layout effects run before the shell's, and react-i18next subscribes
             in a passive effect, so English would paint first;
           - after that, the shell calls `changeLanguage` whenever the Theme changes.
