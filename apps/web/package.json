@@ -29,6 +29,9 @@
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
+    "@fontsource-variable/alegreya": "^5.3.1",
+    "@fontsource-variable/cinzel": "^5.3.1",
+    "@fontsource/alegreya-sc": "^5.3.1",
     "@roundtable/contract": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "^1.170.46",
