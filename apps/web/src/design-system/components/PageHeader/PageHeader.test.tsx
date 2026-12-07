@@ -164,6 +164,64 @@ describe('PageHeader: in a slot', () => {
   });
 });
 
+describe('PageHeader: without a slot', () => {
+  it('renders a slot outside any provider, which takes no header', () => {
+    render(
+      <>
+        <Slot />
+        <Page>
+          <PageHeader headingId="x" title="Agenda" />
+        </Page>
+      </>,
+    );
+
+    expect(page().contains(heading())).toBe(true);
+    expect(slot().contains(heading())).toBe(false);
+  });
+
+  it('keeps focus in a header in place when another header mounts', async () => {
+    function Pages({ second }: { second: boolean }) {
+      return (
+        <PageHeaderSlotProvider>
+          <Page>
+            <PageHeader headingId="a" title="Agenda" actions={<Counter />} />
+          </Page>
+          {second && (
+            <section aria-label="Next">
+              <PageHeader headingId="b" title="Applications" />
+            </section>
+          )}
+        </PageHeaderSlotProvider>
+      );
+    }
+
+    const { rerender } = render(<Pages second={false} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clicked 0' }));
+    const button = screen.getByRole('button', { name: 'Clicked 1' });
+
+    expect(document.activeElement).toBe(button);
+
+    rerender(<Pages second />);
+
+    expect(page().contains(button)).toBe(true);
+    expect(document.activeElement).toBe(button);
+  });
+});
+
+describe('PageHeader: its parts', () => {
+  it('leaves out the parts it isn’t given, so no empty box adds a gap', () => {
+    render(<PageHeader headingId="x" title="Agenda" />);
+
+    const header = heading().closest('header');
+
+    // Only the titles' column, holding only the title: no back link, subtitle or actions box.
+    expect(header?.childElementCount).toBe(1);
+    expect(header?.firstElementChild?.contains(heading())).toBe(true);
+    expect(heading().parentElement?.childElementCount).toBe(1);
+  });
+});
+
 describe('PageHeader: styles', () => {
   it('adds no box of its own around the header, in place or in a slot', () => {
     expect(compact).toMatch(/\.element, \.place, \.slot \{ display: contents; \}/);
