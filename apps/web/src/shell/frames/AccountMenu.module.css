@@ -1,0 +1,5 @@
+/* Layout only (CLAUDE.md rule 12): the name stands out from the email above the menu's items. */
+.accountName {
+  color: var(--ds-color-on-surface);
+  font: var(--ds-type-title-medium);
+}

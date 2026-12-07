@@ -29,20 +29,39 @@ const renderShell = async (path: string) => {
   const { Routes } = await import('../router');
   const { SignedInShell } = await import('../SignedInShell');
   const { AuthGate } = await import('../../modules/identity');
-  const { createSnackbars, PageHeaderSlot } = await import('../../design-system');
+
+  const { createSnackbars, IconButton, Menu, NavigationItem, PageHeaderSlot } =
+    await import('../../design-system');
+
   const snackbars = createSnackbars();
 
-  function StandInFrame({ page, accountButtonRef, newApplicationButtonRef }: FrameProps) {
+  // Its own chrome for the shell's parts: plain buttons, a list of links, the page.
+  function StandInFrame({ navigation, account, newApplication, page }: FrameProps) {
     return (
       <>
         <header aria-label="Stand-in bar">
-          <button type="button" ref={newApplicationButtonRef}>
+          <button type="button" {...newApplication.button}>
             Stand-in new application
           </button>
-          <button type="button" ref={accountButtonRef}>
-            Stand-in account
-          </button>
+          <Menu
+            trigger={
+              <IconButton {...account.button} label="Stand-in account">
+                {account.name}
+              </IconButton>
+            }
+          >
+            {account.menu}
+          </Menu>
         </header>
+        <nav aria-label="Stand-in pages">
+          <ul>
+            {navigation.map(({ to, label, icon: Icon, exact }) => (
+              <NavigationItem key={to} to={to} icon={<Icon />} activeOptions={{ exact }}>
+                {label}
+              </NavigationItem>
+            ))}
+          </ul>
+        </nav>
         <main aria-label="Stand-in page">
           <PageHeaderSlot />
           {page}
@@ -83,6 +102,73 @@ const standInButton = (name: string) =>
     name,
     hidden: true,
   });
+
+// The parts are the shell's: a Frame that only places them gets the same account menu, navigation
+// and sign-out notice as Corporate's, with focus wired through them.
+describe("Frames: the shell's parts, in any Frame", () => {
+  it('gives the account menu: who is signed in, the Mode, and Report a problem, which returns focus to its button', async () => {
+    const StandIn = await renderShell('/applications');
+
+    await screen.findByRole('button', { name: 'Account' });
+    await replaceFrame(StandIn);
+
+    const account = standInButton('Stand-in account');
+
+    await userEvent.click(account);
+    const menu = await screen.findByRole('menu');
+
+    expect(within(menu).getByText('Ada')).toBeDefined();
+    expect(within(menu).getByText('ada@example.com')).toBeDefined();
+    expect(
+      within(within(menu).getByRole('group', { name: 'Appearance' }))
+        .getAllByRole('menuitemradio')
+        .map((item) => item.textContent),
+    ).toEqual(['System', 'Light', 'Dark']);
+    expect(within(menu).getByRole('menuitem', { name: 'Sign out' })).toBeDefined();
+
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Dark' }));
+    expect(document.documentElement.dataset.mode).toBe('dark');
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'System' }));
+
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Report a problem' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Report a problem' });
+
+    expect(within(dialog).getByLabelText<HTMLInputElement>('Reply email').value).toBe(
+      'ada@example.com',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(account));
+  });
+
+  it('gives the navigation: each main page, the current one marked on its own address only', async () => {
+    const StandIn = await renderShell('/applications');
+
+    await screen.findByRole('button', { name: 'Account' });
+    await replaceFrame(StandIn);
+
+    const pages = screen.getByRole('navigation', { name: 'Stand-in pages' });
+    const links = within(pages).getAllByRole('link');
+
+    expect(links.map((link) => [link.textContent, link.getAttribute('aria-current')])).toEqual([
+      ['Agenda', null],
+      ['Applications', 'page'],
+      ['Personas', null],
+    ]);
+
+    await userEvent.click(within(pages).getByRole('link', { name: 'Personas' }));
+
+    await waitFor(() =>
+      expect(
+        within(pages).getByRole('link', { name: 'Personas' }).getAttribute('aria-current'),
+      ).toBe('page'),
+    );
+    expect(within(pages).getByRole('link', { name: 'Agenda' }).getAttribute('aria-current')).toBe(
+      null,
+    );
+  });
+});
 
 describe('Frames: changing Frame', () => {
   it("keeps what was typed in the page, and moves focus to the new Frame's account button", async () => {
