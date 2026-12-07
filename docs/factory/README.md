@@ -52,7 +52,8 @@ current state as a whole.
   [ADR-0077](../adr/0077-wire-the-conductor.md)).
   `.github/workflows/pull-request-event.yml` relays pull request events to it by `workflow_run`,
   since GitHub refuses `pull_request_target` in public repositories
-  ([ADR-0116](../adr/0116-relay-pull-request-events-to-the-conductor.md)).
+  ([ADR-0116](../adr/0116-relay-pull-request-events-to-the-conductor.md)), and the Owner's
+  `review` label to Review ([ADR-0117](../adr/0117-relay-the-review-label.md)).
 - `FACTORY_BATCHES=on` builds a spec's tickets into a `batch/<spec>` branch:
   `.github/workflows/batch-merge.yml` (no agent, `.github/factory/batch-merge.sh`, the batch merger
   App's token) opens it, merges each reviewed ticket into it once every gate passes and it touches
@@ -75,7 +76,10 @@ current state as a whole.
 - `.github/workflows/review.yml` and `.github/factory/reviewer.md`: the reviewer agent, which
   comments on every PR but Dependabot's once CI is green
   ([ADR-0026](../adr/0026-software-factory-reviewer.md),
-  [ADR-0033](../adr/0033-review-every-pull-request.md)). `.github/factory/post-review.sh` sets the
+  [ADR-0033](../adr/0033-review-every-pull-request.md)), and at once on one the Owner labels
+  `review`, through the `Pull request event` relay and `.github/factory/review-label.sh`, which
+  checks the Owner added it
+  ([ADR-0117](../adr/0117-relay-the-review-label.md)). `.github/factory/post-review.sh` sets the
   verdict from the blocking findings
   ([ADR-0053](../adr/0053-review-verdict-from-blocking-findings.md)), edits its one comment on each
   re-review and posts a short new one when it asks for changes, so Auto-fix sees it

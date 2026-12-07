@@ -4,7 +4,8 @@
 #
 # It reviews every pull request from this repository, except Dependabot's own (until someone else,
 # such as the CI fixer, pushes to one), once CI passes on each new commit (ADR-0033), and any pull
-# request the owner labels `review` at once. Both triggers run
+# request the owner labels `review` at once, which reaches it through the `Pull request event`
+# relay (ADR-0117). Both are `workflow_run` triggers, which run
 # this file from `main`, never from a branch, and the review only reads the pull request's code. The
 # exception is the disable check, on a Mutation pull request that adds Stryker disable comments: it
 # runs the code, but only sandboxed (ADR-0084).
@@ -22,11 +23,11 @@ name: Review
 run-name: ${{ inputs.name }}
 
 on:
+  # CI passing, and the relay of a pull request's events (pull-request-event.yml), for the Owner's
+  # `review` label (ADR-0117).
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Pull request event]
     types: [completed]
-  pull_request_target:
-    types: [labeled]
   # The Conductor's (tools/conductor/act.ts): its Executors take these five, all strings.
   workflow_dispatch:
     inputs:
@@ -59,13 +60,18 @@ jobs:
   select:
     if: >-
       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'pull_request' &&
         github.event.workflow_run.head_repository.full_name == github.repository) ||
-      (github.event_name == 'pull_request_target' &&
-        github.event.label.name == 'review' &&
-        github.actor == github.repository_owner &&
-        github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.path == '.github/workflows/pull-request-event.yml' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        endsWith(github.event.workflow_run.display_title, ' labeled review') &&
+        github.event.workflow_run.actor.login == github.repository_owner &&
+        github.event.workflow_run.triggering_actor.login == github.repository_owner &&
+        github.event.workflow_run.head_repository.full_name == github.repository) ||
       (vars.FACTORY_CONDUCTOR == 'on' && github.event_name == 'workflow_dispatch' && inputs.kind == 'review')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -82,9 +88,9 @@ jobs:
       verify_app: ${{ steps.disables.outputs.app }}
       verify_file: ${{ steps.disables.outputs.file }}
     steps:
-      # The Conductor's dispatch: the Executor's own guards first (ADR-0075, ADR-0076), from main.
+      # Main's factory scripts, never the branch's: the Conductor's dispatch runs the Executor's own
+      # guards first (ADR-0075, ADR-0076), and the relay's run is checked by review-label.sh.
       - uses: actions/checkout@v7
-        if: github.event_name == 'workflow_dispatch'
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -108,14 +114,24 @@ jobs:
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          LABELED_PR: ${{ github.event.pull_request.number }}
+          RUN_PATH: ${{ github.event.workflow_run.path }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
           CONDUCTOR: ${{ vars.FACTORY_CONDUCTOR }}
         run: |
+          # The Owner's `review` label, relayed (ADR-0117): review-label.sh checks the pull
+          # request's own events, since the relay's run name only points.
+          labeled=false
+          if [ "$EVENT" = workflow_run ] && [ "$RUN_PATH" = .github/workflows/pull-request-event.yml ]; then
+            pr=$(.github/factory/review-label.sh "$RUN_TITLE" "$RUN_BRANCH")
+            [ -n "$pr" ] || exit 0
+            labeled=true
+          fi
+
           if [ "$EVENT" = workflow_dispatch ]; then
             [ "$GUARDED" = true ] || exit 0
             pr=$GUARDED_PR
-          elif [ "$EVENT" = pull_request_target ]; then
-            pr=$LABELED_PR
+          elif [ "$labeled" = true ]; then
+            :
           else
             pr=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$RUN_BRANCH" --state open --json number --jq '.[0].number // empty')
             [ -n "$pr" ] || { echo "No open pull request for $RUN_BRANCH."; exit 0; }
@@ -141,7 +157,7 @@ jobs:
             exit 0
           fi
 
-          if [ "$EVENT" = workflow_run ]; then
+          if [ "$EVENT" = workflow_run ] && [ "$labeled" = false ]; then
             # A newer commit gets its own CI run, and its own review.
             [ "$sha" = "$RUN_SHA" ] || { echo "#$pr has moved past $RUN_SHA."; exit 0; }
             # Dependabot's own bumps aren't reviewed (ADR-0033), but once the CI fixer or anyone
@@ -153,7 +169,7 @@ jobs:
 
           # The CI run whose browser screenshots the reviewer looks at (ADR-0066): the one that
           # started this review, or the latest that passed on the commit when the owner labeled it.
-          if [ "$EVENT" = workflow_run ]; then
+          if [ "$EVENT" = workflow_run ] && [ "$labeled" = false ]; then
             ci_run=$RUN_ID
           else
             ci_run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow CI --commit "$sha" --status success \
@@ -660,9 +676,9 @@ jobs:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' # ADR-0029: what it runs gets no Anthropic credentials
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # This job's own token, not the Claude App's: the App's token exchange rejects runs started
-          # by pull_request_target ("Invalid OIDC token"), and the reviewer only reads; the step
-          # below posts its comment with this same token.
+          # This job's own token, not the Claude App's: the App's token exchange rejected the runs
+          # the Owner's label started when they ran on the pull request's own event ("Invalid OIDC
+          # token"), and the reviewer only reads; the step below posts its comment with this same token.
           github_token: ${{ github.token }}
           # The factory's pushes start CI as the Claude App, so it's the upstream actor here; the
           # Conductor's dispatches are made by github-actions[bot] (ADR-0075).
