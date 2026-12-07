@@ -674,7 +674,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           Modes.
         - **Fonts:** three OFL faces from Fontsource, Latin subset, imported once by the design
           system. A browser downloads a face only when a rule uses it, so Corporate downloads
-          none.
+          none. Import only each package's Latin CSS files, never its `index.css`: Vite inlines a
+          file under 4 KiB as a `data:` URL, which the CSP refuses (it has no `font-src`, so
+          fonts fall under `default-src 'self'`), and the small subsets are under it.
           - `@fontsource-variable/alegreya` for text, its italic file included, so emphasis in a
             Document isn't a faux italic;
           - `@fontsource-variable/cinzel` for the display role (headline small 600 1.75rem);
@@ -740,7 +742,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             Frame's layout CSS on tokens; `PageHeader` itself doesn't change. It scrolls with the
             page panel rather than sticking. Its subtitle takes the label role.
           - **The dock** floats at the bottom center at every width, so the page panel has
-            bottom padding at every width that keeps the dock off its last row.
+            bottom padding at every width that keeps the dock off its last row, and its scroll
+            container a `scroll-padding-bottom` of the dock's height plus its gap, so a control
+            focused mid-list is scrolled clear of the dock, never under it (WCAG 2.4.11, Focus Not
+            Obscured). 5b's browser tests check it.
 
         - **The phone layout:**
           - the top row holds a menu button that opens the navigation in the design system's
@@ -764,8 +769,13 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             `fallbackLng: { 'en-x-fantasy': ['en'], default: ['en'] }`. This was checked on
             2026-12-06 with the repo's i18next: Fantasy's keys win, every other key and its
             plurals come from `en`, and changing back to `en` restores English;
-          - the shell calls `changeLanguage` in a layout effect whenever the Theme changes, so a
-            Fantasy user's first paint is already in Fantasy's words. `<html lang>` stays `en`.
+          - the language is right before the first render: `shell/i18n.ts` initialises i18next's
+            `lng` from the cached Theme, read through the same function `ThemeProvider` uses
+            (the design system exports it, so `roundtable.look` has one home). An effect can't do
+            this: children's layout effects run before the shell's, and react-i18next subscribes
+            in a passive effect, so English would paint first;
+          - after that, the shell calls `changeLanguage` whenever the Theme changes.
+            `<html lang>` stays `en`.
         - **The catalogs:** each module whose catalog names a renamed noun, and the shell, gets a
           sibling `en.fantasy.ts`, typed as a deep partial of its `en`, exported from its
           `index.ts` and assembled by `shell/i18n.ts`. The `errors` namespace gets none: error
@@ -783,7 +793,13 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           Document, Version, Fork, Interview type, the statuses and Outcomes keep their English,
           and so do the routes and the page's `<title>`.
 
-        - **Two tests in `shell/`:**
+        - **Four tests in `shell/`:**
+          - with i18next on `en-x-fantasy`, an overridden key reads Fantasy, a key with no
+            override reads English, an `_other` plural with no override reads English, and
+            `changeLanguage('en')` brings English back. This pins the fallback against an i18next
+            upgrade that reads `en-x-fantasy` differently;
+          - a shell whose cached Theme is Fantasy shows "Adventure Log" on its first committed
+            render (a component test that renders the Fantasy Frame directly until 5a);
           - every Fantasy key exists in English with the same placeholders and plural forms
             (ADR-0100);
           - every English value outside `errors` that names Agenda, Application, Round or Prep
@@ -830,9 +846,14 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - with no cached Theme, or one this build doesn't know, it sets Fantasy, the default,
             as `toTheme` does, so React doesn't change it afterwards. A Mode it doesn't know, or
             Mode `system`, sets no `data-mode`;
+          - when `localStorage` throws (site data blocked, some private windows), it sets Fantasy
+            and no `data-mode`, as `ThemeProvider` and `ModeProvider` already guard their reads;
+          - it reads only `roundtable.mode`, not `ModeProvider`'s legacy `roundtable.theme`; a
+            comment says so (at most one Mode change once React migrates the key);
           - it can't import `themes.ts`, so it holds its own copy of the Theme names and the
             default; its unit test runs it against a fake `localStorage` for every value in
-            `THEMES` and checks the default against `DEFAULT_THEME`, so the copies can't drift.
+            `THEMES`, checks the default against `DEFAULT_THEME`, so the copies can't drift, and
+            has a case where storage throws.
 
           It is recorded in `docs/architecture.md`, not an ADR: one file, cheap to remove.
 
@@ -844,7 +865,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - the signed-out specs seed the cached Theme as Corporate, so the pages under test
             don't change with the default;
           - the test of the Theme choice itself signs up an account of its own, which starts in
-            Fantasy because that is what it tests.
+            Fantasy because that is what it tests. Until 5b it is also the only browser test that
+            sees Fantasy, so it runs `expectAccessible` and `screenshotThemes` on the Fantasy
+            Frame, as it is and with the account menu open: production's default Frame is
+            axe-scanned from the release that makes it the default (ADR-0100).
 
           This is how ADR-0100's "each test account's Theme is set to Corporate" is met: the
           browser tests have no per-test sign-up, so the shared account is the one set.
@@ -887,6 +911,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           pair, so they come only if there's room.
         - **Reduced motion:** a browser test with reduced motion emulated checks that the Scenes
           don't animate.
+        - **The dock and focus:** a browser test in Fantasy tabs to a control at the page panel's
+          bottom edge and checks that the dock doesn't cover it (4b's `scroll-padding-bottom`).
 
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots, and more Scenes. A Theme choice joins a first-run flow when one is built.
