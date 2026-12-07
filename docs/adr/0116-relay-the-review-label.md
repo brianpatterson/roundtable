@@ -63,5 +63,15 @@ run name and Review's checks stay in step.
 - The relay's runs are named `#<number> <action>` instead of the pull request's title.
 - A review starts a few seconds later than it did, once the relay's run ends.
 - A fork's pull request isn't reviewed on the label, as before: the head repository must be this one.
+- The label works only on a pull request without a merge conflict, whose base branch has
+  `pull-request-event.yml`: GitHub doesn't start `pull_request` workflows on a conflicting pull
+  request, and runs the relay from the merge commit. On one that conflicts, the label does nothing
+  and says nothing: resolve the conflict first, or start Review by `workflow_dispatch`.
+- Every pull request event now starts a Review run whose `select` is skipped, so Review's list of
+  runs fills with skipped ones. That's expected: Rework takes only runs that succeeded, and the
+  Conductor reads only `workflow_dispatch` runs.
+- Who added the label is checked by `.github/factory/review-label.sh`, from main, and pinned by
+  `test-review-label.sh`, so the gate before a run that holds the Claude token is tested rather than
+  inline in the workflow.
 - Revisit if GitHub drops `display_title` or `triggering_actor` from the `workflow_run` payload, or
   limits `workflow_run` for runs of `pull_request` workflows.

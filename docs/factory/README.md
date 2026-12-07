@@ -77,7 +77,8 @@ current state as a whole.
   comments on every PR but Dependabot's once CI is green
   ([ADR-0026](../adr/0026-software-factory-reviewer.md),
   [ADR-0033](../adr/0033-review-every-pull-request.md)), and at once on one the Owner labels
-  `review`, through the `Pull request event` relay
+  `review`, through the `Pull request event` relay and `.github/factory/review-label.sh`, which
+  checks the Owner added it
   ([ADR-0116](../adr/0116-relay-the-review-label.md)). `.github/factory/post-review.sh` sets the
   verdict from the blocking findings
   ([ADR-0053](../adr/0053-review-verdict-from-blocking-findings.md)), edits its one comment on each

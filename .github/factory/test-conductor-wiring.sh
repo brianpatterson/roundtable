@@ -67,9 +67,12 @@ grep -q "endsWith(github.event.workflow_run.display_title, ' labeled review')" "
   fail "review.yml's select doesn't take the relay's run for the review label"
 grep -q "github.event.workflow_run.path == '.github/workflows/pull-request-event.yml'" "$workflows/review.yml" ||
   fail "review.yml takes any workflow named \`$relay\` as the relay, a branch's own among them"
-grep -q 'select(.event == "labeled" and .label.name == "review") | .actor.login' <<<"$pick_all" ||
-  fail "review.yml doesn't check who labeled the pull request review"
-grep -q '\[ "$by" = "$GITHUB_REPOSITORY_OWNER" \]' <<<"$pick_all" || fail "review.yml reviews a review label that isn't the Owner's"
+# Who labeled it is review-label.sh's to check (test-review-label.sh), from main's copy.
+grep -q 'pr=$(.github/factory/review-label.sh "$RUN_TITLE" "$RUN_BRANCH")' <<<"$pick_all" ||
+  fail "review.yml doesn't check who labeled the pull request review (review-label.sh)"
+main_scripts=$(sed -n '/^  select:/,/^      - id: guard/p' "$workflows/review.yml" | sed -n '/^      - uses: actions\/checkout@v7/,$p')
+grep -q 'if:' <<<"$main_scripts" &&
+  fail "review.yml's select checks out main's factory scripts only for some events, so review-label.sh may be missing"
 
 # The run limits: limits.sh against policy.ts's `limits` (ADR-0093).
 # shellcheck source=.github/factory/limits.sh

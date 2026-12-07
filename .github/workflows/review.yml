@@ -88,9 +88,9 @@ jobs:
       verify_app: ${{ steps.disables.outputs.app }}
       verify_file: ${{ steps.disables.outputs.file }}
     steps:
-      # The Conductor's dispatch: the Executor's own guards first (ADR-0075, ADR-0076), from main.
+      # Main's factory scripts, never the branch's: the Conductor's dispatch runs the Executor's own
+      # guards first (ADR-0075, ADR-0076), and the relay's run is checked by review-label.sh.
       - uses: actions/checkout@v7
-        if: github.event_name == 'workflow_dispatch'
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -118,21 +118,13 @@ jobs:
           RUN_TITLE: ${{ github.event.workflow_run.display_title }}
           CONDUCTOR: ${{ vars.FACTORY_CONDUCTOR }}
         run: |
-          # The Owner's `review` label, relayed (ADR-0116). The relay's run name says which pull
-          # request and what happened, but anyone who can push a branch can change the relay's file
-          # on it, so the name only points: the pull request's own events must say the Owner
-          # labeled it `review`, and it must carry the label still.
+          # The Owner's `review` label, relayed (ADR-0116): review-label.sh checks the pull
+          # request's own events, since the relay's run name only points.
           labeled=false
           if [ "$EVENT" = workflow_run ] && [ "$RUN_PATH" = .github/workflows/pull-request-event.yml ]; then
-            [[ "$RUN_TITLE" =~ ^#([0-9]+)\ labeled\ review$ ]] || { echo "Not a review label: $RUN_TITLE"; exit 0; }
-            pr=${BASH_REMATCH[1]}
+            pr=$(.github/factory/review-label.sh "$RUN_TITLE" "$RUN_BRANCH")
+            [ -n "$pr" ] || exit 0
             labeled=true
-            head=$(gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json headRefName,labels,state \
-              --jq 'select(.state == "OPEN" and any(.labels[]; .name == "review")) | .headRefName')
-            [ "$head" = "$RUN_BRANCH" ] || { echo "#$pr isn't open on $RUN_BRANCH with the review label."; exit 0; }
-            by=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$pr/events?per_page=100" \
-              --jq '.[] | select(.event == "labeled" and .label.name == "review") | .actor.login' | tail -n 1)
-            [ "$by" = "$GITHUB_REPOSITORY_OWNER" ] || { echo "#$pr's review label is ${by:-nobody}'s, not the Owner's."; exit 0; }
           fi
 
           if [ "$EVENT" = workflow_dispatch ]; then
