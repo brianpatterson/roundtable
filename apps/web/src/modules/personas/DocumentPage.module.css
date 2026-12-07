@@ -1,13 +1,10 @@
 /* A Document's page: the heading, Download PDF and the save status, then the editor and its
    preview side by side, stacked on a phone with the editor first. */
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
 
-  & > p {
-    margin: 0;
-  }
+/* A line of a Document's, Version's or Comparison's page, between the header and what follows:
+   the Page's gap spaces it, so it has no margin of its own. */
+.line {
+  margin: 0;
 }
 
 .toolbar {

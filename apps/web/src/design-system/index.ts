@@ -30,7 +30,7 @@ export {
   type IllustrationProps,
 } from './components/Illustration/Illustration';
 
-export { Link } from './components/Link/Link';
+export { BackLink, Link } from './components/Link/Link';
 
 export {
   Menu,
@@ -56,12 +56,9 @@ export {
   type NavigationDrawerProps,
 } from './components/NavigationDrawer/NavigationDrawer';
 
-export {
-  PageHeader,
-  PageHeaderSlot,
-  PageHeaderSlotProvider,
-  type PageHeaderProps,
-} from './components/PageHeader/PageHeader';
+export { Page, type PageProps } from './components/Page/Page';
+
+export { PageHeaderSlot, PageHeaderSlotProvider } from './components/PageHeader/PageHeader';
 
 export { SectionHeader, type SectionHeaderProps } from './components/SectionHeader/SectionHeader';
 

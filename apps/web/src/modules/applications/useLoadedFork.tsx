@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   isApplicationId,
@@ -7,9 +7,10 @@ import {
   type Fork,
   type Version,
 } from '@roundtable/contract';
-import { Alert, Link, PageHeader } from '../../design-system';
+import { Alert, Page } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useForkSaving, useVersion } from '../personas';
+import { BackToApplication, BackToApplications } from './backLinks';
 import styles from './ForkPage.module.css';
 import { useApplication, useFork } from './queries';
 
@@ -49,32 +50,34 @@ export function useLoadedFork(
   const version = useVersion(fork.data?.versionId ?? '', Boolean(fork.data));
   const saving = useForkSaving(applicationId, forkKind);
 
+  // Without an Application there's nothing to go back to but the list.
   if (!wellFormed || application.data === null) {
     return {
       instead: (
-        <ForkInstead title={t('useLoadedFork.notFound')}>
-          <p>{t('useLoadedFork.notFoundDescription')}</p>
-        </ForkInstead>
+        <Page title={t('useLoadedFork.notFound')} back={<BackToApplications />}>
+          <p className={styles.line}>{t('useLoadedFork.notFoundDescription')}</p>
+        </Page>
       ),
     };
   }
 
+  const backToApplication = <BackToApplication applicationId={applicationId} />;
   const error = application.error ?? forkError ?? version.error;
 
   if (error) {
     return {
       instead: (
-        <ForkInstead title={t('useLoadedFork.kind')} applicationId={applicationId}>
+        <Page title={t('useLoadedFork.kind')} back={backToApplication}>
           <Alert tone="error">{errorText(error)}</Alert>
-        </ForkInstead>
+        </Page>
       ),
     };
   }
 
   const loading = (
-    <ForkInstead title={t('useLoadedFork.kind')} applicationId={applicationId}>
-      <p>{t('common.loading')}</p>
-    </ForkInstead>
+    <Page title={t('useLoadedFork.kind')} back={backToApplication}>
+      <p className={styles.line}>{t('common.loading')}</p>
+    </Page>
   );
 
   if (!application.data) return { instead: loading };
@@ -82,9 +85,9 @@ export function useLoadedFork(
   if (!known || fork.data === null || version.data === null) {
     return {
       instead: (
-        <ForkInstead title={t('useLoadedFork.notFound')} applicationId={applicationId}>
-          <p>{t('useLoadedFork.notFoundDescription')}</p>
-        </ForkInstead>
+        <Page title={t('useLoadedFork.notFound')} back={backToApplication}>
+          <p className={styles.line}>{t('useLoadedFork.notFoundDescription')}</p>
+        </Page>
       ),
     };
   }
@@ -92,46 +95,4 @@ export function useLoadedFork(
   if (!fork.data || !version.data || (waitForSaves && saving)) return { instead: loading };
 
   return { loaded: { application: application.data, fork: fork.data, version: version.data } };
-}
-
-/**
- * What a Fork's pages show instead of the Fork (not found, a failure, Loading…): a header titled
- * `title` with a way back to its Application, if there's one, then `children`.
- */
-function ForkInstead({
-  title,
-  applicationId,
-  children,
-}: {
-  readonly title: string;
-  readonly applicationId?: string;
-  readonly children: ReactNode;
-}) {
-  const { t } = useTranslation('applications');
-  const headingId = useId();
-
-  return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <PageHeader
-        headingId={headingId}
-        title={title}
-        back={
-          applicationId === undefined ? (
-            <Link to="/applications" activeOptions={{ exact: true }}>
-              {t('common.backToApplications')}
-            </Link>
-          ) : (
-            <Link
-              to="/applications/$applicationId"
-              params={{ applicationId }}
-              activeOptions={{ exact: true }}
-            >
-              {t('useLoadedFork.backToApplication')}
-            </Link>
-          )
-        }
-      />
-      {children}
-    </section>
-  );
 }

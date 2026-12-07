@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import pageHeaderCss from './PageHeader.module.css?raw';
 import { PageHeader, PageHeaderSlot, PageHeaderSlotProvider } from './PageHeader';
@@ -35,74 +35,8 @@ function Counter() {
   return <button onClick={() => setCount(count + 1)}>{`Clicked ${count}`}</button>;
 }
 
-describe('PageHeader: in place', () => {
-  it('renders a header with the h2, in place, when no slot is mounted', () => {
-    render(
-      <Page>
-        <PageHeader headingId="x" title="Agenda" />
-      </Page>,
-    );
-
-    expect(heading().id).toBe('x');
-    expect(heading().textContent).toBe('Agenda');
-    expect(heading().closest('header')).not.toBeNull();
-    expect(page().contains(heading())).toBe(true);
-    expect(heading().hasAttribute('tabindex')).toBe(false);
-  });
-
-  it('puts its parts in order: the back link, the title, the subtitle, then the actions', () => {
-    render(
-      <PageHeader
-        headingId="x"
-        title="Acme"
-        back={<a href="/applications">Applications</a>}
-        subtitle="Engineer"
-        actions={<button>Edit</button>}
-      />,
-    );
-
-    const back = screen.getByRole('link', { name: 'Applications' });
-    const parts = [back, heading('Acme'), screen.getByText('Engineer'), screen.getByRole('button')];
-
-    for (const [index, part] of parts.slice(1).entries()) {
-      // SAFETY: `index` is within `parts`, which is one longer than the slice.
-      const before = parts[index] as HTMLElement;
-
-      expect(before.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-
-    // The caller's bare link is wrapped in an element the header styles.
-    expect(back.parentElement?.tagName).toBe('DIV');
-    expect(back.parentElement).not.toBe(heading('Acme').parentElement);
-    // The title and subtitle share a column; the actions are outside it.
-    expect(screen.getByText('Engineer').parentElement).toBe(heading('Acme').parentElement);
-    expect(screen.getByRole('button').parentElement).not.toBe(heading('Acme').parentElement);
-  });
-
-  it('shows no words of its own', () => {
-    render(<PageHeader headingId="x" title="Agenda" />);
-
-    expect(screen.getByRole('banner').textContent).toBe('Agenda');
-  });
-
-  it('attaches headingRef to the h2 and makes it focusable', () => {
-    let ref: HTMLHeadingElement | null = null;
-
-    render(
-      <PageHeader
-        headingId="x"
-        title="Agenda"
-        headingRef={(node) => {
-          ref = node;
-        }}
-      />,
-    );
-
-    expect(ref).toBe(heading());
-    expect(heading().tabIndex).toBe(-1);
-  });
-});
-
+// Its parts, its place without a slot and focus on arrival are `Page`'s, tested in `Page.test.tsx`
+// through `Page`, which every page renders it through. These are the slot's own rules.
 describe('PageHeader: in a slot', () => {
   it('goes in the slot, and nothing stays in place', () => {
     render(
@@ -129,30 +63,6 @@ describe('PageHeader: in a slot', () => {
     );
 
     expect(page().contains(heading())).toBe(true);
-  });
-
-  it('is in the document, in the slot, when the page focuses its heading on mount', () => {
-    function FocusingPage() {
-      const ref = useRef<HTMLHeadingElement>(null);
-
-      useEffect(() => ref.current?.focus(), []);
-
-      return (
-        <Page>
-          <PageHeader headingId="x" title="Agenda" headingRef={ref} />
-        </Page>
-      );
-    }
-
-    render(
-      <PageHeaderSlotProvider>
-        <Slot />
-        <FocusingPage />
-      </PageHeaderSlotProvider>,
-    );
-
-    expect(document.activeElement).toBe(heading());
-    expect(slot().contains(heading())).toBe(true);
   });
 
   it('puts the last header mounted in the slot, the other nowhere, and returns it when the last goes', () => {

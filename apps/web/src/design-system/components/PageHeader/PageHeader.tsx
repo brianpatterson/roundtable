@@ -99,9 +99,10 @@ export function PageHeaderSlot() {
 
 /**
  * A page's header: its back link, its title (the page's `h2`, in the display role), a subtitle and
- * its actions. The page says what its title is; the Frame says where it goes, with a
- * `PageHeaderSlot`. Without one, it stays where the page renders it. It is one element that moves
- * between slots and never remounts, so the actions keep their state.
+ * its actions. `Page` renders it, and modules render a `Page`: it isn't exported. The page says
+ * what its title is; the Frame says where it goes, with a `PageHeaderSlot`. Without one, it stays
+ * where the page renders it. It is one element that moves between slots and never remounts, so the
+ * actions keep their state.
  */
 export function PageHeader({
   headingId,

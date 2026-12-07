@@ -15,3 +15,12 @@ const RouterLink = createLink(Anchor);
  * page outside the app, use a plain `<a>`.
  */
 export const Link: LinkComponent<typeof Anchor> = (props) => <RouterLink {...props} />;
+
+/**
+ * A page's way back, for `Page`'s `back`: a `Link` to the page above this one, matched only on its
+ * own address. The router matches a link fuzzily by default, so a link to `/applications` would be
+ * marked as the current page (`aria-current`) on every page below it; a way back never is.
+ */
+export const BackLink: LinkComponent<typeof Anchor> = (props) => (
+  <RouterLink {...props} {...{ activeOptions: { ...props.activeOptions, exact: true } }} />
+);

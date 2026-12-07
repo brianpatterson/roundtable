@@ -287,6 +287,15 @@ describe('App: an application’s page', () => {
     await findTable();
   });
 
+  it('doesn’t mark its link back to the applications as the current page', async () => {
+    await openApp(`/applications/${ACME_ID}`);
+
+    await findApplicationPage();
+    expect(
+      screen.getByRole('link', { name: 'Back to my applications' }).getAttribute('aria-current'),
+    ).toBeNull();
+  });
+
   it('shows the application when its URL is opened directly or reloaded', async () => {
     await openApp(`/applications/${ACME_ID}`);
 

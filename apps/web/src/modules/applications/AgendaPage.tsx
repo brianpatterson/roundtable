@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { prepProgress, type AgendaRound } from '@roundtable/contract';
-import { Alert, Link, PageHeader, SectionHeader, Surface } from '../../design-system';
+import { Alert, Link, Page, SectionHeader, Surface } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import styles from './AgendaPage.module.css';
@@ -71,8 +71,7 @@ export function AgendaPage() {
   });
 
   return (
-    <section className={styles.page} aria-labelledby="agenda-heading">
-      <PageHeader headingId="agenda-heading" title={t('agendaPage.title')} />
+    <Page title={t('agendaPage.title')}>
       {agenda.isPending && <p>{t('common.loading')}</p>}
       {agenda.isError && <Alert tone="error">{errorText(agenda.error)}</Alert>}
       {agenda.data?.length === 0 && (
@@ -125,6 +124,6 @@ export function AgendaPage() {
             </Surface>
           );
         })}
-    </section>
+    </Page>
   );
 }

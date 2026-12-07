@@ -1,10 +1,3 @@
-/* The Personas page and a Persona's own page. */
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-}
-
 /* A Persona's Skills heading and its Skill library button share one row, the button wrapping
    under it on a phone. */
 .skillsHeader {

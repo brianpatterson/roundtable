@@ -1,20 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { isApplicationId, type Application } from '@roundtable/contract';
-import {
-  Alert,
-  Link,
-  PageHeader,
-  Select,
-  useSnackbar,
-  type SelectOption,
-} from '../../design-system';
+import { Alert, Link, Page, Select, useSnackbar, type SelectOption } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { usePersonas } from '../personas';
 import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
+import { BackToApplications } from './backLinks';
 import { appliedLabel, statusLabel } from './format';
 import { personaChoice, personaIdOf, personaOptions } from './persona';
 import {
@@ -35,51 +28,37 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const wellFormed = isApplicationId(applicationId);
 
   const application = useApplication(applicationId, wellFormed);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const headingId = useId();
-  const focusedFor = useRef<string>(undefined);
-  const loaded = application.data !== undefined && application.data !== null;
 
-  // Once the Application has loaded, its heading takes focus, once per id: a user who arrives from
-  // the New application dialog (whose opener is gone, or on the page left behind) lands here, and
-  // a refetch (a status change) leaves focus where the user put it.
-  useEffect(() => {
-    if (!loaded || focusedFor.current === applicationId) return;
-
-    focusedFor.current = applicationId;
-    heading.current?.focus();
-  }, [loaded, applicationId]);
-
-  const backLink = <Link to="/applications">{t('common.backToApplications')}</Link>;
-
+  // Every state is a `Page` in the same place, so the one Page remembers which Application it
+  // focused: coming back from "not found" to the same id leaves focus where the user put it.
   if (!wellFormed || application.data === null) {
     return (
-      <section className={styles.page} aria-labelledby={headingId}>
-        <PageHeader headingId={headingId} title={t('applicationPage.notFound')} back={backLink} />
+      <Page title={t('applicationPage.notFound')} back={<BackToApplications />}>
         <p>{t('applicationPage.notFoundDescription')}</p>
-      </section>
+      </Page>
     );
   }
 
   // Until it has loaded, the company isn't known: the page is headed by what it is.
   if (application.isPending || application.isError) {
     return (
-      <section className={styles.page} aria-labelledby={headingId}>
-        <PageHeader headingId={headingId} title={t('applicationPage.kind')} back={backLink} />
+      <Page title={t('applicationPage.kind')} back={<BackToApplications />}>
         {application.isPending ? (
           <p>{t('common.loading')}</p>
         ) : (
           <Alert tone="error">{errorText(application.error)}</Alert>
         )}
-      </section>
+      </Page>
     );
   }
 
   const { company, jobTitle, jobUrl, status, appliedAt, personaId } = application.data;
 
+  // Once the Application has loaded, its heading takes focus, once per id: a user who arrives from
+  // the New application dialog (whose opener is gone, or on the page left behind) lands here, and
+  // a refetch (a status change) leaves focus where the user put it.
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <PageHeader headingId={headingId} title={company} back={backLink} headingRef={heading} />
+    <Page title={company} back={<BackToApplications />} focusKey={applicationId}>
       <dl className={styles.fields}>
         <dt>{t('common.jobTitle')}</dt>
         <dd>{jobTitle}</dd>
@@ -104,7 +83,7 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
       </dl>
       <ApplicationDocuments application={application.data} />
       <Rounds applicationId={applicationId} personaId={personaId} />
-    </section>
+    </Page>
   );
 }
 
