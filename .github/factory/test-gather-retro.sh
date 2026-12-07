@@ -79,6 +79,10 @@ cat >"$work/pr-21.json" <<'JSON'
   "files": {"nodes": []}, "comments": {"nodes": []}
 }}}}
 JSON
+# A long description, so the batch's pull requests together pass Linux's 128 KiB limit on one
+# argument: Spec #541's did, when they reached jq as one.
+jq '.data.repository.pullRequest.body += ("\n" + ("x" * 200000))' "$work/pr-21.json" >"$work/pr-21.long" &&
+  mv "$work/pr-21.long" "$work/pr-21.json"
 
 cat >"$work/artifacts.json" <<'JSON'
 {"artifacts": [
