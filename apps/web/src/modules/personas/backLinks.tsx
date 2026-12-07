@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { Version } from '@roundtable/contract';
+import type { Persona, Version } from '@roundtable/contract';
 import { Link } from '../../design-system';
 import { useDocumentNames } from './documents';
 
@@ -11,6 +11,22 @@ export function BackToPersonas() {
   return (
     <Link to="/personas" activeOptions={{ exact: true }}>
       {t('common.backToPersonas')}
+    </Link>
+  );
+}
+
+/** The way back to a Persona's page, from its Document. */
+export function BackToPersona({ persona }: { readonly persona: Pick<Persona, 'id' | 'name'> }) {
+  const { t } = useTranslation('personas');
+
+  return (
+    <Link
+      to="/personas/$personaId"
+      params={{ personaId: persona.id }}
+      // Exact, or the router would mark it current on the Document, under the Persona's path.
+      activeOptions={{ exact: true }}
+    >
+      {t('common.backTo', { name: persona.name })}
     </Link>
   );
 }
