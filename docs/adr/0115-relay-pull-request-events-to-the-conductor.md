@@ -45,8 +45,10 @@ events `conductor.yml` took, and `conductor.yml` wakes on its `workflow_run` ins
   on a conflicting pull request no longer wakes the Conductor, so the clock picks it up, the
   conflict resolver's Work items included.
 - The relay's job adds a check run, `relay`, to every pull request head. The Conductor leaves it
-  out of CI (`observe.ts`'s `RELAY_CHECK`, pinned to the job's name by the wiring test): counted,
-  a finished relay would read as "CI passed" on a head where CI never started.
+  out of CI (`observe.ts`'s `RELAY_CHECK`), and so do the batch merger and Mutation merge
+  (`merge-gates.sh`'s `relay_check`), both pinned to the job's name by the wiring test. Counted, a
+  finished relay would read as "CI passed" on a head where CI never started, and a cancelled one
+  would hold a merge forever, since nothing reruns it.
 - Review's `pull_request_target` trigger (the Owner's `review` label) is blocked the same way, and
   is left for its own change: Review still runs after CI passes on each new commit.
 - Revisit if GitHub drops `workflow_run` for runs of `pull_request` workflows, or limits it the

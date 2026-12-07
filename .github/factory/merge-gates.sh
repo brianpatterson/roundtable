@@ -3,7 +3,8 @@
 # request without the Owner, for mutation-merge.sh (ADR-0080) and batch-merge.sh (ADR-0082), so a
 # fix to one reaches both.
 #
-#   check_runs <sha>             every check run on the commit, as [{name, status, conclusion}]
+#   check_runs <sha>             every check run on the commit, as [{name, status, conclusion}],
+#                                but the relay's
 #   failed_checks <checks>       the names of those that didn't pass, comma-separated; empty for none
 #   reviewed_ready <pr> <sha>    whether the review says ✅ Ready for <sha>; returns 2 when the read fails
 #
@@ -14,9 +15,14 @@ ready_review=$'<!-- factory-review -->\n### Factory review: ✅ Ready for you'
 # What a check may conclude and still pass.
 passing='["success","skipped","neutral"]'
 
+# The relay's job (pull-request-event.yml, ADR-0115) runs on every pull request event to wake the
+# Conductor: it isn't CI, and nothing reruns it, so a cancelled one would hold a merge forever.
+# test-conductor-wiring.sh keeps this name the job's, as it does the Conductor's RELAY_CHECK.
+relay_check=relay
+
 check_runs() {
   "$GH" api --paginate "repos/${repo:?}/commits/$1/check-runs?per_page=100" \
-    --jq '.check_runs[] | {name, status, conclusion}' | jq -sc .
+    --jq '.check_runs[] | {name, status, conclusion}' | jq -sc --arg relay "$relay_check" 'map(select(.name != $relay))'
 }
 
 failed_checks() {

@@ -57,6 +57,9 @@ grep -q 'actions/checkout' "$workflows/pull-request-event.yml" && fail "the rela
 grep -q 'secrets\.' "$workflows/pull-request-event.yml" && fail "the relay reads a secret, which it must never hold"
 # The Conductor leaves the relay's check run out of CI (observe.ts's RELAY_CHECK), so the two names
 # must match: a renamed job would read as "CI passed" on a head where CI never started.
+expect "the relay's job is the check run the mergers leave out of CI" \
+  "$(grep -oE '^relay_check=[a-z-]+$' "$here/merge-gates.sh" | sed 's/^relay_check=//')" \
+  "$(sed -n '/^jobs:/{n;p;}' "$workflows/pull-request-event.yml" | sed -E 's/^  ([a-z-]+):$/\1/')"
 expect "the relay's job is the check run the Conductor leaves out of CI" \
   "$(grep -oE "^export const RELAY_CHECK = '[a-z-]+';" "$conductor/observe.ts" | sed -E "s/.*'(.*)'.*/\1/")" \
   "$(sed -n '/^jobs:/{n;p;}' "$workflows/pull-request-event.yml" | sed -E 's/^  ([a-z-]+):$/\1/')"
