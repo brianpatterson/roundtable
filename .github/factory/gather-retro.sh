@@ -16,11 +16,14 @@
 #   <dir>/previous-retros.md earlier retrospectives and the owner's answers to them
 #
 # Only the owner's comments and the workflows' (github-actions) are kept: anyone can comment on a
-# public issue, and the agent reads all of this. Holds no secrets and runs no agent. GH overrides
-# the gh binary (tests).
+# public issue, and the agent reads all of this. Holds no secrets and runs no agent. Its gh calls
+# are all reads, so each goes through retry-gh.sh, which tries again when GitHub fails (a 5xx).
+# GH overrides the gh binary (tests).
 set -euo pipefail
 
-GH=${GH:-gh}
+here=$(cd "$(dirname "$0")" && pwd)
+export GH_BIN=${GH:-gh}
+GH=$here/retry-gh.sh
 parent=${1:?usage: gather-retro.sh <parent> <dir>}
 dir=${2:?usage: gather-retro.sh <parent> <dir>}
 repo=${GITHUB_REPOSITORY:?}
@@ -91,7 +94,11 @@ jq -c '.subIssues.nodes[]' <<<"$batch" | while read -r ticket; do
 done
 
 prs=$(jq -r '[.subIssues.nodes[].prs[]] | unique | .[]' <<<"$batch")
-pr_data='[]'
+# Each pull request's data, one JSON document a line, for the summary. In a file, not a variable:
+# jq reads it with --slurpfile, since one argument over 128 KiB fails ("Argument list too long"),
+# as a nine-Ticket Batch's pull requests did (Spec #541).
+pr_data=$(mktemp)
+trap 'rm -f "$pr_data"' EXIT
 for pr in $prs; do
   # shellcheck disable=SC2016 # GraphQL variables, not shell
   data=$("$GH" api graphql -F owner="$owner" -F name="$name" -F number="$pr" -f query='
@@ -109,7 +116,7 @@ for pr in $prs; do
         }
       }
     }' --jq '.data.repository.pullRequest')
-  pr_data=$(jq -c --argjson pr "$data" '. + [$pr]' <<<"$pr_data")
+  jq -c . <<<"$data" >>"$pr_data"
   jq -r --arg me "$me" "$comments_md"'
     def who: [.authors.nodes[] | .user.login // .name] | join(", ");
     "# Pull request #\(.number): \(.title)\n\n" +
@@ -150,7 +157,7 @@ wanted=$( {
 
 # One row per ticket.
 trails=$(find "$dir/trails" -name '*.json' -exec jq -c --arg name '{}' '{name: ($name | split("/") | last), turns, cost_usd, outcome}' {} \; | jq -s .)
-jq -r --arg me "$me" --argjson prs "$pr_data" --argjson trails "$trails" '
+jq -r --arg me "$me" --slurpfile prs "$pr_data" --argjson trails "$trails" '
   "# Batch #\(.number): \(.title)\n\n" +
   "| Ticket | Closed | Pull requests | Commits: factory / owner | Labels it went through | Agent runs | Turns | Cost (USD) |\n" +
   "| --- | --- | --- | --- | --- | --- | --- | --- |\n" +

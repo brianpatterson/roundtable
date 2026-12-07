@@ -127,7 +127,9 @@ current state as a whole.
   ([ADR-0082](../adr/0082-batch-branches-through-the-conductor.md)), `batch-merge.sh`'s `pr` step
   starts it instead, by `workflow_dispatch`, when it opens the Batch pull request:
   `select-retro.sh` and `gather-retro.sh` find each Ticket's pull request from the batch merger's
-  marked comment, and the Spec stays open for the Batch pull request to close. The issue opens
+  marked comment, and the Spec stays open for the Batch pull request to close. Both only read
+  from GitHub, so their `gh` calls go through `.github/factory/retry-gh.sh`, which tries a call
+  again when GitHub fails (a 5xx or a dropped connection) rather than losing the run. The issue opens
   with whether the factory can build each finding, which `.github/factory/buildable.sh` reads
   from the files it names: none in `.github/`, `.claude/` or `CLAUDE.md`, the paths
   `protected-changes.sh` refuses ([ADR-0029](../adr/0029-software-factory-credential-hardening.md)).

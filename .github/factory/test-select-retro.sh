@@ -4,16 +4,17 @@
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
+# $GH_FIXTURES/flaky makes the batch's query fail once, as GitHub's 502 did (Spec #541).
 fake_gh <<'ROUTES'
   *"parent { number }"*) answer parent.json ;;
-  *subIssues*) answer batch.json ;;
+  *subIssues*) if [ -f "$GH_FIXTURES/flaky" ]; then rm "$GH_FIXTURES/flaky"; echo "gh: Server Error (HTTP 502)" >&2; exit 1; fi; answer batch.json ;;
   "issue list"*) answer retros.json ;;
 ROUTES
 
 run() { # run <args…>; sets status, out, selected (the parent to review), closing (the retro to close) and batched (its Batch branch)
   rm -f "$work/output"
   status=0
-  out=$(GH="$work/gh" GITHUB_REPOSITORY=owner/repo GITHUB_OUTPUT="$work/output" "$here/select-retro.sh" "$@" 2>&1) || status=$?
+  out=$(GH="$work/gh" RETRY_DELAY=0 GITHUB_REPOSITORY=owner/repo GITHUB_OUTPUT="$work/output" "$here/select-retro.sh" "$@" 2>&1) || status=$?
   selected=$(sed -n 's/^parent=//p' "$work/output" 2>/dev/null || true)
   closing=$(sed -n 's/^close=//p' "$work/output" 2>/dev/null || true)
   batched=$(sed -n 's/^batch=//p' "$work/output" 2>/dev/null || true)
@@ -62,6 +63,11 @@ parent '{"number":10}'
 batch OPEN 11:CLOSED:claude/issue-11-a 12:CLOSED:claude/issue-12-b
 run --issue 12
 expect "selects the parent once every ticket is closed" 10 "$selected"
+
+touch "$work/flaky"
+run --issue 12
+expect "still selects it when GitHub fails the batch's query once" 10 "$selected"
+expect_in "by trying it again" "$out" "failed (try 1 of 3); trying again"
 
 batch OPEN 11:CLOSED:claude/issue-11-a 12:OPEN:-
 run --issue 11
