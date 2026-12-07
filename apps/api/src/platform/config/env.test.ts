@@ -100,6 +100,24 @@ describe('loadEnv', () => {
     );
   });
 
+  it('rejects an App id with anything around its digits', () => {
+    for (const id of ['123abc', 'abc123']) {
+      for (const name of ['GITHUB_ISSUES_APP_ID', 'GITHUB_ISSUES_INSTALLATION_ID']) {
+        expect(() =>
+          loadEnv({ ...baseEnv, ...githubApp, [name]: id, GITHUB_ISSUES_REPOSITORY: 'owner/repo' }),
+        ).toThrow(new RegExp(`must be a number[\\s\\S]*${name}`));
+      }
+    }
+  });
+
+  it('rejects a repository with anything around owner/name', () => {
+    for (const repository of ['owner/repo/issues', 'https://github.com/owner/repo']) {
+      expect(() => loadEnv({ ...baseEnv, GITHUB_ISSUES_REPOSITORY: repository })).toThrow(
+        /must be owner\/name/,
+      );
+    }
+  });
+
   it('names the invalid variable', () => {
     expect(() => loadEnv({ ...baseEnv, BETTER_AUTH_SECRET: 'short' })).toThrow(
       /BETTER_AUTH_SECRET/,
