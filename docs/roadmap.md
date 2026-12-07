@@ -689,7 +689,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - `@fontsource-variable/alegreya` for text, its italic file included, so emphasis in a
             Document isn't a faux italic;
           - `@fontsource-variable/cinzel` for the display role (headline small 600 1.75rem);
-          - `@fontsource/alegreya-sc` for the label role, 600 0.6875rem with tracking.
+          - `@fontsource/alegreya-sc` for the label role, 500 0.6875rem with tracking: the looks' 600 is a weight Alegreya SC doesn't have, and 700 reads heavy at that size (owner, 2026-12-07).
 
           The owner adds the three packages, with their rows in `docs/dependencies.md`, since
           the factory adds none (ADR-0050).
