@@ -22,10 +22,13 @@
 # batch: it never gets a retrospective of its own. Through --issue, once the last of its findings
 # closes, it writes `close=<P>` instead, and the workflow closes it.
 #
-# Holds no secrets and runs no agent. GH overrides the gh binary (tests).
+# Holds no secrets and runs no agent. Its gh calls are all reads, so each goes through
+# retry-gh.sh, which tries again when GitHub fails (a 5xx). GH overrides the gh binary (tests).
 set -euo pipefail
 
-GH=${GH:-gh}
+here=$(cd "$(dirname "$0")" && pwd)
+export GH_BIN=${GH:-gh}
+GH=$here/retry-gh.sh
 repo=${GITHUB_REPOSITORY:?}
 owner=${repo%/*}
 name=${repo#*/}
