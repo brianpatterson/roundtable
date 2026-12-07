@@ -65,8 +65,9 @@ workflows are what's true.
   Owner: what configures a gate, the supply chain, authentication, what runs in production, and
   the Conductor itself. Listed in `.github/factory/owner-paths`.
 - **Parked** (ADR-0115): a Mutation ticket waiting on the Owner: handed over, waiting for
-  answers, or its pull request reviewed and the Owner's to merge. One Parked holds no slot, so the
-  next Mutation ticket builds; two hold the Mutation lane until the Owner settles one.
+  answers, or its pull request reviewed and left to them by `mutation-merge.sh`. One Parked holds
+  no slot, so the next Mutation ticket builds; two hold the Mutation lane until the Owner settles
+  one.
 - **Retro**: the review of how the factory built a Batch, from the trail its agents left, filed
   as one issue of fixes to the factory's environment.
 - **Review**: the reviewer's verdict on a pull request's head commit: **ready** (no blocking

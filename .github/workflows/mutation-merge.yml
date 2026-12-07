@@ -41,7 +41,9 @@ jobs:
       pull-requests: write
       issues: read # the Ticket (dispatch.sh --state)
       checks: read # the check runs on the head
-      statuses: read # the head's combined status (the factory status, ADR-0063)
+      # The head's combined status (the factory status, ADR-0063), and the `mutation-merge` status
+      # that marks one left to the Owner (ADR-0115).
+      statuses: write
       actions: read # dispatch.sh --state reads the latest deploy
       id-token: write # exchanged for the Claude App token that merges (claude-app-token.sh)
     steps:

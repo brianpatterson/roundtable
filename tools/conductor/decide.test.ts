@@ -500,7 +500,18 @@ describe('two lanes (ADR-0080)', () => {
       pullRequest: known(pullRequest(patch)),
     });
 
-  const reviewed = mutationOnPr(41);
+  /** Reviewed, and left to the Owner by `mutation-merge.sh`, which marks its head. */
+  const reviewed = mutationOnPr(41, {
+    statuses: known([
+      {
+        context: 'mutation-merge',
+        state: 'success',
+        description: "Yours to merge: the factory won't merge it itself",
+        at: ago(5),
+      },
+    ]),
+  });
+
   const handedOver = mutationOnPr(42, { labels: ['factory', 'needs-human'] });
 
   const answering = item({
@@ -514,6 +525,13 @@ describe('two lanes (ADR-0080)', () => {
 
       assert.equal(next && outcome(next), 'building: start build', `beside #${parked.number}`);
     }
+  });
+
+  test("a reviewed one mutation-merge hasn't left to the Owner is about to merge, so it still holds the lane", () => {
+    const waits = all([mutationOnPr(41), queuedMutation]).at(-1);
+
+    assert.equal(waits && outcome(waits), 'waiting: nothing');
+    assert.match(waits?.reason ?? '', /#41 is in flight until it is merged/);
   });
 
   test('two Parked hold the lane, whichever way each waits, and name both (ADR-0115)', () => {

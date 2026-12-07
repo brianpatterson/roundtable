@@ -84,6 +84,9 @@ edit files-2.json '. + [{filename:"apps/api/test/helpers.ts",status:"modified",p
 output=$(run 2)
 expect_in "a test helper is the Owner's" "$output" '#2: the Owner'"'"'s (it changes more than a module'"'"'s test files: `apps/api/test/helpers.ts` (modified))'
 expect_in "and they're told once" "$(calls)" "issue comment 2 -R o/r --body <!-- mutation-merge -->"
+# And its head is marked, so the Conductor and dispatch.sh count it as Parked (ADR-0115).
+expect_in "and its head is marked as theirs" "$(calls)" "api -X POST repos/o/r/statuses/s2 -f state=success -f context=mutation-merge"
+edit statuses-s2.json '. + [{context:"mutation-merge",state:"success",creator:{login:"github-actions[bot]"}}]'
 edit comments-2.json '. + [{user:{login:"github-actions[bot]"},body:"<!-- mutation-merge -->\nThe factory won'"'"'t merge this.\n<sub>Head s2.</sub>"}]'
 run 2 >/dev/null
 expect "not twice for the same head" "" "$(calls)"

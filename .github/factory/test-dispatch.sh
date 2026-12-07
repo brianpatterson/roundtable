@@ -160,11 +160,15 @@ issue 64 OPEN '["ready"]' "[$(labeled $t ready o)]" '[{"number":65,"state":"CLOS
 for n in 60 62 64; do
   jq '.data.repository.issue.parent = {number: 70}' "$work/issue-$n.json" >"$work/parent.json" && mv "$work/parent.json" "$work/issue-$n.json"
 done
-# #54: a mutation ticket being built whose pull request's `factory` status says it's the owner's
-# turn; #55: one handed over (`needs-human`, no longer `building`). Both are parked (ADR-0115).
+# #54: a mutation ticket being built whose pull request mutation-merge.sh left to the owner (its head
+# carries the `mutation-merge` status); #56: one whose pull request is labeled `needs-human`; #55:
+# one handed over (`needs-human`, no longer `building`). All are parked (ADR-0115).
 jq '.data.repository.issue.number = 54 | .data.repository.issue.closedByPullRequestsReferences.nodes =
   [{number: 96, commits: {nodes: [{commit: {status: {context: {state: "SUCCESS"}}}}]}}]' \
   "$work/issue-51.json" >"$work/issue-54.json"
+jq '.data.repository.issue.number = 56 | .data.repository.issue.closedByPullRequestsReferences.nodes =
+  [{number: 95, labels: {nodes: [{name: "factory"}, {name: "needs-human"}]}, commits: {nodes: [{commit: {status: null}}]}}]' \
+  "$work/issue-51.json" >"$work/issue-56.json"
 issue 55 OPEN '["mutation","ready","needs-human"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions)]" '[]' '[]' github-actions
 echo '[]' >"$work/mutation.json"
 echo '[{"headSha":"dep"}]' >"$work/deploy.json"
@@ -386,6 +390,8 @@ grep -q ok=true "$work/out" || fail "verify didn't write ok=true for #51"
 # a second, handed over, holds it again.
 expect_in "the owner's turn on its pull request reads as owners_turn" "$(run --state 54 | jq -c .owners_turn)" true
 expect_in "a pull request the factory is still on doesn't" "$(run --state 51 | jq -c .owners_turn)" false
+expect_in "nor one with neither label nor status" "$(run --state 53 | jq -c .owners_turn)" false
+expect_in "a pull request handed over is the owner's turn too" "$(run --state 56 | jq -c .owners_turn)" true
 echo '[{"number":54}]' >"$work/building.json"
 echo '[{"number":47}]' >"$work/ready.json"
 output=$(DRY_RUN=true run)
@@ -407,6 +413,13 @@ expect_in "verify passes a mutation ticket built beside a parked one" "$output" 
 echo '[{"number":55,"labels":[{"name":"mutation"},{"name":"needs-human"}]}]' >"$work/mutation.json"
 output=$(GITHUB_OUTPUT=$work/out DRY_RUN=true run --verify 51)
 expect_in "and refuses it beside two" "$output" "#51: refused"
+# A handed-over mutation ticket that can't be read counts as parked: it holds the nightly lane at
+# most, never the owner's.
+echo '[]' >"$work/building.json"
+echo '[{"number":20}]' >"$work/ready.json"
+output=$(FAIL_READ=55 DRY_RUN=true run) || true
+expect_in "an unreadable handed-over mutation ticket counts as parked" "$output" "Couldn't read #55; it counts as parked."
+expect_in "and leaves the owner's lane free" "$output" "#20: start"
 echo '[]' >"$work/mutation.json"
 
 finish "All dispatcher decisions pass."

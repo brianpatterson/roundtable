@@ -113,19 +113,16 @@ const IN_FLIGHT: readonly StateName[] = [
   'merged',
 ];
 
-/**
- * The states in which a Mutation ticket is Parked (ADR-0115): it waits on the Owner, handed over,
- * waiting for answers, or reviewed and left to them to merge. One Parked frees its lane's slot; two
- * hold it.
- */
-const PARKED: readonly StateName[] = ['reviewed', 'needs-human', 'needs-info'];
+/** The states in which a Mutation ticket is Parked whatever its pull request shows (ADR-0115). */
+const WAITING_ON_OWNER: readonly StateName[] = ['needs-human', 'needs-info'];
+
+/** The status `mutation-merge.sh` sets on a head it leaves to the Owner (ADR-0115). */
+const LEFT_TO_OWNER = 'mutation-merge';
 
 /** How many Parked Mutation tickets hold the nightly lane: two suggest the factory, not a Ticket. */
 const PARKED_LIMIT = 2;
 
-const IN_FLIGHT_NIGHTLY = IN_FLIGHT.filter(
-  (state) => state !== 'merged' && !PARKED.includes(state),
-);
+const IN_FLIGHT_NIGHTLY = IN_FLIGHT.filter((state) => state !== 'merged');
 
 const NOTHING: Action = { type: 'nothing' };
 
@@ -1384,6 +1381,27 @@ function refusal(state: WorkItemState, executor: RunKind): string | null {
 const nightly = (state: WorkItemState): boolean =>
   state.ticket.known && state.ticket.value?.ready?.nightly === true;
 
+/**
+ * Whether an open Mutation ticket is Parked (ADR-0115): it waits on the Owner, handed over, waiting
+ * for answers, or reviewed and left to them by `mutation-merge.sh`. A reviewed one it is about to
+ * merge, or to update with `main` first, is still in flight. One Parked frees its lane's slot; two
+ * hold it.
+ */
+function parked(state: WorkItemState, decision: Decision): boolean {
+  if (!nightly(state) || !state.ticket.known || state.ticket.value?.open !== true) return false;
+
+  if (WAITING_ON_OWNER.includes(decision.state)) return true;
+
+  const pr = state.pullRequest.known ? state.pullRequest.value : null;
+
+  return (
+    decision.state === 'reviewed' &&
+    pr !== null &&
+    pr.statuses.known &&
+    pr.statuses.value.some((status) => status.context === LEFT_TO_OWNER)
+  );
+}
+
 /** The decision, with a start a stop or unreadable runs refuse turned into a wait. */
 function guarded(state: WorkItemState, decided: Decision): Decision {
   if (decided.action.type !== 'start') return decided;
@@ -1417,20 +1435,15 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       nightly(item.state) === isNightly &&
       item.state.ticket.known &&
       item.state.ticket.value !== null &&
-      (isNightly ? IN_FLIGHT_NIGHTLY : IN_FLIGHT).includes(item.decision.state)
+      (isNightly ? IN_FLIGHT_NIGHTLY : IN_FLIGHT).includes(item.decision.state) &&
+      !parked(item.state, item.decision)
         ? [item.state.number]
         : [],
     );
 
-    const parked = isNightly
+    const waiting = isNightly
       ? pending.flatMap((item) =>
-          item.wantsSlot === null &&
-          nightly(item.state) &&
-          item.state.ticket.known &&
-          item.state.ticket.value?.open === true &&
-          PARKED.includes(item.decision.state)
-            ? [item.state.number]
-            : [],
+          item.wantsSlot === null && parked(item.state, item.decision) ? [item.state.number] : [],
         )
       : [];
 
@@ -1448,11 +1461,11 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       );
 
     const started =
-      inFlight.length === 0 && unreadable.length === 0 && parked.length < PARKED_LIMIT
+      inFlight.length === 0 && unreadable.length === 0 && waiting.length < PARKED_LIMIT
         ? queue[0]?.state.number
         : undefined;
 
-    return { inFlight, parked, started };
+    return { inFlight, parked: waiting, started };
   };
 
   const owners = lane(false);

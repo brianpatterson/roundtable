@@ -4,8 +4,8 @@
 # deployed, and the factory builds one ticket at a time in each of two lanes (ADR-0080): the owner's,
 # where a ticket labeled `building` is in flight until what closed it is deployed, and the nightly
 # mutation run's, where one is in flight only until it's merged, or until it's parked: waiting on
-# the owner (handed over, waiting for answers, or its pull request's `factory` status says it's
-# their turn). One parked ticket frees the nightly lane; two hold it (ADR-0115). Only a `ready` label the owner
+# the owner (handed over, waiting for answers, or its pull request left to them by
+# mutation-merge.sh). One parked ticket frees the nightly lane; two hold it (ADR-0115). Only a `ready` label the owner
 # added counts, and a ticket whose description someone else edited after that label goes back to
 # the owner. The one exception is a `mutation` ticket the nightly mutation run opened and labeled
 # itself: it asks only for tests (ADR-0051).
@@ -48,8 +48,9 @@ GH=${GH:-gh}
 # or a ticket nobody labeled) would be waited on forever, so the wait names it, and names a held one
 # with what it waits on. Only direct blockers are checked: an active blocker that is itself blocked by
 # an idle issue gets its own warning, on its own ticket, once it's labeled `ready`.
-# `owners_turn` is true when the `factory` status on the head of an open pull request that closes it
-# is success: the factory is done and it's the owner's turn (ADR-0063). `parked` lists the other
+# `owners_turn` is true when an open pull request that closes it waits on the owner: labeled
+# `needs-human`, or its head carries the `mutation-merge` status, which mutation-merge.sh sets on a
+# head it leaves to the owner rather than merging (ADR-0115). `parked` lists the other
 # nightly tickets that wait on the owner; two hold the nightly lane (ADR-0115).
 # Prints {action: ignore | ok | release | unlabel | human | stuck | wait | queue | start, reason}.
 # shellcheck disable=SC2016 # backticks are Markdown
@@ -127,7 +128,11 @@ query='query($owner: String!, $name: String!, $number: Int!) {
         }
       }
       closedByPullRequestsReferences(first: 5, includeClosedPrs: false) {
-        nodes { number commits(last: 1) { nodes { commit { status { context(name: "factory") { state } } } } } }
+        nodes {
+          number
+          labels(first: 50) { nodes { name } }
+          commits(last: 1) { nodes { commit { status { context(name: "mutation-merge") { state } } } } }
+        }
       }
       parent { number }
       blockedBy(first: 50) {
@@ -188,7 +193,8 @@ gather() {
        building: (if ($labels | index("building")) != null
                   then {age: (if $building != null then age($building.createdAt) else 0 end), has_pr: ($i.closedByPullRequestsReferences.nodes | length > 0)} else null end),
        owners_turn: any(($i.closedByPullRequestsReferences.nodes // [])[];
-         (.commits.nodes[0].commit.status.context.state // "") == "SUCCESS"),
+         .commits.nodes[0].commit.status.context != null
+         or any((.labels.nodes // [])[]; .name == "needs-human")),
        spec: ($i.parent.number // null),
        blockers: [$i.blockedBy.nodes[] | {number, open: (.state == "OPEN"), sha: (.timelineItems | sha),
          # The batch merger closed it, merged into its Batch branch (ADR-0082): its comment names the
@@ -346,9 +352,11 @@ done < <("$GH" issue list -R "$repo" --label building --state all --limit 100 --
 while read -r number; do
   [ -n "$number" ] || continue
   jq -e --argjson n "$number" 'index($n) == null' <<<"$parked" >/dev/null || continue
+  # The list already shows it open, `mutation` and held, so one that can't be read counts as parked:
+  # it can hold only the nightly lane, never the owner's.
   if ! state=$(gather "$number"); then
-    echo "::warning::Couldn't read #$number; it counts as in flight."
-    in_flight=$(jq -c --argjson n "$number" '. + [{number: $n, nightly: null}]' <<<"$in_flight")
+    echo "::warning::Couldn't read #$number; it counts as parked."
+    parked=$(jq -c --argjson n "$number" '. + [$n]' <<<"$parked")
     failed=1
     continue
   fi

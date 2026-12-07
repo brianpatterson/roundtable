@@ -42,11 +42,16 @@ through only piles up more pull requests for the Owner.
 Option 4.
 
 - **Parked.** A Mutation ticket (in the nightly lane, open) is Parked while it waits on the
-  Owner: handed over (`needs-human`), waiting for answers (`needs-info`), or its pull request
-  reviewed and the Owner's turn. In the Conductor that's the state `reviewed`, `needs-human` or
-  `needs-info`. In `dispatch.sh` it's `held`, or the `factory` status on the head of an open pull
-  request that closes it is success: the factory is done and it's the Owner's turn
-  ([ADR-0063](0063-factory-status-check.md)).
+  Owner: handed over (`needs-human`, on the Ticket or its pull request), waiting for answers
+  (`needs-info`), or its pull request reviewed and left to the Owner by `mutation-merge.sh`. A
+  reviewed pull request `mutation-merge.sh` is about to merge, or to update with `main` first, is
+  not Parked: it is still in flight.
+- **The mark.** When `mutation-merge.sh` leaves a pull request to the Owner, it sets a
+  `mutation-merge` status (success, "Yours to merge") on the head, once, beside the comment it
+  already posts. A new head has none, so a push puts the pull request back in flight. The
+  Conductor reads it with the head's other statuses: `reviewed` with that status is Parked, as
+  are `needs-human` and `needs-info`. `dispatch.sh` reads it, and the pull request's
+  `needs-human` label, in `gather` (`owners_turn`).
 - **One Parked frees the lane.** A Parked Mutation ticket holds no slot, so the next Mutation
   ticket builds beside it.
 - **Two Parked hold it.** While two or more are Parked, no Mutation ticket starts, and the ones
@@ -60,8 +65,15 @@ Option 4.
   every one stops the lane at its second pull request.
 - Handed-over Mutation tickets now count: two of them hold the lane, where before none did. A
   forgotten one means the next to wait on the Owner holds the lane.
-- A pull request `mutation-merge.sh` is about to merge is `reviewed` for one Conductor pass, so
-  the next Mutation ticket can start a pass early. Its build and the merge touch different
-  files, and the merge doesn't wait on the build.
+- A reviewed pull request is Parked only once `mutation-merge.sh` has marked it. One it merges
+  itself, or updates with `main` and sends back through CI and Review, still holds the lane, so
+  the next Mutation ticket branches after it merges and needs no update cycle of its own.
+- With `MUTATION_MERGE` off, `mutation-merge.sh` writes nothing, so no reviewed pull request is
+  Parked and each holds the lane until the Owner merges it, as before.
+- A pull request whose Review waits on a queued Verifier (#594's case) is still `reviewing`, so
+  it still holds the lane until the Review goes stale and the Ticket is handed over (90 minutes,
+  `stale.review`). This decision frees the lane after that, not before.
+- An open `mutation` ticket labeled `needs-human` or `needs-info` that `dispatch.sh` can't read
+  counts as Parked, so a failed read holds the nightly lane at most, never the Owner's.
 - Revisit if two Parked tickets turn out to be common for reasons that aren't systemic. Then the
   limit could rise, or the rule could switch to Option 3.
