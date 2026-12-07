@@ -1,4 +1,5 @@
-/* The header (when no Frame's slot has taken it), then the page's content, one below the other. */
+/* The header (when no Frame's slot has taken it), then the page's content, one below the other.
+   A header in a slot keeps the same space below it (PageHeader.module.css's `.slot .header`). */
 .page {
   display: flex;
   flex-direction: column;

@@ -140,6 +140,29 @@ test('on a phone, the drawer takes focus when it opens and gives it back on Esca
   await expect(opener).toBeFocused();
 });
 
+test("a page's header keeps its space above the content when the Frame's slot holds it", async ({
+  page,
+}) => {
+  await page.goto('/no-such-page');
+
+  const heading = page.getByRole('heading', { name: 'Page not found', level: 2 });
+
+  await expect(heading).toBeVisible();
+
+  // The header ends with the heading here (no subtitle, no actions), and the page's region
+  // starts after it, below the slot.
+  const headingBox = await heading.boundingBox();
+  const regionBox = await page.getByRole('region', { name: 'Page not found' }).boundingBox();
+
+  expect(headingBox).not.toBeNull();
+  expect(regionBox).not.toBeNull();
+  // --ds-space-4, the same as Page's gap when the header stays in place.
+  expect((regionBox?.y ?? 0) - ((headingBox?.y ?? 0) + (headingBox?.height ?? 0))).toBeCloseTo(
+    16,
+    0,
+  );
+});
+
 test('an unknown address shows the not-found page in the frame', async ({ page }, testInfo) => {
   await page.goto('/no-such-page');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
