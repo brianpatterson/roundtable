@@ -156,6 +156,13 @@ in the run's report.
 - **Files:** change and delete them with your Edit and Write tools, or `git rm` and `git mv`, never
   `sed -i`, `rm`, `echo >` or a script: those are refused. That includes `python3` or `node`
   scripts (or heredocs) that rewrite a file: use Edit, once per change.
+- **Is the failure yours?** `git stash` is refused. To see whether a test fails without your
+  change, commit your work, then `git switch --detach origin/<base>` (the branch your pull request
+  goes into), run the test, and `git switch <your branch>` to come back.
+- **Contrast ratios:** compute them with the design system's contrast helpers, not a `python3` or
+  `node` one-liner, which is refused: add the colors as a case to
+  `apps/web/src/design-system/tokens/contrast.test.ts` (`contrastRatio`, `composite`) and run
+  `pnpm --filter @roundtable/web test contrast`.
 - **Shell scripts:** a script you add under `scripts/` or `deploy/` needs its executable bit in
   git: `git add` it, then `git update-index --chmod=+x <file>`. Don't `chmod` it on disk, which
   fails in your sandbox. ShellCheck it with `shellcheck <files>`, and run its test through bash
