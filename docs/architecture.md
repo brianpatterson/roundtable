@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-07_
 
 ## 1. What the system does
 
@@ -294,7 +294,7 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader, PageHeader with its PageHeaderSlot and PageHeaderSlotProvider so far) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
+the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader, Page with its BackLink, PageHeaderSlot and PageHeaderSlotProvider so far) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
 (jsdiff): two texts of a Document as written, line by line (`diffLines`) with each changed line's
 words marked (`diffWordsWithSpace`) in a `<del>` or an `<ins>` and announced as "Removed" or
 "Added", side by side and one column on a phone, all set as text. `MarkdownDocument` is the one Document
@@ -319,7 +319,13 @@ Containers are the design system's too, so a Theme restyles them in one place: `
 `surface`, `surface-container` or `surface-container-low`) or the group level, only from the
 Surface tokens (`--ds-surface-{page,group}-{fill,opacity,blur,edge,radius,shadow,padding}`), and
 takes no `className` or `style`; `SectionHeader` is a section's heading, a bare `h2`–`h4` unless
-it has a `meta` beside it. `PageHeader` is a page's header (its back link, its `h2` in the
+it has a `meta` beside it. Every page, and each of its loading, failed and not-found states, is a
+`Page` ([ADR-0114](adr/0114-pages-render-the-design-systems-page.md)): a `section` named by its
+title, the `h2`, then its content in a column. Given a `focusKey` (an Application's or a
+Persona's id), its heading takes focus each time the key changes, and only then. Its `back` is a
+`BackLink`, a `Link` matched only on its own address, so a way back is never marked as the
+current page; personas and applications name theirs in `backLinks.tsx`. `Page` renders the
+`PageHeader`, which isn't exported: a page's header (its back link, its `h2` in the
 display role, a subtitle and its actions, beside the title from 840px and under it below): the
 page says what its title is, and a Frame says where it goes by rendering a `PageHeaderSlot`. The
 header is one detached element, portaled into and placed in a layout effect (so it is in the
