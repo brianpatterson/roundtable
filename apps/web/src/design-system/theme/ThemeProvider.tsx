@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { DEFAULT_THEME, isAvailableTheme, toTheme, type Theme } from './themes';
+import '../tokens/fonts.css';
 import '../tokens/tokens.css';
 import '../tokens/base.css';
 

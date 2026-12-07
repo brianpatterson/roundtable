@@ -7,8 +7,17 @@ import react from '@vitejs/plugin-react';
 // change the process's time zone, and `test.env` is applied too late for it.
 if (process.env.VITEST) process.env.TZ = 'America/Los_Angeles';
 
+// A font file is never inlined as a `data:` URL, however small: the CSP has no `font-src`, so
+// `default-src 'self'` refuses it, and only in production, since the browser tests run without
+// the CSP. Anything else keeps Vite's default limit (`undefined`).
+const FONT = /\.(?:woff2?|ttf|otf)$/i;
+
+export const neverInlineFonts = (file: string): false | undefined =>
+  FONT.test(file) ? false : undefined;
+
 export default defineConfig({
   plugins: [react()],
+  build: { assetsInlineLimit: neverInlineFonts },
   server: {
     port: 5173,
     // `vite preview` uses the same proxy. The browser tests point it at their own API (ADR-0065).
