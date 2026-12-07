@@ -872,3 +872,53 @@ describe('expected errors stay out of Sentry', () => {
     expect(new contract.ReportRateLimited()[ErrorReporter.ignore]).toBe(true);
   });
 });
+
+describe('a NUL character in a request body', () => {
+  // Postgres can't store it in text or jsonb, so it must be a 400 before any handler runs.
+  it('is refused by every endpoint that takes a body', () => {
+    const checked: string[] = [];
+    const missing: string[] = [];
+
+    HttpApi.reflect(contract.RoundtableApi, {
+      onGroup: () => {},
+      onEndpoint: ({ endpoint }) => {
+        for (const payload of endpoint.payload.values()) {
+          for (const schema of 'schemas' in payload ? payload.schemas : []) {
+            const refuses = schema.ast.checks?.includes(contract.isFreeOfNul) ?? false;
+
+            (refuses ? checked : missing).push(endpoint.identifier);
+          }
+        }
+      },
+    });
+
+    expect(missing).toEqual([]);
+    expect(checked).toEqual(expect.arrayContaining(['createReport', 'create', 'put', 'setTheme']));
+  });
+
+  it.each([
+    ['a value', { company: 'a\u0000b', jobTitle: 'B' }, ['company']],
+    ['an array', { tags: ['x', 'a\u0000'] }, ['tags', 1]],
+    ['a key', { company: 'A', ['x\u0000']: 1 }, ['x\u0000']],
+    ['a nested value', { d: { errors: [{ message: '\u0000' }] } }, ['d', 'errors', 0, 'message']],
+  ])('in %s is found, with its path', (_where, input, path) => {
+    expect(contract.nulPath(input)).toEqual(path);
+  });
+
+  it.each([
+    ['plain values', { company: 'A', tags: ['x'], n: 1, none: null, yes: true }],
+    ['a backslash and u0000', { company: 'a\\u0000b' }],
+  ])('is not found in %s', (_what, input) => {
+    expect(contract.nulPath(input)).toBeUndefined();
+  });
+
+  it('fails decoding at the field it is in', () => {
+    const decoded = Schema.decodeUnknownExit(
+      contract.CreateApplication.check(contract.isFreeOfNul),
+    )({ company: 'a\u0000b', jobTitle: 'B' });
+
+    expect(Exit.isFailure(decoded)).toBe(true);
+    expect(String(decoded)).toContain('must not contain NUL characters');
+    expect(String(decoded)).toContain('["company"]');
+  });
+});

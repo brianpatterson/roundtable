@@ -2,6 +2,7 @@
 // routes under /api/auth/* are mounted by the API outside this contract.
 import { Context, ErrorReporter, Option, Schema } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from 'effect/http-api';
+import { isFreeOfNul } from './requests.js';
 
 /** The shortest password Better Auth accepts; the web app's forms say and check the same. */
 export const PASSWORD_MIN_LENGTH = 10;
@@ -76,6 +77,11 @@ export type ThemeChoice = typeof ThemeChoice.Type;
  * never through Better Auth's update-user, which refuses it (ADR-0103).
  */
 export class MeApi extends HttpApiGroup.make('me')
-  .add(HttpApiEndpoint.put('setTheme', '/theme', { payload: ThemeChoice, success: ThemeChoice }))
+  .add(
+    HttpApiEndpoint.put('setTheme', '/theme', {
+      payload: ThemeChoice.check(isFreeOfNul),
+      success: ThemeChoice,
+    }),
+  )
   .middleware(Authorization)
   .prefix('/api/me') {}

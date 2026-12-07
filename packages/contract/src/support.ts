@@ -3,6 +3,7 @@
 import { ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { OptionalSession, Unauthorized } from './identity.js';
+import { isFreeOfNul } from './requests.js';
 
 export const REPORT_DESCRIPTION_MAX = 2000;
 
@@ -135,7 +136,7 @@ export class ReportRateLimited extends Schema.TaggedError<
 export class SupportApi extends HttpApiGroup.make('support')
   .add(
     HttpApiEndpoint.post('createReport', '/', {
-      payload: CreateReport,
+      payload: CreateReport.check(isFreeOfNul),
       success: ReportReceipt.pipe(HttpApiSchema.status(201)),
       error: ReportRateLimited,
     }),

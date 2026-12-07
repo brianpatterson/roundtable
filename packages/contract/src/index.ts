@@ -15,6 +15,8 @@ export * from './identity.js';
 
 export * from './personas.js';
 
+export * from './requests.js';
+
 export * from './support.js';
 
 export * from './system.js';

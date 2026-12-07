@@ -121,6 +121,15 @@ describe('recordError', () => {
     expect(only?.message).toHaveLength(DIAGNOSTIC_MESSAGE_MAX);
     expect(only?.stack).toHaveLength(DIAGNOSTIC_STACK_MAX);
   });
+
+  it('drops NUL characters, which the contract refuses in a report', () => {
+    clearDiagnostics();
+    recordError({ message: 'a\u0000b', stack: 'at \u0000x' });
+
+    expect(collectDiagnostics().errors).toEqual([
+      { message: 'ab', stack: 'at x', secondsBefore: 0 },
+    ]);
+  });
 });
 
 describe('recordUncaughtErrors', () => {

@@ -16,6 +16,7 @@ import {
   SkillNotFound,
   VersionSummary,
 } from './personas.js';
+import { isFreeOfNul } from './requests.js';
 
 /**
  * The stages an application can be in, in display order (ADR-0045). `saved` is a posting not yet
@@ -785,7 +786,7 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     }),
     // A Persona that isn't the user's is a 404; an archived one can't be picked (409).
     HttpApiEndpoint.post('create', '/', {
-      payload: CreateApplication,
+      payload: CreateApplication.check(isFreeOfNul),
       success: Application.pipe(HttpApiSchema.status(201)),
       error: [PersonaNotFound, PersonaArchived],
     }),
@@ -794,7 +795,7 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     // if it was archived since. One with Forks keeps its Persona (ApplicationHasForks).
     HttpApiEndpoint.patch('update', '/:id', {
       params: IdParams,
-      payload: UpdateApplication,
+      payload: UpdateApplication.check(isFreeOfNul),
       success: Application,
       error: [ApplicationNotFound, PersonaNotFound, PersonaArchived, ApplicationHasForks],
     }),
@@ -828,7 +829,7 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     // A Fork marked sent is ForkSent, even on an Application that reads as saved.
     HttpApiEndpoint.put('putFork', '/:id/documents/:kind/fork', {
       params: ForkParams,
-      payload: PutDocument,
+      payload: PutDocument.check(isFreeOfNul),
       success: Fork,
       error: [ApplicationNotFound, ApplicationSent, ForkNotFound, ForkSent, DraftChanged],
     }),
@@ -849,28 +850,28 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     // pending Rounds before it whose Outcome the user hasn't set.
     HttpApiEndpoint.post('createRound', '/:id/rounds', {
       params: IdParams,
-      payload: CreateRound,
+      payload: CreateRound.check(isFreeOfNul),
       success: Round.pipe(HttpApiSchema.status(201)),
       error: ApplicationNotFound,
     }),
     // Sets, changes or clears a Round's schedule, as a whole.
     HttpApiEndpoint.put('scheduleRound', '/:id/rounds/:roundId/schedule', {
       params: RoundParams,
-      payload: RoundSchedule,
+      payload: RoundSchedule.check(isFreeOfNul),
       success: Round,
       error: RoundNotFound,
     }),
     // Sets, changes or clears a Round's Self-rating and its note, as a whole.
     HttpApiEndpoint.put('rateRound', '/:id/rounds/:roundId/rating', {
       params: RoundParams,
-      payload: RoundRating,
+      payload: RoundRating.check(isFreeOfNul),
       success: Round,
       error: RoundNotFound,
     }),
     // Sets a Round's Outcome, and records that the user set it.
     HttpApiEndpoint.put('setRoundOutcome', '/:id/rounds/:roundId/outcome', {
       params: RoundParams,
-      payload: RoundOutcome,
+      payload: RoundOutcome.check(isFreeOfNul),
       success: Round,
       error: RoundNotFound,
     }),
@@ -883,7 +884,7 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     // left as it is. Answers the Round with its Tags.
     HttpApiEndpoint.post('addTag', '/:id/rounds/:roundId/tags', {
       params: RoundParams,
-      payload: RoundTag,
+      payload: RoundTag.check(isFreeOfNul),
       success: Round,
       error: [RoundNotFound, TooManyTags],
     }),
@@ -901,21 +902,21 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     // Sets or clears a Round's Prep notes: blank clears them.
     HttpApiEndpoint.put('setPrepNotes', '/:id/rounds/:roundId/prep-notes', {
       params: RoundParams,
-      payload: RoundPrepNotes,
+      payload: RoundPrepNotes.check(isFreeOfNul),
       success: Round,
       error: RoundNotFound,
     }),
     // Adds a prep task, last and not done. A Skill that isn't the user's is a 404.
     HttpApiEndpoint.post('addPrepTask', '/:id/rounds/:roundId/prep-tasks', {
       params: RoundParams,
-      payload: CreatePrepTask,
+      payload: CreatePrepTask.check(isFreeOfNul),
       success: Round.pipe(HttpApiSchema.status(201)),
       error: [RoundNotFound, TooManyPrepTasks, SkillNotFound],
     }),
     // Renames a prep task, changes or clears its Skill, or marks it done or not done.
     HttpApiEndpoint.patch('updatePrepTask', '/:id/rounds/:roundId/prep-tasks/:taskId', {
       params: PrepTaskParams,
-      payload: UpdatePrepTask,
+      payload: UpdatePrepTask.check(isFreeOfNul),
       success: Round,
       error: [RoundNotFound, PrepTaskNotFound, SkillNotFound],
     }),

@@ -2,7 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/node';
 import { Effect, ErrorReporter, Layer, Redacted, Schema } from 'effect';
 import { AuthConfig } from '@roundtable/contract';
-import { BetterAuth, configuredProviders, createAuth, reportingFailures } from './better-auth.js';
+import {
+  BetterAuth,
+  configuredProviders,
+  createAuth,
+  refusingNul,
+  reportingFailures,
+} from './better-auth.js';
 import { createDb, PromiseDatabase } from '../../platform/database/promise.js';
 import { Sentry } from '../../platform/observability/error-tracking.js';
 import { createLogger, effectLoggerLayer } from '../../platform/observability/logging.js';
@@ -169,6 +175,51 @@ describe("Better Auth's handler, reporting failures", () => {
     expect(reported[0]).toBe(crash);
     expect(reported[1]?.message).toBe('Non-Error thrown in auth');
     expect(reported[1]?.cause).toBe('a string');
+  });
+});
+
+describe("Better Auth's handler, refusing NUL characters", () => {
+  let called = 0;
+
+  const ok = async () => {
+    called++;
+
+    return new Response(null, { status: 200 });
+  };
+
+  const post = (body: string) =>
+    refusingNul(ok)(new Request(`${env.BETTER_AUTH_URL}/api/auth/x`, { method: 'POST', body }));
+
+  beforeEach(() => {
+    called = 0;
+  });
+
+  it.each([
+    ['a value', '{"name":"a\\u0000b"}'],
+    ['a nested value', '{"a":[{"b":"\\u0000"}]}'],
+    ['a key', '{"a\\u0000":1}'],
+  ])('answers a 400 for one in %s, without calling Better Auth', async (_where, body) => {
+    const res = await post(body);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ code: 'INVALID_TEXT', message: expect.any(String) });
+    expect(called).toBe(0);
+  });
+
+  it.each([
+    ['JSON without one', '{"name":"a\\\\u0000b"}'],
+    ['a body that is not JSON', 'a=b'],
+    ['an empty body', ''],
+  ])('passes %s through', async (_what, body) => {
+    expect((await post(body)).status).toBe(200);
+    expect(called).toBe(1);
+  });
+
+  it('passes a request without a body through', async () => {
+    const res = await refusingNul(ok)(new Request(`${env.BETTER_AUTH_URL}/api/auth/x`));
+
+    expect(res.status).toBe(200);
+    expect(called).toBe(1);
   });
 });
 

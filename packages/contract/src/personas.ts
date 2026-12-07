@@ -5,6 +5,7 @@
 import { ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Authorization } from './identity.js';
+import { isFreeOfNul } from './requests.js';
 
 /**
  * The name of an entry in a Library (GLOSSARY.md), a Skill or a Persona: 1–`max` characters once
@@ -114,14 +115,14 @@ export class SkillsApi extends HttpApiGroup.make('skills')
     // Every Skill of the user's, archived ones included, by name ignoring case.
     HttpApiEndpoint.get('list', '/', { success: Schema.Array(Skill) }),
     HttpApiEndpoint.post('create', '/', {
-      payload: CreateSkill,
+      payload: CreateSkill.check(isFreeOfNul),
       success: Skill.pipe(HttpApiSchema.status(201)),
       error: [SkillNameTaken, TooManySkills],
     }),
     // Renames, archives or restores a Skill. There's no delete: other modules refer to Skills.
     HttpApiEndpoint.patch('update', '/:id', {
       params: { id: SkillId },
-      payload: UpdateSkill,
+      payload: UpdateSkill.check(isFreeOfNul),
       success: Skill,
       error: [SkillNotFound, SkillNameTaken],
     }),
@@ -238,21 +239,21 @@ export class PersonasApi extends HttpApiGroup.make('personas')
     // Every Persona of the user's, archived ones included, by name ignoring case.
     HttpApiEndpoint.get('list', '/', { success: Schema.Array(Persona) }),
     HttpApiEndpoint.post('create', '/', {
-      payload: CreatePersona,
+      payload: CreatePersona.check(isFreeOfNul),
       success: Persona.pipe(HttpApiSchema.status(201)),
       error: [PersonaNameTaken, TooManyPersonas],
     }),
     // Renames, archives or restores a Persona. There's no delete: Applications refer to Personas.
     HttpApiEndpoint.patch('update', '/:id', {
       params: { id: PersonaId },
-      payload: UpdatePersona,
+      payload: UpdatePersona.check(isFreeOfNul),
       success: Persona,
       error: [PersonaNotFound, PersonaNameTaken],
     }),
     // Adds one of the user's active Skills; one the Persona has already is a no-op.
     HttpApiEndpoint.post('addSkill', '/:id/skills', {
       params: { id: PersonaId },
-      payload: AddPersonaSkill,
+      payload: AddPersonaSkill.check(isFreeOfNul),
       success: Persona,
       error: [PersonaNotFound, SkillNotFound, SkillArchived, TooManyPersonaSkills],
     }),
@@ -457,7 +458,7 @@ export class DocumentsApi extends HttpApiGroup.make('documents')
     // Saves the draft as the next revision, if it's still at the one sent.
     HttpApiEndpoint.put('put', '/:id/documents/:kind', {
       params: { id: PersonaId, kind: DocumentKind },
-      payload: PutDocument,
+      payload: PutDocument.check(isFreeOfNul),
       success: Document,
       error: [PersonaNotFound, DraftChanged],
     }),
@@ -465,7 +466,7 @@ export class DocumentsApi extends HttpApiGroup.make('documents')
     // with that Version, unchanged, and creates none; an empty draft is `DocumentEmpty`.
     HttpApiEndpoint.post('createVersion', '/:id/documents/:kind/versions', {
       params: { id: PersonaId, kind: DocumentKind },
-      payload: CreateVersion,
+      payload: CreateVersion.check(isFreeOfNul),
       success: Version.pipe(HttpApiSchema.status(201)),
       error: [PersonaNotFound, DocumentEmpty],
     }),

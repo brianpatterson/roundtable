@@ -1,5 +1,5 @@
 import { Cause, Context, Effect, ErrorReporter, Layer, Option, Redacted, Schema } from 'effect';
-import { PASSWORD_MIN_LENGTH, type AuthProvider } from '@roundtable/contract';
+import { PASSWORD_MIN_LENGTH, nulPath, type AuthProvider } from '@roundtable/contract';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware } from 'better-auth/api';
@@ -206,6 +206,29 @@ export function reportingFailures(
   };
 }
 
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+
+/**
+ * Better Auth's handler, answering a JSON body with a NUL character in its text with a 400 instead
+ * of calling it. Its routes don't go through the contract (which refuses one in every other
+ * body), and Postgres can't store one: a name with it would be a 500 and a Sentry event. Needs a
+ * body read into memory first (limitingBodySize), as it reads it before Better Auth does.
+ */
+export function refusingNul(handler: WebHandler): WebHandler {
+  return async (request) => {
+    const body = readJson(await request.clone().text());
+
+    if (Option.isSome(body) && nulPath(body.value)) {
+      return Response.json(
+        { code: 'INVALID_TEXT', message: 'Text must not contain NUL characters' },
+        { status: 400 },
+      );
+    }
+
+    return handler(request);
+  };
+}
+
 /** Better Auth as a service: its own Promise API, called at the edge (ADR-0022). */
 export class BetterAuth extends Context.Service<BetterAuth, Auth>()('roundtable/BetterAuth') {
   /**
@@ -267,7 +290,7 @@ export class BetterAuth extends Context.Service<BetterAuth, Auth>()('roundtable/
         // Its route gets the body as a Web Request, past Effect's MaxBodySize: limited here.
         return {
           ...auth,
-          handler: limitingBodySize(reportingFailures(auth.handler, reportUnexpected)),
+          handler: limitingBodySize(refusingNul(reportingFailures(auth.handler, reportUnexpected))),
         };
       }),
     );

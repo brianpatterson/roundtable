@@ -94,13 +94,16 @@ export interface CapturedError {
   readonly stack?: string | undefined;
 }
 
+/** Without NUL characters, which the contract refuses in a report: the report still goes. */
+const withoutNul = (text: string) => text.replaceAll('\u0000', '');
+
 /** Notes an uncaught error or an unhandled rejection, cut to the contract's limits. */
 export function recordError({ message, stack }: CapturedError) {
   keepLatest(
     errors,
     {
-      message: message.slice(0, DIAGNOSTIC_MESSAGE_MAX),
-      ...(stack && { stack: stack.slice(0, DIAGNOSTIC_STACK_MAX) }),
+      message: withoutNul(message).slice(0, DIAGNOSTIC_MESSAGE_MAX),
+      ...(stack && { stack: withoutNul(stack).slice(0, DIAGNOSTIC_STACK_MAX) }),
       at: Date.now(),
     },
     DIAGNOSTIC_ERRORS_MAX,
