@@ -191,9 +191,12 @@ allowlist refuses most other forms of `git push`, such as `--set-upstream` or `-
 `gh pr create --base main --title "<conventional subject>" --body-file .factory/pr-body.md --label factory`.
 If `gh pr create` fails, read its error, fix the cause and run it once more. Don't look for the
 pull request with `gh pr list`: the allowlist refuses it.
-Add `--draft` if `pnpm check` still fails. CI runs on it either way, and a human reviews and
-merges; you never merge the pull request. After it's open, merge `main` into your branch again only
-when the owner asks you to resolve a conflict, or you're started to resolve one.
+Add `--draft` if `pnpm check` still fails, and say in the description why it's a draft and what
+would make it ready: into a Batch, the batch merger takes it out of draft once CI and the Review pass
+on its head (the CI fixer or Rework may get it there), and a reader of a draft handed over needs to
+know. CI runs on it either way, and a human reviews and merges; you never merge the pull request.
+After it's open, merge `main` into your branch again only when the owner asks you to resolve a
+conflict, or you're started to resolve one.
 
 ## Started by the dispatcher
 
