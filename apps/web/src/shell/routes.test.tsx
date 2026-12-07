@@ -460,6 +460,41 @@ describe('App: a Version’s page', () => {
   });
 });
 
+describe('App: a Comparison’s page', () => {
+  const PERSONA_ID = '00000000-0000-4000-8000-000000000005';
+
+  /** A Persona's resume draft and two Versions of it. */
+  const seed = () => {
+    fake.seedPersona({ id: PERSONA_ID, name: 'Backend engineer' });
+    fake.seedDocument(PERSONA_ID, 'resume', 'Ada\nEngineer at Initech');
+
+    const v1 = fake.seedVersion(PERSONA_ID, 'resume', 'Ada\nAnalyst at Babbage');
+    const v2 = fake.seedVersion(PERSONA_ID, 'resume', 'Ada\nEngineer at Babbage');
+
+    return { v1, v2 };
+  };
+
+  it('compares a Version with its Document’s draft when that URL is opened directly', async () => {
+    const { v1 } = seed();
+
+    await openApp(`/personas/${PERSONA_ID}/documents/resume/compare/${v1.id}`);
+
+    expect(await screen.findByRole('heading', { name: 'Resume v1 → draft' })).toBeDefined();
+    expect(currentPages()).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+  });
+
+  it('compares two Versions when that URL is opened directly', async () => {
+    const { v1, v2 } = seed();
+
+    await openApp(`/versions/${v2.id}/compare/${v1.id}`);
+
+    expect(await screen.findByRole('heading', { name: 'Resume v1 → v2' })).toBeDefined();
+    expect(currentPages()).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+  });
+});
+
 describe('App: a Fork’s page', () => {
   const PERSONA_ID = '00000000-0000-4000-8000-000000000003';
   const SAVED_ID = '00000000-0000-4000-8000-000000000004';
