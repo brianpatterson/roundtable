@@ -124,6 +124,16 @@ the owner always merges.
    "Enter a tag.", not Effect Schema's "must not be blank, at [\"tag\"]". A test that expects a
    library's wording ("must not be blank", "at [", "Expected …") as text the user sees is
    **blocking**, even when it passes: the user would be reading the library (retro #180).
+9. **A draft.** When the pull request is a draft (`gh pr view --json isDraft`), its description
+   says why and what would make it ready (`implementer.md`, "The pull request"). Into a Batch,
+   your review is the last gate: once CI and the Review pass on the head, the batch merger marks
+   the draft ready and merges it, and no one reads that description
+   (`.github/factory/batch-merge.sh`). So check that the head does what the description says
+   would make it ready. CI passing settles only a reason CI checks. A reason it doesn't (a change
+   only the owner may make, such as to `apps/web/e2e/support.ts`; a check worked around rather
+   than fixed, #558) is **blocking** while the head doesn't deal with it, and so is one you can't
+   confirm from the head: quote the description's reason in the finding and say what is still
+   missing. A draft whose description gives no reason is **blocking** too.
 
 Also note real bugs you find on the way, with the input that triggers them. Skip style
 preferences the linters don't enforce; at most, they're nits.
