@@ -6,7 +6,7 @@ import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { VersionPage, useDocumentNames, useVersion } from './index';
-import { documentQueryKey, versionQueryKey } from './queries';
+import { documentQueryKey, personaListQueryKey, versionQueryKey } from './queries';
 import { VersionNotFound } from './VersionPage';
 
 // The page calls the real typed client, answered by the in-memory API (ADR-0071).
@@ -148,6 +148,33 @@ describe('VersionPage: not found', () => {
 
     expect(await screen.findByRole('region', { name: 'Version not found' })).toBeDefined();
   });
+
+  it('explains why a Version may not be found', async () => {
+    renderPage(MISSING_ID);
+
+    const region = await screen.findByRole('region', { name: 'Version not found' });
+
+    expect(
+      within(region).getByText(
+        'The link may be wrong, or the version may belong to another account.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('shows why the Personas couldn’t load again after the Version has shown', async () => {
+    const { version } = seed();
+    const { queryClient } = renderPage(version.id);
+
+    await screen.findByRole('heading', { name: heading });
+    fake.on('personas.list', serverError);
+    await queryClient.refetchQueries({ queryKey: personaListQueryKey });
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(screen.getByRole('heading', { name: 'Version' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: heading })).toBeNull();
+  });
 });
 
 describe('VersionPage: the Version', () => {
@@ -285,6 +312,26 @@ describe('VersionPage: Copy to draft', () => {
     });
   });
 
+  it('closes the dialog before the Document’s page opens', async () => {
+    const { persona, version } = seed();
+    const { router } = renderPage(version.id);
+    const documentPage = `/personas/${persona.id}/documents/resume`;
+    const dialogsOnArrival: (HTMLElement | null)[] = [];
+
+    const unsubscribe = router.subscribe('onResolved', ({ toLocation }) => {
+      if (toLocation.pathname === documentPage) {
+        dialogsOnArrival.push(screen.queryByRole('alertdialog'));
+      }
+    });
+
+    await screen.findByRole('heading', { name: heading });
+    await confirm();
+
+    await waitFor(() => expect(dialogsOnArrival).toHaveLength(1));
+    unsubscribe();
+    expect(dialogsOnArrival).toEqual([null]);
+  });
+
   // How Copy to draft retries is the Draft's (draft.test.ts): here, that its failure shows.
   it('shows the error when the draft changed again on the retry, and stays', async () => {
     const { persona, version } = seed();
@@ -404,6 +451,27 @@ describe('VersionPage: Compare with…', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/versions/${v1.id}/compare/${v3.id}`),
     );
+  });
+
+  it('handles Compare in the page rather than submitting the form to the server', async () => {
+    const { v2 } = seedThree();
+    const submits: boolean[] = [];
+
+    const onSubmit = (event: Event) => {
+      submits.push(event.defaultPrevented);
+    };
+
+    document.addEventListener('submit', onSubmit);
+
+    try {
+      renderPage(v2.id);
+      await compareWith();
+      await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    } finally {
+      document.removeEventListener('submit', onSubmit);
+    }
+
+    expect(submits).toEqual([true]);
   });
 
   it('shows why the other Versions couldn’t load', async () => {
