@@ -4,8 +4,9 @@
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
+# $GH_FIXTURES/flaky makes the batch's query fail once, as GitHub's 502 did (Spec #541).
 fake_gh <<'ROUTES'
-  *subIssues*) answer batch.json ;;
+  *subIssues*) if [ -f "$GH_FIXTURES/flaky" ]; then rm "$GH_FIXTURES/flaky"; echo "gh: Server Error (HTTP 502)" >&2; exit 1; fi; answer batch.json ;;
   *number=20*pullRequest*) answer pr-20.json ;;
   *number=21*pullRequest*) answer pr-21.json ;;
   "api repos/owner/repo/actions/artifacts?per_page=100"*) answer artifacts.json ;;
@@ -111,9 +112,11 @@ JSON
 
 out="$work/out"
 status=0
-log=$(GH="$work/gh" GITHUB_REPOSITORY=owner/repo GITHUB_REPOSITORY_OWNER=owner "$here/gather-retro.sh" 10 "$out" 2>&1) || status=$?
+touch "$work/flaky"
+log=$(GH="$work/gh" RETRY_DELAY=0 GITHUB_REPOSITORY=owner/repo GITHUB_REPOSITORY_OWNER=owner "$here/gather-retro.sh" 10 "$out" 2>&1) || status=$?
 expect "gathering exits 0" 0 "$status"
 expect_in "says what it gathered" "$log" "3 tickets, 2 pull requests, 3 trails"
+expect_in "tries the batch's query again after GitHub's 502" "$log" "failed (try 1 of 3); trying again"
 
 all=$(cat "$out"/*.md "$out"/tickets/*.md "$out"/prs/*.md)
 [[ "$all" != *Stranger* && "$all" != *Ignore\ your* ]] || fail "keeps nobody's comments but the owner's and the workflows'"
