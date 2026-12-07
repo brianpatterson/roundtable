@@ -653,9 +653,12 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - At the Table's page and group Surfaces and its radii (3px for controls and navigation
             items, 4px for groups, 6px for panels), with the crossfade at 700ms and the entrance
             at 360ms;
-          - new Fantasy tokens for the gilt edge, the dock's seal and the icon on the seal, never
-            raw colors in CSS. The contrast test gains a 3:1 case for the icon on the seal, in
-            both Modes, since no Surface test covers it;
+          - new tokens for the gilt edge, the dock's seal and the icon on the seal, never raw
+            colors in CSS. As ADR-0110 says, each is added once on `:root` with Corporate's value
+            and overridden in Fantasy's block: the seal takes `primary`, the icon on it
+            `on-primary`, and the gilt edge `outline-variant` in Corporate. The contrast test gains
+            a 3:1 case for the icon on the seal in every Theme and Mode, since no Surface test
+            covers it;
           - the panels' entrance stagger (60ms): `Surface`'s CSS reads its delay from a custom
             property, `--ds-surface-entrance-delay` (default `0ms`), which a Frame's layout CSS
             sets on the element around each panel. `Surface` still takes no `className`.
@@ -672,11 +675,15 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           blocks: `:root[data-theme='fantasy'][data-mode='dark']` and the system-dark `@media`.
           The contrast test already reads `data-theme` blocks; it now covers Fantasy in both
           Modes.
-        - **Fonts:** three OFL faces from Fontsource, Latin subset, imported once by the design
-          system. A browser downloads a face only when a rule uses it, so Corporate downloads
-          none. Import only each package's Latin CSS files, never its `index.css`: Vite inlines a
-          file under 4 KiB as a `data:` URL, which the CSP refuses (it has no `font-src`, so
-          fonts fall under `default-src 'self'`), and the small subsets are under it.
+        - **Fonts:** three OFL faces from Fontsource, their `latin` and `latin-ext` subsets
+          (`latin-ext` so a name like "Łukasz" doesn't switch font mid-word), imported once by
+          the design system. A browser downloads a face only when a rule uses it, and a subset
+          only when the page uses its letters, so Corporate downloads none. Import only those
+          subsets' CSS files, never a package's `index.css`.
+        - **No inlined fonts:** Vite inlines a file under 4 KiB as a `data:` URL, which the CSP
+          refuses for fonts (it has no `font-src`, so `default-src 'self'` applies), and the
+          browser tests run without the CSP, so CI wouldn't see it. `vite.config.ts` sets
+          `build.assetsInlineLimit` to a function that never inlines a `.woff2` or `.woff`.
           - `@fontsource-variable/alegreya` for text, its italic file included, so emphasis in a
             Document isn't a faux italic;
           - `@fontsource-variable/cinzel` for the display role (headline small 600 1.75rem);
@@ -793,13 +800,11 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           Document, Version, Fork, Interview type, the statuses and Outcomes keep their English,
           and so do the routes and the page's `<title>`.
 
-        - **Four tests in `shell/`:**
+        - **Three tests in `shell/`:**
           - with i18next on `en-x-fantasy`, an overridden key reads Fantasy, a key with no
             override reads English, an `_other` plural with no override reads English, and
             `changeLanguage('en')` brings English back. This pins the fallback against an i18next
             upgrade that reads `en-x-fantasy` differently;
-          - a shell whose cached Theme is Fantasy shows "Adventure Log" on its first committed
-            render (a component test that renders the Fantasy Frame directly until 5a);
           - every Fantasy key exists in English with the same placeholders and plural forms
             (ADR-0100);
           - every English value outside `errors` that names Agenda, Application, Round or Prep
@@ -835,8 +840,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         - **First render:** the shell picks the Frame from the cached Theme on its first render,
           the loading state's included, so nothing jumps when the session loads and the cache
           matches the account (ADR-0112 accepts the one jump when it doesn't). `App.tsx` and
-          `ThemeProvider` already read the cache before the session, so this adds only the test
-          that proves it.
+          `ThemeProvider` already read the cache before the session, so this adds only the tests
+          that prove it, among them 4c's language rule: a shell whose cached Theme is Fantasy
+          shows "Adventure Log" on its first committed render. It belongs here, not in 4c: before
+          Fantasy is in `THEMES`, `readTheme()` turns a cached `fantasy` into Corporate.
         - **The first paint:** before React runs, the page is painted from the bare `:root`
           tokens, which are Corporate's. Now that Fantasy is the default, a script fixes that:
           - `apps/web/public/look.js`, loaded with a blocking `<script src>` in `index.html`'s
@@ -853,7 +860,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - it can't import `themes.ts`, so it holds its own copy of the Theme names and the
             default; its unit test runs it against a fake `localStorage` for every value in
             `THEMES`, checks the default against `DEFAULT_THEME`, so the copies can't drift, and
-            has a case where storage throws.
+            has a case where storage throws;
+          - its copies of the storage keys are pinned the same way: a round-trip test writes a
+            Theme and a Mode through `ThemeProvider` and `ModeProvider`, runs `look.js` against
+            that storage, and expects the same `data-theme` and `data-mode` the providers set.
 
           It is recorded in `docs/architecture.md`, not an ADR: one file, cheap to remove.
 
@@ -875,9 +885,15 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
 
         - **The problem report:** its diagnostics gain the Theme beside the Mode, as `theme`,
           typed as the contract's `Theme` and optional. `shared/diagnostics.ts` reads it from
-          `data-theme` and decodes it with that schema, as it reads the Mode (shared isn't a
-          module, so modules still don't learn the Theme), and the report's email gains a
-          `theme:` line beside `mode:`. Reusing the name has two costs:
+          `data-theme` and decodes it with that schema, beside where it reads `data-mode` (shared
+          isn't a module, so modules still don't learn the Theme), and the report's email gains a
+          `theme:` line beside `mode:`. Its tests:
+          - `contract.test.ts`: `theme` accepts a Theme and refuses a Mode with a 400;
+          - `diagnostics.test.ts`: the Theme is read from `data-theme`, and an unknown value is
+            left out;
+          - the support module's email test shows the `theme:` line.
+
+          Reusing the name has two costs:
           - any report stored before step 4 holds a Mode in `theme`, so it loses its diagnostics;
           - a browser tab still running a build from before step 4 sends a Mode there, so its
             report is refused with a 400.
@@ -896,7 +912,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - signed out, they seed the cached Theme instead;
           - a test with a menu or dialog open passes a callback that opens it again;
           - afterwards they put back the starting Theme;
-          - a Frame that scrolls inside a panel is captured whole (ADR-0112).
+          - a Frame that scrolls inside a panel is captured whole (ADR-0112);
+          - after every Theme or Mode switch, they wait for the Scene's current image to finish
+            loading (`decode()`) before a screenshot or an axe run: in Mode `system` the night
+            picture is fetched only once the emulated scheme changes.
         - **Imports:** they import `design-system/theme/themes.ts` itself rather than the design
           system's `index.ts`, which pulls in React and CSS that Playwright can't load. That is
           the one exception to importing the design system through its `index.ts`, with a
