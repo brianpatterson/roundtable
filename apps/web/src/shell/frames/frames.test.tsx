@@ -222,7 +222,11 @@ describe('Frames: changing Frame', () => {
     const newPersona = await screen.findByRole('button', { name: 'New persona' });
 
     await userEvent.click(newPersona);
-    await screen.findByRole('dialog', { name: 'New persona' });
+    const dialog = await screen.findByRole('dialog', { name: 'New persona' });
+
+    // The dialog is in the document before it takes focus: change Frame only once it has, as a
+    // person would, or the shell rightly moves focus off the button to the new account button.
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
     await replaceFrame(StandIn);
 
