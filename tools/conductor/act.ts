@@ -329,8 +329,15 @@ function labelChanges(
   if (action.type === 'start' && action.executor === 'build') ticketRemove.add('needs-info');
 
   // Only an open Ticket starts `building`: a closed one keeps the label it had, until it's Deployed.
-  // Merged into its Batch branch, it isn't in flight any more (ADR-0082).
-  if (BUILDING.includes(decision.state) && ticket?.open === true && decision.batched !== true)
+  // Merged into its Batch branch, it isn't in flight any more (ADR-0082). Nor is one held for the
+  // Owner, unless this starts its build: an Executor labels its hand-over before its run ends, and
+  // `building` put back in those seconds outlived the hold and stalled the Ticket (#590).
+  if (
+    BUILDING.includes(decision.state) &&
+    ticket?.open === true &&
+    decision.batched !== true &&
+    (ticket.held === null || action.type === 'start')
+  )
     ticketAdd.add('building');
 
   if (NOT_BUILDING.includes(decision.state) || decision.batched === true)

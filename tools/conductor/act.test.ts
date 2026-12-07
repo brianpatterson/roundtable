@@ -203,6 +203,21 @@ describe('starting an Executor', () => {
       'POST /repos/o/r/issues/10/comments',
     ]);
   });
+
+  // #590: the build swapped `building` for `needs-info` and its run took 12 more seconds to end.
+  // A Conductor pass in between saw the run and put `building` back, which then held the Ticket
+  // after the Owner answered, until the stale build time handed it over.
+  test('a Ticket its build has handed over gets no `building` back while that run finishes', () => {
+    for (const held of ['needs-info', 'needs-human'] as const) {
+      const writes = planned(
+        decision(10, 'building', NOTHING, 'Its build Executor is running.'),
+        state(ticket({ labels: ['mutation', held], held }), null),
+        surface({ stateComment: showing('building', 'Its build Executor is running.') }),
+      );
+
+      assert.deepEqual(writes, [], held);
+    }
+  });
 });
 
 describe('a Hand-over and a withdrawn Approval', () => {
