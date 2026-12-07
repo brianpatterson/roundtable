@@ -15,7 +15,7 @@ chmod +x "$work/dispatch.sh"
 # Each write is recorded with the token it was made with: `merger` is the batch merger App's.
 fake_gh <<'ROUTES'
   "api -X PUT repos/o/r/pulls/"*"/merge"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls"; answer merge.json ;;
-  "api -X POST"* | "pr create"* | "workflow run"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls" ;;
+  "api -X POST"* | "pr create"* | "pr ready"* | "workflow run"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls" ;;
   "issue view 50 -R o/r --json state"*) answer spec-state.json ;;
   "issue view "*"--json labels"*) answer "labels-$3.json" ;;
   "api repos/o/r/git/ref/heads/batch/"*) answer "ref-${2##*/}.json" ;;
@@ -304,10 +304,48 @@ echo '{"data":{"repository":{"issue":{"parent":{"number":50,"labels":{"nodes":[{
 hands_over "a Retro's finding is in no Batch" "isn't a sub-issue of a Spec"
 good
 edit pr-52.json '.user.login = "o"'
-hands_over "a pull request that isn't the factory's" "isn't the factory's own"
+hands_over "a pull request that isn't claude[bot]'s" "isn't claude[bot]'s"
 good
 edit pr-52.json '.head.repo.full_name = "fork/r"'
-hands_over "a fork's" "isn't the factory's own"
+hands_over "a fork's" "is from a fork"
+good
+edit pr-52.json '.draft = true | .user.login = "o"'
+hands_over "a draft that isn't claude[bot]'s: that reason, not the draft" "isn't claude[bot]'s"
+
+# A draft the build opened because `pnpm check` failed, which the CI fixer or Rework then fixed:
+# with CI and the review passed on its head, the batch merger readies it and merges it (retro #582).
+good
+edit pr-52.json '.draft = true'
+output=$(run merge 10 "$SHA")
+expect_in "a draft whose gates passed: readied" "$output" "#10: marked draft #52 ready"
+expect_in "as the batch merger" "$(calls)" "merger pr ready 52 -R o/r"
+expect_in "then merged" "$output" "#10: merged #52 into batch/50 as bbbbbbb"
+expect_out "with no hand-over" "$(calls)" "needs-human"
+case "$(calls)" in *"pr ready"*"pulls/52/merge"*) ;; *) fail "readied before it merged: $(calls)" ;; esac
+good
+expect_out "a pull request that isn't a draft isn't readied" "$(run merge 10 "$SHA" >/dev/null; calls)" "pr ready"
+# One whose checks failed or whose review isn't ✅ is handed over, saying it's a draft whose checks
+# haven't passed, and isn't readied.
+good
+edit pr-52.json '.draft = true'
+edit checks.json '.check_runs[2].conclusion = "failure"'
+hands_over "a draft with a failed check" "is a draft whose checks or Review haven't passed on aaaaaaa (a check failed on aaaaaaa: browser (desktop))"
+expect_out "a draft with a failed check: not readied" "$(calls)" "pr ready"
+good
+edit pr-52.json '.draft = true'
+edit comments-52.json '.[0].body |= sub("✅ Ready for you"; "✋ Changes needed")'
+hands_over "a draft the reviewer hasn't passed" "is a draft whose checks or Review haven't passed on aaaaaaa (the reviewer hasn't said ✅ Ready"
+expect_out "a draft the reviewer hasn't passed: not readied" "$(calls)" "pr ready"
+# Checks still running may yet pass: it waits, as for any pull request.
+good
+edit pr-52.json '.draft = true'
+edit checks.json '.check_runs[0].status = "in_progress" | .check_runs[0].conclusion = null'
+waits "a draft whose checks are still running" "#10: wait (checks on aaaaaaa are still running"
+good
+edit pr-52.json '.draft = true'
+edit files.json '. + [{filename:"apps/web/e2e/support.ts",status:"modified",patch:"+x"}]'
+hands_over "a draft that changes an Owner path: that reason" "changes Owner paths (\`apps/web/e2e/support.ts\`)"
+expect_out "a draft that changes an Owner path: not readied" "$(calls)" "pr ready"
 
 good
 printf '[{"user":{"login":"github-actions[bot]"},"body":"<!-- factory-batch-merger -->\\n@o, pull request #52 changes Owner paths (`package.json`), which never merge into a Batch without you (ADR-0082): review and merge it into batch/50 yourself, then remove `needs-human` and leave the Ticket open: the batch merger then records your merge and closes it."}]' >"$work/comments-10.json"

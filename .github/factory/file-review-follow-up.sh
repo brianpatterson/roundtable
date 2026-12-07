@@ -12,6 +12,9 @@
 #
 #   GITHUB_REPOSITORY  owner/name
 #   PR, SHA            the merged pull request and its head commit
+#   BASE_REF           the branch it merged into: a Batch branch, batch/<spec>, whose Spec is still
+#                      open makes the ticket a sub-issue of the Spec (join-batch.sh), so it builds
+#                      there, where the code its findings name is (retro #582)
 #   DRY_RUN            true prints the ticket and files nothing
 #   GH                 overrides gh (tests)
 #
@@ -20,6 +23,7 @@
 set -euo pipefail
 
 GH=${GH:-gh}
+here=$(cd "$(dirname "$0")" && pwd)
 : "${GITHUB_REPOSITORY:?}" "${PR:?}" "${SHA:?}"
 repo=$GITHUB_REPOSITORY
 marker='<!-- factory-review -->'
@@ -68,9 +72,19 @@ existing=$("$GH" issue list -R "$repo" --label review-follow-up --state all --li
 filed=$(jq -r --arg t "$title" '[.[] | select(.title == $t) | .number] | first // empty' <<<"$existing")
 [ -z "$filed" ] || { echo "#$PR's follow-ups are already #$filed."; exit 0; }
 
+# A pull request into an open Batch: its code reaches main only with the Batch, so the ticket builds
+# on the Batch branch, as a Ticket of its Spec. A Batch already merged files standalone.
+spec=''
+batch_note=''
+if [[ ${BASE_REF:-} =~ ^batch/([1-9][0-9]*)$ ]]; then
+  spec=$(GH=$GH "$here/join-batch.sh" which "$BASE_REF" "${BASH_REMATCH[1]}")
+  [ -z "$spec" ] ||
+    batch_note=$(printf '\n\nFiled from a pull request into batch/%s: it builds there, as a Ticket of #%s.' "$spec" "$spec")
+fi
+
 # shellcheck disable=SC2016 # backticks are Markdown
-body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) still listed these minor findings when it merged. Each is a change the reviewer asked for that needn'"'"'t have held up the merge ([ADR-0101](%s/%s/blob/main/docs/adr/0101-review-findings-get-fixed.md)).%s Paths and lines are as of that commit: the code may have moved.\n\n### Findings\n\n%s\n\n### Acceptance criteria\n\n- Given each finding above, then the change it asks for is made, or the pull request says why the finding is wrong, with `file:line`, as a rework would.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the findings name.\n\n### Out of scope\n\nAnything the findings don'"'"'t name.\n\n### Docs impact\n\nWhat the findings name, if any.\n\n<sub>Filed when #%s merged (ADR-0101). The findings are the reviewer agent'"'"'s, so read them first: label this `ready` to have the factory build it, or close it as not planned.</sub>\n' \
-  "$PR" "${SHA:0:7}" "${GITHUB_SERVER_URL:-https://github.com}" "$repo" "$note" "$findings" "$PR")
+body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) still listed these minor findings when it merged. Each is a change the reviewer asked for that needn'"'"'t have held up the merge ([ADR-0101](%s/%s/blob/main/docs/adr/0101-review-findings-get-fixed.md)).%s Paths and lines are as of that commit: the code may have moved.%s\n\n### Findings\n\n%s\n\n### Acceptance criteria\n\n- Given each finding above, then the change it asks for is made, or the pull request says why the finding is wrong, with `file:line`, as a rework would.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the findings name.\n\n### Out of scope\n\nAnything the findings don'"'"'t name.\n\n### Docs impact\n\nWhat the findings name, if any.\n\n<sub>Filed when #%s merged (ADR-0101). The findings are the reviewer agent'"'"'s, so read them first: label this `ready` to have the factory build it, or close it as not planned.</sub>\n' \
+  "$PR" "${SHA:0:7}" "${GITHUB_SERVER_URL:-https://github.com}" "$repo" "$note" "$batch_note" "$findings" "$PR")
 
 if [ "${DRY_RUN:-}" = true ]; then
   printf '%s\n\n%s\n' "$title" "$body"
@@ -78,4 +92,7 @@ if [ "${DRY_RUN:-}" = true ]; then
 fi
 "$GH" label create review-follow-up -R "$repo" --force --color C5DEF5 \
   --description "Minor findings still open when a pull request merged (ADR-0101)" >/dev/null
-"$GH" issue create -R "$repo" --title "$title" --label review-follow-up --body "$body"
+url=$("$GH" issue create -R "$repo" --title "$title" --label review-follow-up --body "$body")
+echo "$url"
+# A failed link prints join-batch.sh's ::error:: naming the issue and the Spec, and fails the run.
+[ -z "$spec" ] || GH=$GH "$here/join-batch.sh" link "${url##*/}" "$spec"

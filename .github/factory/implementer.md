@@ -156,6 +156,13 @@ in the run's report.
 - **Files:** change and delete them with your Edit and Write tools, or `git rm` and `git mv`, never
   `sed -i`, `rm`, `echo >` or a script: those are refused. That includes `python3` or `node`
   scripts (or heredocs) that rewrite a file: use Edit, once per change.
+- **Is the failure yours?** `git stash` is refused. To see whether a test fails without your
+  change, commit your work, then `git switch --detach origin/<base>` (the branch your pull request
+  goes into), run the test, and `git switch <your branch>` to come back.
+- **Contrast ratios:** compute them with the design system's contrast helpers, not a `python3` or
+  `node` one-liner, which is refused: add the colors as a case to
+  `apps/web/src/design-system/tokens/contrast.test.ts` (`contrastRatio`, `composite`) and run
+  `pnpm --filter @roundtable/web test contrast`.
 - **Shell scripts:** a script you add under `scripts/` or `deploy/` needs its executable bit in
   git: `git add` it, then `git update-index --chmod=+x <file>`. Don't `chmod` it on disk, which
   fails in your sandbox. ShellCheck it with `shellcheck <files>`, and run its test through bash
@@ -191,9 +198,12 @@ allowlist refuses most other forms of `git push`, such as `--set-upstream` or `-
 `gh pr create --base main --title "<conventional subject>" --body-file .factory/pr-body.md --label factory`.
 If `gh pr create` fails, read its error, fix the cause and run it once more. Don't look for the
 pull request with `gh pr list`: the allowlist refuses it.
-Add `--draft` if `pnpm check` still fails. CI runs on it either way, and a human reviews and
-merges; you never merge the pull request. After it's open, merge `main` into your branch again only
-when the owner asks you to resolve a conflict, or you're started to resolve one.
+Add `--draft` if `pnpm check` still fails, and say in the description why it's a draft and what
+would make it ready: into a Batch, the batch merger takes it out of draft once CI and the Review pass
+on its head (the CI fixer or Rework may get it there), and a reader of a draft handed over needs to
+know. CI runs on it either way, and a human reviews and merges; you never merge the pull request.
+After it's open, merge `main` into your branch again only when the owner asks you to resolve a
+conflict, or you're started to resolve one.
 
 ## Started by the dispatcher
 

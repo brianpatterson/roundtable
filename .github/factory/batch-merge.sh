@@ -19,8 +19,10 @@
 #   - the Ticket is open, its `ready` is the Owner's with nothing voiding it (`dispatch.sh --state`),
 #     and it isn't `needs-human` or a `user-report` (ADR-0041);
 #   - its parent issue is a Spec (not a Retro), and its open pull request into batch/<spec> is the
-#     factory's: claude[bot]'s, from claude/issue-<ticket>-… in this repository, not a draft, not
-#     `needs-human`, still at <sha>;
+#     factory's: claude[bot]'s, from claude/issue-<ticket>-… in this repository, not
+#     `needs-human`, still at <sha>. A draft (the build opens one when `pnpm check` still fails)
+#     merges too once the gates below pass on <sha>: the batch merger marks it ready first. One
+#     whose checks failed or whose review isn't ✅ is handed over rather than waited on;
 #   - GitHub lists all its files (fewer than 3,000), and it changes no Owner path (`owner-paths`,
 #     read from main beside this script);
 #   - each migration it adds is a new folder of what `drizzle-kit generate` writes: every statement
@@ -224,7 +226,7 @@ Merged into batch/$2 as $4, from #$3.
 }
 
 merge_ticket() {
-  local ticket=$1 sha=$2 state labels spec pr info files owner migrations bad required checks failed mergeable merged ready
+  local ticket=$1 sha=$2 state labels spec pr info files owner migrations bad required checks failed mergeable merged ready draft
   state=$("$DISPATCH_SH" --state "$ticket")
   jq -e '.open' <<<"$state" >/dev/null || later "#$ticket: skip (it's closed)"
   labels=$(labels_of "$ticket")
@@ -256,12 +258,24 @@ merge_ticket() {
     --jq ".[] | select(.head.ref | startswith(\"claude/issue-$ticket-\")) | .number" | sort -n | tail -1)
   [ -n "$pr" ] || later "#$ticket: skip (no open pull request into batch/$spec from claude/issue-$ticket-…)"
   info=$("$GH" api "repos/$repo/pulls/$pr")
-  if ! jq -e --arg repo "$repo" '.draft == false and .user.login == "claude[bot]" and .head.repo.full_name == $repo' \
-    <<<"$info" >/dev/null; then
-    hand_over "$ticket" "pull request #$pr isn't the factory's own (claude[bot]'s, from this repository, not a draft), so the batch merger doesn't merge it: merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
+  if ! jq -e '.user.login == "claude[bot]"' <<<"$info" >/dev/null; then
+    hand_over "$ticket" "pull request #$pr isn't claude[bot]'s, so it isn't the factory's own and the batch merger doesn't merge it: merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
+  fi
+  if ! jq -e --arg repo "$repo" '.head.repo.full_name == $repo' <<<"$info" >/dev/null; then
+    hand_over "$ticket" "pull request #$pr is from a fork, so it isn't the factory's own and the batch merger doesn't merge it: merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
   fi
   ! jq -e '[.labels[].name] | index("needs-human") != null' <<<"$info" >/dev/null || later "#$ticket: skip (#$pr is waiting for the Owner, \`needs-human\`)"
   [ "$(jq -r .head.sha <<<"$info")" = "$sha" ] || later "#$ticket: skip (#$pr has moved past ${sha:0:7})"
+  # A draft is the build's way of saying `pnpm check` still failed; the CI fixer or Rework may have
+  # fixed it since. It merges once CI and the review pass on <sha>, and is handed over when they
+  # failed rather than waited on, as before (retro #582).
+  draft=$(jq -r .draft <<<"$info")
+  not_passed() { # not_passed <why>
+    if [ "$draft" = true ]; then
+      hand_over "$ticket" "pull request #$pr is a draft whose checks or Review haven't passed on ${sha:0:7} ($1), so the batch merger doesn't mark it ready: read why it's a draft in its description, finish it, and merge it into batch/$spec yourself, then remove \`needs-human\`$by_hand"
+    fi
+    later "#$ticket: wait ($1)"
+  }
 
   # What it changes: no Owner path, and only migrations it can vouch for.
   files=$("$GH" api --paginate "repos/$repo/pulls/$pr/files?per_page=100" \
@@ -306,12 +320,17 @@ merge_ticket() {
     later "#$ticket: wait (checks on ${sha:0:7} are still running, or a required check or the browser tests haven't run)"
   fi
   failed=$(failed_checks "$checks")
-  [ -z "$failed" ] || later "#$ticket: wait (a check failed on ${sha:0:7}: $failed)"
+  [ -z "$failed" ] || not_passed "a check failed on ${sha:0:7}: $failed"
 
   ready=0
   reviewed_ready "$pr" "$sha" || ready=$?
   [ "$ready" -le 1 ] || return 1
-  [ "$ready" -eq 0 ] || later "#$ticket: wait (the reviewer hasn't said ✅ Ready for ${sha:0:7})"
+  [ "$ready" -eq 0 ] || not_passed "the reviewer hasn't said ✅ Ready for ${sha:0:7}"
+  # Every gate a draft lacked has passed on <sha>: GitHub won't merge a draft, so ready it first.
+  if [ "$draft" = true ]; then
+    as_merger pr ready "$pr" -R "$repo" >/dev/null
+    say "#$ticket: marked draft #$pr ready, its checks and review passed on ${sha:0:7}"
+  fi
   # GitHub works mergeability out in the background after the base moves, which every merge into
   # the Batch does: null until it has.
   for _ in 1 2 3 4 5 6 7 8; do

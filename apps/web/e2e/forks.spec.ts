@@ -1,3 +1,4 @@
+// Covers: applications, personas
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, screenshotThemes } from './support';
 

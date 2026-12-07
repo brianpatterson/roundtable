@@ -613,8 +613,9 @@ jobs:
       # The screenshots the browser tests took on this commit (ADR-0065, ADR-0066), for the
       # reviewer to look at. Main's load-screenshots.sh copies only plainly named PNGs, capped per
       # project: the artifact was written by the pull request's code. The screenshots of the specs
-      # the pull request changed go first, so they fit under the cap (retro #422). None when CI
-      # had no browser job.
+      # the pull request changed go first, so they fit under the cap (retro #422), then those of
+      # the specs whose `// Covers:` line names a module it changed (retro #582). None when CI had
+      # no browser job.
       - name: Load the browser screenshots
         env:
           GH_TOKEN: ${{ github.token }}
