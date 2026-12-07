@@ -683,7 +683,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         - **No inlined fonts:** Vite inlines a file under 4 KiB as a `data:` URL, which the CSP
           refuses for fonts (it has no `font-src`, so `default-src 'self'` applies), and the
           browser tests run without the CSP, so CI wouldn't see it. `vite.config.ts` sets
-          `build.assetsInlineLimit` to a function that never inlines a `.woff2` or `.woff`.
+          `build.assetsInlineLimit` to a function that never inlines a `.woff2` or `.woff`, and a
+          Vitest case calls that function with a `.woff2` path and expects `false`, so a later
+          config edit can't drop it unseen.
           - `@fontsource-variable/alegreya` for text, its italic file included, so emphasis in a
             Document isn't a faux italic;
           - `@fontsource-variable/cinzel` for the display role (headline small 600 1.75rem);
@@ -769,7 +771,13 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           runs again with the real Fantasy Frame, focus landing on its account button, and on its
           dock's button when its dialog closes. Until 4c that button and these tests still read
           the English catalog's "New application", as the glossary requires; 4c adds the tests
-          that render Fantasy's words.
+          that render Fantasy's words. Beside them:
+          - `Scene.test.tsx`: with Mode light or dark, only that Mode's version; with `system`, a
+            `<source media="(prefers-color-scheme: dark)">` for the night version; the picture
+            is decorative (`alt=""`, `aria-hidden`);
+          - `scenes.test.ts`: the round table for `/` and for a route not listed, the map room
+            for `/applications` and with `zoom` under `/applications/…`, and the armory for
+            `/personas`, `/personas/…` and `/versions/…`.
       - **4c. Its labels:**
         - **The mechanism:** Fantasy is an i18next language variant (ADR-0100):
           - the language is `en-x-fantasy`, with an explicit fallback,
@@ -781,7 +789,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             (4c exports `readTheme` from the design system, private today, so `roundtable.look` keeps one home). An effect can't do
             this: children's layout effects run before the shell's, and react-i18next subscribes
             in a passive effect, so English would paint first;
-          - after that, the shell calls `changeLanguage` whenever the Theme changes.
+          - after that, the shell calls `changeLanguage` in a layout effect whenever the Theme
+            changes, so a new Frame and its words change in one paint;
+          - `test-setup.ts` puts i18next back on `en` after each test, so a test that switches to
+            Fantasy can't leave the next one reading Fantasy's words.
             `<html lang>` stays `en`.
         - **The catalogs:** each module whose catalog names a renamed noun, and the shell, gets a
           sibling `en.fantasy.ts`, typed as a deep partial of its `en`, exported from its
@@ -842,8 +853,12 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           matches the account (ADR-0112 accepts the one jump when it doesn't). `App.tsx` and
           `ThemeProvider` already read the cache before the session, so this adds only the tests
           that prove it, among them 4c's language rule: a shell whose cached Theme is Fantasy
-          shows "Adventure Log" on its first committed render. It belongs here, not in 4c: before
-          Fantasy is in `THEMES`, `readTheme()` turns a cached `fantasy` into Corporate.
+          starts i18next in Fantasy's words. It belongs here, not in 4c: before Fantasy is in
+          `THEMES`, `readTheme()` turns a cached `fantasy` into Corporate. `test-setup.ts` has
+          already loaded `shell/i18n.ts` and `render()` flushes effects, so the test can't seed the
+          cache and render: it seeds `roundtable.look` with `fantasy`, calls `vi.resetModules()`,
+          imports `shell/i18n.ts` again, and expects `i18next.language` to be `en-x-fantasy`
+          before anything renders.
         - **The first paint:** before React runs, the page is painted from the bare `:root`
           tokens, which are Corporate's. Now that Fantasy is the default, a script fixes that:
           - `apps/web/public/look.js`, loaded with a blocking `<script src>` in `index.html`'s
@@ -863,7 +878,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             has a case where storage throws;
           - its copies of the storage keys are pinned the same way: a round-trip test writes a
             Theme and a Mode through `ThemeProvider` and `ModeProvider`, runs `look.js` against
-            that storage, and expects the same `data-theme` and `data-mode` the providers set.
+            that storage, and expects the same `data-theme` and `data-mode` the providers set;
+          - its tests live under `src/` and read `public/look.js` with `?raw`, never beside it in
+            `public/`, which Vite copies into the build and production would serve.
 
           It is recorded in `docs/architecture.md`, not an ADR: one file, cheap to remove.
 
@@ -877,7 +894,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - the test of the Theme choice itself signs up an account of its own, which starts in
             Fantasy because that is what it tests. Until 5b it is also the only browser test that
             sees Fantasy, so it runs `expectAccessible` and `screenshotThemes` on the Fantasy
-            Frame, as it is and with the account menu open: production's default Frame is
+            sign-in page before it signs up, which a first-time visitor lands on, and on the
+            signed-in Fantasy Frame, as it is and with the account menu open: production's
+            default Frames are
             axe-scanned from the release that makes it the default (ADR-0100).
 
           This is how ADR-0100's "each test account's Theme is set to Corporate" is met: the
