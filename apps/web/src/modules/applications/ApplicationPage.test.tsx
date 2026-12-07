@@ -230,34 +230,6 @@ describe('ApplicationPage', () => {
     expect(screen.getByRole('region', { name: 'Acme' })).toBeDefined();
   });
 
-  it('heads a failure Application, so its region is named', async () => {
-    fake.on('applications.get', serverError);
-    renderPage(ACME_ID);
-
-    await screen.findByRole('alert');
-    expect(screen.getByRole('region', { name: 'Application' })).toBeDefined();
-  });
-
-  it('names its not-found region by its heading', async () => {
-    renderPage(MISSING_ID);
-
-    expect(await screen.findByRole('region', { name: 'Application not found' })).toBeDefined();
-  });
-
-  it('keeps its heading out of the Tab order: Tab from the top reaches the way back first', async () => {
-    renderPage(ACME_ID);
-
-    const heading = await screen.findByRole('heading', { name: 'Acme' });
-
-    await waitFor(() => expect(document.activeElement).toBe(heading));
-    heading.blur();
-    await userEvent.tab();
-
-    expect(document.activeElement).toBe(
-      screen.getByRole('link', { name: 'Back to my applications' }),
-    );
-  });
-
   it('doesn’t take focus again when the Application comes back after going missing', async () => {
     let missing = false;
 

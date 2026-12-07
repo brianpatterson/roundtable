@@ -123,12 +123,6 @@ describe('PersonaPage: not found', () => {
     expect(screen.getByRole('region', { name: 'Backend engineer' })).toBeDefined();
   });
 
-  it('names its not-found region by its heading', async () => {
-    renderPage(MISSING_ID);
-
-    expect(await screen.findByRole('region', { name: 'Persona not found' })).toBeDefined();
-  });
-
   it('shows why the Personas couldn’t load, with a link back', async () => {
     fake.seedPersona({ name: 'Backend engineer' });
     fake.on('personas.list', serverError);
@@ -211,7 +205,6 @@ describe('PersonaPage: the Persona', () => {
     const heading = await screen.findByRole('heading', { name: 'Backend engineer' });
 
     await waitFor(() => expect(document.activeElement).toBe(heading));
-    expect(heading.getAttribute('tabindex')).toBe('-1');
   });
 
   it('focuses the heading again when another Persona’s page opens', async () => {

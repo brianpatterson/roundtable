@@ -1,7 +1,6 @@
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button, PageHeader } from '../../design-system';
-import styles from './ApplicationsPage.module.css';
+import { Button, Page } from '../../design-system';
 import { ApplicationsTable } from './ApplicationsTable';
 import { useNewApplicationDialog } from './NewApplicationDialog';
 
@@ -14,19 +13,17 @@ export function ApplicationsPage() {
   const newApplication = useNewApplicationDialog();
 
   return (
-    <section className={styles.page} aria-labelledby="applications-heading">
-      <PageHeader
-        headingId="applications-heading"
-        title={t('applicationsPage.title')}
-        actions={
-          <Button variant="tonal" onClick={newApplication.open}>
-            <Plus size={20} aria-hidden="true" />
-            {t('applicationsPage.newApplication')}
-          </Button>
-        }
-      />
+    <Page
+      title={t('applicationsPage.title')}
+      actions={
+        <Button variant="tonal" onClick={newApplication.open}>
+          <Plus size={20} aria-hidden="true" />
+          {t('applicationsPage.newApplication')}
+        </Button>
+      }
+    >
       <ApplicationsTable />
       {newApplication.dialog}
-    </section>
+    </Page>
   );
 }

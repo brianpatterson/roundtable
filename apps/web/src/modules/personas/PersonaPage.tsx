@@ -15,7 +15,7 @@ import {
   Checkbox,
   Dialog,
   Link,
-  PageHeader,
+  Page,
   TextField,
   useSnackbar,
 } from '../../design-system';
@@ -39,32 +39,25 @@ export function PersonaPage({ personaId }: { readonly personaId: string }) {
   const errorText = useErrorText();
   const personas = usePersonas();
   const persona = personas.data?.find((p) => p.id === personaId);
-  const headingId = useId();
 
   if (!isPersonaId(personaId) || (personas.data && !persona)) {
     return (
-      <section className={styles.page} aria-labelledby={headingId}>
-        <PageHeader
-          headingId={headingId}
-          title={t('personaPage.notFound')}
-          back={<BackToPersonas />}
-        />
+      <Page title={t('personaPage.notFound')} back={<BackToPersonas />}>
         <p>{t('common.personaElsewhere')}</p>
-      </section>
+      </Page>
     );
   }
 
   // Until the list has loaded, the name isn't known: the page is headed by what it is.
   if (personas.isError || !persona) {
     return (
-      <section className={styles.page} aria-labelledby={headingId}>
-        <PageHeader headingId={headingId} title={t('personaPage.kind')} back={<BackToPersonas />} />
+      <Page title={t('personaPage.kind')} back={<BackToPersonas />}>
         {personas.isError ? (
           <Alert tone="error">{errorText(personas.error)}</Alert>
         ) : (
           <p>{t('common.loading')}</p>
         )}
-      </section>
+      </Page>
     );
   }
 
@@ -75,19 +68,8 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
   const { t } = useTranslation('personas');
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
-  const headingId = useId();
   const archived = persona.archivedAt !== null;
   const refresh = () => queryClient.invalidateQueries({ queryKey: personaListQueryKey });
-
-  // The heading takes focus whenever another Persona shows, so a user who arrives (from the New
-  // persona dialog, whose opener is gone, or a link) starts here. Archive, Restore, Rename and a
-  // ticked Skill refetch the same Persona, so they leave focus where the user put it.
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    // Stryker disable next-line OptionalChaining: the heading always renders, so the ref is set when the effect runs
-    heading.current?.focus();
-  }, [persona.id]);
 
   // Archive and Restore swap one button for the other, so focus moves to the new one once the
   // page has changed. Counts the moves asked for; each new one runs the effect once.
@@ -114,14 +96,11 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
 
   const renamer = useDialog<Persona>((dialog) => <RenamePersona dialog={dialog} />);
 
+  // The heading takes focus whenever another Persona shows, so a user who arrives (from the New
+  // persona dialog, whose opener is gone, or a link) starts here. Archive, Restore, Rename and a
+  // ticked Skill refetch the same Persona, so they leave focus where the user put it.
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <PageHeader
-        headingId={headingId}
-        title={persona.name}
-        back={<BackToPersonas />}
-        headingRef={heading}
-      />
+    <Page title={persona.name} back={<BackToPersonas />} focusKey={persona.id}>
       {archived && <p>{t('personaPage.archivedNotice')}</p>}
       <div className={styles.actions}>
         <Button variant="outlined" onClick={() => renamer.open(persona)}>
@@ -142,7 +121,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
       <PersonaDocuments persona={persona} />
       <PersonaSkills persona={persona} />
       {renamer.dialog}
-    </section>
+    </Page>
   );
 }
 

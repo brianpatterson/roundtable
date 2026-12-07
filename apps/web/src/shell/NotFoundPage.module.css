@@ -1,5 +1,6 @@
-/* The art under the header, with room above it; the paragraphs keep their own margins. */
-.page {
+/* The art, with room above it, then the description, at their own widths; the paragraph keeps its
+   own margins. One box, so the Page's gap doesn't come between them. */
+.body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
