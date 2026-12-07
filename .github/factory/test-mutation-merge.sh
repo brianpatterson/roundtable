@@ -84,6 +84,9 @@ edit files-2.json '. + [{filename:"apps/api/test/helpers.ts",status:"modified",p
 output=$(run 2)
 expect_in "a test helper is the Owner's" "$output" '#2: the Owner'"'"'s (it changes more than a module'"'"'s test files: `apps/api/test/helpers.ts` (modified))'
 expect_in "and they're told once" "$(calls)" "issue comment 2 -R o/r --body <!-- mutation-merge -->"
+# And its head is marked, so the Conductor and dispatch.sh count it as Parked (ADR-0115).
+expect_in "and its head is marked as theirs" "$(calls)" "api -X POST repos/o/r/statuses/s2 -f state=success -f context=mutation-merge"
+edit statuses-s2.json '. + [{context:"mutation-merge",state:"success",creator:{login:"github-actions[bot]"}}]'
 edit comments-2.json '. + [{user:{login:"github-actions[bot]"},body:"<!-- mutation-merge -->\nThe factory won'"'"'t merge this.\n<sub>Head s2.</sub>"}]'
 run 2 >/dev/null
 expect "not twice for the same head" "" "$(calls)"
@@ -272,6 +275,9 @@ expect_in "a failed check: wait" "$(run 9)" "#9: wait (a check failed: check)"
 good 9
 edit checks-s9.json '.check_runs[1].conclusion = "skipped"'
 expect_in "CI's mutation check skipped: wait" "$(run 9)" "#9: wait (CI's mutation check didn't succeed)"
+good 9
+edit checks-s9.json '.check_runs += [{"name":"relay","status":"completed","conclusion":"cancelled"},{"name":"relay","status":"in_progress","conclusion":null}]'
+expect_in "the relay's check runs aren't CI: a cancelled or running one doesn't hold it" "$(run 9)" "#9: merge (s9"
 good 9
 echo '{"artifacts":[]}' >"$work/artifacts-809.json"
 expect_in "no Stryker report: the Owner's" "$(run 9)" "#9: the Owner's (CI's Stryker run on the ticket's file left no report"

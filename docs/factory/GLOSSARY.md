@@ -53,7 +53,8 @@ workflows are what's true.
   finding is a change the reviewer asks for, fixed before the merge where it can be, and filed
   after unless the reviewer marked it `(no ticket)` (ADR-0107).
 - **Mutation ticket**: a tests-only Ticket the nightly mutation run files and approves itself,
-  for one file whose mutants no test kills. Built in its own lane, beside the Owner's Tickets; its
+  for one file whose mutants no test kills. Built in its own lane, beside the Owner's Tickets,
+  where one Parked lets the next build (ADR-0115); its
   pull request merges itself when it changes only test files (ADR-0080), and removes no test
   whose kills the rest don't make (the killed-set check, ADR-0083). Its disable comments merge too
   once the Verifier can't kill the mutants they hide (ADR-0084).
@@ -63,6 +64,10 @@ workflows are what's true.
 - **Owner path** (ADR-0074, ADR-0082): a file whose change never merges into a Batch without the
   Owner: what configures a gate, the supply chain, authentication, what runs in production, and
   the Conductor itself. Listed in `.github/factory/owner-paths`.
+- **Parked** (ADR-0115): a Mutation ticket waiting on the Owner: handed over, waiting for
+  answers, or its pull request reviewed and left to them by `mutation-merge.sh`. One Parked holds
+  no slot, so the next Mutation ticket builds; two hold the Mutation lane until the Owner settles
+  one.
 - **Retro**: the review of how the factory built a Batch, from the trail its agents left, filed
   as one issue of fixes to the factory's environment.
 - **Review**: the reviewer's verdict on a pull request's head commit: **ready** (no blocking

@@ -5,7 +5,7 @@
 # It reviews every pull request from this repository, except Dependabot's own (until someone else,
 # such as the CI fixer, pushes to one), once CI passes on each new commit (ADR-0033), and any pull
 # request the owner labels `review` at once, which reaches it through the `Pull request event`
-# relay (ADR-0116). Both are `workflow_run` triggers, which run
+# relay (ADR-0117). Both are `workflow_run` triggers, which run
 # this file from `main`, never from a branch, and the review only reads the pull request's code. The
 # exception is the disable check, on a Mutation pull request that adds Stryker disable comments: it
 # runs the code, but only sandboxed (ADR-0084).
@@ -24,7 +24,7 @@ run-name: ${{ inputs.name }}
 
 on:
   # CI passing, and the relay of a pull request's events (pull-request-event.yml), for the Owner's
-  # `review` label (ADR-0116).
+  # `review` label (ADR-0117).
   workflow_run:
     workflows: [CI, Pull request event]
     types: [completed]
@@ -118,7 +118,7 @@ jobs:
           RUN_TITLE: ${{ github.event.workflow_run.display_title }}
           CONDUCTOR: ${{ vars.FACTORY_CONDUCTOR }}
         run: |
-          # The Owner's `review` label, relayed (ADR-0116): review-label.sh checks the pull
+          # The Owner's `review` label, relayed (ADR-0117): review-label.sh checks the pull
           # request's own events, since the relay's run name only points.
           labeled=false
           if [ "$EVENT" = workflow_run ] && [ "$RUN_PATH" = .github/workflows/pull-request-event.yml ]; then

@@ -218,6 +218,9 @@ const PULL_REQUESTS = new Map<number, PullRequest>([
           // Label events start a workflow whose job is skipped, again and again: not a rerun.
           checkRun('review', 2, 2, 'skipped'),
           checkRun('review', 3, 3, 'skipped'),
+          // Each event starts the relay again on the same head (ADR-0116): it isn't CI, nor a rerun.
+          checkRun('relay', 4, 5, 'success'),
+          checkRun('relay', 6, 7, 'success'),
         ],
       },
       statuses: { [F1]: [] },
@@ -578,6 +581,8 @@ test("a hand-over is the factory's `needs-human`, and a rerun is a check run aga
   // A skipped check started again is another event's workflow skipping its job, not a rerun.
   assert.deepEqual(actionAt(checkpoints, 2), { type: 'nothing' });
   assert.deepEqual(actionAt(checkpoints, 3), { type: 'nothing' });
+  // Nor is the relay's run, started by each event, and its runs are no checkpoints of their own.
+  assert.ok(checkpoints.every((checkpoint) => ![5, 6, 7].map(time).includes(checkpoint.at)));
   assert.deepEqual(actionAt(checkpoints, 40), {
     type: 'hand-over',
     reason: `pull request: \`needs-human\` added by github-actions at ${time(60)}`,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks which pull request the Owner's `review` label, relayed, asks the reviewer for (ADR-0116),
+# Checks which pull request the Owner's `review` label, relayed, asks the reviewer for (ADR-0117),
 # against a stand-in gh. Run from anywhere: .github/factory/test-review-label.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"

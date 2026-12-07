@@ -43,10 +43,10 @@ grep -q 'run: gh workflow run mutation-merge.yml' "$workflows/conductor.yml" || 
 sed -n '/^  mutation-merge:/,/^  [a-z]/p' "$workflows/conductor.yml" | grep -qx '    if: always()' || fail "conductor.yml's mutation-merge job doesn't run after every pass (if: always())"
 grep -q '^  workflow_run:' "$workflows/mutation-merge.yml" && fail "mutation-merge.yml still has a workflow_run trigger, which would run it twice after a pass a human's event started"
 
-# A pull request's events wake it through the relay (ADR-0115): GitHub refuses `pull_request_target`
+# A pull request's events wake it through the relay (ADR-0116): GitHub refuses `pull_request_target`
 # in public repositories by default, so the Conductor must not depend on it, and the relay must
 # take every event the Conductor reacts to and hold no permissions.
-grep -q '^  pull_request_target:' "$workflows/conductor.yml" && fail "conductor.yml wakes on pull_request_target, which GitHub refuses here (ADR-0115)"
+grep -q '^  pull_request_target:' "$workflows/conductor.yml" && fail "conductor.yml wakes on pull_request_target, which GitHub refuses here (ADR-0116)"
 pick_all=$(sed -n '/^      - id: pick/,/^      - id: disables/p' "$workflows/review.yml")
 relay=$(grep -oE '^name: .*' "$workflows/pull-request-event.yml" | sed 's/^name: //')
 grep -qE "^    workflows: \[.*\b$relay\b.*\]" "$workflows/conductor.yml" || fail "conductor.yml doesn't wake when the \`$relay\` relay ends"
@@ -55,11 +55,20 @@ expect "the relay takes the pull request events the Conductor reacts to" \
   "$(sed -n '/^  pull_request:/{n;p;}' "$workflows/pull-request-event.yml")"
 grep -qx 'permissions: {}' "$workflows/pull-request-event.yml" || fail "the relay asks for token permissions it doesn't need"
 grep -q 'actions/checkout' "$workflows/pull-request-event.yml" && fail "the relay checks out code, which it must never do"
+grep -q 'secrets\.' "$workflows/pull-request-event.yml" && fail "the relay reads a secret, which it must never hold"
+# The Conductor leaves the relay's check run out of CI (evidence.ts's RELAY_CHECK), so the two names
+# must match: a renamed job would read as "CI passed" on a head where CI never started.
+expect "the relay's job is the check run the mergers leave out of CI" \
+  "$(grep -oE '^relay_check=[a-z-]+$' "$here/merge-gates.sh" | sed 's/^relay_check=//')" \
+  "$(sed -n '/^jobs:/{n;p;}' "$workflows/pull-request-event.yml" | sed -E 's/^  ([a-z-]+):$/\1/')"
+expect "the relay's job is the check run the Conductor leaves out of CI" \
+  "$(grep -oE "^export const RELAY_CHECK = '[a-z-]+';" "$conductor/evidence.ts" | sed -E "s/.*'(.*)'.*/\1/")" \
+  "$(sed -n '/^jobs:/{n;p;}' "$workflows/pull-request-event.yml" | sed -E 's/^  ([a-z-]+):$/\1/')"
 
-# The Owner's `review` label reaches Review through the same relay (ADR-0116): no workflow may wake
+# The Owner's `review` label reaches Review through the same relay (ADR-0117): no workflow may wake
 # on `pull_request_target`, Review wakes when the relay ends, the relay names its run the way
 # Review's `select` reads it, and the pick step checks the label against the pull request's events.
-grep -lq '^  pull_request_target:' "$workflows"/*.yml && fail "$(grep -l '^  pull_request_target:' "$workflows"/*.yml | xargs -n1 basename | tr '\n' ' ')wakes on pull_request_target, which GitHub refuses here (ADR-0116)"
+grep -lq '^  pull_request_target:' "$workflows"/*.yml && fail "$(grep -l '^  pull_request_target:' "$workflows"/*.yml | xargs -n1 basename | tr '\n' ' ')wakes on pull_request_target, which GitHub refuses here (ADR-0117)"
 grep -qE "^    workflows: \[.*\b$relay\b.*\]" "$workflows/review.yml" || fail "review.yml doesn't wake when the \`$relay\` relay ends, so the Owner's review label does nothing"
 grep -q "format('#{0} {1}{2}', github.event.pull_request.number, github.event.action," "$workflows/pull-request-event.yml" ||
   fail "the relay's run name isn't \`#<number> <action> <label>\`, which review.yml reads"

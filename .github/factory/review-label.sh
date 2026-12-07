@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Which pull request the Owner's `review` label asks the reviewer for, from a run of the
-# `Pull request event` relay (ADR-0116): Review's only gate between a pull request's event and a
+# `Pull request event` relay (ADR-0117): Review's only gate between a pull request's event and a
 # run that holds the Claude token.
 #
 #   review-label.sh <relay run's title> <relay run's head branch>

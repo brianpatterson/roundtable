@@ -15,7 +15,7 @@
 # events that change a Work item, on CI, CodeQL, Dependency review and Deploy finishing, on each
 # Executor's `wake` job as it ends, and on the factory's clock through the sweeper (ADR-0060). A
 # pull request's own events reach it through the `Pull request event` relay's `workflow_run`
-# (ADR-0115): GitHub refuses the trigger that ran it on them, in public repositories, by default. Its own
+# (ADR-0116): GitHub refuses the trigger that ran it on them, in public repositories, by default. Its own
 # writes use GITHUB_TOKEN, so they never wake it. It never checks out a pull request's code:
 # `workflow_run` runs this file from main, and it reads only tools/conductor/ from main.
 name: Conductor

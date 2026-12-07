@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import surfaceCss from './Surface.module.css?raw';
+import styles from './Surface.module.css';
 import { Surface } from './Surface';
+import type { SurfaceFill } from './Surface';
 
 // The body of the first rule whose selector is exactly `selector`.
 const rule = (selector: string): string => {
@@ -15,7 +17,35 @@ const rule = (selector: string): string => {
 
 const PROPERTIES = ['padding', 'edge', 'radius', 'shadow'] as const;
 
+// The stylesheet as the app loads it: comments dropped, class names as the CSS module names them.
+// jsdom can't resolve `var()`, so `drawn` cascades the matching rules' declared values itself:
+// the last rule that sets a property wins, which holds here, where each later rule is as specific.
+const sheet = document.createElement('style');
+
+sheet.textContent = surfaceCss
+  .replaceAll(/\/\*[\s\S]*?\*\//g, '')
+  .replaceAll(/\.([a-zA-Z][\w-]*)/g, (_, name: string) => `.${styles[name]}`);
+
+const drawn = (element: Element | null, property: string): string => {
+  const rules = [...(sheet.sheet?.cssRules ?? [])].flatMap((cssRule) =>
+    cssRule instanceof CSSStyleRule && element?.matches(cssRule.selectorText) ? [cssRule] : [],
+  );
+
+  return rules.reduce(
+    (value, cssRule) => cssRule.style.getPropertyValue(property).trim() || value,
+    '',
+  );
+};
+
 describe('Surface', () => {
+  beforeAll(() => {
+    document.head.append(sheet);
+  });
+
+  afterAll(() => {
+    sheet.remove();
+  });
+
   it('renders a div holding its children by default', () => {
     const { container } = render(<Surface>Notes</Surface>);
 
@@ -116,4 +146,44 @@ describe('Surface', () => {
       /\.surface \{\s*animation: none;\s*transition: none;\s*\}/,
     );
   });
+
+  it('draws a group Surface with the group tokens and no entrance by default', () => {
+    const { container } = render(<Surface>Notes</Surface>);
+
+    const group = container.firstElementChild;
+
+    expect(drawn(group, 'box-sizing')).toBe('border-box');
+    expect(drawn(group, 'padding')).toBe('var(--ds-surface-group-padding)');
+    expect(drawn(group, 'box-shadow')).toBe('var(--ds-surface-group-shadow)');
+    expect(drawn(group, '--surface-fill')).toBe('');
+    expect(drawn(group, 'animation')).toBe('');
+  });
+
+  it('draws a page Surface with the page tokens, the page fill and an entrance', () => {
+    const { container } = render(<Surface level="page">Agenda</Surface>);
+
+    const page = container.firstElementChild;
+
+    expect(drawn(page, 'box-sizing')).toBe('border-box');
+    expect(drawn(page, 'padding')).toBe('var(--ds-surface-page-padding)');
+    expect(drawn(page, 'box-shadow')).toBe('var(--ds-surface-page-shadow)');
+    expect(drawn(page, '--surface-fill')).toBe('var(--ds-surface-page-fill)');
+    expect(drawn(page, 'animation')).toMatch(/^entrance /);
+  });
+
+  it.each([
+    ['surface', 'var(--ds-surface-page-fill)'],
+    ['surface-container', 'var(--ds-color-surface-container)'],
+    ['surface-container-low', 'var(--ds-color-surface-container-low)'],
+  ] satisfies [SurfaceFill, string][])(
+    'fills a page Surface asking for %s with %s',
+    (fill, value) => {
+      const { container } = render(<Surface level="page" fill={fill} />);
+
+      const page = container.firstElementChild;
+
+      expect(drawn(page, '--surface-fill')).toBe(value);
+      expect(drawn(page, 'padding')).toBe('var(--ds-surface-page-padding)');
+    },
+  );
 });

@@ -52,8 +52,8 @@ current state as a whole.
   [ADR-0077](../adr/0077-wire-the-conductor.md)).
   `.github/workflows/pull-request-event.yml` relays pull request events to it by `workflow_run`,
   since GitHub refuses `pull_request_target` in public repositories
-  ([ADR-0115](../adr/0115-relay-pull-request-events-to-the-conductor.md)), and the Owner's
-  `review` label to Review ([ADR-0116](../adr/0116-relay-the-review-label.md)).
+  ([ADR-0116](../adr/0116-relay-pull-request-events-to-the-conductor.md)), and the Owner's
+  `review` label to Review ([ADR-0117](../adr/0117-relay-the-review-label.md)).
 - `FACTORY_BATCHES=on` builds a spec's tickets into a `batch/<spec>` branch:
   `.github/workflows/batch-merge.yml` (no agent, `.github/factory/batch-merge.sh`, the batch merger
   App's token) opens it, merges each reviewed ticket into it once every gate passes and it touches
@@ -79,7 +79,7 @@ current state as a whole.
   [ADR-0033](../adr/0033-review-every-pull-request.md)), and at once on one the Owner labels
   `review`, through the `Pull request event` relay and `.github/factory/review-label.sh`, which
   checks the Owner added it
-  ([ADR-0116](../adr/0116-relay-the-review-label.md)). `.github/factory/post-review.sh` sets the
+  ([ADR-0117](../adr/0117-relay-the-review-label.md)). `.github/factory/post-review.sh` sets the
   verdict from the blocking findings
   ([ADR-0053](../adr/0053-review-verdict-from-blocking-findings.md)), edits its one comment on each
   re-review and posts a short new one when it asks for changes, so Auto-fix sees it
@@ -172,7 +172,9 @@ current state as a whole.
   `.github/workflows/mutation-merge.yml` (no agent, `.github/factory/mutation-merge.sh`) merges a
   pull request for one that changes only a module's test files, once it's up to date, green and
   reviewed ✅; anything else stays the owner's
-  ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
+  ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)). One that
+  waits on the owner is Parked and lets the next build; two Parked hold the lane
+  ([ADR-0115](../adr/0115-a-parked-mutation-ticket-frees-its-lane.md)).
 - One that removes a test or an assertion merges only when CI's killed-set check
   (`tools/stryker/killed-set.mjs`) shows its tests still detect every mutant the base's did
   ([ADR-0083](../adr/0083-mutation-merge-checks-the-killed-set.md)), in a CI job of its own

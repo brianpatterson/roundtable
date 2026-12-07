@@ -503,10 +503,20 @@ export interface PerCommit<T> {
   readonly events: readonly T[];
 }
 
+/**
+ * The relay's job (`pull-request-event.yml`, ADR-0116): it runs on every pull request event to wake
+ * the Conductor, so its check run says nothing about CI. Counted, a finished relay would read as
+ * "CI passed" on a head where CI never started, and each event's run as a rerun in the history.
+ * Left out here, so `observe` and `record` both read without it. `test-conductor-wiring.sh` keeps the
+ * job's name and this one in step.
+ */
+export const RELAY_CHECK = 'relay';
+
 function readCheckRuns(entry: Read): CheckRun[] {
   return entry
     .field('checkRuns')
     .items()
+    .filter((run) => run.field('name').text() !== RELAY_CHECK)
     .map((run) => {
       const conclusion = run.field('conclusion').optionalText();
 

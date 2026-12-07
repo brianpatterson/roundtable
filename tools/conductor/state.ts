@@ -106,6 +106,11 @@ export interface TicketState {
   readonly labels: readonly string[];
   /** Its `ready` label at `at`, and whether it's an Approval; `null` without one. */
   readonly ready: Ready | null;
+  /**
+   * A Mutation ticket the nightly run opened whose last `ready` label was the run's own, whether or
+   * not that label is still on it: its lane once `needs-info` has taken the label off (ADR-0115).
+   */
+  readonly nightlyRun: boolean;
   /** The label it waits on the Owner under: `needs-info` stops holding it once `answered`. */
   readonly held: Held | null;
   /** When `needs-human` was last removed from it by `at`, handing it back; `null` when it never was. */

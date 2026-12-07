@@ -1,4 +1,4 @@
-# 0116. Start a review on the Owner's `review` label through the pull request event relay
+# 0117. Start a review on the Owner's `review` label through the pull request event relay
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
@@ -12,7 +12,7 @@ permissions. Since 2026-12-02 GitHub refuses `pull_request_target` in public rep
 Actions event policy allows it, so every labeled run ends in `startup_failure` with no jobs. Review
 still runs after CI passes and on the Conductor's `workflow_dispatch`, but the label does nothing,
 and the factory status's "label the pull request review to rerun it" points at a dead end.
-[ADR-0115](0115-relay-pull-request-events-to-the-conductor.md) fixed the same problem for the
+[ADR-0116](0116-relay-pull-request-events-to-the-conductor.md) fixed the same problem for the
 Conductor with `pull-request-event.yml` (`Pull request event`), a `pull_request` workflow with no
 permissions, no secrets and no checkout, whose completion wakes `conductor.yml` by `workflow_run`.
 
@@ -24,7 +24,7 @@ was this one.
 ## Options considered
 
 1. **Allow `pull_request_target` in the repository's Actions event policy.** Rejected for the
-   reasons ADR-0115 gives: it turns back on, for every workflow, a trigger GitHub now blocks, and
+   reasons ADR-0116 gives: it turns back on, for every workflow, a trigger GitHub now blocks, and
    nothing in the repository records it.
 2. **Replace the label with `workflow_dispatch` by hand** (Actions → Review → Run workflow). It
    works today, but it's a form with five inputs that the Conductor's guards expect, and it loses

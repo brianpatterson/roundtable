@@ -1,5 +1,5 @@
 # Relays a pull request's events to the workflows that react to them, by `workflow_run`
-# (ADR-0115, ADR-0116): the Conductor, on every one, and Review, on the Owner's `review` label.
+# (ADR-0116, ADR-0117): the Conductor, on every one, and Review, on the Owner's `review` label.
 # Since 2026-12-02 GitHub refuses the trigger that ran a workflow from main on a pull request's own
 # event, in public repositories, unless an Actions event policy allows it. This workflow runs on
 # `pull_request` instead, which GitHub still starts, holds no token permissions and no secrets, and
@@ -8,7 +8,7 @@
 name: Pull request event
 # What happened, which a `workflow_run` payload doesn't carry otherwise: `#<number> <action>`, and
 # the label's name after a label's action (`#12 labeled review`). Review reads it, then checks it
-# against the pull request's events before it trusts it (ADR-0116).
+# against the pull request's events before it trusts it (ADR-0117).
 run-name: >-
   ${{ format('#{0} {1}{2}', github.event.pull_request.number, github.event.action,
   github.event.label && format(' {0}', github.event.label.name) || '') }}
