@@ -17,7 +17,7 @@
     "check:migrations": "tsx src/platform/database/check-migrations.ts"
   },
   "devDependencies": {
-    "@effect/vitest": "4.1.6",
+    "@effect/vitest": "4.2.0",
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
@@ -28,10 +28,10 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@effect/platform-node": "4.1.6",
-    "@effect/sql-pg": "4.1.6",
+    "@effect/platform-node": "4.2.0",
+    "@effect/sql-pg": "4.2.0",
     "@roundtable/contract": "workspace:*",
-    "@sentry/node": "^11.19.0",
+    "@sentry/node": "^11.23.0",
     "better-auth": "^1.7.28",
     "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.0",
