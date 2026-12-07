@@ -441,9 +441,11 @@ time once, at its start.
 Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-wire-the-conductor.md)):
 
 - **`conductor.yml`** runs `node tools/conductor/main.ts run` from `main`, in one concurrency
-  group that never cancels. It's woken by issue, pull request and comment events, by CI, CodeQL,
-  Dependency review and Deploy finishing, by each Executor's `wake` job, and by the factory clock
-  through the sweeper.
+  group that never cancels. It's woken by issue and comment events, by pull request events through
+  the `Pull request event` relay (`pull-request-event.yml`, since GitHub refuses
+  `pull_request_target` here, [ADR-0115](../../docs/adr/0115-relay-pull-request-events-to-the-conductor.md)),
+  by CI, CodeQL, Dependency review and Deploy finishing, by each Executor's `wake` job, and by the
+  factory clock through the sweeper.
 - **The Executors are today's workflows**, each with a `workflow_dispatch` entry for `act`'s five
   inputs and `run-name: ${{ inputs.name }}`: `factory.yml` (build, CI fix, and `@claude` as the
   `mention` job), `review.yml`, `rework.yml` and `resolve-conflicts.yml`. Each first runs

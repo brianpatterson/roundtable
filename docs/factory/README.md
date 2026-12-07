@@ -50,6 +50,9 @@ current state as a whole.
   ([ADR-0093](../adr/0093-run-limits-by-what-is-abnormal.md));
   `test-conductor-wiring.sh` keeps the two in step ([ADR-0075](../adr/0075-factory-conductor.md),
   [ADR-0077](../adr/0077-wire-the-conductor.md)).
+  `.github/workflows/pull-request-event.yml` relays pull request events to it by `workflow_run`,
+  since GitHub refuses `pull_request_target` in public repositories
+  ([ADR-0115](../adr/0115-relay-pull-request-events-to-the-conductor.md)).
 - `FACTORY_BATCHES=on` builds a spec's tickets into a `batch/<spec>` branch:
   `.github/workflows/batch-merge.yml` (no agent, `.github/factory/batch-merge.sh`, the batch merger
   App's token) opens it, merges each reviewed ticket into it once every gate passes and it touches

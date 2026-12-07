@@ -43,6 +43,18 @@ grep -q 'run: gh workflow run mutation-merge.yml' "$workflows/conductor.yml" || 
 sed -n '/^  mutation-merge:/,/^  [a-z]/p' "$workflows/conductor.yml" | grep -qx '    if: always()' || fail "conductor.yml's mutation-merge job doesn't run after every pass (if: always())"
 grep -q '^  workflow_run:' "$workflows/mutation-merge.yml" && fail "mutation-merge.yml still has a workflow_run trigger, which would run it twice after a pass a human's event started"
 
+# A pull request's events wake it through the relay (ADR-0115): GitHub refuses `pull_request_target`
+# in public repositories by default, so the Conductor must not depend on it, and the relay must
+# take every event the Conductor reacts to and hold no permissions.
+grep -q '^  pull_request_target:' "$workflows/conductor.yml" && fail "conductor.yml wakes on pull_request_target, which GitHub refuses here (ADR-0115)"
+relay=$(grep -oE '^name: .*' "$workflows/pull-request-event.yml" | sed 's/^name: //')
+grep -qE "^    workflows: \[.*\b$relay\b.*\]" "$workflows/conductor.yml" || fail "conductor.yml doesn't wake when the \`$relay\` relay ends"
+expect "the relay takes the pull request events the Conductor reacts to" \
+  "    types: [opened, edited, synchronize, reopened, closed, labeled, unlabeled, ready_for_review]" \
+  "$(sed -n '/^  pull_request:/{n;p;}' "$workflows/pull-request-event.yml")"
+grep -qx 'permissions: {}' "$workflows/pull-request-event.yml" || fail "the relay asks for token permissions it doesn't need"
+grep -q 'actions/checkout' "$workflows/pull-request-event.yml" && fail "the relay checks out code, which it must never do"
+
 # The run limits: limits.sh against policy.ts's `limits` (ADR-0093).
 # shellcheck source=.github/factory/limits.sh
 . "$here/limits.sh"
