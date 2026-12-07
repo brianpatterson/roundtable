@@ -99,7 +99,8 @@ const EVER = new Date(0).toISOString();
 
 /**
  * The states in which a Ticket holds its lane's build slot (ADR-0047, ADR-0080): from its build until
- * it's Deployed. A Mutation ticket's holds it only until it's merged (`IN_FLIGHT_NIGHTLY`).
+ * it's Deployed. A Mutation ticket's holds it only until it's merged, and not while it's Parked
+ * (`IN_FLIGHT_NIGHTLY`, ADR-0115).
  */
 const IN_FLIGHT: readonly StateName[] = [
   'building',
@@ -112,7 +113,19 @@ const IN_FLIGHT: readonly StateName[] = [
   'merged',
 ];
 
-const IN_FLIGHT_NIGHTLY = IN_FLIGHT.filter((state) => state !== 'merged');
+/**
+ * The states in which a Mutation ticket is Parked (ADR-0115): it waits on the Owner, handed over,
+ * waiting for answers, or reviewed and left to them to merge. One Parked frees its lane's slot; two
+ * hold it.
+ */
+const PARKED: readonly StateName[] = ['reviewed', 'needs-human', 'needs-info'];
+
+/** How many Parked Mutation tickets hold the nightly lane: two suggest the factory, not a Ticket. */
+const PARKED_LIMIT = 2;
+
+const IN_FLIGHT_NIGHTLY = IN_FLIGHT.filter(
+  (state) => state !== 'merged' && !PARKED.includes(state),
+);
 
 const NOTHING: Action = { type: 'nothing' };
 
@@ -1385,7 +1398,8 @@ function guarded(state: WorkItemState, decided: Decision): Decision {
  * lanes (ADR-0047, ADR-0080): the Owner's, and the nightly mutation run's. A Ticket in flight holds
  * its lane's slot (the Owner's until it's Deployed, a Mutation ticket's until it's merged), and a
  * free slot goes to that lane's oldest Approval. A Work item handed over or waiting for answers
- * holds nothing (ADR-0075).
+ * holds nothing (ADR-0075). A Mutation ticket waiting on the Owner is Parked and holds nothing
+ * either, but two Parked hold the nightly lane (ADR-0115).
  */
 export function decide(states: readonly WorkItemState[], policy: Policy): Decision[] {
   const pending = states.map((state) => ({ state, ...decideItem(state, policy) }));
@@ -1408,6 +1422,18 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
         : [],
     );
 
+    const parked = isNightly
+      ? pending.flatMap((item) =>
+          item.wantsSlot === null &&
+          nightly(item.state) &&
+          item.state.ticket.known &&
+          item.state.ticket.value?.open === true &&
+          PARKED.includes(item.decision.state)
+            ? [item.state.number]
+            : [],
+        )
+      : [];
+
     const queue = pending
       .filter(
         (item) =>
@@ -1422,9 +1448,11 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       );
 
     const started =
-      inFlight.length === 0 && unreadable.length === 0 ? queue[0]?.state.number : undefined;
+      inFlight.length === 0 && unreadable.length === 0 && parked.length < PARKED_LIMIT
+        ? queue[0]?.state.number
+        : undefined;
 
-    return { inFlight, started };
+    return { inFlight, parked, started };
   };
 
   const owners = lane(false);
@@ -1458,7 +1486,7 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
 
     if (refused !== null) return wait(item.state.number, 'waiting', refused);
 
-    const { inFlight, started } = item.wantsSlot.nightly ? mutations : owners;
+    const { inFlight, parked, started } = item.wantsSlot.nightly ? mutations : owners;
     const one = item.wantsSlot.nightly ? 'one Mutation ticket' : "one of the Owner's Tickets";
 
     if (item.state.number === started) {
@@ -1473,6 +1501,14 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       }
 
       return item.decision;
+    }
+
+    if (started === undefined && inFlight.length === 0 && parked.length >= PARKED_LIMIT) {
+      return wait(
+        item.state.number,
+        'waiting',
+        `The factory builds ${one} at a time and lets one wait on the Owner while the next builds, but ${refs(parked)} all wait on the Owner, which points at the factory rather than one Ticket: no Mutation ticket starts until the Owner settles one of them (ADR-0115).`,
+      );
     }
 
     if (started === undefined && inFlight.length === 0) {

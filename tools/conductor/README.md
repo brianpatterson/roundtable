@@ -87,7 +87,8 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
   - **Before the pull request,** as `dispatch.sh` decides, except that `needs-human` and
     `needs-info` hold no slot: one Ticket builds at a time in each of two lanes (ADR-0080), the
     Owner's (from its build until its merge is Deployed) and the nightly run's Mutation tickets
-    (from its build until it's merged), each oldest Approval first. A Work item that
+    (from its build until it's merged, or Parked: one waiting on the Owner frees the lane, two
+    hold it, ADR-0115), each oldest Approval first. A Work item that
     couldn't be read holds both slots until it can be. A build
     that ended without a pull request is started again, and handed over after two. A Ticket
     `building` with no build run and no pull request after 90 minutes is handed over.

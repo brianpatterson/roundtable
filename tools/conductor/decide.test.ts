@@ -481,6 +481,94 @@ describe('two lanes (ADR-0080)', () => {
     assert.match(ownersWaits?.reason ?? '', /#10 is in flight until it is Deployed/);
   });
 
+  /** Mutation ticket `number`, built, with its pull request changed by `patch`. */
+  const mutationOnPr = (
+    number: number,
+    patch: Partial<PullRequestState> = {},
+    ticketPatch: Partial<TicketState> = {},
+  ) =>
+    item({
+      number,
+      ticket: known(
+        building({
+          number,
+          labels: ['ready', 'mutation', 'building'],
+          ready: mutationApproval,
+          ...ticketPatch,
+        }),
+      ),
+      pullRequest: known(pullRequest(patch)),
+    });
+
+  const reviewed = mutationOnPr(41);
+  const handedOver = mutationOnPr(42, { labels: ['factory', 'needs-human'] });
+
+  const answering = item({
+    number: 43,
+    ticket: known(mutation({ number: 43, labels: ['mutation', 'needs-info'], held: 'needs-info' })),
+  });
+
+  test('one Mutation ticket Parked on the Owner frees the lane: the next one builds (ADR-0115)', () => {
+    for (const parked of [reviewed, handedOver, answering]) {
+      const [, next] = all([parked, queuedMutation]);
+
+      assert.equal(next && outcome(next), 'building: start build', `beside #${parked.number}`);
+    }
+  });
+
+  test('two Parked hold the lane, whichever way each waits, and name both (ADR-0115)', () => {
+    for (const pair of [
+      [reviewed, handedOver],
+      [reviewed, answering],
+      [handedOver, answering],
+    ]) {
+      const decisions = all([...pair, queuedMutation]);
+      const waits = decisions.at(-1);
+
+      assert.equal(waits && outcome(waits), 'waiting: nothing');
+      assert.match(
+        waits?.reason ?? '',
+        new RegExp(`#${pair[0]?.number}, #${pair[1]?.number} all wait on the Owner`),
+      );
+    }
+  });
+
+  test("Parked Mutation tickets don't hold the Owner's lane, and a closed one isn't Parked", () => {
+    const [, , ownersStarts] = all([reviewed, handedOver, queuedOwners]);
+
+    assert.equal(ownersStarts && outcome(ownersStarts), 'building: start build');
+
+    const closedHeld = item({
+      number: 44,
+      ticket: known(
+        mutation({
+          number: 44,
+          open: false,
+          closed: { merged: false, commit: null, at: ago(30), deployed: known(false) },
+          held: 'needs-human',
+        }),
+      ),
+    });
+
+    const [, , next] = all([reviewed, closedHeld, queuedMutation]);
+
+    assert.equal(next && outcome(next), 'building: start build');
+  });
+
+  test('a Mutation ticket still being checked holds the lane, Parked one beside it or not', () => {
+    const checking = mutationOnPr(45, {
+      checks: known([passed({ status: 'in_progress', conclusion: null, completedAt: null })]),
+      review: known(null),
+    });
+
+    for (const states of [[checking], [checking, reviewed]]) {
+      const waits = all([...states, queuedMutation]).at(-1);
+
+      assert.equal(waits && outcome(waits), 'waiting: nothing');
+      assert.match(waits?.reason ?? '', /#45 is in flight until it is merged/);
+    }
+  });
+
   test('however many runs the factory has made, Mutation tickets still start: no share holds them back (ADR-0093)', () => {
     const busy = known(runs({ started: { item: 0, hour: 20, day: 140, repeat: null } }));
 
