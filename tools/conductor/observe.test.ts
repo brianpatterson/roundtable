@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Json } from './json.ts';
+import { RELAY_CHECK } from './evidence.ts';
 import { observe } from './observe.ts';
 import type { RawWorkItem } from './raw.ts';
 import type { Fact, PullRequestState, TicketState } from './state.ts';
@@ -505,6 +506,26 @@ describe('the pull request', () => {
     assert.equal(check?.conclusion, 'success');
     assert.equal(check?.runs, 2);
     assert.equal(known(pullRequestAt(rerun, 23).checks)[0]?.runs, 1, 'the rerun came later');
+  });
+
+  test("the relay's check run isn't CI: a head with only the relay's waits for CI to start", () => {
+    const relayed = {
+      ...raw,
+      checks: [
+        {
+          sha: sha(3),
+          checkRuns: ['success', 'cancelled'].map((conclusion, index) => ({
+            name: RELAY_CHECK,
+            status: 'completed',
+            conclusion,
+            started_at: time(41 + index),
+            completed_at: time(42 + index),
+          })),
+        },
+      ],
+    };
+
+    assert.deepEqual(known(pullRequestAt(relayed, 50).checks), []);
   });
 
   test('the head says when it was committed', () => {

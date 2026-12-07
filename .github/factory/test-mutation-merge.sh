@@ -276,6 +276,9 @@ good 9
 edit checks-s9.json '.check_runs[1].conclusion = "skipped"'
 expect_in "CI's mutation check skipped: wait" "$(run 9)" "#9: wait (CI's mutation check didn't succeed)"
 good 9
+edit checks-s9.json '.check_runs += [{"name":"relay","status":"completed","conclusion":"cancelled"},{"name":"relay","status":"in_progress","conclusion":null}]'
+expect_in "the relay's check runs aren't CI: a cancelled or running one doesn't hold it" "$(run 9)" "#9: merge (s9"
+good 9
 echo '{"artifacts":[]}' >"$work/artifacts-809.json"
 expect_in "no Stryker report: the Owner's" "$(run 9)" "#9: the Owner's (CI's Stryker run on the ticket's file left no report"
 echo '{"artifacts":[{"name":"mutation-check","expired":true}]}' >"$work/artifacts-809.json"
