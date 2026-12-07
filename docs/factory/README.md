@@ -93,7 +93,9 @@ current state as a whole.
   files the minor findings a merged pull request's last review still lists as one
   `review-follow-up` issue, which the owner reads and labels `ready`
   ([ADR-0101](../adr/0101-review-findings-get-fixed.md)), all but those the reviewer marked
-  `(no ticket)` ([ADR-0107](../adr/0107-file-only-minor-findings-worth-a-ticket.md)).
+  `(no ticket)` ([ADR-0107](../adr/0107-file-only-minor-findings-worth-a-ticket.md)). One from a pull
+  request into an open Batch joins it as a sub-issue of the Spec (`.github/factory/join-batch.sh`), so
+  it builds on the Batch branch, where its code is.
 - Review, Rework and the sweeper set the `factory` commit status through
   `.github/factory/factory-status.sh`: pending while the factory works on a commit, success when
   it's the owner's turn ([ADR-0063](../adr/0063-factory-status-check.md)).
@@ -142,6 +144,7 @@ current state as a whole.
   ([ADR-0067](../adr/0067-architecture-review-per-batch.md)). A Batch's review files its issues
   as sub-issues of the Spec while it's open (`.github/factory/join-batch.sh`), so they build on the Batch branch and the Batch waits
   for the Owner's call on each ([ADR-0095](../adr/0095-architecture-findings-join-their-batch.md)).
+  Review follow-ups of the Batch's pull requests join it the same way (`file-review-follow-up.sh`).
   Each issue opens with whether the factory can build it (`buildable.sh`, as for a retro).
 
 ## Mutation testing

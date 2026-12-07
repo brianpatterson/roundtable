@@ -8,6 +8,10 @@
 fake_gh <<'ROUTES'
   "api repos/o/r/issues/5/comments"*) answer comments.json ;;
   "issue list -R o/r --label review-follow-up"*) answer issues.json ;;
+  "issue create"*) record; echo https://github.com/o/r/issues/90 ;;
+  "issue view 541 -R o/r --json state"*) answer spec-state.json ;;
+  "api repos/o/r/issues/90 "*) echo 7090 ;;
+  "api --method POST repos/o/r/issues/541/sub_issues"*) record; [ ! -f "$GH_FIXTURES/link-fails" ] || exit 1 ;;
 ROUTES
 
 head=2222222bbbb
@@ -25,10 +29,11 @@ run() {
   mkdir -p "$CASE"
   : >"$CASE/calls"
   printf '%s\n' "$2" >"$CASE/issues.json"
+  [ -z "${SPEC_STATE:-}" ] || jq -n --arg s "$SPEC_STATE" '{state: $s}' >"$CASE/spec-state.json"
   shift 2
   jq -s . <<<"${*:-}" >"$CASE/comments.json"
-  out=$(GH_FIXTURES=$CASE GH=$work/gh GITHUB_REPOSITORY=o/r PR=5 SHA=$head "$here/file-review-follow-up.sh") ||
-    fail "$CASE: the script exited $?"
+  out=$(GH_FIXTURES=$CASE GH=$work/gh GITHUB_REPOSITORY=o/r PR=5 SHA=$head BASE_REF=${BASE_REF:-main} \
+    "$here/file-review-follow-up.sh" 2>&1) || fail "$CASE: the script exited $?"
   calls=$(cat "$CASE/calls")
 }
 created() { grep -c '^issue create' <<<"$calls" || true; }
@@ -85,5 +90,30 @@ expect_in "it says where they are" "$out" "#40"
 
 run other-pr '[{"number": 41, "title": "Review follow-ups from #50"}]' "$(comment "$(review "$head" '1. **minor**: `b.ts:2` x.')")"
 expect "another pull request's ticket doesn't count" 1 "$(created)"
+
+# A pull request into a Batch whose Spec is open: the ticket joins the Batch as a sub-issue of the
+# Spec, so it builds on batch/<spec>, where the code its findings name is (retro #582).
+minor=$(comment "$(review "$head" '1. **minor**: `b.ts:2` x.')")
+BASE_REF=batch/541 SPEC_STATE=OPEN run batch '[]' "$minor"
+expect "into an open Batch: one ticket" 1 "$(created)"
+expect_in "made a sub-issue of the Spec" "$calls" "api --method POST repos/o/r/issues/541/sub_issues -F sub_issue_id=7090"
+expect_in "saying so in its body" "$calls" "Filed from a pull request into batch/541: it builds there, as a Ticket of #541."
+expect_in "and in the log" "$out" "#90 joins #541's Batch."
+for case in "main|main|OPEN" "a merged Batch|batch/541|CLOSED" "a branch only named like one|batch/541-x|OPEN"; do
+  IFS='|' read -r what ref state <<<"$case"
+  BASE_REF=$ref SPEC_STATE=$state run "standalone-${ref//\//-}-$state" '[]' "$minor"
+  expect "$what: one ticket" 1 "$(created)"
+  case "$calls" in *sub_issues* | *"Filed from a pull request into batch"*) fail "$what: filed standalone, not in a Batch: [$calls]" ;; esac
+done
+# A link GitHub refuses: the ticket stays filed, and join-batch.sh's error names it and the Spec.
+mkdir -p "$work/link-fails" && touch "$work/link-fails/link-fails"
+echo '{"state":"OPEN"}' >"$work/link-fails/spec-state.json"
+echo '[]' >"$work/link-fails/issues.json"
+jq -s . <<<"$minor" >"$work/link-fails/comments.json"
+status=0
+out=$(GH_FIXTURES=$work/link-fails GH=$work/gh GITHUB_REPOSITORY=o/r PR=5 SHA=$head BASE_REF=batch/541 \
+  "$here/file-review-follow-up.sh" 2>&1) || status=$?
+expect "a failed link fails the run" 1 "$status"
+expect_in "naming the issue and the Spec" "$out" "::error::#90 was filed for #541's Batch but couldn't be made its sub-issue"
 
 finish "All review follow-up cases pass."
