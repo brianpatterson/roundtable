@@ -54,6 +54,7 @@ export interface RoutesProps {
   readonly shell: Shell;
 }
 
+// Stryker disable next-line ArrowFunction: `Routes` always provides a shell, so no Layout ever reads the default
 const ShellContext = createContext<Shell>(({ portal, anchor }) => (
   <>
     {anchor}
@@ -67,11 +68,14 @@ function PageAnchor({ host }: { readonly host: HTMLElement }) {
 
   // A layout effect, so the page is in the document before its own effects focus anything.
   useLayoutEffect(() => {
+    // Stryker disable next-line OptionalChaining: React attaches the ref before layout effects run, so it's never null here
     place.current?.append(host);
 
+    // Stryker disable ArrayDeclaration: `host` comes from `useState` and never changes, so `[]` runs the effect just as often
     return () => host.remove();
   }, [host]);
 
+  // Stryker restore ArrayDeclaration
   return <div ref={place} />;
 }
 
