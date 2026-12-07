@@ -641,16 +641,32 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
 
    Pieces 4 and 5 were planned on 2026-12-06 and are built in five pull requests, in this order,
    each leaving a working app. Corporate stays the only Theme a user can reach until 5a. Each pull
-   request updates `docs/architecture.md` for what it builds.
+   request updates `docs/architecture.md` for what it builds. Their names, 4a to 5b, are this
+   step's pieces, not Phase 4's steps 5a and 5b.
 
    4. **Fantasy's Frame and art:**
       - **4a. Tokens and fonts:**
-        - **Tokens:** Fantasy's values go in a `:root[data-theme='fantasy']` block over Corporate's
-          base (ADR-0110):
+        - **Tokens:** Fantasy's values go in a `:root[data-theme='fantasy']` block in
+          `tokens.css` itself, over Corporate's base (ADR-0110's "Fantasy's file" is that block),
+          so the contrast test, which reads only `tokens.css`, sees them unchanged:
           - palette F2 "Gules and or";
-          - At the Table's page and group Surfaces and its radii (3, 4 and 6px), with the
-            crossfade at 700ms and the entrance at 360ms;
-          - new Fantasy tokens for the gilt edge and the dock's seal, never raw colors in CSS.
+          - At the Table's page and group Surfaces and its radii (3px for controls and navigation
+            items, 4px for groups, 6px for panels), with the crossfade at 700ms and the entrance
+            at 360ms;
+          - new Fantasy tokens for the gilt edge, the dock's seal and the icon on the seal, never
+            raw colors in CSS. The contrast test gains a 3:1 case for the icon on the seal, in
+            both Modes, since no Surface test covers it;
+          - the panels' entrance stagger (60ms): `Surface`'s CSS reads its delay from a custom
+            property, `--ds-surface-entrance-delay` (default `0ms`), which a Frame's layout CSS
+            sets on the element around each panel. `Surface` still takes no `className`.
+
+          Values the step 5 looks don't give are chosen in this pull request and reviewed by the
+          owner there: the label's tracking (start at 0.08em) and case, the display and wordmark
+          line-heights (the wordmark in Cinzel 700 1.25rem), the panels' padding (start at
+          Corporate's), the inner highlight (a 1px inset white hairline, about 12% in light and 6%
+          in dark), the dock's size and the navigation items' style. Fantasy's `--ds-canvas`
+          keeps Corporate's role: a Scene covers it.
+
         - **The minimum surface opacity** is 0.92 in light and 0.84 in dark. Opacities are plain
           numbers, never written in `light-dark()`, so the dark value goes in the Mode's dark
           blocks: `:root[data-theme='fantasy'][data-mode='dark']` and the system-dark `@media`.
@@ -666,13 +682,20 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           The owner adds the three packages, with their rows in `docs/dependencies.md`, since
           the factory adds none (ADR-0050).
 
-        - **Docs:** this pull request also carries the step's docs.
+        - **Docs:** the commit that wrote these pieces into this roadmap rides in this pull
+          request; it opens no docs pull request of its own.
       - **4b. Scenes and Frames:**
         - **The art:** the six SVGs of the step 5 looks move as they are into
           `design-system/art/fantasy/`, imported as Vite asset URLs. `make-wartable.py` stays in
-          `docs/research/` as their source. Before this pull request merges, the owner checks
-          that the crossfade paints smoothly on a modest laptop. If `feTurbulence` is too slow,
-          the textures are rasterized once; the art isn't redrawn.
+          `docs/research/` as their source and still writes beside itself, so regenerating them
+          means copying its output into `design-system/art/fantasy/`; a comment at its top says
+          so. The SVGs hold no filters (`feTurbulence` was in the prototype's thinking, not the
+          files), so the cost to watch is the panels' backdrop blur: before this pull request
+          merges, the owner checks that the crossfade and a scrolling page panel paint smoothly
+          on a modest laptop.
+        - **The roundel** isn't among the six: it is a small inline SVG component in
+          `design-system/art/fantasy/`, colored with tokens, drawn as the step 5 looks describe it
+          (a ring parted gules and or).
         - **`Scene`** (design system) takes a Scene's name and renders a `<picture>`, decorative
           (`alt=""` and `aria-hidden`), loading only that Scene:
           - with Mode `system`, a `<source media="(prefers-color-scheme: dark)">` holds the night
@@ -708,11 +731,18 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           Every part sits in a landmark, so axe's `region` rule passes. Every part sits on a page
           Surface, except the brand (ADR-0112).
 
+          - **The plaque** is the Frame's own element around the `PageHeaderSlot`, styled by the
+            Frame's layout CSS on tokens; `PageHeader` itself doesn't change. It scrolls with the
+            page panel rather than sticking. Its subtitle takes the label role.
+          - **The dock** floats at the bottom center at every width, so the page panel has
+            bottom padding at every width that keeps the dock off its last row.
+
         - **The phone layout:**
-          - the top row holds a menu button that opens the navigation as a sheet, the roundel
-            without the wordmark, and the account as its avatar alone;
-          - the page panel takes the rest of the window and scrolls inside itself, with bottom
-            padding so the dock never covers its last row;
+          - the top row holds a menu button that opens the navigation in the design system's
+            `NavigationDrawer` as a modal (the "sheet"), the roundel, and the account as its
+            avatar alone;
+          - the wordmark, the page's `h1`, stays in the DOM but is visually hidden;
+          - the page panel takes the rest of the window and scrolls inside itself;
           - the dock stays at the bottom center.
         - **The signed-out Frame,** as the step 5 looks describe it: the round table Scene, the
           roundel and wordmark centered above one frosted page panel 400px wide at most, which
@@ -720,14 +750,17 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         - **Tests:** component tests render the Fantasy Frames directly, since Fantasy isn't in
           `THEMES` until 5a and no browser test sees it before then. Piece 3's stand-in Frame test
           runs again with the real Fantasy Frame, focus landing on its account button, and on its
-          New quest button when its dialog closes.
+          dock's button when its dialog closes. Until 4c that button and these tests still read
+          the English catalog's "New application", as the glossary requires; 4c adds the tests
+          that render Fantasy's words.
       - **4c. Its labels:**
         - **The mechanism:** Fantasy is an i18next language variant (ADR-0100):
           - the language is `en-x-fantasy`, with an explicit fallback,
             `fallbackLng: { 'en-x-fantasy': ['en'], default: ['en'] }`. This was checked on
             2026-12-06 with the repo's i18next: Fantasy's keys win, every other key and its
             plurals come from `en`, and changing back to `en` restores English;
-          - the shell calls `changeLanguage` whenever the Theme changes. `<html lang>` stays `en`.
+          - the shell calls `changeLanguage` in a layout effect whenever the Theme changes, so a
+            Fantasy user's first paint is already in Fantasy's words. `<html lang>` stays `en`.
         - **The catalogs:** each module whose catalog names a renamed noun, and the shell, gets a
           sibling `en.fantasy.ts`, typed as a deep partial of its `en`, exported from its
           `index.ts` and assembled by `shell/i18n.ts`. The `errors` namespace gets none: error
@@ -739,7 +772,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - Prep → Training.
 
           Their plurals and compounds follow mechanically: Quests, New quest, Trials, Add trial,
-          Training notes, training tasks, Training done. Nothing else changes: Persona, Skill,
+          Training notes, training tasks, Training done. Mid-sentence, quest, trial and training
+          are lower case, as application, round and prep are today; the Adventure Log is a proper
+          name and keeps its capitals ("Back to the Adventure Log"). Nothing else changes: Persona, Skill,
           Document, Version, Fork, Interview type, the statuses and Outcomes keep their English,
           and so do the routes and the page's `<title>`.
 
@@ -747,10 +782,13 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           - every Fantasy key exists in English with the same placeholders and plural forms
             (ADR-0100);
           - every English value outside `errors` that names Agenda, Application, Round or Prep
-            (as a word, in any case or plural) has a Fantasy override, with a short allowlist for
-            the values where the word means something else. Without this test, a key added later
-            silently stays Corporate in Fantasy.
-        - **The glossary:** this pull request removes the four _Fantasy (planned)_ marks.
+            (as a word, in any case or plural) has a Fantasy override, with an allowlist for the
+            values where the word means something else. It starts empty: no value today uses one
+            of them otherwise ("prepare" and "Roundtable" aren't the words). Without this test, a
+            key added later silently stays Corporate in Fantasy.
+        - **The glossary:** this pull request removes the four _Fantasy (planned)_ marks, rewrites
+          the intro's sentence that says no UI uses the Fantasy labels yet, and widens Prep's note
+          to "Training (Training notes, training tasks)".
 
       No level or XP: they wait for the feature behind them.
 
@@ -772,7 +810,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             error through `errors`.
         - **First render:** the shell picks the Frame from the cached Theme on its first render,
           the loading state's included, so nothing jumps when the session loads and the cache
-          matches the account (ADR-0112 accepts the one jump when it doesn't).
+          matches the account (ADR-0112 accepts the one jump when it doesn't). `App.tsx` and
+          `ThemeProvider` already read the cache before the session, so this adds only the test
+          that proves it.
         - **The first paint:** before React runs, the page is painted from the bare `:root`
           tokens, which are Corporate's. Now that Fantasy is the default, a script fixes that:
           - `apps/web/public/look.js`, loaded with a blocking `<script src>` in `index.html`'s
@@ -781,7 +821,12 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             from `roundtable.mode`;
           - with no cached Theme it sets Fantasy, the default. A value this build doesn't know,
             or Mode `system`, sets nothing;
-          - a unit test runs it against a fake `localStorage`.
+          - it can't import `themes.ts`, so it holds its own copy of the Theme names and the
+            default; its unit test runs it against a fake `localStorage` for every value in
+            `THEMES` and checks the default against `DEFAULT_THEME`, so the copies can't drift.
+
+          It is recorded in `docs/architecture.md`, not an ADR: one file, cheap to remove.
+
         - **The browser tests' accounts:**
           - the shared account that `e2e/auth.setup.ts` creates is set to Corporate through the
             same endpoint once it is confirmed. The setup then reloads and waits for the
@@ -789,9 +834,17 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             too;
           - the signed-out specs seed the cached Theme as Corporate, so the pages under test
             don't change with the default;
-          - the test of the Theme choice itself signs up an account of its own.
+          - the test of the Theme choice itself signs up an account of its own, which starts in
+            Fantasy because that is what it tests.
+
+          This is how ADR-0100's "each test account's Theme is set to Corporate" is met: the
+          browser tests have no per-test sign-up, so the shared account is the one set.
+
         - **The problem report:** its diagnostics gain the Theme beside the Mode, as `theme`,
-          typed as the contract's `Theme`. Reusing the name has two costs:
+          typed as the contract's `Theme` and optional. `shared/diagnostics.ts` reads it from
+          `data-theme` and decodes it with that schema, as it reads the Mode (shared isn't a
+          module, so modules still don't learn the Theme), and the report's email gains a
+          `theme:` line beside `mode:`. Reusing the name has two costs:
           - any report stored before step 4 holds a Mode in `theme`, so it loses its diagnostics;
           - a browser tab still running a build from before step 4 sends a Mode there, so its
             report is refused with a 400.
@@ -821,7 +874,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         - **Caps:** `load-screenshots.sh`'s caps stay at 32 a project and 64 in all. Instead,
           `preferred-screenshots.sh` takes `<name>-fantasy-light.png` and
           `<name>-corporate-dark.png` first for each name it prefers, so two files show both
-          Themes and both Modes. The other two of each name come only if there's room.
+          Themes and both Modes. It lists the other two of each name after every name's first
+          pair, so they come only if there's room.
         - **Reduced motion:** a browser test with reduced motion emulated checks that the Scenes
           don't animate.
 
