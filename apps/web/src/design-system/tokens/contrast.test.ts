@@ -334,6 +334,42 @@ describe('the Surface tokens in tokens.css', () => {
   });
 });
 
+describe('the motion tokens in tokens.css', () => {
+  const rules = parseRules(tokensCss.replaceAll(/\/\*[\s\S]*?\*\//g, ''));
+  const durations = ['--ds-motion-crossfade', '--ds-motion-entrance'];
+
+  it('start a page Surface’s entrance with no delay unless a Frame sets one', () => {
+    expect(cascade(tokensCss).tokens('', 'light', false)['--ds-surface-entrance-delay']).toBe(
+      '0ms',
+    );
+  });
+
+  it('turn every Theme’s crossfade and entrance off under reduced motion', () => {
+    const reduced = rules.findLastIndex(({ media }) =>
+      /prefers-reduced-motion:\s*reduce/.test(media ?? ''),
+    );
+
+    const block = rules[reduced];
+
+    expect(block?.selector.split(',').map((part) => part.trim())).toEqual([
+      ':root',
+      ':root[data-theme]',
+    ]);
+
+    for (const name of durations) expect(block?.declarations[name]).toBe('0ms');
+
+    // `:root[data-theme]` only matches a Theme's own block in specificity, so it must come last.
+    const lastTheme = rules.findLastIndex(
+      ({ selector, media, declarations }) =>
+        media === undefined &&
+        THEME.test(selector) &&
+        durations.some((name) => name in declarations),
+    );
+
+    expect(reduced).toBeGreaterThan(lastTheme);
+  });
+});
+
 // A base of plain black and white, so a fixture changes only what it is about.
 const BASE = `
   :root { color-scheme: light dark; }
