@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState, type ReactNode } from 'react';
+import { Activity, useState, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import pageHeaderCss from './PageHeader.module.css?raw';
 import { PageHeader, PageHeaderSlot, PageHeaderSlotProvider } from './PageHeader';
@@ -207,6 +207,31 @@ describe('PageHeader: without a slot', () => {
 
     expect(page().contains(button)).toBe(true);
     expect(document.activeElement).toBe(button);
+  });
+
+  it('takes its header out of the document while hidden by an Activity, and puts it back when shown', () => {
+    function Hideable({ visible }: { visible: boolean }) {
+      return (
+        <Activity mode={visible ? 'visible' : 'hidden'}>
+          <Page>
+            <PageHeader headingId="x" title="Agenda" />
+          </Page>
+        </Activity>
+      );
+    }
+
+    const { rerender } = render(<Hideable visible />);
+
+    expect(page().contains(heading())).toBe(true);
+
+    // A hidden Activity keeps the page's elements but runs the header's cleanup.
+    rerender(<Hideable visible={false} />);
+
+    expect(screen.queryByRole('heading', { hidden: true })).toBeNull();
+
+    rerender(<Hideable visible />);
+
+    expect(page().contains(heading())).toBe(true);
   });
 });
 

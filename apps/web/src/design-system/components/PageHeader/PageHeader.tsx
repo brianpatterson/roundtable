@@ -143,11 +143,11 @@ export function PageHeader({
 
     here.append(element);
 
-    // Stryker disable ArrowFunction,ArrayDeclaration: the element sits in the place, which React removes with the header, so removing it as well changes nothing; the slots and the element both come from a useState and never change, so the effect runs once either way
+    // Stryker disable ArrayDeclaration: the slots and the element both come from a useState and never change, so the effect runs once either way
     return () => element.remove();
   }, [slots, element]);
 
-  // Stryker restore ArrowFunction,ArrayDeclaration
+  // Stryker restore ArrayDeclaration
   return (
     <>
       <div ref={place} className={styles.place} />
