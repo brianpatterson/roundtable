@@ -13,6 +13,12 @@
   gap: var(--ds-space-3);
 }
 
+/* In a Frame's slot, the header is out of the page's column, so the page's gap no longer spaces it
+   from the content that follows: it keeps the same space itself (Page.module.css's gap). */
+.slot .header {
+  margin-block-end: var(--ds-space-4);
+}
+
 .titles {
   display: flex;
   flex-direction: column;
