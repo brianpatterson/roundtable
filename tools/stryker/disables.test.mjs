@@ -91,6 +91,89 @@ test('parse: a block disable and the restore that ends it are one entry', () => 
   });
 });
 
+// PR 600's comments on `apps/web/src/shell/router.tsx`: a pair around a layout effect, with a
+// `next-line` disable on each of two lines inside it (ADR-0118).
+const pr600 = [
+  'diff --git a/apps/web/src/shell/router.tsx b/apps/web/src/shell/router.tsx',
+  '--- a/apps/web/src/shell/router.tsx',
+  '+++ b/apps/web/src/shell/router.tsx',
+  '@@ -56,0 +57 @@ export interface RoutesProps {',
+  '+// Stryker disable next-line ArrowFunction: `Routes` always provides a shell, so no Layout ever reads the default',
+  '@@ -68,0 +70 @@ function PageAnchor({ host }: { readonly host: HTMLElement }) {',
+  '+  // Stryker disable ArrayDeclaration: `host` comes from `useState` and never changes, so `[]` runs the effect just as often',
+  '@@ -69,0 +72 @@ function PageAnchor({ host }: { readonly host: HTMLElement }) {',
+  "+    // Stryker disable next-line OptionalChaining: React attaches the ref before layout effects run, so it's never null here",
+  '@@ -71,0 +75 @@ function PageAnchor({ host }: { readonly host: HTMLElement }) {',
+  "+    // Stryker disable next-line ArrowFunction: React removes the anchor's div, the host inside it, and the next anchor's append moves it anyway",
+  '@@ -74,0 +79,2 @@ function PageAnchor({ host }: { readonly host: HTMLElement }) {',
+  '+  // Stryker restore ArrayDeclaration',
+  '+',
+].join('\n');
+
+test('parse: next-line disables inside a pair are entries of their own, and the pair still counts', () => {
+  assert.deepEqual(parse(pr600), {
+    disables: [
+      {
+        line: 57,
+        mutators: ['ArrowFunction'],
+        reason: '`Routes` always provides a shell, so no Layout ever reads the default',
+      },
+      {
+        line: 70,
+        mutators: ['ArrayDeclaration'],
+        reason:
+          '`host` comes from `useState` and never changes, so `[]` runs the effect just as often',
+        end: 79,
+      },
+      {
+        line: 72,
+        mutators: ['OptionalChaining'],
+        reason: "React attaches the ref before layout effects run, so it's never null here",
+      },
+      {
+        line: 75,
+        mutators: ['ArrowFunction'],
+        reason:
+          "React removes the anchor's div, the host inside it, and the next anchor's append moves it anyway",
+      },
+    ],
+    other: [],
+  });
+
+  // Anything else between the two is still a change the check can't vouch for: the pair is
+  // `other`, and the `next-line` disables beside it count on their own.
+  const changed = parse(
+    [
+      '@@ -1,0 +2,4 @@',
+      '+// Stryker disable StringLiteral: why',
+      '+// Stryker disable next-line BooleanLiteral: why',
+      '+f(true);',
+      '+// Stryker restore StringLiteral',
+    ].join('\n'),
+  );
+
+  assert.deepEqual(changed, {
+    disables: [{ line: 3, mutators: ['BooleanLiteral'], reason: 'why' }],
+    other: [2, 4, 5],
+  });
+
+  // The span still counts every line between the pair's comments, nested ones too.
+  const long = parse(
+    [
+      '@@ -1,0 +2,2 @@',
+      '+// Stryker disable StringLiteral: why',
+      '+// Stryker disable next-line BooleanLiteral: why',
+      `@@ -1,0 +${4 + maxSpan} @@`,
+      '+// Stryker restore StringLiteral',
+    ].join('\n'),
+  );
+
+  assert.deepEqual(long, {
+    disables: [{ line: 3, mutators: ['BooleanLiteral'], reason: 'why' }],
+    other: [2, 4 + maxSpan],
+  });
+});
+
 test('parse: any other change, or another form of disable, is listed as other', () => {
   const diff = [
     '@@ -5 +5 @@',
@@ -352,6 +435,71 @@ test('claims: each comment with the mutants it hides', () => {
   ]);
 });
 
+// A pair over lines 30-40 with `next-line` disables on lines 32 and 35 inside it, the second naming
+// the pair's mutator too (ADR-0118).
+const nested = [
+  { line: 30, mutators: ['ArrayDeclaration'], reason: 'r', end: 40 },
+  { line: 32, mutators: ['OptionalChaining'], reason: 'r' },
+  { line: 35, mutators: ['ArrowFunction', 'ArrayDeclaration'], reason: 'r' },
+];
+
+const nestedHidden = hides([
+  [31, 'ArrayDeclaration', '[]'],
+  [33, 'OptionalChaining', 'place.current.append'],
+  [36, 'ArrowFunction', '() => undefined'],
+  [36, 'ArrayDeclaration', '[]'],
+  [37, 'ArrayDeclaration', '[]'],
+]);
+
+test('claims: a mutant on a nested next-line comment line is that comment, counted once', () => {
+  const by = claims(nested, nestedHidden).map((c) => [
+    c.line,
+    c.mutants.map((m) => `${m.line}:${m.mutator}`),
+  ]);
+
+  assert.deepEqual(by, [
+    [30, ['31:ArrayDeclaration', '37:ArrayDeclaration']],
+    [32, ['33:OptionalChaining']],
+    [35, ['36:ArrowFunction', '36:ArrayDeclaration']],
+  ]);
+});
+
+test('check: a pair with nested next-line comments holds each to its own mutants', () => {
+  const statuses = (killed) =>
+    report(
+      nestedHidden.map((m) => [
+        m.location.start.line,
+        m.mutatorName,
+        m.replacement,
+        `${m.location.start.line}:${m.mutatorName}` === killed ? 'Killed' : 'Survived',
+      ]),
+    );
+
+  const held = check(statuses(), 'src/a.ts', nested, nestedHidden);
+
+  assert.equal(held.passed, true);
+  assert.deepEqual(held.lines, [
+    '- lines 30-40: all 2 ArrayDeclaration mutant(s) survive',
+    '- line 32: all 1 OptionalChaining mutant(s) survive',
+    '- line 35: all 2 ArrowFunction/ArrayDeclaration mutant(s) survive',
+  ]);
+
+  // A killed mutant on the nested line fails that comment, and only it.
+  const killed = check(statuses('33:OptionalChaining'), 'src/a.ts', nested, nestedHidden);
+
+  assert.equal(killed.passed, false);
+  assert.deepEqual(
+    killed.lines.filter((l) => !l.includes('survive')),
+    ['- line 32: OptionalChaining `place.current.append` on line 33 is Killed, not equivalent'],
+  );
+
+  // A pair whose every mutant a nested comment claims hides nothing of its own.
+  const redundant = check(statuses(), 'src/a.ts', nested, nestedHidden.slice(1, 4));
+
+  assert.equal(redundant.passed, false);
+  assert.match(redundant.lines.join('\n'), /lines 30-40: no ArrayDeclaration mutant is hidden/);
+});
+
 test('ranges: the lines of each hidden mutant, once each, for Stryker to mutate those alone', () => {
   const spanning = {
     ...hiddenMutants[0],
@@ -468,4 +616,125 @@ test('the command line: find, hidden, ranges, neutralize, claims and check on a 
     ok,
     (error) => error.status === 1 && /is Killed, not equivalent/.test(error.stdout),
   );
+});
+
+test('the command line: PR 600, a pair with next-line disables inside it, end to end', () => {
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+      cwd: router,
+      encoding: 'utf8',
+    });
+
+  const router = mkdtempSync(join(tmpdir(), 'disables-router-'));
+
+  try {
+    mkdirSync(join(router, 'src'));
+    mkdirSync(join(router, 'node_modules/@stryker-mutator'), { recursive: true });
+    execFileSync('ln', [
+      '-s',
+      join(api, 'node_modules/@stryker-mutator/core'),
+      join(router, 'node_modules/@stryker-mutator/core'),
+    ]);
+
+    const anchor = (comments) =>
+      [
+        "import { useLayoutEffect, useRef } from 'react';",
+        '',
+        'export function PageAnchor({ host }: { readonly host: HTMLElement }) {',
+        '  const place = useRef<HTMLDivElement>(null);',
+        '',
+        ...(comments ? ['  // Stryker disable ArrayDeclaration: `host` never changes'] : []),
+        '  useLayoutEffect(() => {',
+        ...(comments
+          ? ['    // Stryker disable next-line OptionalChaining: the ref is set by now']
+          : []),
+        '    place.current?.append(host);',
+        '',
+        ...(comments
+          ? ['    // Stryker disable next-line ArrowFunction: React removes the host anyway']
+          : []),
+        '    return () => host.remove();',
+        '  }, [host]);',
+        '',
+        ...(comments ? ['  // Stryker restore ArrayDeclaration'] : []),
+        '  return <div ref={place} />;',
+        '}',
+        '',
+      ].join('\n');
+
+    writeFileSync(join(router, 'src/router.tsx'), anchor(false));
+    git('init', '-q');
+    git('add', 'src');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD').trim();
+
+    writeFileSync(join(router, 'src/router.tsx'), anchor(true));
+    git('commit', '-qam', 'head');
+
+    const found = JSON.parse(
+      execFileSync('node', [script, 'find', router, 'src/router.tsx', base], { encoding: 'utf8' }),
+    );
+
+    assert.deepEqual(
+      found.disables.map((d) => [d.line, d.mutators.join(), d.end]),
+      [
+        [6, 'ArrayDeclaration', 15],
+        [8, 'OptionalChaining', undefined],
+        [11, 'ArrowFunction', undefined],
+      ],
+    );
+    assert.deepEqual(found.other, []);
+
+    const hiddenPath = join(router, 'hidden.json');
+
+    writeFileSync(
+      hiddenPath,
+      execFileSync(
+        'node',
+        [script, 'hidden', router, 'src/router.tsx', ...found.disables.map((d) => String(d.line))],
+        { encoding: 'utf8' },
+      ),
+    );
+
+    const by = JSON.parse(
+      execFileSync('node', [script, 'claims', JSON.stringify(found.disables), hiddenPath], {
+        encoding: 'utf8',
+      }),
+    ).map((c) => [c.line, c.mutants.map((m) => `${m.line}:${m.mutator}`)]);
+
+    assert.deepEqual(by, [
+      [6, ['13:ArrayDeclaration']],
+      [8, ['9:OptionalChaining']],
+      [11, ['12:ArrowFunction']],
+    ]);
+
+    const hiddenFound = JSON.parse(readFileSync(hiddenPath, 'utf8'));
+
+    writeFileSync(
+      join(router, 'r.json'),
+      JSON.stringify({
+        files: {
+          'src/router.tsx': { mutants: hiddenFound.map((m) => ({ ...m, status: 'Survived' })) },
+        },
+      }),
+    );
+
+    assert.match(
+      execFileSync(
+        'node',
+        [
+          script,
+          'check',
+          join(router, 'r.json'),
+          'src/router.tsx',
+          JSON.stringify(found.disables),
+          hiddenPath,
+        ],
+        { encoding: 'utf8' },
+      ),
+      /Every disabled mutant survives/,
+    );
+  } finally {
+    rmSync(router, { recursive: true, force: true });
+  }
 });

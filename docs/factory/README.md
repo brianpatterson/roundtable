@@ -183,7 +183,8 @@ current state as a whole.
   (`tools/stryker/killed-set-nightly.sh`), and from a Stryker run with the base's tests only for
   the rest ([ADR-0090](../adr/0090-killed-set-base-from-the-nightly-run.md)).
 - One that adds Stryker disable comments to the ticket's file (`next-line`, or a short `disable` …
-  `restore` pair, [ADR-0087](../adr/0087-verify-disable-restore-pairs.md)) merges only with the
+  `restore` pair, [ADR-0087](../adr/0087-verify-disable-restore-pairs.md), which may hold `next-line`
+  ones, [ADR-0118](../adr/0118-nested-next-line-disables.md)) merges only with the
   `stryker-disables` status: Review's `verify` job switches them off, and every mutant they hide
   survives the PR's tests and those the verifier agent (`.github/factory/verifier.md`) writes to
   kill them, with every run of PR code sandboxed (`.github/factory/sandbox.sh`,
