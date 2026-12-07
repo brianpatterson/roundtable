@@ -33,7 +33,12 @@
   );
   box-shadow: var(--ds-surface-page-shadow);
   backdrop-filter: var(--ds-surface-page-blur);
-  animation: entrance var(--ds-motion-entrance) cubic-bezier(0.2, 0, 0, 1);
+  /*
+   * A Frame staggers its panels by setting --ds-surface-entrance-delay on the element around
+   * each; until its turn, a delayed Surface holds the entrance's first frame (`backwards`).
+   */
+  animation: entrance var(--ds-motion-entrance) cubic-bezier(0.2, 0, 0, 1)
+    var(--ds-surface-entrance-delay) backwards;
 }
 
 .page.surfaceContainer {

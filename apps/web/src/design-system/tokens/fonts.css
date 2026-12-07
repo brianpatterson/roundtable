@@ -1,0 +1,14 @@
+/*
+ * The Fantasy Theme's self-hosted faces (UX rework step 5, piece 4a): Alegreya for text, upright
+ * and italic, Cinzel for display and Alegreya SC for labels. Each @font-face carries a
+ * unicode-range, so a browser downloads a file only when a rule uses its face and the page uses
+ * its letters: Corporate, which names none of these faces, downloads nothing, and Fantasy only
+ * the latin and latin-ext files. The variable packages ship every subset in one stylesheet; the
+ * static Alegreya SC is imported at the label role's one weight, 500, and its two subsets only.
+ * vite.config.ts never inlines a font file, which the CSP would refuse as a `data:` URL.
+ */
+@import '@fontsource-variable/alegreya/wght.css';
+@import '@fontsource-variable/alegreya/wght-italic.css';
+@import '@fontsource-variable/cinzel/wght.css';
+@import '@fontsource/alegreya-sc/latin-500.css';
+@import '@fontsource/alegreya-sc/latin-ext-500.css';

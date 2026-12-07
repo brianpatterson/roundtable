@@ -678,8 +678,11 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         - **Fonts:** three OFL faces from Fontsource, their `latin` and `latin-ext` subsets
           (`latin-ext` so a name like "Łukasz" doesn't switch font mid-word), imported once by
           the design system. A browser downloads a face only when a rule uses it, and a subset
-          only when the page uses its letters, so Corporate downloads none. Import only those
-          subsets' CSS files, never a package's `index.css`.
+          only when the page uses its letters, so Corporate downloads none. The variable packages
+          ship one stylesheet per axis with every subset in it (`wght.css`, `wght-italic.css`), so
+          those are imported whole and their `unicode-range`s keep the other subsets from ever
+          downloading; Alegreya SC, a static package, is imported as its `latin-500.css` and
+          `latin-ext-500.css` only.
         - **No inlined fonts:** Vite inlines a file under 4 KiB as a `data:` URL, which the CSP
           refuses for fonts (it has no `font-src`, so `default-src 'self'` applies), and the
           browser tests run without the CSP, so CI wouldn't see it. `vite.config.ts` sets
