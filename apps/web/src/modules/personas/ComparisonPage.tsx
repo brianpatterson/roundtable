@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   isDocumentKind,
@@ -7,13 +6,14 @@ import {
   type Document,
   type Version,
 } from '@roundtable/contract';
-import { Alert, Comparison, Link } from '../../design-system';
+import { Alert, Comparison, Link, Page } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { isPersonaNotFound } from './errors';
 import { useDocument, useVersion } from './queries';
 import { useDraftSaving } from './useDraft';
+import { BackToDocument, BackToPersonas } from './backLinks';
 import { VersionNotFound } from './VersionPage';
 
 /**
@@ -47,15 +47,23 @@ export function VersionsComparisonPage({
 
   const error = first.error ?? second.error;
 
-  if (error) {
+  // Until both have loaded, the title isn't known: the page is headed by what it is.
+  if (error || !first.data || !second.data) {
+    const known = first.data ?? second.data;
+
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(error)}</Alert>
-      </section>
+      <Page
+        title={t('comparisonPage.kind')}
+        back={known ? <BackToDocument version={known} /> : <BackToPersonas />}
+      >
+        {error ? (
+          <Alert tone="error">{errorText(error)}</Alert>
+        ) : (
+          <p className={styles.line}>{t('common.loading')}</p>
+        )}
+      </Page>
     );
   }
-
-  if (!first.data || !second.data) return <p>{t('common.loading')}</p>;
 
   const [before, after] =
     first.data.number <= second.data.number ? [first.data, second.data] : [second.data, first.data];
@@ -72,23 +80,12 @@ function VersionsComparison({
 }) {
   const { t } = useTranslation('personas');
   const names = useDocumentNames();
-  const headingId = useId();
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link
-          to="/personas/$personaId/documents/$kind"
-          params={{ personaId: before.personaId, kind: before.kind }}
-          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the page shows at /versions/…, never under the Document's path, so the link is never current either way
-          activeOptions={{ exact: true }}
-        >
-          {t('common.backTo', { name: names.kind(before.kind) })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {names.versionsComparisonTitle(before, after)}
-      </h2>
+    <Page
+      title={names.versionsComparisonTitle(before, after)}
+      back={<BackToDocument version={before} />}
+    >
       <ul className={styles.compared} aria-label={t('comparisonPage.compared')}>
         {[before, after].map((version) => (
           <li key={version.id}>
@@ -111,7 +108,7 @@ function VersionsComparison({
           noDifferences: t('comparisonPage.noDifferences'),
         }}
       />
-    </section>
+    </Page>
   );
 }
 
@@ -155,15 +152,20 @@ export function DraftComparisonPage({
 
   const error = version.error ?? draft.error;
 
-  if (error) {
+  if (error || !version.data || !draft.data || saving) {
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(error)}</Alert>
-      </section>
+      <Page
+        title={t('comparisonPage.kind')}
+        back={version.data ? <BackToDocument version={version.data} /> : <BackToPersonas />}
+      >
+        {error ? (
+          <Alert tone="error">{errorText(error)}</Alert>
+        ) : (
+          <p className={styles.line}>{t('common.loading')}</p>
+        )}
+      </Page>
     );
   }
-
-  if (!version.data || !draft.data || saving) return <p>{t('common.loading')}</p>;
 
   return <DraftComparison version={version.data} draft={draft.data} />;
 }
@@ -177,23 +179,10 @@ function DraftComparison({
 }) {
   const { t } = useTranslation('personas');
   const names = useDocumentNames();
-  const headingId = useId();
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link
-          to="/personas/$personaId/documents/$kind"
-          params={{ personaId: version.personaId, kind: version.kind }}
-          activeOptions={{ exact: true }}
-        >
-          {t('common.backTo', { name: names.kind(version.kind) })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {names.draftComparisonTitle(version)}
-      </h2>
-      <p>
+    <Page title={names.draftComparisonTitle(version)} back={<BackToDocument version={version} />}>
+      <p className={styles.line}>
         <Link
           to="/versions/$versionId"
           params={{ versionId: version.id }}
@@ -212,6 +201,6 @@ function DraftComparison({
           noDifferences: t('comparisonPage.noDifferences'),
         }}
       />
-    </section>
+    </Page>
   );
 }

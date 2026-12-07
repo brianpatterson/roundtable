@@ -1,13 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Fork } from '@roundtable/contract';
-import { Button, Link, useSnackbar } from '../../design-system';
+import { Button, Page, useSnackbar } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { DraftEditor, ReadOnlyDocument, useDocumentNames, useForkDraft } from '../personas';
+import { BackToApplication } from './backLinks';
 import { DiscardForkDialog } from './DiscardForkDialog';
-import styles from './ForkPage.module.css';
 import { forkQueryKey } from './queries';
 import { useLoadedFork, type LoadedFork } from './useLoadedFork';
 
@@ -43,31 +43,23 @@ export function ForkPage({
   return <ForkEditor key={editorKey} {...loaded} />;
 }
 
-/** The back link and the heading: "Resume, tailored from v3 · Acme". */
-function ForkHeader({
+/** The Fork's page: back to the Application, headed "Resume, tailored from v3 · Acme". */
+function LoadedForkPage({
   application,
   fork,
   version,
-  headingId,
-}: LoadedFork & { readonly headingId: string }) {
+  children,
+}: LoadedFork & { readonly children: ReactNode }) {
   const { t } = useTranslation('applications');
   const name = useDocumentNames().fork({ kind: fork.kind, versionNumber: version.number });
 
   return (
-    <>
-      <p>
-        <Link
-          to="/applications/$applicationId"
-          params={{ applicationId: application.id }}
-          activeOptions={{ exact: true }}
-        >
-          {t('common.backTo', { name: application.company })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {t('forkPage.heading', { fork: name, company: application.company })}
-      </h2>
-    </>
+    <Page
+      title={t('forkPage.heading', { fork: name, company: application.company })}
+      back={<BackToApplication applicationId={application.id} company={application.company} />}
+    >
+      {children}
+    </Page>
   );
 }
 
@@ -116,7 +108,6 @@ function ForkEditor(loaded: LoadedFork) {
   const errorText = useErrorText();
   const showSnackbar = useSnackbar();
   const navigate = useNavigate();
-  const headingId = useId();
   const [discarding, setDiscarding] = useState(false);
   const inSentence = useDocumentNames().kindInSentence(fork.kind);
 
@@ -126,8 +117,7 @@ function ForkEditor(loaded: LoadedFork) {
   });
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <ForkHeader {...loaded} headingId={headingId} />
+    <LoadedForkPage {...loaded}>
       <DraftEditor
         draft={draft}
         state={state}
@@ -161,22 +151,20 @@ function ForkEditor(loaded: LoadedFork) {
           });
         }}
       />
-    </section>
+    </LoadedForkPage>
   );
 }
 
 /** A Fork that can't change (it, or its Application, was sent): its text as it prints. */
 function SentFork(loaded: LoadedFork) {
   const { fork, version } = loaded;
-  const headingId = useId();
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <ForkHeader {...loaded} headingId={headingId} />
+    <LoadedForkPage {...loaded}>
       <ReadOnlyDocument
         text={fork.text}
         actions={<CompareButton fork={fork} versionNumber={version.number} />}
       />
-    </section>
+    </LoadedForkPage>
   );
 }

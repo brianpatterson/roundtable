@@ -102,6 +102,8 @@ export const en = {
     saveForLater: 'Save for later',
   },
   applicationPage: {
+    // The heading while the Application loads or fails, before its company is known.
+    kind: 'Application',
     notFound: 'Application not found',
     notFoundDescription: 'It may have been deleted, or the link may be wrong.',
     jobLink: 'Job link',
@@ -134,6 +136,8 @@ export const en = {
     description: "This deletes this application's copy. Your Persona's {{document}} is unchanged.",
   },
   useLoadedFork: {
+    // The heading while the Fork loads or fails, before its name is known.
+    kind: 'Tailored document',
     notFound: 'Tailored document not found',
     notFoundDescription: 'It may have been discarded, or the link may be wrong.',
     backToApplication: 'Back to the application',

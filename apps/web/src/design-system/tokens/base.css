@@ -1,7 +1,7 @@
 /* The page itself, in the theme's colors and type. The only element selectors in the app. */
 body {
   margin: 0;
-  background: var(--ds-color-surface);
+  background: var(--ds-canvas);
   color: var(--ds-color-on-surface);
   font: var(--ds-type-body-large);
 }

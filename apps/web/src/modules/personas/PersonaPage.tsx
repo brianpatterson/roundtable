@@ -9,26 +9,25 @@ import {
   type Persona,
   type Skill,
 } from '@roundtable/contract';
-import { Alert, Button, Checkbox, Dialog, Link, TextField, useSnackbar } from '../../design-system';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Dialog,
+  Link,
+  Page,
+  TextField,
+  useSnackbar,
+} from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
+import { BackToPersonas } from './backLinks';
 import { useDocumentNames } from './documents';
 import { personaNameProblem } from './names';
 import styles from './Personas.module.css';
 import { personaListQueryKey, usePersonas, useSkills } from './queries';
 import { useSkillLibraryDialog } from './SkillLibraryDialog';
-
-function BackLink() {
-  const { t } = useTranslation('personas');
-
-  // Exact, or the router would mark it as the current page on every page below /personas.
-  return (
-    <Link to="/personas" activeOptions={{ exact: true }}>
-      {t('common.backToPersonas')}
-    </Link>
-  );
-}
 
 /**
  * A Persona's own page: its name, Rename and Archive (or Restore), and its Skills as checkboxes.
@@ -43,28 +42,24 @@ export function PersonaPage({ personaId }: { readonly personaId: string }) {
 
   if (!isPersonaId(personaId) || (personas.data && !persona)) {
     return (
-      <section className={styles.page}>
-        <h2>{t('personaPage.notFound')}</h2>
+      <Page title={t('personaPage.notFound')} back={<BackToPersonas />}>
         <p>{t('common.personaElsewhere')}</p>
-        <p>
-          <BackLink />
-        </p>
-      </section>
+      </Page>
     );
   }
 
-  if (personas.isError) {
+  // Until the list has loaded, the name isn't known: the page is headed by what it is.
+  if (personas.isError || !persona) {
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(personas.error)}</Alert>
-        <p>
-          <BackLink />
-        </p>
-      </section>
+      <Page title={t('personaPage.kind')} back={<BackToPersonas />}>
+        {personas.isError ? (
+          <Alert tone="error">{errorText(personas.error)}</Alert>
+        ) : (
+          <p>{t('common.loading')}</p>
+        )}
+      </Page>
     );
   }
-
-  if (!persona) return <p>{t('common.loading')}</p>;
 
   return <PersonaDetails persona={persona} />;
 }
@@ -73,19 +68,8 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
   const { t } = useTranslation('personas');
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
-  const headingId = useId();
   const archived = persona.archivedAt !== null;
   const refresh = () => queryClient.invalidateQueries({ queryKey: personaListQueryKey });
-
-  // The heading takes focus whenever another Persona shows, so a user who arrives (from the New
-  // persona dialog, whose opener is gone, or a link) starts here. Archive, Restore, Rename and a
-  // ticked Skill refetch the same Persona, so they leave focus where the user put it.
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    // Stryker disable next-line OptionalChaining: the heading always renders, so the ref is set when the effect runs
-    heading.current?.focus();
-  }, [persona.id]);
 
   // Archive and Restore swap one button for the other, so focus moves to the new one once the
   // page has changed. Counts the moves asked for; each new one runs the effect once.
@@ -112,14 +96,11 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
 
   const renamer = useDialog<Persona>((dialog) => <RenamePersona dialog={dialog} />);
 
+  // The heading takes focus whenever another Persona shows, so a user who arrives (from the New
+  // persona dialog, whose opener is gone, or a link) starts here. Archive, Restore, Rename and a
+  // ticked Skill refetch the same Persona, so they leave focus where the user put it.
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <BackLink />
-      </p>
-      <h2 id={headingId} ref={heading} tabIndex={-1} className={styles.heading}>
-        {persona.name}
-      </h2>
+    <Page title={persona.name} back={<BackToPersonas />} focusKey={persona.id}>
       {archived && <p>{t('personaPage.archivedNotice')}</p>}
       <div className={styles.actions}>
         <Button variant="outlined" onClick={() => renamer.open(persona)}>
@@ -140,7 +121,7 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
       <PersonaDocuments persona={persona} />
       <PersonaSkills persona={persona} />
       {renamer.dialog}
-    </section>
+    </Page>
   );
 }
 
@@ -285,7 +266,7 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
 
   return (
     <section className={styles.skills} aria-labelledby={headingId}>
-      <div className={styles.header}>
+      <div className={styles.skillsHeader}>
         <h3 id={headingId}>{t('personaPage.skills')}</h3>
         <Button variant="text" onClick={library.open}>
           {t('common.skillLibrary')}

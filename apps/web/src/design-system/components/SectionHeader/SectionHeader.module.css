@@ -1,0 +1,13 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ds-space-2);
+}
+
+.meta {
+  color: var(--ds-color-on-surface-variant);
+  font: var(--ds-type-label);
+  text-transform: var(--ds-type-label-case);
+  letter-spacing: var(--ds-type-label-tracking);
+}

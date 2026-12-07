@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-07_
 
 ## 1. What the system does
 
@@ -105,7 +105,7 @@ flowchart TB
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | applications | CRUD handlers for applications and their Rounds with their Prep, the Agenda, `applications`, `rounds` and `prep_tasks` tables                                                                                                                                                                                                                                                                                                                                            | `AgendaPage`, `ApplicationsPage` (heading, New application button and table), `useNewApplicationDialog()` (New application in a `FormDialog`, for the shell's top bar too), `ApplicationPage` (with its `Rounds` and each Round's `RoundPrep`, which names Skills from personas' `useSkills()`, lists the Persona's first in its Skill picker and opens personas' `useSkillLibraryDialog()` beside it), a Persona picker in the dialog and on the page (names from personas' `usePersonas()`), the page's `ApplicationDocuments` (the Application's Documents from `GET /api/applications/:id/documents`, named with personas' `useDocumentNames()`, with Tailor and Discard), `ForkPage` and `ForkComparisonPage` (personas' `DraftEditor` and `useForkDraft()`), `DiscardForkDialog`, query keys | `applications.ts` |
 | personas     | One `PersonasLive` layer: `/api/skills` (the skill library), `/api/personas` and a Persona's Documents (`/api/personas/:id/documents/:kind`) and their Versions (`…/versions`, `/api/versions/:id`), the `Skills` and `Personas` services other modules check ids with (`findOwned`) and the `Documents` service, provided to them as one `PersonasServices` layer, `skills`, `personas`, `persona_skills`, `documents`, `document_versions` and `document_forks` tables | `useSkillLibraryDialog()` (the skill library in a `FormDialog`: add, rename, archive, restore; for other modules too), `PersonasPage` (list, Skill library and New persona dialog), `PersonaPage` (rename, archive, restore, tick Skills with Skill library beside them, links to its Documents), `DocumentPage` (the draft in Markdown beside its `MarkdownDocument` preview, autosaved, printed to PDF, Save version and the history), `VersionPage` (a Version read-only, printed to PDF, Copy to draft), `useSkills()`, `usePersonas()`, `useVersion()`, `useDocumentNames()` (every name of a Document, a Version or a Fork), the `DraftEditor` and the Draft's `useForkDraft()` (for other modules)                                                                                          | `personas.ts`     |
-| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, the `me` group (`PUT /api/me/theme`), auth tables (`users.theme`)                                                                                                                                                                                                                                                                                       | `AuthGate` (its `SignedIn` carries the session's Theme), `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `identity.ts`     |
+| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, the `me` group (`PUT /api/me/theme`), auth tables (`users.theme`)                                                                                                                                                                                                                                                                                       | `AuthGate` (its `SignedIn` carries the session's Theme; its `frame` prop lays out the signed-out states), `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `identity.ts`     |
 | email        | One `EmailLive` layer: `Mailer` (sending limits), `EmailTransport` (Resend or the log), `email_sends`                                                                                                                                                                                                                                                                                                                                                                    | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none              |
 | support      | One `SupportLive` layer: `POST /api/reports`, `GET /api/factory/reports/:id`, `GitHubIssues` (GitHub's REST API or skipped), `user_reports`                                                                                                                                                                                                                                                                                                                              | `ReportProblem` (link-style button + `FormDialog`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `support.ts`      |
 | (system)     | `/api/health`, in `server.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                            | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `system.ts`       |
@@ -233,7 +233,11 @@ done", or "Prep done" with a check mark once all are), and none without prep tas
 task on its application's page invalidates the Agenda, so it's current on the way back.
 
 The router is created inside `AuthGate`, so a page opened while signed out shows sign-in first
-and then that page at the same URL (social sign-in passes the path as its `callbackURL`). Modules
+and then that page at the same URL (social sign-in passes the path as its `callbackURL`). Before
+there's a session, `AuthGate` renders the sign-in and password-reset pages and its loading state
+inside its `frame` prop, which the shell's `App` fills with the current Theme's signed-out Frame
+(`SIGNED_OUT_FRAMES`, below): the Frame owns the page's `main` and its `h1`, the pages only their
+form and its `h2`. Modules
 link through the design system's `Link` (the router's `createLink`), type-checked against the
 shell's routes; only `shell/`, `design-system/` and `shared/` import the router. Pages load their
 data through TanStack Query: an application's page reads `GET /api/applications/:id` under the
@@ -290,7 +294,7 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison so far) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
+the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader, Page with its BackLink, PageHeaderSlot and PageHeaderSlotProvider so far) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
 (jsdiff): two texts of a Document as written, line by line (`diffLines`) with each changed line's
 words marked (`diffWordsWithSpace`) in a `<del>` or an `<ins>` and announced as "Removed" or
 "Added", side by side and one column on a phone, all set as text. `MarkdownDocument` is the one Document
@@ -298,8 +302,9 @@ template ([ADR-0081](adr/0081-render-documents-in-the-browser-and-print-to-pdf.m
 the only `dangerouslySetInnerHTML` in the app, configured to render no raw HTML, link, image or
 URL attribute, since the user's text is shown inside our origin. Its print CSS makes it the only
 thing a printed page holds, black on white, at whatever paper size the print dialog picks. Base UI gives
-each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules its
-Material 3 look. Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
+each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules our own
+look ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)), on the system font stack (no web font
+is loaded). Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
 each color defined once with `light-dark()`, so the `ModeProvider` switches the Mode (light,
 dark, or none for the system's) by setting `data-mode` on `<html>`, remembered per browser in
 `roundtable.mode`. The `ThemeProvider` sets `data-theme` to the Theme: the session's, which the
@@ -309,10 +314,66 @@ Corporate's tokens are the bare-`:root` base, and another Theme would override t
 [ADR-0110](adr/0110-corporate-tokens-are-the-base.md)); `theme/themes.ts` lists the Themes the
 build has, and anything else is the default. Modules import only its `index.ts`, and only it
 imports Base UI.
-Planned in UX rework step 5 ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme
-brings a Frame, the shell's layout for it, over the same components; a Scene, a full-window
-picture per route, behind Fantasy's; and `Surface`, `SectionHeader` and `PageHeader`, so modules
-stop drawing their own containers. Until then the shell's one `Frame` is Corporate's.
+Containers are the design system's too, so a Theme restyles them in one place: `Surface` draws a
+`div`, `section`, `li` or `article` at the page level (with a short entrance, and a `fill` of
+`surface`, `surface-container` or `surface-container-low`) or the group level, only from the
+Surface tokens (`--ds-surface-{page,group}-{fill,opacity,blur,edge,radius,shadow,padding}`), and
+takes no `className` or `style`; `SectionHeader` is a section's heading, a bare `h2`–`h4` unless
+it has a `meta` beside it. Every page, and each of its loading, failed and not-found states, is a
+`Page` ([ADR-0114](adr/0114-pages-render-the-design-systems-page.md)): a `section` named by its
+title, the `h2`, then its content in a column. Given a `focusKey` (an Application's or a
+Persona's id), its heading takes focus each time the key changes, and only then. Its `back` is a
+`BackLink`, a `Link` matched only on its own address, so a way back is never marked as the
+current page; personas and applications name theirs in `backLinks.tsx`. `Page` renders the
+`PageHeader`, which isn't exported: a page's header (its back link, its `h2` in the
+display role, a subtitle and its actions, beside the title from 840px and under it below): the
+page says what its title is, and a Frame says where it goes by rendering a `PageHeaderSlot`. The
+header is one detached element, portaled into and placed in a layout effect (so it is in the
+document before the page's effects focus its heading), that moves into the last slot mounted, or
+stays in place when none is, and never remounts. The signed-in shell renders the
+`PageHeaderSlotProvider` above the Frame and the page, and the Frame's `PageHeaderSlot` is the
+first child of its page Surface in `<main>`. The other token roles a Theme sets: `--ds-surface-opacity-min`,
+`--ds-canvas` (the `body`'s background, what a Frame without a Scene sits on,
+[ADR-0113](adr/0113-a-frame-without-a-scene-may-use-its-canvas.md)), the Frame's chrome
+(`--ds-top-app-bar-fill` and `--ds-top-app-bar-edge`, the standard drawer's
+`--ds-navigation-drawer-fill`, and `--ds-navigation-item-shape` with the current page's
+`--ds-navigation-item-active-{fill,ink,shadow}`), the type roles
+`--ds-type-display` and `--ds-type-label` (with its case and tracking), and the durations
+`--ds-motion-crossfade` and `--ds-motion-entrance`. Corporate's look is **Soft cards**
+([the step 5 looks](research/2026-12-step-5-looks.md)): a `surface-container` canvas that the top
+bar and the standard drawer sit on with no fill or edge of their own (the bar's fill is the canvas,
+opaque, since it's sticky; the phone's modal drawer keeps its own), pill navigation with the current
+page in `primary`, the page on a page Surface that is a white card (radius
+`--ds-shape-extra-large`, a soft `--ds-elevation-card` shadow, 28px by 32px of padding), a group as
+a tinted block, and nothing moves. `tokens/contrast.test.ts`
+reads `tokens.css` and checks every page fill and group fill, composited at the minimum opacity
+over black and white, and the canvas, against `on-surface`, `on-surface-variant`, `primary` and
+`error` at 4.5:1 and `outline` at 3:1, in every Theme and Mode.
+**Frames** ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme brings a Frame, the
+shell's layout for it, over the same components. `shell/frames/` holds them: `types.ts`'s
+`FrameProps`, the parts the shell builds once and the page, and `index.ts`'s `FRAMES`, one Frame
+per Theme, Corporate's `CorporateFrame` only so far. The parts are the navigation as data
+(`navigation.ts`'s entries: destination, label, Lucide icon, exact matching), the account (its
+display name for the avatar, the menu's items from `AccountMenu.tsx` as a node: who is signed in,
+Appearance, Report a problem, Sign out, and the props to spread on the button that opens it), and
+New application (label, icon, and the props to spread on its button). The buttons' refs travel
+inside those props, so a Frame can't leave them off, and no Frame sees identity's `SignedIn`: a
+Frame only chooses where the parts go and in what chrome. The signed-in shell
+(`shell/SignedInShell.tsx`) renders `FRAMES[theme]` for the current Theme, and keeps outside it
+whatever must outlive a change of Frame: the `PageHeaderSlotProvider`, the session's Theme effect,
+and the New application and Report a problem dialogs, which return focus through the refs to
+whichever Frame is showing. It puts the sign-out error above the page's anchor in `page`, so every
+Frame shows it on the page Surface. The **stable
+page host**: the router's root `Layout` renders the page (`<Outlet />`) once, through a portal, into
+one detached element made once per signed-in session, and the Frame places the host's anchor where
+the page goes, which attaches that element there. Changing Frame moves the element and never
+remounts the page, so nothing typed in it is lost; focus then moves to the new Frame's account
+button, unless it's in a dialog. Beside `FRAMES`, `SIGNED_OUT_FRAMES` holds each Theme's
+signed-out Frame, which `App` passes to `AuthGate`'s `frame`: Corporate's `CorporateSignedOutFrame`
+puts the wordmark (the page's `h1`) centered on the canvas, then in `<main>` one page Surface, at
+most 400px wide and a fixed distance from the top (it fills a phone's width), holding the page and
+support's `ReportProblem` at its bottom. Still to come in step 5: Fantasy's Frames, with a Scene
+(a full-window picture per route) behind the signed-in one, and the Theme picker.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`
@@ -406,8 +467,9 @@ user still gets the confirmation. Without the GitHub App (`GITHUB_ISSUES_APP_ID`
 line; without `REPORTS_EMAIL` the email is. Tests swap the GitHub client through
 `AppOptions.githubIssues`. On the web, the shell offers it in the account menu when signed in
 (`useReportProblem`, reply email pre-filled with the account's, focus back on the account button
-when it closes) and as a `ReportProblem` button under the sign-in and password-reset pages
-(through `AuthGate`'s `signedOut` slot) when not. A report also carries `diagnostics` that
+when it closes) and, when not, as a `ReportProblem` button at the bottom of the signed-out Frame's
+card, under the sign-in and password-reset pages and the loading state (through `AuthGate`'s
+`frame`). A report also carries `diagnostics` that
 `shared/diagnostics.ts` keeps in memory: the latest 20 API requests (method, path, status; the
 typed client's and Better Auth's), the latest 5 uncaught errors, the window size and the Mode
 ([ADR-0041](adr/0041-factory-reads-user-reports.md)). They're private like the description and

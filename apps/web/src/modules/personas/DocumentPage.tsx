@@ -10,10 +10,11 @@ import {
   type Persona,
   type VersionSummary,
 } from '@roundtable/contract';
-import { Alert, Button, Link, TextField, useSnackbar } from '../../design-system';
+import { Alert, Button, Link, Page, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
+import { BackToPersona, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { DraftEditor } from './DraftEditor';
@@ -57,31 +58,30 @@ export function DocumentPage({
     (draft.isError && isPersonaNotFound(draft.error))
   ) {
     return (
-      <section className={styles.page}>
-        <h2>{t('documentPage.notFound')}</h2>
-        <p>{t('common.personaElsewhere')}</p>
-        <p>
-          <Link to="/personas" activeOptions={{ exact: true }}>
-            {t('common.backToPersonas')}
-          </Link>
-        </p>
-      </section>
+      <Page title={t('documentPage.notFound')} back={<BackToPersonas />}>
+        <p className={styles.line}>{t('common.personaElsewhere')}</p>
+      </Page>
     );
   }
 
   const error = personas.error ?? draft.error;
 
-  if (error) {
-    return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(error)}</Alert>
-      </section>
-    );
-  }
-
   // Only before the editor opens: once it has, the saves are its own.
-  if (!persona || !draft.data || (opened !== editorKey && saving)) {
-    return <p>{t('common.loading')}</p>;
+  if (error || !persona || !draft.data || (opened !== editorKey && saving)) {
+    // Until both have loaded, the Document isn't known: the page is headed by what it is, and leads
+    // back to the Persona once that's known.
+    return (
+      <Page
+        title={t('documentPage.kind')}
+        back={persona ? <BackToPersona persona={persona} /> : <BackToPersonas />}
+      >
+        {error ? (
+          <Alert tone="error">{errorText(error)}</Alert>
+        ) : (
+          <p className={styles.line}>{t('common.loading')}</p>
+        )}
+      </Page>
+    );
   }
 
   if (opened !== editorKey) setOpened(editorKey);
@@ -102,7 +102,6 @@ function DocumentEditor({
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
   const showSnackbar = useSnackbar();
-  const headingId = useId();
   const names = useDocumentNames();
   const name = names.kind(kind);
   const nameInSentence = names.kindInSentence(kind);
@@ -113,15 +112,10 @@ function DocumentEditor({
   });
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link to="/personas/$personaId" params={{ personaId: persona.id }}>
-          {t('common.backTo', { name: persona.name })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {t('documentPage.heading', { kind: name, persona: persona.name })}
-      </h2>
+    <Page
+      title={t('documentPage.heading', { kind: name, persona: persona.name })}
+      back={<BackToPersona persona={persona} />}
+    >
       <DraftEditor draft={draft} state={state} name={name} nameInSentence={nameInSentence} />
       <DocumentVersions
         persona={persona}
@@ -129,7 +123,7 @@ function DocumentEditor({
         empty={state.text === ''}
         saveNow={draft.saveNow}
       />
-    </section>
+    </Page>
   );
 }
 

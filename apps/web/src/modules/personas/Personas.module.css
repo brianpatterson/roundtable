@@ -1,31 +1,15 @@
-/* The Personas page and a Persona's own page. */
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-}
-
-/* The Personas heading and its buttons share one row, the buttons wrapping under it on a phone.
-   A Persona's Skills heading and its Skill library button the same. */
-.header {
+/* A Persona's Skills heading and its Skill library button share one row, the button wrapping
+   under it on a phone. */
+.skillsHeader {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-2) var(--ds-space-3);
 
-  & > h2,
   & > h3 {
     margin: 0;
   }
-}
-
-/* Skill library and New persona, side by side. */
-.headerActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-2);
 }
 
 /* The Skill name field and the Add button on one line, wrapping on narrow screens. */
@@ -80,12 +64,7 @@
   }
 }
 
-/* A Persona's page: its heading, then Rename and Archive (or Restore) in a row. */
-.heading {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
+/* A Persona's page: Rename and Archive (or Restore) in a row under its header. */
 .actions {
   display: flex;
   flex-wrap: wrap;

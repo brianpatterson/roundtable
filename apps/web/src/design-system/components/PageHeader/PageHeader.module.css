@@ -1,0 +1,56 @@
+/* The header's own element, the place it goes back to and the slot add no box: the header lays
+   out as a child of whatever holds it (a page's column, a Frame's card). */
+.element,
+.place,
+.slot {
+  display: contents;
+}
+
+/* The back link, then the title and subtitle in one column, then the actions under them. */
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font: var(--ds-type-display);
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  color: var(--ds-color-on-surface-variant);
+  font: var(--ds-type-body-medium);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+/* From the expanded width (useExpandedLayout) up, the actions sit on the titles' right. */
+@media (min-width: 840px) {
+  .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .back {
+    grid-column: 1 / -1;
+  }
+
+  .actions {
+    justify-content: flex-end;
+  }
+}

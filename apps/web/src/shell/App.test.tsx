@@ -219,9 +219,17 @@ describe('App: session expiry', () => {
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
     await signOut();
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      "Couldn't sign out. Check your connection and try again.",
-    );
+    const alert = await screen.findByRole('alert');
+
+    expect(alert.textContent).toBe("Couldn't sign out. Check your connection and try again.");
+    // Above the page, on the page Surface: in the main, before the page's table.
+    const main = screen.getByRole('main');
+
+    expect(main.contains(alert)).toBe(true);
+    expect(
+      alert.compareDocumentPosition(within(main).getByRole('table')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
   });
@@ -289,6 +297,23 @@ describe("App: the session's Theme", () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
     expect(window.localStorage.getItem('roundtable.look')).toBe('corporate');
     expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+});
+
+describe('App: signed out', () => {
+  it("shows the sign-in page in the Theme's signed-out Frame: one main, the wordmark as the one h1", async () => {
+    fake.endSession();
+    await renderShell('/');
+
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Sign in' });
+    const main = screen.getByRole('main');
+
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([
+      'Roundtable',
+    ]);
+    expect(main.contains(heading)).toBe(true);
+    expect(within(main).getByRole('button', { name: 'Report a problem' })).toBeDefined();
   });
 });
 

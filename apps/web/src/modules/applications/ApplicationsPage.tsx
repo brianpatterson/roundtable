@@ -1,29 +1,29 @@
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../design-system';
-import styles from './ApplicationsPage.module.css';
+import { Button, Page } from '../../design-system';
 import { ApplicationsTable } from './ApplicationsTable';
 import { useNewApplicationDialog } from './NewApplicationDialog';
 
 /**
- * The Applications page: its heading, a New application button beside it, and the table. The
- * button opens the page's own New application dialog, beside the top bar's.
+ * The Applications page: its header, with a New application button as its action, and the table.
+ * The button opens the page's own New application dialog, beside the top bar's.
  */
 export function ApplicationsPage() {
   const { t } = useTranslation('applications');
   const newApplication = useNewApplicationDialog();
 
   return (
-    <section className={styles.page} aria-labelledby="applications-heading">
-      <div className={styles.header}>
-        <h2 id="applications-heading">{t('applicationsPage.title')}</h2>
+    <Page
+      title={t('applicationsPage.title')}
+      actions={
         <Button variant="tonal" onClick={newApplication.open}>
           <Plus size={20} aria-hidden="true" />
           {t('applicationsPage.newApplication')}
         </Button>
-      </div>
+      }
+    >
       <ApplicationsTable />
       {newApplication.dialog}
-    </section>
+    </Page>
   );
 }

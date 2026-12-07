@@ -1,3 +1,4 @@
+/* Layout only (CLAUDE.md rule 12): the canvas, the card and the chrome's fills are tokens. */
 .frame {
   min-height: 100dvh;
 }
@@ -8,6 +9,7 @@
   align-items: flex-start;
 }
 
+/* The page's card is capped here, since a Surface takes no className. */
 .main {
   flex: 1;
   min-width: 0;
@@ -22,15 +24,4 @@
     margin: 0 auto;
     padding: var(--ds-space-6);
   }
-}
-
-.footer {
-  display: flex;
-  justify-content: center;
-  padding: var(--ds-space-4);
-}
-
-.accountName {
-  color: var(--ds-color-on-surface);
-  font: var(--ds-type-title-medium);
 }

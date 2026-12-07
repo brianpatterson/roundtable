@@ -1,6 +1,5 @@
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Comparison, Link } from '../../design-system';
+import { BackLink, Comparison, Link, Page } from '../../design-system';
 import { useDocumentNames } from '../personas';
 import styles from './ForkPage.module.css';
 import { useLoadedFork } from './useLoadedFork';
@@ -18,7 +17,6 @@ export function ForkComparisonPage({
   readonly kind: string;
 }) {
   const { t } = useTranslation('applications');
-  const headingId = useId();
   const names = useDocumentNames();
   const { loaded, instead } = useLoadedFork(applicationId, kind);
 
@@ -28,20 +26,18 @@ export function ForkComparisonPage({
   const naming = { kind: fork.kind, versionNumber: version.number };
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link
+    <Page
+      title={names.forkComparisonTitle(naming)}
+      back={
+        <BackLink
           to="/applications/$applicationId/documents/$kind"
           params={{ applicationId: fork.applicationId, kind: fork.kind }}
-          activeOptions={{ exact: true }}
         >
           {t('common.backTo', { name: names.fork(naming) })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {names.forkComparisonTitle(naming)}
-      </h2>
-      <p>
+        </BackLink>
+      }
+    >
+      <p className={styles.line}>
         <Link
           to="/versions/$versionId"
           params={{ versionId: version.id }}
@@ -60,6 +56,6 @@ export function ForkComparisonPage({
           noDifferences: t('forkComparisonPage.noDifferences'),
         }}
       />
-    </section>
+    </Page>
   );
 }

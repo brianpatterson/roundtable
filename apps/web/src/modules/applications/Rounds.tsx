@@ -9,7 +9,15 @@ import {
   type RoundSchedule,
 } from '@roundtable/contract';
 import { ApiError } from '@roundtable/contract/client';
-import { Alert, Button, Dialog, FormDialog, Select, useSnackbar } from '../../design-system';
+import {
+  Alert,
+  Button,
+  Dialog,
+  FormDialog,
+  Select,
+  Surface,
+  useSnackbar,
+} from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
@@ -106,34 +114,36 @@ export function Rounds({
             const name = names[i] ?? '';
 
             return (
-              <li key={round.id} className={styles.round}>
-                <div className={styles.heading}>
-                  <span className={styles.summary}>
-                    <span>{name}</span>
-                    <span className={styles.when}>{scheduleLabel(round, t)}</span>
-                  </span>
-                  <span className={styles.actions}>
-                    <Button
-                      variant="text"
-                      aria-label={t('rounds.editScheduleOf', { name })}
-                      onClick={() => editor.open({ round, name })}
-                    >
-                      {t('rounds.editSchedule')}
-                    </Button>
-                    <Button
-                      variant="text"
-                      aria-label={t('rounds.deleteRound', { name })}
-                      onClick={() => deleter.open({ round, name })}
-                    >
-                      {t('common.delete')}
-                    </Button>
-                  </span>
+              <Surface key={round.id} as="li">
+                <div className={styles.round}>
+                  <div className={styles.heading}>
+                    <span className={styles.summary}>
+                      <span>{name}</span>
+                      <span className={styles.when}>{scheduleLabel(round, t)}</span>
+                    </span>
+                    <span className={styles.actions}>
+                      <Button
+                        variant="text"
+                        aria-label={t('rounds.editScheduleOf', { name })}
+                        onClick={() => editor.open({ round, name })}
+                      >
+                        {t('rounds.editSchedule')}
+                      </Button>
+                      <Button
+                        variant="text"
+                        aria-label={t('rounds.deleteRound', { name })}
+                        onClick={() => deleter.open({ round, name })}
+                      >
+                        {t('common.delete')}
+                      </Button>
+                    </span>
+                  </div>
+                  <RoundOutcome round={round} name={name} />
+                  <RoundRating round={round} name={name} />
+                  <RoundTags round={round} name={name} />
+                  <RoundPrep round={round} name={name} personaId={personaId} />
                 </div>
-                <RoundOutcome round={round} name={name} />
-                <RoundRating round={round} name={name} />
-                <RoundTags round={round} name={name} />
-                <RoundPrep round={round} name={name} personaId={personaId} />
-              </li>
+              </Surface>
             );
           })}
         </ol>

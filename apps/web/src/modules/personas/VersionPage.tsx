@@ -1,10 +1,19 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isVersionId, type Persona, type Version, type VersionSummary } from '@roundtable/contract';
-import { Alert, Button, Dialog, Link, MarkdownDocument, Select } from '../../design-system';
+import {
+  Alert,
+  Button,
+  Dialog,
+  MarkdownDocument,
+  Page,
+  Select,
+  Surface,
+} from '../../design-system';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
+import { BackToDocument, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { usePersonas, useVersion, useVersions } from './queries';
@@ -29,15 +38,21 @@ export function VersionPage({ versionId }: { readonly versionId: string }) {
 
   const error = version.error ?? personas.error;
 
-  if (error) {
+  if (error || !version.data || !persona) {
+    // Until both have loaded, the Version isn't known: the page is headed by what it is.
     return (
-      <section className={styles.page}>
-        <Alert tone="error">{errorText(error)}</Alert>
-      </section>
+      <Page
+        title={t('versionPage.kind')}
+        back={version.data ? <BackToDocument version={version.data} /> : <BackToPersonas />}
+      >
+        {error ? (
+          <Alert tone="error">{errorText(error)}</Alert>
+        ) : (
+          <p className={styles.line}>{t('common.loading')}</p>
+        )}
+      </Page>
     );
   }
-
-  if (!version.data || !persona) return <p>{t('common.loading')}</p>;
 
   return <VersionDetails version={version.data} persona={persona} />;
 }
@@ -47,15 +62,9 @@ export function VersionNotFound() {
   const { t } = useTranslation('personas');
 
   return (
-    <section className={styles.page}>
-      <h2>{t('versionPage.notFound')}</h2>
-      <p>{t('versionPage.elsewhere')}</p>
-      <p>
-        <Link to="/personas" activeOptions={{ exact: true }}>
-          {t('common.backToPersonas')}
-        </Link>
-      </p>
-    </section>
+    <Page title={t('versionPage.notFound')} back={<BackToPersonas />}>
+      <p className={styles.line}>{t('versionPage.elsewhere')}</p>
+    </Page>
   );
 }
 
@@ -68,26 +77,14 @@ function VersionDetails({
 }) {
   const { t } = useTranslation('personas');
   const names = useDocumentNames();
-  const headingId = useId();
 
   const copier = useDialog((dialog) => (
     <CopyToDraft dialog={dialog} version={version} persona={persona} />
   ));
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
-      <p>
-        <Link
-          to="/personas/$personaId/documents/$kind"
-          params={{ personaId: persona.id, kind: version.kind }}
-        >
-          {t('common.backTo', { name: names.kind(version.kind) })}
-        </Link>
-      </p>
-      <h2 id={headingId} className={styles.heading}>
-        {names.versionTitle(version, persona)}
-      </h2>
-      <p className={styles.hint}>
+    <Page title={names.versionTitle(version, persona)} back={<BackToDocument version={version} />}>
+      <p className={`${styles.hint} ${styles.line}`}>
         {t('versionPage.saved', { date: version.createdAt.toLocaleDateString() })}
       </p>
       <div className={styles.toolbar}>
@@ -100,11 +97,11 @@ function VersionDetails({
         </Button>
       </div>
       <CompareWith version={version} />
-      <section aria-label={t('common.text')} className={styles.preview}>
+      <Surface as="section" aria-label={t('common.text')}>
         <MarkdownDocument text={version.text} />
-      </section>
+      </Surface>
       {copier.dialog}
-    </section>
+    </Page>
   );
 }
 

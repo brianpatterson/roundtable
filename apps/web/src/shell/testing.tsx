@@ -2,11 +2,11 @@ import { render } from '@testing-library/react';
 import { afterAll, afterEach, vi } from 'vitest';
 
 /**
- * The whole app for one shell test file, mounted as main.tsx mounts it: the real `Providers`
- * around `App`, with fresh modules for each test. Returns `renderApp`. After each test it puts back
- * what the app changes outside React: the URL, the Mode, the Theme and local storage.
+ * Registers the hooks every shell test file that mounts the app needs: after each test it puts
+ * back what the app changes outside React (the URL, the Mode, the Theme and local storage), and
+ * after the file it waits for Better Auth's session store to let go of `window`.
  */
-export function setUpApp() {
+export function resetAppBetweenTests() {
   afterEach(() => {
     window.history.replaceState(null, '', '/');
     window.localStorage.clear();
@@ -17,6 +17,15 @@ export function setUpApp() {
   // Better Auth's session store unsubscribes from `window` a second after the last test unmounts
   // it. Wait for that here, or it runs after jsdom has torn the window down and throws.
   afterAll(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+}
+
+/**
+ * The whole app for one shell test file, mounted as main.tsx mounts it: the real `Providers`
+ * around `App`, with fresh modules for each test. Returns `renderApp`. Resets the app between
+ * tests with `resetAppBetweenTests`.
+ */
+export function setUpApp() {
+  resetAppBetweenTests();
 
   /**
    * Opens the app at `path`, as typing it in the address bar (or reloading it) would. Returns the
@@ -29,8 +38,8 @@ export function setUpApp() {
     vi.resetModules();
     const { App } = await import('./App');
     const { Providers, createQueryClient } = await import('./Providers');
-    const { createSnackbars } = await import('../design-system');
-    const snackbars = createSnackbars();
+    const designSystem = await import('../design-system');
+    const snackbars = designSystem.createSnackbars();
     const queryClient = createQueryClient(snackbars);
 
     render(

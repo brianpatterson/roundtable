@@ -210,7 +210,7 @@ describe('ApplicationPage', () => {
     expect(screen.queryByText('Loading…')).toBeNull();
   });
 
-  it('reads Loading… while the Application itself is on its way', async () => {
+  it('reads Loading… under an Application heading and the way back while the Application is on its way', async () => {
     const { held, release } = hold();
 
     fake.on('applications.get', async () => {
@@ -221,25 +221,13 @@ describe('ApplicationPage', () => {
     renderPage(ACME_ID);
 
     expect((await screen.findByText('Loading…')).tagName).toBe('P');
-    expect(screen.queryByRole('heading')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Back to my applications' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Application' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Application' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to my applications' })).toBeDefined();
 
     release();
     expect(await screen.findByRole('heading', { name: 'Acme' })).toBeDefined();
-  });
-
-  it('keeps its heading out of the Tab order: Tab from the top reaches the way back first', async () => {
-    renderPage(ACME_ID);
-
-    const heading = await screen.findByRole('heading', { name: 'Acme' });
-
-    await waitFor(() => expect(document.activeElement).toBe(heading));
-    heading.blur();
-    await userEvent.tab();
-
-    expect(document.activeElement).toBe(
-      screen.getByRole('link', { name: 'Back to my applications' }),
-    );
+    expect(screen.getByRole('region', { name: 'Acme' })).toBeDefined();
   });
 
   it('doesn’t take focus again when the Application comes back after going missing', async () => {

@@ -9,7 +9,18 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
+import drawerCss from './NavigationDrawer.module.css?raw';
 import { NavigationDrawer, NavigationItem } from './NavigationDrawer';
+
+// The text from `selector`'s opening brace to the next rule's at the same indentation, nested
+// rules included.
+const rule = (selector: string): string => {
+  const start = drawerCss.indexOf(`\n${selector} {`);
+
+  if (start === -1) throw new Error(`no rule for ${selector}`);
+
+  return drawerCss.slice(start, drawerCss.indexOf('\n}', start));
+};
 
 /** The drawer over two pages, in a router of its own (the app's routes are the shell's). */
 function Pages({ modal }: { modal: boolean }) {
@@ -65,6 +76,26 @@ describe('NavigationDrawer, standard', () => {
     expect(
       within(nav).getByRole('link', { name: 'Agenda' }).getAttribute('aria-current'),
     ).toBeNull();
+  });
+});
+
+describe('NavigationDrawer, tokens', () => {
+  it('fills the standard drawer from the Theme, and keeps the modal one on its own surface', () => {
+    expect(rule('.standard')).toContain('background: var(--ds-navigation-drawer-fill);');
+    expect(rule('.modal')).toContain('background: var(--ds-color-surface-container-low);');
+  });
+
+  it("shapes each item and marks the current page's with the Theme's indicator", () => {
+    const item = rule('.item');
+
+    expect(item).toContain('border-radius: var(--ds-navigation-item-shape);');
+    expect(item).toMatch(
+      /&\[aria-current='page'\] \{\s*background: var\(--ds-navigation-item-active-fill\);\s*color: var\(--ds-navigation-item-active-ink\);\s*box-shadow: var\(--ds-navigation-item-active-shadow\);/,
+    );
+    // The hover state layer takes the indicator's ink, so it shows on the fill.
+    expect(item).toMatch(
+      /&\[aria-current='page'\]::before \{\s*background: var\(--ds-navigation-item-active-ink\);/,
+    );
   });
 });
 

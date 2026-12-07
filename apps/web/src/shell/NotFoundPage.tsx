@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Illustration, Link } from '../design-system';
+import { BackLink, Illustration, Page } from '../design-system';
 import styles from './NotFoundPage.module.css';
 
 /** What a path with no page shows. */
@@ -7,15 +7,16 @@ export function NotFoundPage() {
   const { t } = useTranslation('shell');
 
   return (
-    <section className={styles.page}>
-      <div className={styles.art}>
-        <Illustration name="not-found" />
+    <Page
+      title={t('notFoundPage.title')}
+      back={<BackLink to="/">{t('notFoundPage.backToAgenda')}</BackLink>}
+    >
+      <div className={styles.body}>
+        <div className={styles.art}>
+          <Illustration name="not-found" />
+        </div>
+        <p>{t('notFoundPage.description')}</p>
       </div>
-      <h2>{t('notFoundPage.title')}</h2>
-      <p>{t('notFoundPage.description')}</p>
-      <p>
-        <Link to="/">{t('notFoundPage.backToAgenda')}</Link>
-      </p>
-    </section>
+    </Page>
   );
 }

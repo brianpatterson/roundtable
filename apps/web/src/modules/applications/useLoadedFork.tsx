@@ -7,9 +7,10 @@ import {
   type Fork,
   type Version,
 } from '@roundtable/contract';
-import { Alert, Link } from '../../design-system';
+import { Alert, Page } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useForkSaving, useVersion } from '../personas';
+import { BackToApplication, BackToApplications } from './backLinks';
 import styles from './ForkPage.module.css';
 import { useApplication, useFork } from './queries';
 
@@ -49,56 +50,49 @@ export function useLoadedFork(
   const version = useVersion(fork.data?.versionId ?? '', Boolean(fork.data));
   const saving = useForkSaving(applicationId, forkKind);
 
-  if (!wellFormed || application.data === null) return { instead: <ForkNotFound /> };
+  // Without an Application there's nothing to go back to but the list.
+  if (!wellFormed || application.data === null) {
+    return {
+      instead: (
+        <Page title={t('useLoadedFork.notFound')} back={<BackToApplications />}>
+          <p className={styles.line}>{t('useLoadedFork.notFoundDescription')}</p>
+        </Page>
+      ),
+    };
+  }
 
+  const backToApplication = <BackToApplication applicationId={applicationId} />;
   const error = application.error ?? forkError ?? version.error;
 
   if (error) {
     return {
       instead: (
-        <section className={styles.page}>
+        <Page title={t('useLoadedFork.kind')} back={backToApplication}>
           <Alert tone="error">{errorText(error)}</Alert>
-        </section>
+        </Page>
       ),
     };
   }
 
-  if (!application.data) return { instead: <p>{t('common.loading')}</p> };
+  const loading = (
+    <Page title={t('useLoadedFork.kind')} back={backToApplication}>
+      <p className={styles.line}>{t('common.loading')}</p>
+    </Page>
+  );
+
+  if (!application.data) return { instead: loading };
 
   if (!known || fork.data === null || version.data === null) {
-    return { instead: <ForkNotFound applicationId={applicationId} /> };
+    return {
+      instead: (
+        <Page title={t('useLoadedFork.notFound')} back={backToApplication}>
+          <p className={styles.line}>{t('useLoadedFork.notFoundDescription')}</p>
+        </Page>
+      ),
+    };
   }
 
-  if (!fork.data || !version.data || (waitForSaves && saving)) {
-    return { instead: <p>{t('common.loading')}</p> };
-  }
+  if (!fork.data || !version.data || (waitForSaves && saving)) return { instead: loading };
 
   return { loaded: { application: application.data, fork: fork.data, version: version.data } };
-}
-
-/** What a Fork's pages show when there's no Fork: a way back to its Application, if there's one. */
-function ForkNotFound({ applicationId }: { readonly applicationId?: string }) {
-  const { t } = useTranslation('applications');
-
-  return (
-    <section className={styles.page}>
-      <h2>{t('useLoadedFork.notFound')}</h2>
-      <p>{t('useLoadedFork.notFoundDescription')}</p>
-      <p>
-        {applicationId === undefined ? (
-          <Link to="/applications" activeOptions={{ exact: true }}>
-            {t('common.backToApplications')}
-          </Link>
-        ) : (
-          <Link
-            to="/applications/$applicationId"
-            params={{ applicationId }}
-            activeOptions={{ exact: true }}
-          >
-            {t('useLoadedFork.backToApplication')}
-          </Link>
-        )}
-      </p>
-    </section>
-  );
 }
