@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState, type ReactNode } from 'react';
+import { Activity, useState, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import pageHeaderCss from './PageHeader.module.css?raw';
 import { PageHeader, PageHeaderSlot, PageHeaderSlotProvider } from './PageHeader';
@@ -35,8 +35,9 @@ function Counter() {
   return <button onClick={() => setCount(count + 1)}>{`Clicked ${count}`}</button>;
 }
 
-// Its parts, its place without a slot and focus on arrival are `Page`'s, tested in `Page.test.tsx`
-// through `Page`, which every page renders it through. These are the slot's own rules.
+// What `Page` decides (focus on arrival, the header in place inside a page) is tested in
+// `Page.test.tsx`, through `Page`. This file holds the slot's own rules, plus what only a bare
+// `PageHeader` reaches: rendering outside any provider and leaving out the parts it isn't given.
 describe('PageHeader: in a slot', () => {
   it('goes in the slot, and nothing stays in place', () => {
     render(
@@ -161,6 +162,89 @@ describe('PageHeader: in a slot', () => {
     expect(slot().textContent).toBe('');
     // The PageHeaderSlot holds no element either: the header's detached wrapper is gone too.
     expect(slot().firstElementChild?.childElementCount).toBe(0);
+  });
+});
+
+describe('PageHeader: without a slot', () => {
+  it('renders a slot outside any provider, which takes no header', () => {
+    render(
+      <>
+        <Slot />
+        <Page>
+          <PageHeader headingId="x" title="Agenda" />
+        </Page>
+      </>,
+    );
+
+    expect(page().contains(heading())).toBe(true);
+    expect(slot().contains(heading())).toBe(false);
+  });
+
+  it('keeps focus in a header in place when another header mounts', async () => {
+    function Pages({ second }: { second: boolean }) {
+      return (
+        <PageHeaderSlotProvider>
+          <Page>
+            <PageHeader headingId="a" title="Agenda" actions={<Counter />} />
+          </Page>
+          {second && (
+            <section aria-label="Next">
+              <PageHeader headingId="b" title="Applications" />
+            </section>
+          )}
+        </PageHeaderSlotProvider>
+      );
+    }
+
+    const { rerender } = render(<Pages second={false} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clicked 0' }));
+    const button = screen.getByRole('button', { name: 'Clicked 1' });
+
+    expect(document.activeElement).toBe(button);
+
+    rerender(<Pages second />);
+
+    expect(page().contains(button)).toBe(true);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('takes its header out of the document while hidden by an Activity, and puts it back when shown', () => {
+    function Hideable({ visible }: { visible: boolean }) {
+      return (
+        <Activity mode={visible ? 'visible' : 'hidden'}>
+          <Page>
+            <PageHeader headingId="x" title="Agenda" />
+          </Page>
+        </Activity>
+      );
+    }
+
+    const { rerender } = render(<Hideable visible />);
+
+    expect(page().contains(heading())).toBe(true);
+
+    // A hidden Activity keeps the page's elements but runs the header's cleanup.
+    rerender(<Hideable visible={false} />);
+
+    expect(screen.queryByRole('heading', { hidden: true })).toBeNull();
+
+    rerender(<Hideable visible />);
+
+    expect(page().contains(heading())).toBe(true);
+  });
+});
+
+describe('PageHeader: its parts', () => {
+  it('leaves out the parts it isn’t given, so no empty box adds a gap', () => {
+    render(<PageHeader headingId="x" title="Agenda" />);
+
+    const header = heading().closest('header');
+
+    // Only the titles' column, holding only the title: no back link, subtitle or actions box.
+    expect(header?.childElementCount).toBe(1);
+    expect(header?.firstElementChild?.contains(heading())).toBe(true);
+    expect(heading().parentElement?.childElementCount).toBe(1);
   });
 });
 
