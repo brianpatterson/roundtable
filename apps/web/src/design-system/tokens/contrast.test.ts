@@ -281,6 +281,17 @@ const contrastFailures = (css: string): string[] => {
         ['--ds-canvas', resolve(values, '--ds-canvas', mode)] as const,
       ];
 
+      // A dock's seal is a fill of its own under an icon, which no Surface check covers.
+      const seal = contrastRatio(
+        resolve(values, '--ds-color-on-seal', mode),
+        resolve(values, '--ds-color-seal', mode),
+      );
+
+      if (seal < 3)
+        failures.push(
+          `${where}: --ds-color-on-seal on --ds-color-seal is ${seal.toFixed(2)}:1, under 3:1`,
+        );
+
       for (const [background, color] of backgrounds) {
         for (const [foreground, minimumRatio] of PAIRS) {
           const ratio = contrastRatio(resolve(values, foreground, mode), color);
@@ -302,6 +313,15 @@ describe('the Surface tokens in tokens.css', () => {
     expect(contrastFailures(tokensCss)).toEqual([]);
   });
 
+  it('include Fantasy, whose page Surfaces are see-through, at its lower minimum in dark', () => {
+    const { themes, tokens } = cascade(tokensCss);
+
+    expect(themes).toContain('fantasy');
+    expect(opacity(tokens('fantasy', 'light', false), MINIMUM)).toBe(0.92);
+    expect(opacity(tokens('fantasy', 'dark', false), MINIMUM)).toBe(0.84);
+    expect(opacity(tokens('fantasy', 'dark', true), MINIMUM)).toBe(0.84);
+  });
+
   it('are checked against the lowest pair today, outline on surface-container in light', () => {
     const tokens = cascade(tokensCss).tokens('', 'light', false);
 
@@ -311,6 +331,42 @@ describe('the Surface tokens in tokens.css', () => {
     );
 
     expect(ratio).toBeCloseTo(4.02, 2);
+  });
+});
+
+describe('the motion tokens in tokens.css', () => {
+  const rules = parseRules(tokensCss.replaceAll(/\/\*[\s\S]*?\*\//g, ''));
+  const durations = ['--ds-motion-crossfade', '--ds-motion-entrance'];
+
+  it('start a page Surface’s entrance with no delay unless a Frame sets one', () => {
+    expect(cascade(tokensCss).tokens('', 'light', false)['--ds-surface-entrance-delay']).toBe(
+      '0ms',
+    );
+  });
+
+  it('turn every Theme’s crossfade and entrance off under reduced motion', () => {
+    const reduced = rules.findLastIndex(({ media }) =>
+      /prefers-reduced-motion:\s*reduce/.test(media ?? ''),
+    );
+
+    const block = rules[reduced];
+
+    expect(block?.selector.split(',').map((part) => part.trim())).toEqual([
+      ':root',
+      ':root[data-theme]',
+    ]);
+
+    for (const name of durations) expect(block?.declarations[name]).toBe('0ms');
+
+    // `:root[data-theme]` only matches a Theme's own block in specificity, so it must come last.
+    const lastTheme = rules.findLastIndex(
+      ({ selector, media, declarations }) =>
+        media === undefined &&
+        THEME.test(selector) &&
+        durations.some((name) => name in declarations),
+    );
+
+    expect(reduced).toBeGreaterThan(lastTheme);
   });
 });
 
@@ -328,6 +384,8 @@ const BASE = `
     --ds-color-primary: var(--ink);
     --ds-color-error: var(--ink);
     --ds-color-outline: var(--ink);
+    --ds-color-seal: var(--ink);
+    --ds-color-on-seal: var(--ds-color-surface);
   }
   /* A second bare block merges into the base */
   :root {
@@ -395,6 +453,21 @@ describe('the contrast check', () => {
     expect(failures).toContain(
       ":root[data-theme='cards'] (light): --ds-color-outline on --ds-surface-group-fill at 0.8 over #ffffff is 2.32:1, under 3:1",
     );
+  });
+
+  it('checks the icon on a dock’s seal at 3:1', () => {
+    expect(
+      contrastFailures(
+        `${BASE} :root[data-theme='wax'] { --ds-color-seal: light-dark(#e0565c, #000000); --ds-color-on-seal: #ffffff; }`,
+      ),
+    ).toEqual([]);
+    expect(
+      contrastFailures(
+        `${BASE} :root[data-theme='wax'] { --ds-color-seal: light-dark(#f08080, #000000); --ds-color-on-seal: #ffffff; }`,
+      ),
+    ).toEqual([
+      ":root[data-theme='wax'] (light): --ds-color-on-seal on --ds-color-seal is 2.59:1, under 3:1",
+    ]);
   });
 
   it('checks the canvas as an opaque fill', () => {

@@ -93,7 +93,10 @@ describe('Surface', () => {
     expect(page).toContain('--surface-fill: var(--ds-surface-page-fill)');
     expect(page).toContain('backdrop-filter: var(--ds-surface-page-blur)');
     expect(page.replaceAll(/\s+/g, ' ')).toContain('calc(var(--ds-surface-page-opacity) * 100%)');
-    expect(page).toContain('animation: entrance var(--ds-motion-entrance)');
+    // A Frame staggers its panels through the delay; `backwards` keeps a waiting one hidden.
+    expect(page.replaceAll(/\s+/g, ' ')).toContain(
+      'animation: entrance var(--ds-motion-entrance) cubic-bezier(0.2, 0, 0, 1) var(--ds-surface-entrance-delay) backwards;',
+    );
     expect(rule('@keyframes entrance')).toMatch(
       /from \{\s*opacity: 0;\s*transform: translateY\(8px\);\s*\}\s*to \{\s*opacity: 1;\s*transform: none;/,
     );

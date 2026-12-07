@@ -303,14 +303,18 @@ the only `dangerouslySetInnerHTML` in the app, configured to render no raw HTML,
 URL attribute, since the user's text is shown inside our origin. Its print CSS makes it the only
 thing a printed page holds, black on white, at whatever paper size the print dialog picks. Base UI gives
 each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules our own
-look ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)), on the system font stack (no web font
-is loaded). Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
+look ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)). Corporate is on the system font stack
+and loads no web font; Fantasy's faces (Alegreya, Cinzel, Alegreya SC) are self-hosted from
+Fontsource through `tokens/fonts.css`, whose `unicode-range`s mean a browser downloads a file only
+for a face a rule uses and letters the page has, so Corporate downloads none. `vite.config.ts`
+never inlines a font file, since the CSP (no `font-src`) would refuse a `data:` URL; a test pins it. Every style reads `--ds-*` tokens (color roles, type scale, shape, spacing),
 each color defined once with `light-dark()`, so the `ModeProvider` switches the Mode (light,
 dark, or none for the system's) by setting `data-mode` on `<html>`, remembered per browser in
 `roundtable.mode`. The `ThemeProvider` sets `data-theme` to the Theme: the session's, which the
 shell passes it on sign-in, cached in `roundtable.look` so the next visit starts in it.
-Corporate's tokens are the bare-`:root` base, and another Theme would override them under
-`:root[data-theme='…']` ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md),
+Corporate's tokens are the bare-`:root` base, and Fantasy overrides them under
+`:root[data-theme='fantasy']` (palette F2, its faces, frosted page Surfaces with a gilt edge,
+hairline groups, its radii and durations; reachable from UX rework step 5's piece 5a) ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md),
 [ADR-0110](adr/0110-corporate-tokens-are-the-base.md)); `theme/themes.ts` lists the Themes the
 build has, and anything else is the default. Modules import only its `index.ts`, and only it
 imports Base UI.
@@ -339,7 +343,10 @@ first child of its page Surface in `<main>`. The other token roles a Theme sets:
 `--ds-navigation-drawer-fill`, and `--ds-navigation-item-shape` with the current page's
 `--ds-navigation-item-active-{fill,ink,shadow}`), the type roles
 `--ds-type-display` and `--ds-type-label` (with its case and tracking), and the durations
-`--ds-motion-crossfade` and `--ds-motion-entrance`. Corporate's look is **Soft cards**
+`--ds-motion-crossfade` and `--ds-motion-entrance` (both `0ms` under reduced motion, in every
+Theme), with `--ds-surface-entrance-delay`, which a Frame sets around its panels to stagger them,
+and a Frame's accents: `--ds-color-gilt` (a page Surface's edge), `--ds-color-highlight` (the
+hairline inside it) and a dock's `--ds-color-seal` with `--ds-color-on-seal`. Corporate's look is **Soft cards**
 ([the step 5 looks](research/2026-12-step-5-looks.md)): a `surface-container` canvas that the top
 bar and the standard drawer sit on with no fill or edge of their own (the bar's fill is the canvas,
 opaque, since it's sticky; the phone's modal drawer keeps its own), pill navigation with the current
@@ -348,7 +355,7 @@ page in `primary`, the page on a page Surface that is a white card (radius
 a tinted block, and nothing moves. `tokens/contrast.test.ts`
 reads `tokens.css` and checks every page fill and group fill, composited at the minimum opacity
 over black and white, and the canvas, against `on-surface`, `on-surface-variant`, `primary` and
-`error` at 4.5:1 and `outline` at 3:1, in every Theme and Mode.
+`error` at 4.5:1 and `outline` at 3:1, and the icon on the seal at 3:1, in every Theme and Mode.
 **Frames** ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme brings a Frame, the
 shell's layout for it, over the same components. `shell/frames/` holds them: `types.ts`'s
 `FrameProps`, the parts the shell builds once and the page, and `index.ts`'s `FRAMES`, one Frame
