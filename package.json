@@ -24,11 +24,11 @@
     "check": "pnpm lint && pnpm check:format && pnpm typecheck && pnpm check:effect && pnpm check:deps && pnpm check:adrs && pnpm check:boundaries && pnpm check:scripts && pnpm test && pnpm check:migrations"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.73.7",
-    "@oxlint/plugins": "1.95.0",
+    "@effect/tsgo": "0.74.4",
+    "@oxlint/plugins": "1.96.0",
     "@types/node": "^26.6.11",
-    "oxlint": "1.95.0",
-    "prettier": "^3.10.1",
+    "oxlint": "1.96.0",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2"
   },
   "packageManager": "pnpm@12.16.1"
