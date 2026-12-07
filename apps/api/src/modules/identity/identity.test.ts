@@ -179,6 +179,8 @@ describe('email verification', () => {
     {
       account: 'verified',
       existing: async () => (await signUp(t)).email,
+      // Its owner gets nothing: the sign-up changed nothing.
+      emails: [],
     },
     {
       account: 'unverified',
@@ -188,10 +190,12 @@ describe('email verification', () => {
 
         return email;
       },
+      // The sign-up replaces the unconfirmed one, so the address gets its link, as for a new one.
+      emails: ['Confirm your email for Roundtable'],
     },
   ])(
-    'answers a sign-up with a $account account’s email like a new one, and emails no one',
-    async ({ existing }) => {
+    'answers a sign-up with a $account account’s email like a new one',
+    async ({ existing, emails }) => {
       const signUpAs = (email: string) =>
         t.inject({
           method: 'POST',
@@ -220,9 +224,77 @@ describe('email verification', () => {
       });
       expect(duplicate.cookies.map((c) => c.name)).toEqual(fresh.cookies.map((c) => c.name));
       await t.settled();
-      expect(t.sentEmails.filter((e) => e.to === email)).toEqual([]);
+      expect(t.sentEmails.filter((e) => e.to === email).map((e) => e.subject)).toEqual(emails);
     },
   );
+
+  describe('a second sign-up with the email of an unconfirmed one', () => {
+    const signIn = (email: string, password: string) =>
+      t.inject({
+        method: 'POST',
+        url: '/api/auth/sign-in/email',
+        headers: { origin: env.BETTER_AUTH_URL },
+        payload: { email, password },
+      });
+
+    const signUpTwice = async () => {
+      const first = await signUpUnverified(t, undefined, 'first horse battery');
+      const firstLink = linkPath(await takeEmail(t, first.email, 'Confirm your email'));
+      await signUpUnverified(t, first.email, 'second horse battery');
+      const secondLink = linkPath(await takeEmail(t, first.email, 'Confirm your email'));
+
+      return { email: first.email, firstLink, secondLink };
+    };
+
+    it('replaces the first: only its own password signs in once confirmed', async () => {
+      const { email, secondLink } = await signUpTwice();
+
+      expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
+      expect((await t.inject({ method: 'GET', url: secondLink })).statusCode).toBe(302);
+      expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
+      expect((await signIn(email, 'second horse battery')).statusCode).toBe(200);
+    });
+
+    it("makes the first sign-up's link confirm nothing", async () => {
+      const { email, firstLink } = await signUpTwice();
+
+      const res = await t.inject({ method: 'GET', url: firstLink });
+
+      expect(res.headers.location).toMatch(/^\/\?error=/);
+      expect(res.cookies.some((c) => c.name.endsWith('session_token'))).toBe(false);
+      expect((await signIn(email, 'second horse battery')).statusCode).toBe(403);
+    });
+
+    it('sends no link when the first password is tried afterwards', async () => {
+      const { email } = await signUpTwice();
+
+      expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
+      await t.settled();
+      expect(t.sentEmails.filter((e) => e.to === email)).toEqual([]);
+    });
+
+    it('replaces the first when the second spells the email in capitals', async () => {
+      const { email } = await signUpUnverified(t, undefined, 'first horse battery');
+      await takeEmail(t, email, 'Confirm your email');
+
+      await signUpUnverified(t, email.toUpperCase(), 'second horse battery');
+      await t.inject({
+        method: 'GET',
+        url: linkPath(await takeEmail(t, email, 'Confirm your email')),
+      });
+
+      expect((await signIn(email, 'second horse battery')).statusCode).toBe(200);
+    });
+
+    it('leaves a confirmed account as it is', async () => {
+      const { email, password } = await signUp(t);
+
+      await signUpUnverified(t, email, 'second horse battery');
+
+      expect((await signIn(email, password)).statusCode).toBe(200);
+      expect((await signIn(email, 'second horse battery')).statusCode).toBe(401);
+    });
+  });
 
   it('redirects with an error for a bad link', async () => {
     const res = await t.inject({

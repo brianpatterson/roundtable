@@ -1,7 +1,9 @@
-import { Cause, Context, Effect, ErrorReporter, Layer, Redacted, Schema } from 'effect';
+import { Cause, Context, Effect, ErrorReporter, Layer, Option, Redacted, Schema } from 'effect';
 import { PASSWORD_MIN_LENGTH, type AuthProvider } from '@roundtable/contract';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { createAuthMiddleware } from 'better-auth/api';
+import { and, eq, ne, notExists } from 'drizzle-orm';
 import { PromiseDatabase, type Db } from '../../platform/database/promise.js';
 import { accounts, sessions, users, verifications } from './schema.js';
 import { Mailer, type Email, type SendEmail } from '../email/index.js';
@@ -57,6 +59,32 @@ export class BetterAuthFailed extends Schema.TaggedError<
   }
 }
 
+const readSignUpEmail = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.String }));
+
+/**
+ * Deletes the account a sign-up with `email` would collide with, if no one has confirmed that
+ * email yet and it has only a password (a GitHub or Google account that hasn't confirmed its
+ * email is in use: it has a session and data, so it stays). Such an account never had a session,
+ * so it holds nothing. Better Auth would otherwise answer the new sign-up without changing
+ * anything, keeping the first password; with it gone, the new sign-up creates the account, its
+ * password is the only one, and the first sign-up's links (bound to the deleted user's id)
+ * confirm nothing. Sessions and accounts go with the user (on delete cascade).
+ */
+export async function replaceUnconfirmedAccount(db: Db, email: string): Promise<void> {
+  await db.delete(users).where(
+    and(
+      eq(users.email, email.toLowerCase()),
+      eq(users.emailVerified, false),
+      notExists(
+        db
+          .select()
+          .from(accounts)
+          .where(and(eq(accounts.userId, users.id), ne(accounts.providerId, 'credential'))),
+      ),
+    ),
+  );
+}
+
 export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
@@ -73,7 +101,9 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
       // No session until the user clicks the emailed link: proves they own the address, which
-      // account linking (below) relies on, and stops sign-ups with someone else's email.
+      // account linking (below) relies on, and stops sign-ups with someone else's email. A later
+      // sign-up with the same email replaces an unconfirmed one (the `before` hook below), so
+      // the link the owner clicks confirms the account whose password they chose.
       requireEmailVerification: true,
       // A reset means the password may have leaked: sign out every other device.
       revokeSessionsOnPasswordReset: true,
@@ -102,6 +132,16 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
       },
     },
     socialProviders: socialProviders(env),
+    hooks: {
+      // Before Better Auth looks the email up, so it finds no account and creates a new one.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/sign-up/email') return;
+
+        const body = readSignUpEmail(ctx.body);
+
+        if (Option.isSome(body)) await replaceUnconfirmedAccount(db, body.value.email);
+      }),
+    },
     // Let a user who signed up with email later sign in with GitHub/Google using the same email,
     // instead of creating a second account. Only when BOTH sides have verified it: the provider
     // (Better Auth's default without `trustedProviders`) and our account
