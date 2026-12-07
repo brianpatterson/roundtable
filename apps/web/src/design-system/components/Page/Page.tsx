@@ -7,7 +7,12 @@ export interface PageProps {
   readonly title: ReactNode;
   /** A line under the title. */
   readonly subtitle?: ReactNode;
-  /** The way back to the page above, a `BackLink`, which is never marked as the current page. */
+  /**
+   * The way back to the page above: always a `BackLink`, which is never marked as the current page.
+   * A plain `Link` would be: the router matches it fuzzily, so a link to `/applications` is
+   * `aria-current` on every page below it. The type can't tell the two apart (JSX elements aren't
+   * typed by their component), so this is checked in review.
+   */
   readonly back?: ReactNode;
   /** The page's own actions, beside the title from the expanded width and under it below. */
   readonly actions?: ReactNode;
