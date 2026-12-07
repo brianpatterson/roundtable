@@ -675,7 +675,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         - **Fonts:** three OFL faces from Fontsource, Latin subset, imported once by the design
           system. A browser downloads a face only when a rule uses it, so Corporate downloads
           none.
-          - `@fontsource-variable/alegreya` for text;
+          - `@fontsource-variable/alegreya` for text, its italic file included, so emphasis in a
+            Document isn't a faux italic;
           - `@fontsource-variable/cinzel` for the display role (headline small 600 1.75rem);
           - `@fontsource/alegreya-sc` for the label role, 600 0.6875rem with tracking.
 
@@ -730,6 +731,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
 
           Every part sits in a landmark, so axe's `region` rule passes. Every part sits on a page
           Surface, except the brand (ADR-0112).
+
+          - **The account button** shows the user's name, so its accessible name contains it
+            (WCAG 2.5.3, Label in Name): "Account, {{name}}", one key in `shell/en.ts`, used by
+            both Frames' account buttons, Corporate's included.
 
           - **The plaque** is the Frame's own element around the `PageHeaderSlot`, styled by the
             Frame's layout CSS on tokens; `PageHeader` itself doesn't change. It scrolls with the
@@ -802,7 +807,10 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           `Record<Theme, string>` in the shell's catalog. The Theme is applied only once the
           server answers, never optimistically:
           - while `PUT /api/me/theme` runs, the group is disabled;
-          - on success, the shell applies the stored value and refetches the session, so its
+          - the call is identity's: identity, which owns the session, exports `useSetTheme()`,
+            which calls `client.me.setTheme` and then refetches the session. That makes 5a touch
+            identity, an Owner path;
+          - on success, the shell applies the stored value from the refetched session, so its
             effect on the session's Theme doesn't put the old one back. The Frame changes, the
             menu closes with the old Frame, and focus moves to the new Frame's account button
             (ADR-0112);
@@ -819,8 +827,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
             `<head>`. The CSP allows no inline script, and this file is `'self'`;
           - before the first paint it sets `data-theme` from `roundtable.look` and `data-mode`
             from `roundtable.mode`;
-          - with no cached Theme it sets Fantasy, the default. A value this build doesn't know,
-            or Mode `system`, sets nothing;
+          - with no cached Theme, or one this build doesn't know, it sets Fantasy, the default,
+            as `toTheme` does, so React doesn't change it afterwards. A Mode it doesn't know, or
+            Mode `system`, sets no `data-mode`;
           - it can't import `themes.ts`, so it holds its own copy of the Theme names and the
             default; its unit test runs it against a fake `localStorage` for every value in
             `THEMES` and checks the default against `DEFAULT_THEME`, so the copies can't drift.
