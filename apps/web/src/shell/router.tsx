@@ -71,11 +71,11 @@ function PageAnchor({ host }: { readonly host: HTMLElement }) {
     // Stryker disable next-line OptionalChaining: React attaches the ref before layout effects run, so it's never null here
     place.current?.append(host);
 
-    // Stryker disable ArrowFunction,ArrayDeclaration: unmounting removes the anchor's div with the host inside it, and the next anchor's append moves the host anyway; `host` comes from `useState` and never changes, so `[]` runs the effect just as often
+    // Stryker disable ArrayDeclaration: `host` comes from `useState` and never changes, so `[]` runs the effect just as often
     return () => host.remove();
   }, [host]);
 
-  // Stryker restore ArrowFunction,ArrayDeclaration
+  // Stryker restore ArrayDeclaration
   return <div ref={place} />;
 }
 
