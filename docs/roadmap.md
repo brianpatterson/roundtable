@@ -571,7 +571,7 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
    **At the Table**, a virtual tabletop. Their palettes, measurements and Scenes are recorded in
    [the step 5 looks](research/2026-12-step-5-looks.md); build from that, not from the prototype.
    A Theme now chooses the shell's layout (ADR-0112), so the step has five pieces, in order, each
-   leaving a working app. Pieces 1 to 3 are a factory Spec (planned 2026-12-05). Pieces 4 and 5
+   leaving a working app. Pieces 1 to 3 ✅ (built 2026-12-07, [#541](https://github.com/brianpatterson/roundtable/issues/541), merged as Batch [#572](https://github.com/brianpatterson/roundtable/pull/572)). Pieces 4 and 5
    are built by hand rather than as a factory Spec (2026-12-05): piece 4 needs packages only the
    owner adds (its fonts) and judgment on the art, and piece 5's screenshots change
    the factory's own scripts, which it can't write (`.github/factory/`), and `e2e/support.ts`,
