@@ -11,8 +11,9 @@
 //   node disables.mjs find <app dir> <file> <base rev>
 //     Prints JSON: the disable comments the pull request adds to <file> (relative to the app),
 //     `{disables: [{line, mutators, reason, end?}], other: [<line>…]}`. A `disable … restore` pair
-//     is one entry, `end` its restore's line. `other` lists each line it adds or removes that isn't
-//     one: any is a change the check can't vouch for.
+//     is one entry, `end` its restore's line, and a `next-line` disable inside it another (ADR-0118).
+//     `other` lists each line it adds or removes that isn't one: any is a change the check can't
+//     vouch for.
 //   node disables.mjs neutralize <app dir> <file> <line>...
 //     Switches those comments off in place, keeping every line where it is.
 //   node disables.mjs hidden <app dir> <file> <line>...
@@ -77,9 +78,10 @@ const sameMutators = (a, b) =>
 
 /**
  * The disable comments a unified diff (`git diff -U0`) adds, and every other line it changes but
- * an added blank one. A block `disable` counts only when the next change the diff makes is its
- * `restore`, naming the same mutators, at most `maxSpan` lines on; any other block comment is
- * `other`.
+ * an added blank one. A block `disable` counts only when the next change the diff makes, past any
+ * `next-line` disables, is its `restore`, naming the same mutators, at most `maxSpan` lines on;
+ * any other block comment is `other`. A `next-line` disable inside a pair is an entry of its own
+ * (ADR-0118): Stryker stacks it on the block's rule, for its one line.
  * @param {string} diff
  * @returns {{ disables: { line: number, mutators: string[], reason: string, end?: number }[], other: number[] }}
  */
@@ -114,27 +116,46 @@ export function parse(diff) {
   const disables = [];
   const other = [];
 
+  const nextLine = (change) => ({
+    line: change.line,
+    mutators: change.mutators,
+    reason: change.reason,
+  });
+
   for (let i = 0; i < changes.length; i += 1) {
     const change = changes[i];
-    const next = changes[i + 1];
 
     if (change.form === 'next-line') {
-      disables.push({ line: change.line, mutators: change.mutators, reason: change.reason });
-    } else if (
+      disables.push(nextLine(change));
+      continue;
+    }
+
+    // A pair's `restore` is the next change that isn't a `next-line` disable nested in it.
+    let r = i + 1;
+
+    while (change.form === 'disable' && changes[r]?.form === 'next-line') r += 1;
+
+    const restore = changes[r];
+
+    if (
       change.form === 'disable' &&
-      next?.form === 'restore' &&
-      sameMutators(change.mutators, next.mutators) &&
-      next.line - change.line - 1 >= 1 &&
-      next.line - change.line - 1 <= maxSpan
+      restore?.form === 'restore' &&
+      sameMutators(change.mutators, restore.mutators) &&
+      restore.line - change.line - 1 >= 1 &&
+      restore.line - change.line - 1 <= maxSpan
     ) {
       disables.push({
         line: change.line,
         mutators: change.mutators,
         reason: change.reason,
-        end: next.line,
+        end: restore.line,
       });
-      i += 1;
+
+      // The nested `next-line` disables, then on past the `restore`.
+      for (const nested of changes.slice(i + 1, r)) disables.push(nextLine(nested));
+      i = r;
     } else {
+      // An unpaired `disable` is the Owner's; the `next-line` disables after it count on their own.
       other.push(change.line);
     }
   }
@@ -158,13 +179,31 @@ export function neutralize(text, lines) {
 }
 
 /** Whether a mutant (in the report's 1-based lines) is within a comment's lines. */
-const within = (disable, mutant) => {
+const inLines = (disable, mutant) => {
   const start = mutant.location.start.line;
 
   return disable.end === undefined
     ? start === disable.line + 1
     : start > disable.line && start < disable.end;
 };
+
+/** Whether a comment names a mutant's mutator, as Stryker compares them: ignoring case. */
+const names = (disable, mutant) =>
+  disable.mutators.some((m) => m.toLowerCase() === mutant.mutatorName.toLowerCase());
+
+/**
+ * The comment a hidden mutant belongs to, if any: one whose lines it's within and that names its
+ * mutator. A `next-line` disable nested in a pair (ADR-0118) comes before the pair, so a mutant
+ * both name counts once, for the comment nearest it.
+ */
+const owner = (disables, mutant) => {
+  const candidates = disables.filter((d) => inLines(d, mutant) && names(d, mutant));
+
+  return candidates.find((d) => d.end === undefined) ?? candidates[0];
+};
+
+/** Whether a hidden mutant belongs to that comment. */
+const within = (disables, disable, mutant) => owner(disables, mutant) === disable;
 
 const key = (m) =>
   [
@@ -210,7 +249,7 @@ export function claims(disables, hiddenMutants) {
   return disables.map((disable) => ({
     ...disable,
     mutants: hiddenMutants
-      .filter((m) => within(disable, m))
+      .filter((m) => within(disables, disable, m))
       .map((m) => ({
         line: m.location.start.line,
         mutator: m.mutatorName,
@@ -247,7 +286,7 @@ export function check(report, file, disables, hiddenMutants) {
   let passed = disables.length > 0;
 
   for (const m of hiddenMutants) {
-    if (!disables.some((d) => within(d, m))) {
+    if (owner(disables, m) === undefined) {
       passed = false;
       lines.push(
         `- line ${m.location.start.line}: ${m.mutatorName} \`${m.replacement ?? ''}\` is hidden, outside every comment's lines (a \`restore\` Stryker doesn't apply?)`,
@@ -256,7 +295,7 @@ export function check(report, file, disables, hiddenMutants) {
   }
 
   for (const disable of disables) {
-    const covered = hiddenMutants.filter((m) => within(disable, m));
+    const covered = hiddenMutants.filter((m) => within(disables, disable, m));
     const names = disable.mutators.join('/');
 
     if (covered.length === 0) {

@@ -246,7 +246,8 @@ merges only when CI's killed-set check shows the tests still detect every mutant
 it waits for the owner ([ADR-0083](../../docs/adr/0083-mutation-merge-checks-the-killed-set.md)).
 A disable comment in the file under test merges too, once Review's verifier, an agent with no stake
 in your claim, has tried and failed to write a test that kills its mutants: a `next-line` one, or a
-`disable` … `restore` pair at most 20 lines apart, naming the same mutators. Any other form of
+`disable` … `restore` pair at most 20 lines apart, naming the same mutators, with `next-line`
+comments inside it if need be ([ADR-0118](../../docs/adr/0118-nested-next-line-disables.md)). Any other form of
 disable waits for the owner ([ADR-0084](../../docs/adr/0084-verify-stryker-disables.md),
 [ADR-0087](../../docs/adr/0087-verify-disable-restore-pairs.md)). The check finds what a comment
 hides with Stryker's own instrumenter, and fails a pair that hides anything outside its lines.
