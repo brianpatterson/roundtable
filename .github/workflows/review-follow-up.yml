@@ -4,9 +4,9 @@
 # request into an open Batch joins the Batch as a sub-issue of its Spec, as an architecture
 # finding does (join-batch.sh, ADR-0095), so it builds where its code is.
 #
-# `pull_request`, not `pull_request_target`: only this repository's own branches (the owner's and
-# the factory's) get a token that can open issues, and nothing from the pull request is checked
-# out or run; the script comes from the default branch.
+# `pull_request`, which runs with the pull request's own token: only this repository's own
+# branches (the owner's and the factory's) get one that can open issues, and nothing from the pull
+# request is checked out or run; the script comes from the default branch.
 name: Review follow-up
 
 on:

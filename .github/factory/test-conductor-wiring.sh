@@ -47,6 +47,7 @@ grep -q '^  workflow_run:' "$workflows/mutation-merge.yml" && fail "mutation-mer
 # in public repositories by default, so the Conductor must not depend on it, and the relay must
 # take every event the Conductor reacts to and hold no permissions.
 grep -q '^  pull_request_target:' "$workflows/conductor.yml" && fail "conductor.yml wakes on pull_request_target, which GitHub refuses here (ADR-0115)"
+pick_all=$(sed -n '/^      - id: pick/,/^      - id: disables/p' "$workflows/review.yml")
 relay=$(grep -oE '^name: .*' "$workflows/pull-request-event.yml" | sed 's/^name: //')
 grep -qE "^    workflows: \[.*\b$relay\b.*\]" "$workflows/conductor.yml" || fail "conductor.yml doesn't wake when the \`$relay\` relay ends"
 expect "the relay takes the pull request events the Conductor reacts to" \
@@ -54,6 +55,21 @@ expect "the relay takes the pull request events the Conductor reacts to" \
   "$(sed -n '/^  pull_request:/{n;p;}' "$workflows/pull-request-event.yml")"
 grep -qx 'permissions: {}' "$workflows/pull-request-event.yml" || fail "the relay asks for token permissions it doesn't need"
 grep -q 'actions/checkout' "$workflows/pull-request-event.yml" && fail "the relay checks out code, which it must never do"
+
+# The Owner's `review` label reaches Review through the same relay (ADR-0116): no workflow may wake
+# on `pull_request_target`, Review wakes when the relay ends, the relay names its run the way
+# Review's `select` reads it, and the pick step checks the label against the pull request's events.
+grep -lq '^  pull_request_target:' "$workflows"/*.yml && fail "$(grep -l '^  pull_request_target:' "$workflows"/*.yml | xargs -n1 basename | tr '\n' ' ')wakes on pull_request_target, which GitHub refuses here (ADR-0116)"
+grep -qE "^    workflows: \[.*\b$relay\b.*\]" "$workflows/review.yml" || fail "review.yml doesn't wake when the \`$relay\` relay ends, so the Owner's review label does nothing"
+grep -q "format('#{0} {1}{2}', github.event.pull_request.number, github.event.action," "$workflows/pull-request-event.yml" ||
+  fail "the relay's run name isn't \`#<number> <action> <label>\`, which review.yml reads"
+grep -q "endsWith(github.event.workflow_run.display_title, ' labeled review')" "$workflows/review.yml" ||
+  fail "review.yml's select doesn't take the relay's run for the review label"
+grep -q "github.event.workflow_run.path == '.github/workflows/pull-request-event.yml'" "$workflows/review.yml" ||
+  fail "review.yml takes any workflow named \`$relay\` as the relay, a branch's own among them"
+grep -q 'select(.event == "labeled" and .label.name == "review") | .actor.login' <<<"$pick_all" ||
+  fail "review.yml doesn't check who labeled the pull request review"
+grep -q '\[ "$by" = "$GITHUB_REPOSITORY_OWNER" \]' <<<"$pick_all" || fail "review.yml reviews a review label that isn't the Owner's"
 
 # The run limits: limits.sh against policy.ts's `limits` (ADR-0093).
 # shellcheck source=.github/factory/limits.sh
