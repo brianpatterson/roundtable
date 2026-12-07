@@ -3,7 +3,9 @@
 # when. A ticket waits until every issue blocking it (GitHub's issue dependencies) is merged and
 # deployed, and the factory builds one ticket at a time in each of two lanes (ADR-0080): the owner's,
 # where a ticket labeled `building` is in flight until what closed it is deployed, and the nightly
-# mutation run's, where one is in flight only until it's merged. Only a `ready` label the owner
+# mutation run's, where one is in flight only until it's merged, or until it's parked: waiting on
+# the owner (handed over, waiting for answers, or its pull request left to them by
+# mutation-merge.sh). One parked ticket frees the nightly lane; two hold it (ADR-0115). Only a `ready` label the owner
 # added counts, and a ticket whose description someone else edited after that label goes back to
 # the owner. The one exception is a `mutation` ticket the nightly mutation run opened and labeled
 # itself: it asks only for tests (ADR-0051).
@@ -28,7 +30,8 @@ GH=${GH:-gh}
 # The decision, from a state gather() builds (ages in minutes):
 #   {open, closed: null | deployed | merged | unmerged, ready: null | {approved, nightly, at, age},
 #    edited_after_ready, held: null | needs-human | needs-info, answered, building: null | {age, has_pr},
-#    blockers: [{number, open, closed, active, held}], others_building: [number]}
+#    nightly_run, owners_turn, blockers: [{number, open, closed, active, held}], others_building: [number],
+#    parked: [number]}
 # `closed` is what closed an issue: a pull request or commit whose merge commit the latest
 # successful deploy includes (deployed) or doesn't yet (merged), or nothing (unmerged: closed by
 # hand, as not planned or done elsewhere). `held` is the label a ticket waits on the owner under;
@@ -45,6 +48,12 @@ GH=${GH:-gh}
 # or a ticket nobody labeled) would be waited on forever, so the wait names it, and names a held one
 # with what it waits on. Only direct blockers are checked: an active blocker that is itself blocked by
 # an idle issue gets its own warning, on its own ticket, once it's labeled `ready`.
+# `owners_turn` is true when an open pull request that closes it waits on the owner: labeled
+# `needs-human`, or reviewed and left to them, which its head shows as the `mutation-merge` status
+# (mutation-merge.sh's mark, set on a head it won't merge) beside a `factory` status of success (the
+# owner's turn, ADR-0063). The mark alone isn't enough: mutation-merge.sh may set it before CI and
+# the review finish, and the Conductor parks only a `reviewed` one (ADR-0115). `parked` lists the other
+# nightly tickets that wait on the owner; two hold the nightly lane (ADR-0115).
 # Prints {action: ignore | ok | release | unlabel | human | stuck | wait | queue | start, reason}.
 # shellcheck disable=SC2016 # backticks are Markdown
 decide='
@@ -72,6 +81,8 @@ decide='
         + (if $idle == [] then "" else ". Nothing will finish \($idle | refs): no `ready` label and no open pull request that closes it. Label each `ready`, or, if its work is already merged, remove the dependency and then close the issue" end))
   elif (.others_building | length) > 0 then
     out("queue"; "the factory builds one ticket at a time, and \(.others_building | refs) is in flight until it is deployed")
+  elif (.ready.nightly // false) and ((.parked // []) | length) >= 2 then
+    out("queue"; "the factory lets one Mutation ticket wait on you while the next builds, but \(.parked | refs) all wait on you, which points at the factory rather than one ticket. Settle one of them and the next Mutation ticket starts (ADR-0115)")
   else out("start"; "nothing blocks it") end'
 
 if [ "${1:-}" = --decide ]; then
@@ -118,7 +129,18 @@ query='query($owner: String!, $name: String!, $number: Int!) {
           ... on ClosedEvent { closer { __typename ... on PullRequest { merged mergeCommit { oid } } ... on Commit { oid } } }
         }
       }
-      closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number } }
+      closedByPullRequestsReferences(first: 5, includeClosedPrs: false) {
+        nodes {
+          number
+          labels(first: 50) { nodes { name } }
+          commits(last: 1) {
+            nodes { commit { status {
+              marked: context(name: "mutation-merge") { state }
+              factory: context(name: "factory") { state }
+            } } }
+          }
+        }
+      }
       parent { number }
       blockedBy(first: 50) {
         nodes {
@@ -177,6 +199,13 @@ gather() {
        answered: (($labels | index("needs-info")) != null and $answered),
        building: (if ($labels | index("building")) != null
                   then {age: (if $building != null then age($building.createdAt) else 0 end), has_pr: ($i.closedByPullRequestsReferences.nodes | length > 0)} else null end),
+       # A Mutation ticket the nightly run opened whose last `ready` label was its own, on or off now:
+       # `needs-info` takes `ready` off, and with it `.ready.nightly` (ADR-0115).
+       nightly_run: ($nightly and $ready != null and ($ready.actor.login // "") == "github-actions"),
+       owners_turn: any(($i.closedByPullRequestsReferences.nodes // [])[];
+         (.commits.nodes[0].commit.status // {}) as $s
+         | ($s.marked != null and ($s.factory.state // "") == "SUCCESS")
+           or any((.labels.nodes // [])[]; .name == "needs-human")),
        spec: ($i.parent.number // null),
        blockers: [$i.blockedBy.nodes[] | {number, open: (.state == "OPEN"), sha: (.timelineItems | sha),
          # The batch merger closed it, merged into its Batch branch (ADR-0082): its comment names the
@@ -287,12 +316,16 @@ fi
 [ "${1:-}" != --verify ] || DRY_RUN=true
 
 # Tickets in flight, as [{number, nightly}]: labeled `building`, open or merged but not yet deployed
-# (a Mutation ticket: not yet merged, ADR-0080). Releases the rest. `nightly` is null for one that
-# couldn't be read, which holds both lanes.
+# (a Mutation ticket: not yet merged, ADR-0080, nor parked, ADR-0115). Releases the rest. `nightly`
+# is null for one that couldn't be read, which holds both lanes. `parked`: the nightly tickets that
+# wait on the owner.
 in_flight='[]'
+parked='[]'
 # The numbers of the tickets in flight in STATE's lane, but STATE's own.
 others='(.ready.nightly // false) as $lane
   | [$f[] | select(.number != $n and (.nightly == null or .nightly == $lane)) | .number]'
+# The parked nightly tickets, but STATE's own.
+mine='[$p[] | select(. != $n)]'
 failed=0
 while read -r number; do
   [ -n "$number" ] || continue
@@ -315,19 +348,44 @@ while read -r number; do
         echo "#$number: merged; a Mutation ticket is in flight only until it's merged (ADR-0080)."
         continue
       fi
+      if [ "$nightly" = true ] && jq -e '.open and (.held != null or .owners_turn)' <<<"$state" >/dev/null; then
+        echo "#$number: parked; it waits on the owner, which frees the nightly lane unless another does too (ADR-0115)."
+        parked=$(jq -c --argjson n "$number" '. + [$n]' <<<"$parked")
+        continue
+      fi
       in_flight=$(jq -c --argjson n "$number" --argjson m "$nightly" '. + [{number: $n, nightly: $m}]' <<<"$in_flight")
       echo "#$number: $(jq -r '"\(.action) (\(.reason))"' <<<"$decision")"
       ;;
   esac
 done < <("$GH" issue list -R "$repo" --label building --state all --limit 100 --json number --jq '.[].number')
 
+# Mutation tickets handed over or waiting for answers, no longer `building`: parked too (ADR-0115).
+while read -r number; do
+  [ -n "$number" ] || continue
+  jq -e --argjson n "$number" 'index($n) == null' <<<"$parked" >/dev/null || continue
+  # The list already shows it open, `mutation` and held, so one that can't be read counts as parked:
+  # it can hold only the nightly lane, never the owner's.
+  if ! state=$(gather "$number"); then
+    echo "::warning::Couldn't read #$number; it counts as parked."
+    parked=$(jq -c --argjson n "$number" '. + [$n]' <<<"$parked")
+    failed=1
+    continue
+  fi
+  if jq -e '.open and .nightly_run and .held != null' <<<"$state" >/dev/null; then
+    echo "#$number: parked; it is labeled \`$(jq -r .held <<<"$state")\` (ADR-0115)."
+    parked=$(jq -c --argjson n "$number" '. + [$n]' <<<"$parked")
+  fi
+done < <(for held in needs-human needs-info; do
+  "$GH" issue list -R "$repo" --label mutation --label "$held" --state open --limit 100 --json number --jq '.[].number'
+done)
+
 # The dispatcher labeled ISSUE `building` and started this run. Everything else must still hold, as
 # if it were deciding now; if not, release it and say why, and the next sweep decides again.
 if [ "${1:-}" = --verify ]; then
   number=$2
   state=$(gather "$number") || { echo "::error::Couldn't read #$number."; exit 1; }
-  decision=$(jq -c --argjson f "$in_flight" --argjson n "$number" \
-    '(.building != null) as $marked | (.building = null | .others_building = ('"$others"') | '"$decide"') + {marked: $marked}' <<<"$state")
+  decision=$(jq -c --argjson f "$in_flight" --argjson p "$parked" --argjson n "$number" \
+    '(.building != null) as $marked | (.building = null | .others_building = ('"$others"') | .parked = ('"$mine"') | '"$decide"') + {marked: $marked}' <<<"$state")
   action=$(jq -r .action <<<"$decision")
   reason=$(jq -r .reason <<<"$decision")
   if [ "$(jq -r .marked <<<"$decision")" = true ] && [ "$action" = start ]; then
@@ -346,7 +404,7 @@ fi
 if [ "${1:-}" = --gate ]; then
   number=$2
   state=$(gather "$number") || { echo "::error::Couldn't read #$number."; exit 1; }
-  state=$(jq -c --argjson f "$in_flight" --argjson n "$number" '.others_building = ('"$others"')' <<<"$state")
+  state=$(jq -c --argjson f "$in_flight" --argjson p "$parked" --argjson n "$number" '.others_building = ('"$others"') | .parked = ('"$mine"')' <<<"$state")
   act gate "$number" "$(jq -c "$decide" <<<"$state")" "$state"
   exit 0
 fi
@@ -368,7 +426,7 @@ done < <("$GH" issue list -R "$repo" --label ready --state open --limit 100 --js
 [ "${#states[@]}" -gt 0 ] || exit "$failed"
 while read -r state; do
   number=$(jq -r .number <<<"$state")
-  decision=$(jq -c --argjson f "$in_flight" --argjson n "$number" '.others_building = ('"$others"')' <<<"$state" | jq -c "$decide")
+  decision=$(jq -c --argjson f "$in_flight" --argjson p "$parked" --argjson n "$number" '.others_building = ('"$others"') | .parked = ('"$mine"')' <<<"$state" | jq -c "$decide")
   if act sweep "$number" "$decision" "$state" && [ "$(jq -r .action <<<"$decision")" = start ]; then
     in_flight=$(jq -c --argjson n "$number" --argjson m "$(jq '.ready.nightly // false' <<<"$state")" \
       '. + [{number: $n, nightly: $m}]' <<<"$in_flight")

@@ -204,6 +204,34 @@ describe('Approval follows dispatch.sh', () => {
     assert.equal(ticketAt(base, 5).ready?.nightly, false);
   });
 
+  test("nightlyRun: the nightly run's Mutation ticket keeps it once needs-info takes ready off, and loses it to another's ready (ADR-0115)", () => {
+    const run = 'github-actions';
+
+    /** Opened by `author`, labeled `mutation` and `ready` by the run, then stopped (needs-info). */
+    const stopped = (author: string, after: Json[] = []) =>
+      with_({
+        ticket: ticket({
+          author,
+          timeline: [
+            labeled(-60, 'mutation', run),
+            labeled(-60, 'ready', run),
+            unlabeled(-30, 'ready', run),
+            labeled(-30, 'needs-info', run),
+            ...after,
+          ],
+        }),
+      });
+
+    const waiting = ticketAt(stopped(run), 5);
+
+    assert.equal(waiting.ready, null, 'needs-info took the ready label off');
+    assert.equal(waiting.nightlyRun, true);
+    assert.equal(ticketAt(stopped(run, [labeled(0, 'ready', 'o')]), 5).nightlyRun, false);
+    assert.equal(ticketAt(stopped(run, [labeled(0, 'ready', run)]), 5).nightlyRun, true);
+    assert.equal(ticketAt(stopped('stranger'), 5).nightlyRun, false);
+    assert.equal(ticketAt(base, 5).nightlyRun, false);
+  });
+
   test('needs-info holds it until the Owner labels it ready again', () => {
     const asked = [labeled(-60, 'ready', 'o'), labeled(-30, 'needs-info', 'github-actions')];
     const answered = with_({ ticket: ticket({ timeline: [...asked, labeled(0, 'ready', 'o')] }) });

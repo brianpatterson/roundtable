@@ -15,7 +15,7 @@ ready_review=$'<!-- factory-review -->\n### Factory review: ✅ Ready for you'
 # What a check may conclude and still pass.
 passing='["success","skipped","neutral"]'
 
-# The relay's job (pull-request-event.yml, ADR-0115) runs on every pull request event to wake the
+# The relay's job (pull-request-event.yml, ADR-0116) runs on every pull request event to wake the
 # Conductor: it isn't CI, and nothing reruns it, so a cancelled one would hold a merge forever.
 # test-conductor-wiring.sh keeps this name the job's, as it does the Conductor's RELAY_CHECK.
 relay_check=relay

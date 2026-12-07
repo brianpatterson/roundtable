@@ -1,4 +1,4 @@
-# Relays a pull request's events to the Conductor (ADR-0115). Since 2026-12-02 GitHub refuses
+# Relays a pull request's events to the Conductor (ADR-0116). Since 2026-12-02 GitHub refuses
 # `pull_request_target` runs in public repositories unless an Actions event policy allows them, so
 # conductor.yml can't wake on them itself. This workflow runs on `pull_request` instead, which
 # GitHub still starts, holds no token permissions and no secrets, and never checks out the pull

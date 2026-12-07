@@ -87,7 +87,8 @@ gather (GitHub)  →  raw  →  Evidence  →  observe(raw, at)  →  state  →
   - **Before the pull request,** as `dispatch.sh` decides, except that `needs-human` and
     `needs-info` hold no slot: one Ticket builds at a time in each of two lanes (ADR-0080), the
     Owner's (from its build until its merge is Deployed) and the nightly run's Mutation tickets
-    (from its build until it's merged), each oldest Approval first. A Work item that
+    (from its build until it's merged, or Parked: one waiting on the Owner frees the lane, two
+    hold it, ADR-0115), each oldest Approval first. A Work item that
     couldn't be read holds both slots until it can be. A build
     that ended without a pull request is started again, and handed over after two. A Ticket
     `building` with no build run and no pull request after 90 minutes is handed over.
@@ -443,7 +444,7 @@ Under `.github/`, which the factory can't write ([ADR-0077](../../docs/adr/0077-
 - **`conductor.yml`** runs `node tools/conductor/main.ts run` from `main`, in one concurrency
   group that never cancels. It's woken by issue and comment events, by pull request events through
   the `Pull request event` relay (`pull-request-event.yml`, since GitHub refuses
-  `pull_request_target` here, [ADR-0115](../../docs/adr/0115-relay-pull-request-events-to-the-conductor.md)),
+  `pull_request_target` here, [ADR-0116](../../docs/adr/0116-relay-pull-request-events-to-the-conductor.md)),
   by CI, CodeQL, Dependency review and Deploy finishing, by each Executor's `wake` job, and by the
   factory clock through the sweeper.
 - **The Executors are today's workflows**, each with a `workflow_dispatch` entry for `act`'s five

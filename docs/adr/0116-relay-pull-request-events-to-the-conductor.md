@@ -1,4 +1,4 @@
-# 0115. Wake the Conductor on pull request events through a relay, not `pull_request_target`
+# 0116. Wake the Conductor on pull request events through a relay, not `pull_request_target`
 
 - **Status:** Accepted
 - **Date:** 2026-12-07

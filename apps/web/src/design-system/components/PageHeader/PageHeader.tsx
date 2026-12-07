@@ -86,6 +86,7 @@ export function PageHeaderSlot() {
   const slots = useContext(SlotsContext);
   const ref = useRef<HTMLDivElement>(null);
 
+  // Stryker disable ArrayDeclaration: the provider's slots come from its useState and never change, so the effect runs once either way
   useLayoutEffect(() => {
     const slot = ref.current;
 
@@ -94,6 +95,7 @@ export function PageHeaderSlot() {
     return slots.addSlot(slot);
   }, [slots]);
 
+  // Stryker restore ArrayDeclaration
   return <div ref={ref} className={styles.slot} />;
 }
 
@@ -118,6 +120,7 @@ export function PageHeader({
   const [element] = useState(() => {
     const div = document.createElement('div');
 
+    // Stryker disable next-line StringLiteral: the stylesheet defines `.element`, so the fallback is never used
     div.className = styles.element ?? '';
 
     return div;
@@ -140,9 +143,11 @@ export function PageHeader({
 
     here.append(element);
 
+    // Stryker disable ArrayDeclaration: the slots and the element both come from a useState and never change, so the effect runs once either way
     return () => element.remove();
   }, [slots, element]);
 
+  // Stryker restore ArrayDeclaration
   return (
     <>
       <div ref={place} className={styles.place} />

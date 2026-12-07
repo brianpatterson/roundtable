@@ -283,6 +283,8 @@ function ticketAt(
     closed: open ? null : closureOf(events, deployments, when),
     labels,
     ready: readyAt(ticket, events, labels, raw.owner, when),
+    nightlyRun:
+      labels.includes('mutation') && ticket.author === WORKFLOW && ready?.actor === WORKFLOW,
     held: heldBy(labels, answered),
     handedBack: handedBackAt(events),
     answered: labels.includes('needs-info') && answered,
@@ -360,7 +362,7 @@ function batchAt(raw: RawWorkItem, when: number): BatchState | null {
 }
 
 /**
- * The relay's job (`pull-request-event.yml`, ADR-0115): it runs on every pull request event to wake
+ * The relay's job (`pull-request-event.yml`, ADR-0116): it runs on every pull request event to wake
  * the Conductor, so its check run says nothing about CI. Counted as CI, a finished relay would read
  * as "CI passed" on a head where CI never started. `test-conductor-wiring.sh` keeps the job's name
  * and this one in step.
