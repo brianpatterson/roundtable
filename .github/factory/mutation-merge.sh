@@ -92,10 +92,18 @@ artifacts() {
   echo "$count"
 }
 
-# Tells the Owner, once per head commit, why the factory leaves this one to them.
+# Tells the Owner, once per head commit, why the factory leaves this one to them, and marks the head
+# with a `mutation-merge` status, which is how the Conductor and dispatch.sh tell a Mutation pull
+# request that is theirs from one about to merge: only the first is Parked (ADR-0115).
 to_owner() {
-  local number=$1 sha=$2 reason=$3 seen
+  local number=$1 sha=$2 reason=$3 seen marked
   say "$number" "the Owner's ($reason)"
+  if [ "${DRY_RUN:-}" != true ]; then
+    marked=$("$GH" api "repos/$repo/commits/$sha/statuses?per_page=100" \
+      --jq '[.[] | select(.context == "mutation-merge" and .creator.login == "github-actions[bot]")] | length')
+    [ "$marked" != 0 ] || "$GH" api -X POST "repos/$repo/statuses/$sha" -f state=success \
+      -f context=mutation-merge -f description="Yours to merge: the factory won't merge it itself" >/dev/null
+  fi
   seen=$("$GH" api --paginate "repos/$repo/issues/$number/comments?per_page=100" \
     --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")) and (.body | contains(\"$sha\"))) | .id")
   [ -z "$seen" ] || return 0

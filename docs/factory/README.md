@@ -165,7 +165,9 @@ current state as a whole.
   `.github/workflows/mutation-merge.yml` (no agent, `.github/factory/mutation-merge.sh`) merges a
   pull request for one that changes only a module's test files, once it's up to date, green and
   reviewed ✅; anything else stays the owner's
-  ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
+  ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)). One that
+  waits on the owner is Parked and lets the next build; two Parked hold the lane
+  ([ADR-0115](../adr/0115-a-parked-mutation-ticket-frees-its-lane.md)).
 - One that removes a test or an assertion merges only when CI's killed-set check
   (`tools/stryker/killed-set.mjs`) shows its tests still detect every mutant the base's did
   ([ADR-0083](../adr/0083-mutation-merge-checks-the-killed-set.md)), in a CI job of its own

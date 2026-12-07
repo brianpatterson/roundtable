@@ -1,6 +1,6 @@
 # 0080. Build Mutation tickets beside the Owner's, and merge the ones that change only tests
 
-- **Status:** Accepted; the Mutation lane's share of the budget is amended by [ADR-0093](0093-run-limits-by-what-is-abnormal.md)
+- **Status:** Accepted; the Mutation lane's share of the budget is amended by [ADR-0093](0093-run-limits-by-what-is-abnormal.md); a Mutation ticket waiting on the Owner frees its lane, by [ADR-0115](0115-a-parked-mutation-ticket-frees-its-lane.md)
 - **Date:** 2026-11-29
 - **Amends:** [ADR-0047](0047-factory-dispatcher.md) (one Ticket at a time),
   [ADR-0052](0052-more-mutation-tickets-behind-the-owners.md) (Mutation tickets behind the

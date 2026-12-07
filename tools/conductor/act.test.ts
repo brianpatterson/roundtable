@@ -23,6 +23,7 @@ const ticket = (patch: Partial<TicketState> = {}): TicketState => ({
   closed: null,
   labels: ['ready'],
   ready: null,
+  nightlyRun: false,
   held: null,
   handedBack: null,
   answered: false,

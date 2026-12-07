@@ -29,6 +29,11 @@ check "a blocker closed without a merged pull request: human" "$(with '.blockers
 check "an unmerged blocker outranks an open one" "$(with '.blockers = [{"number":3,"open":true,"closed":null},{"number":4,"open":false,"closed":"unmerged"}]')" human
 
 check "another ticket in flight: queue" "$(with '.others_building = [7]')" queue
+# Parked Mutation tickets (ADR-0115): one waiting on the owner frees the nightly lane, two hold it.
+check "a mutation ticket, one other parked: start" "$(with '.ready.nightly = true | .parked = [41]')" start
+check "a mutation ticket, two others parked: queue" "$(with '.ready.nightly = true | .parked = [41,42]')" queue
+check "an owner's ticket, two mutation tickets parked: start" "$(with '.parked = [41,42]')" start
+check "a mutation ticket, two parked and one in flight: queue" "$(with '.ready.nightly = true | .parked = [41,42] | .others_building = [7]')" queue
 check "blocked and another in flight: wait (the blocker is the reason)" "$(with '.others_building = [7] | .blockers = [{"number":3,"open":true,"closed":null}]')" wait
 
 check "building, just started: ok" "$(with '.building = {"age":10,"has_pr":false}')" ok
@@ -155,6 +160,26 @@ issue 64 OPEN '["ready"]' "[$(labeled $t ready o)]" '[{"number":65,"state":"CLOS
 for n in 60 62 64; do
   jq '.data.repository.issue.parent = {number: 70}' "$work/issue-$n.json" >"$work/parent.json" && mv "$work/parent.json" "$work/issue-$n.json"
 done
+# #54: a mutation ticket being built whose pull request mutation-merge.sh left to the owner (its head
+# carries the `mutation-merge` status); #56: one whose pull request is labeled `needs-human`; #55:
+# one handed over (`needs-human`, no longer `building`). All are parked (ADR-0115).
+jq '.data.repository.issue.number = 54 | .data.repository.issue.closedByPullRequestsReferences.nodes =
+  [{number: 96, commits: {nodes: [{commit: {status: {marked: {state: "SUCCESS"}, factory: {state: "SUCCESS"}}}}]}}]' \
+  "$work/issue-51.json" >"$work/issue-54.json"
+# #59: #54's mark, set before CI and the review finished: the factory is still on it, so not parked.
+jq '.data.repository.issue.number = 59 | .data.repository.issue.closedByPullRequestsReferences.nodes[0].commits.nodes[0].commit.status.factory.state = "PENDING"' \
+  "$work/issue-54.json" >"$work/issue-59.json"
+jq '.data.repository.issue.number = 56 | .data.repository.issue.closedByPullRequestsReferences.nodes =
+  [{number: 95, labels: {nodes: [{name: "factory"}, {name: "needs-human"}]}, commits: {nodes: [{commit: {status: null}}]}}]' \
+  "$work/issue-51.json" >"$work/issue-56.json"
+issue 55 OPEN '["mutation","ready","needs-human"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions)]" '[]' '[]' github-actions
+# #57: one the implementer stopped on (`needs-info`, which takes `ready` off): parked. #58: one
+# answered and labeled `ready` again: not.
+issue 57 OPEN '["mutation","needs-info"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions),$(labeled 2026-11-20T11:00:00Z needs-info github-actions)]" '[]' '[]' github-actions
+issue 58 OPEN '["mutation","needs-info","ready"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions),$(labeled 2026-11-20T11:00:00Z needs-info github-actions),$(labeled 2026-11-20T11:30:00Z ready github-actions)]" '[]' '[]' github-actions
+# The open `mutation` tickets labeled needs-human, then needs-info, as dispatch.sh lists them.
+held() { echo "$1" >"$work/held-needs-human.json" && echo "$2" >"$work/held-needs-info.json"; }
+held '[]' '[]'
 echo '[{"headSha":"dep"}]' >"$work/deploy.json"
 echo '[{"number":10},{"number":11},{"number":12},{"number":13},{"number":17}]' >"$work/ready.json"
 echo '[{"number":14}]' >"$work/building.json"
@@ -169,6 +194,7 @@ fake_gh <<'ROUTES'
   "run list"*) answer deploy.json ;;
   "issue list"*"--label ready"*) answer ready.json ;;
   "issue list"*"--label building"*) answer building.json ;;
+  "issue list"*"--label mutation --label "*) answer "held-$8.json" ;;
   "api repos/o/r/compare/old...dep"*) echo ahead ;;
   "api repos/o/r/issues/11/comments"*) answer comments-11.json ;;
   "issue comment $FAIL_COMMENT "*) record; exit 1 ;;
@@ -368,5 +394,57 @@ echo '[{"number":53},{"number":51}]' >"$work/building.json"
 output=$(GITHUB_OUTPUT=$work/out DRY_RUN=true run --verify 51)
 expect_in "verify passes a mutation ticket built beside an owner's" "$output" "#51: verified"
 grep -q ok=true "$work/out" || fail "verify didn't write ok=true for #51"
+
+# Parked (ADR-0115): a mutation ticket whose pull request waits on the owner frees the nightly lane;
+# a second, handed over, holds it again.
+expect_in "the owner's turn on its pull request reads as owners_turn" "$(run --state 54 | jq -c .owners_turn)" true
+expect_in "a pull request the factory is still on doesn't" "$(run --state 51 | jq -c .owners_turn)" false
+expect_in "nor one with neither label nor status" "$(run --state 53 | jq -c .owners_turn)" false
+expect_in "a pull request handed over is the owner's turn too" "$(run --state 56 | jq -c .owners_turn)" true
+expect_in "the mark without the owner's turn isn't" "$(run --state 59 | jq -c .owners_turn)" false
+echo '[{"number":54}]' >"$work/building.json"
+echo '[{"number":47}]' >"$work/ready.json"
+output=$(DRY_RUN=true run)
+expect_in "a mutation ticket waiting on the owner is parked" "$output" "#54: parked"
+expect_in "so the next one starts" "$output" "#47: start"
+held '[{"number":55}]' '[]'
+output=$(DRY_RUN=true run)
+expect_in "a handed-over mutation ticket is parked too" "$output" "#55: parked"
+expect_in "and two parked hold the nightly lane" "$output" "#47: queue"
+expect_in "naming both" "$output" "#54, #55 all wait on you"
+echo '[{"number":54}]' >"$work/building.json"
+echo '[{"number":20}]' >"$work/ready.json"
+expect_in "but not the owner's lane" "$(DRY_RUN=true run)" "#20: start"
+echo '[{"number":54},{"number":51}]' >"$work/building.json"
+held '[]' '[]'
+: >"$work/out"
+output=$(GITHUB_OUTPUT=$work/out DRY_RUN=true run --verify 51)
+expect_in "verify passes a mutation ticket built beside a parked one" "$output" "#51: verified"
+held '[{"number":55}]' '[]'
+output=$(GITHUB_OUTPUT=$work/out DRY_RUN=true run --verify 51)
+expect_in "and refuses it beside two" "$output" "#51: refused"
+# `needs-info` takes `ready` off, but the ticket is still the nightly run's, so it's parked; answered
+# and labeled `ready` again, it isn't.
+expect_in "a mutation ticket waiting for answers is still the nightly run's" "$(run --state 57 | jq -c .nightly_run)" true
+echo '[{"number":54}]' >"$work/building.json"
+echo '[{"number":47}]' >"$work/ready.json"
+held '[]' '[{"number":57}]'
+output=$(DRY_RUN=true run)
+expect_in "a mutation ticket waiting for answers is parked" "$output" "#57: parked"
+expect_in "so with one more parked, the nightly lane holds" "$output" "#47: queue"
+held '[]' '[{"number":58}]'
+output=$(DRY_RUN=true run)
+case "$output" in *"#58: parked"*) fail "an answered mutation ticket labeled ready again counted as parked: [$output]" ;; esac
+expect_in "an answered one isn't parked, so the lane moves on" "$output" "#47: start"
+held '[]' '[]'
+# A handed-over mutation ticket that can't be read counts as parked: it holds the nightly lane at
+# most, never the owner's.
+echo '[]' >"$work/building.json"
+echo '[{"number":20}]' >"$work/ready.json"
+held '[{"number":55}]' '[]'
+output=$(FAIL_READ=55 DRY_RUN=true run) || true
+expect_in "an unreadable handed-over mutation ticket counts as parked" "$output" "Couldn't read #55; it counts as parked."
+expect_in "and leaves the owner's lane free" "$output" "#20: start"
+held '[]' '[]'
 
 finish "All dispatcher decisions pass."

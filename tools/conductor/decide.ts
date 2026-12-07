@@ -99,7 +99,8 @@ const EVER = new Date(0).toISOString();
 
 /**
  * The states in which a Ticket holds its lane's build slot (ADR-0047, ADR-0080): from its build until
- * it's Deployed. A Mutation ticket's holds it only until it's merged (`IN_FLIGHT_NIGHTLY`).
+ * it's Deployed. A Mutation ticket's holds it only until it's merged, and not while it's Parked
+ * (`IN_FLIGHT_NIGHTLY`, ADR-0115).
  */
 const IN_FLIGHT: readonly StateName[] = [
   'building',
@@ -111,6 +112,15 @@ const IN_FLIGHT: readonly StateName[] = [
   'reviewed',
   'merged',
 ];
+
+/** The states in which a Mutation ticket is Parked whatever its pull request shows (ADR-0115). */
+const WAITING_ON_OWNER: readonly StateName[] = ['needs-human', 'needs-info'];
+
+/** The status `mutation-merge.sh` sets on a head it leaves to the Owner (ADR-0115). */
+const LEFT_TO_OWNER = 'mutation-merge';
+
+/** How many Parked Mutation tickets hold the nightly lane: two suggest the factory, not a Ticket. */
+const PARKED_LIMIT = 2;
 
 const IN_FLIGHT_NIGHTLY = IN_FLIGHT.filter((state) => state !== 'merged');
 
@@ -1371,6 +1381,29 @@ function refusal(state: WorkItemState, executor: RunKind): string | null {
 const nightly = (state: WorkItemState): boolean =>
   state.ticket.known && state.ticket.value?.ready?.nightly === true;
 
+/**
+ * Whether an open Mutation ticket is Parked (ADR-0115): it waits on the Owner, handed over, waiting
+ * for answers, or reviewed and left to them by `mutation-merge.sh`. A reviewed one it is about to
+ * merge, or to update with `main` first, is still in flight. One Parked frees its lane's slot; two
+ * hold it.
+ */
+function parked(state: WorkItemState, decision: Decision): boolean {
+  // Not `nightly`: `needs-info` takes the `ready` label off, and with it the Approval it reads.
+  if (!state.ticket.known || state.ticket.value?.nightlyRun !== true || !state.ticket.value.open)
+    return false;
+
+  if (WAITING_ON_OWNER.includes(decision.state)) return true;
+
+  const pr = state.pullRequest.known ? state.pullRequest.value : null;
+
+  return (
+    decision.state === 'reviewed' &&
+    pr !== null &&
+    pr.statuses.known &&
+    pr.statuses.value.some((status) => status.context === LEFT_TO_OWNER)
+  );
+}
+
 /** The decision, with a start a stop or unreadable runs refuse turned into a wait. */
 function guarded(state: WorkItemState, decided: Decision): Decision {
   if (decided.action.type !== 'start') return decided;
@@ -1385,7 +1418,8 @@ function guarded(state: WorkItemState, decided: Decision): Decision {
  * lanes (ADR-0047, ADR-0080): the Owner's, and the nightly mutation run's. A Ticket in flight holds
  * its lane's slot (the Owner's until it's Deployed, a Mutation ticket's until it's merged), and a
  * free slot goes to that lane's oldest Approval. A Work item handed over or waiting for answers
- * holds nothing (ADR-0075).
+ * holds nothing (ADR-0075). A Mutation ticket waiting on the Owner is Parked and holds nothing
+ * either, but two Parked hold the nightly lane (ADR-0115).
  */
 export function decide(states: readonly WorkItemState[], policy: Policy): Decision[] {
   const pending = states.map((state) => ({ state, ...decideItem(state, policy) }));
@@ -1403,10 +1437,17 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       nightly(item.state) === isNightly &&
       item.state.ticket.known &&
       item.state.ticket.value !== null &&
-      (isNightly ? IN_FLIGHT_NIGHTLY : IN_FLIGHT).includes(item.decision.state)
+      (isNightly ? IN_FLIGHT_NIGHTLY : IN_FLIGHT).includes(item.decision.state) &&
+      !parked(item.state, item.decision)
         ? [item.state.number]
         : [],
     );
+
+    const waiting = isNightly
+      ? pending.flatMap((item) =>
+          item.wantsSlot === null && parked(item.state, item.decision) ? [item.state.number] : [],
+        )
+      : [];
 
     const queue = pending
       .filter(
@@ -1422,9 +1463,11 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       );
 
     const started =
-      inFlight.length === 0 && unreadable.length === 0 ? queue[0]?.state.number : undefined;
+      inFlight.length === 0 && unreadable.length === 0 && waiting.length < PARKED_LIMIT
+        ? queue[0]?.state.number
+        : undefined;
 
-    return { inFlight, started };
+    return { inFlight, parked: waiting, started };
   };
 
   const owners = lane(false);
@@ -1458,7 +1501,7 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
 
     if (refused !== null) return wait(item.state.number, 'waiting', refused);
 
-    const { inFlight, started } = item.wantsSlot.nightly ? mutations : owners;
+    const { inFlight, parked, started } = item.wantsSlot.nightly ? mutations : owners;
     const one = item.wantsSlot.nightly ? 'one Mutation ticket' : "one of the Owner's Tickets";
 
     if (item.state.number === started) {
@@ -1473,6 +1516,19 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       }
 
       return item.decision;
+    }
+
+    if (
+      started === undefined &&
+      inFlight.length === 0 &&
+      unreadable.length === 0 &&
+      parked.length >= PARKED_LIMIT
+    ) {
+      return wait(
+        item.state.number,
+        'waiting',
+        `The factory builds ${one} at a time and lets one wait on the Owner while the next builds, but ${refs(parked)} all wait on the Owner, which points at the factory rather than one Ticket: no Mutation ticket starts until the Owner settles one of them (ADR-0115).`,
+      );
     }
 
     if (started === undefined && inFlight.length === 0) {

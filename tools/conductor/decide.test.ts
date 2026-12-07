@@ -48,6 +48,7 @@ const ticket = (patch: Partial<TicketState> = {}): TicketState => ({
   closed: null,
   labels: ['ready'],
   ready: approval,
+  nightlyRun: false,
   held: null,
   handedBack: null,
   answered: false,
@@ -422,7 +423,13 @@ describe('two lanes (ADR-0080)', () => {
   const mutationApproval: Ready = { ...approval, by: 'github-actions', nightly: true };
 
   const mutation = (patch: Partial<TicketState> = {}) =>
-    ticket({ number: 40, labels: ['ready', 'mutation'], ready: mutationApproval, ...patch });
+    ticket({
+      number: 40,
+      labels: ['ready', 'mutation'],
+      ready: mutationApproval,
+      nightlyRun: true,
+      ...patch,
+    });
 
   const queuedMutation = item({ number: 40, ticket: known(mutation()) });
   const queuedOwners = item({ number: 12, ticket: known(ticket({ number: 12 })) });
@@ -479,6 +486,156 @@ describe('two lanes (ADR-0080)', () => {
 
     assert.equal(ownersWaits && outcome(ownersWaits), 'waiting: nothing');
     assert.match(ownersWaits?.reason ?? '', /#10 is in flight until it is Deployed/);
+  });
+
+  /** Mutation ticket `number`, built, with its pull request changed by `patch`. */
+  const mutationOnPr = (
+    number: number,
+    patch: Partial<PullRequestState> = {},
+    ticketPatch: Partial<TicketState> = {},
+  ) =>
+    item({
+      number,
+      ticket: known(
+        building({
+          number,
+          labels: ['ready', 'mutation', 'building'],
+          ready: mutationApproval,
+          nightlyRun: true,
+          ...ticketPatch,
+        }),
+      ),
+      pullRequest: known(pullRequest(patch)),
+    });
+
+  /** The status `mutation-merge.sh` sets on a head it leaves to the Owner. */
+  const marked: PullRequestState['statuses'] = known([
+    {
+      context: 'mutation-merge',
+      state: 'success',
+      description: "Yours to merge: the factory won't merge it itself",
+      at: ago(5),
+    },
+  ]);
+
+  /** Reviewed, and left to the Owner by `mutation-merge.sh`, which marks its head. */
+  const reviewed = mutationOnPr(41, { statuses: marked });
+
+  const handedOver = mutationOnPr(42, { labels: ['factory', 'needs-human'] });
+
+  const answering = item({
+    number: 43,
+    // `needs-info` takes the `ready` label off, so no Approval is left to read the lane from.
+    ticket: known(
+      mutation({ number: 43, labels: ['mutation', 'needs-info'], ready: null, held: 'needs-info' }),
+    ),
+  });
+
+  test('one Mutation ticket Parked on the Owner frees the lane: the next one builds (ADR-0115)', () => {
+    for (const parked of [reviewed, handedOver, answering]) {
+      const [, next] = all([parked, queuedMutation]);
+
+      assert.equal(next && outcome(next), 'building: start build', `beside #${parked.number}`);
+    }
+  });
+
+  test("a reviewed one mutation-merge hasn't left to the Owner is about to merge, so it still holds the lane", () => {
+    const waits = all([mutationOnPr(41), queuedMutation]).at(-1);
+
+    assert.equal(waits && outcome(waits), 'waiting: nothing');
+    assert.match(waits?.reason ?? '', /#41 is in flight until it is merged/);
+  });
+
+  test('a Mutation ticket answered and labeled `ready` again is not Parked: it builds', () => {
+    const answered = item({
+      number: 43,
+      ticket: known(
+        mutation({ number: 43, labels: ['ready', 'mutation', 'needs-info'], answered: true }),
+      ),
+    });
+
+    const decisions = all([reviewed, answered, queuedMutation]);
+
+    assert.ok(
+      decisions.some((decision) => outcome(decision) === 'building: start build'),
+      'one Parked beside it, so a Mutation ticket starts',
+    );
+  });
+
+  test("two Parked and one that couldn't be read: the wait names the unreadable one", () => {
+    const unreadable = item({ number: 9, ticket: unknown });
+    const waits = all([reviewed, handedOver, unreadable, queuedMutation]).at(-1);
+
+    assert.equal(waits && outcome(waits), 'waiting: nothing');
+    assert.match(waits?.reason ?? '', /#9 couldn't be read/);
+  });
+
+  test('two Parked hold the lane, whichever way each waits, and name both (ADR-0115)', () => {
+    for (const pair of [
+      [reviewed, handedOver],
+      [reviewed, answering],
+      [handedOver, answering],
+    ]) {
+      const decisions = all([...pair, queuedMutation]);
+      const waits = decisions.at(-1);
+
+      assert.equal(waits && outcome(waits), 'waiting: nothing');
+      assert.match(
+        waits?.reason ?? '',
+        new RegExp(`#${pair[0]?.number}, #${pair[1]?.number} all wait on the Owner`),
+      );
+    }
+  });
+
+  test("Parked Mutation tickets don't hold the Owner's lane, and a closed one isn't Parked", () => {
+    const [, , ownersStarts] = all([reviewed, handedOver, queuedOwners]);
+
+    assert.equal(ownersStarts && outcome(ownersStarts), 'building: start build');
+
+    const closedHeld = item({
+      number: 44,
+      ticket: known(
+        mutation({
+          number: 44,
+          open: false,
+          closed: { merged: false, commit: null, at: ago(30), deployed: known(false) },
+          held: 'needs-human',
+        }),
+      ),
+    });
+
+    const [, , next] = all([reviewed, closedHeld, queuedMutation]);
+
+    assert.equal(next && outcome(next), 'building: start build');
+  });
+
+  test('a Mutation ticket still being checked holds the lane, Parked one beside it or not', () => {
+    const checking = mutationOnPr(45, {
+      checks: known([passed({ status: 'in_progress', conclusion: null, completedAt: null })]),
+      review: known(null),
+    });
+
+    for (const states of [[checking], [checking, reviewed]]) {
+      const waits = all([...states, queuedMutation]).at(-1);
+
+      assert.equal(waits && outcome(waits), 'waiting: nothing');
+      assert.match(waits?.reason ?? '', /#45 is in flight until it is merged/);
+    }
+  });
+
+  test('a Mutation pull request mutation-merge marked before CI and the Review finished still holds the lane', () => {
+    const markedEarly = mutationOnPr(45, {
+      checks: known([passed({ status: 'in_progress', conclusion: null, completedAt: null })]),
+      review: known(null),
+      statuses: marked,
+    });
+
+    for (const states of [[markedEarly], [markedEarly, handedOver]]) {
+      const waits = all([...states, queuedMutation]).at(-1);
+
+      assert.equal(waits && outcome(waits), 'waiting: nothing');
+      assert.match(waits?.reason ?? '', /#45 is in flight until it is merged/);
+    }
   });
 
   test('however many runs the factory has made, Mutation tickets still start: no share holds them back (ADR-0093)', () => {
