@@ -639,63 +639,192 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         unused `common.appName` goes; the wordmark reads the shell's), and `auth.module.css`'s
         `.page` keeps only its column and gap: its width, margin and padding go.
 
+   Pieces 4 and 5 were planned on 2026-12-06 and are built in five pull requests, in this order,
+   each leaving a working app. Corporate stays the only Theme a user can reach until 5a. Each pull
+   request updates `docs/architecture.md` for what it builds.
+
    4. **Fantasy's Frame and art:**
-      - At the Table's Frame: the brand, a navigation panel (still named "Pages"), the title
-        plaque across the top of the page panel, the account at the top right, the New quest dock, and the page in the largest
-        panel. The account menu, with Appearance, opens from the account; the dock holds only New
-        quest.
-      - Its Scenes, light and dark, crossfading by route: the round table for the Adventure Log
-        and any route not listed, the map room for `/applications` and, closer in, every route under `/applications/…`; the armory for `/personas` and every route under `/personas/…` and `/versions/…`. The signed-out pages get the round table.
-      - Its tokens: palette F2 "Gules and or", a frosted surface with a gilt edge.
-      - Openly licensed, self-hosted web fonts (Corporate loads none), the phone layout, and the
-        signed-out Frame as the step 5 looks describe it.
-      - Its labels (Adventure Log, Quest, Trial, Training), in a Fantasy sibling of each module's
-        catalog and the shell's that overrides only the keys naming those nouns. The `errors`
-        namespace gets none: error messages stay plain (ADR-0100), even those that name a Round
-        or an Application.
-      - Component tests that render the Fantasy Frame directly, since Fantasy isn't in `THEMES` until piece 5 and no browser test sees it before then; and piece 3's stand-in Frame test run again with the real Fantasy Frame,
-        focus landing on its account button, and on its New quest button when its dialog closes.
+      - **4a. Tokens and fonts:**
+        - **Tokens:** Fantasy's values go in a `:root[data-theme='fantasy']` block over Corporate's
+          base (ADR-0110):
+          - palette F2 "Gules and or";
+          - At the Table's page and group Surfaces and its radii (3, 4 and 6px), with the
+            crossfade at 700ms and the entrance at 360ms;
+          - new Fantasy tokens for the gilt edge and the dock's seal, never raw colors in CSS.
+        - **The minimum surface opacity** is 0.92 in light and 0.84 in dark. Opacities are plain
+          numbers, never written in `light-dark()`, so the dark value goes in the Mode's dark
+          blocks: `:root[data-theme='fantasy'][data-mode='dark']` and the system-dark `@media`.
+          The contrast test already reads `data-theme` blocks; it now covers Fantasy in both
+          Modes.
+        - **Fonts:** three OFL faces from Fontsource, Latin subset, imported once by the design
+          system. A browser downloads a face only when a rule uses it, so Corporate downloads
+          none.
+          - `@fontsource-variable/alegreya` for text;
+          - `@fontsource-variable/cinzel` for the display role (headline small 600 1.75rem);
+          - `@fontsource/alegreya-sc` for the label role, 600 0.6875rem with tracking.
+
+          The owner adds the three packages, with their rows in `docs/dependencies.md`, since
+          the factory adds none (ADR-0050).
+
+        - **Docs:** this pull request also carries the step's docs.
+      - **4b. Scenes and Frames:**
+        - **The art:** the six SVGs of the step 5 looks move as they are into
+          `design-system/art/fantasy/`, imported as Vite asset URLs. `make-wartable.py` stays in
+          `docs/research/` as their source. Before this pull request merges, the owner checks
+          that the crossfade paints smoothly on a modest laptop. If `feTurbulence` is too slow,
+          the textures are rasterized once; the art isn't redrawn.
+        - **`Scene`** (design system) takes a Scene's name and renders a `<picture>`, decorative
+          (`alt=""` and `aria-hidden`), loading only that Scene:
+          - with Mode `system`, a `<source media="(prefers-color-scheme: dark)">` holds the night
+            version and the browser switches it;
+          - with Mode light or dark, only that Mode's version.
+
+          On a change of Scene, the outgoing and incoming pictures are stacked and the opacity
+          moves over `--ds-motion-crossfade`. The candlelight flicker is a faint overlay whose
+          opacity alternates over 5s (ADR-0112's accepted exception to WCAG 2.2.2).
+
+        - **The route map:** `shell/scenes.ts` maps each route to a Scene name and a `zoom` flag:
+          - the round table for `/` and any route not listed;
+          - the map room for `/applications`, and the map room with `zoom` for every route under
+            `/applications/…`;
+          - the armory for `/personas`, and every route under `/personas/…` and `/versions/…`.
+
+          The signed-out pages get the round table. Moving between `/applications` and one Quest
+          keeps the picture and scales it (about 1.35×) over the crossfade's duration instead of
+          crossfading.
+
+        - **Reduced motion:** under `prefers-reduced-motion: reduce`, the crossfade, the entrance,
+          the zoom and the flicker become an instant change. The flicker doesn't play at all.
+        - **At the Table's Frame:** the brand, a navigation panel (still named "Pages"), the title
+          plaque across the top of the page panel, the account at the top right, the New quest
+          dock, and the page in the largest panel. The account menu, with Appearance, opens from
+          the account; the dock holds only New quest. Its DOM order, which is also its focus
+          order:
+          1. a `<header>` with the brand, then the account;
+          2. a `<nav aria-label>` with the shell's "Pages";
+          3. `<main>`, with the `PageHeaderSlot` (the plaque) first, then the page;
+          4. a `<footer>` holding the dock's New quest button.
+
+          Every part sits in a landmark, so axe's `region` rule passes. Every part sits on a page
+          Surface, except the brand (ADR-0112).
+
+        - **The phone layout:**
+          - the top row holds a menu button that opens the navigation as a sheet, the roundel
+            without the wordmark, and the account as its avatar alone;
+          - the page panel takes the rest of the window and scrolls inside itself, with bottom
+            padding so the dock never covers its last row;
+          - the dock stays at the bottom center.
+        - **The signed-out Frame,** as the step 5 looks describe it: the round table Scene, the
+          roundel and wordmark centered above one frosted page panel 400px wide at most, which
+          goes full width with the window's margin on a phone.
+        - **Tests:** component tests render the Fantasy Frames directly, since Fantasy isn't in
+          `THEMES` until 5a and no browser test sees it before then. Piece 3's stand-in Frame test
+          runs again with the real Fantasy Frame, focus landing on its account button, and on its
+          New quest button when its dialog closes.
+      - **4c. Its labels:**
+        - **The mechanism:** Fantasy is an i18next language variant (ADR-0100):
+          - the language is `en-x-fantasy`, with an explicit fallback,
+            `fallbackLng: { 'en-x-fantasy': ['en'], default: ['en'] }`. This was checked on
+            2026-12-06 with the repo's i18next: Fantasy's keys win, every other key and its
+            plurals come from `en`, and changing back to `en` restores English;
+          - the shell calls `changeLanguage` whenever the Theme changes. `<html lang>` stays `en`.
+        - **The catalogs:** each module whose catalog names a renamed noun, and the shell, gets a
+          sibling `en.fantasy.ts`, typed as a deep partial of its `en`, exported from its
+          `index.ts` and assembled by `shell/i18n.ts`. The `errors` namespace gets none: error
+          messages stay plain (ADR-0100), even those that name a Round or an Application.
+        - **The wording:**
+          - Agenda → Adventure Log;
+          - Application → Quest;
+          - Round → Trial;
+          - Prep → Training.
+
+          Their plurals and compounds follow mechanically: Quests, New quest, Trials, Add trial,
+          Training notes, training tasks, Training done. Nothing else changes: Persona, Skill,
+          Document, Version, Fork, Interview type, the statuses and Outcomes keep their English,
+          and so do the routes and the page's `<title>`.
+
+        - **Two tests in `shell/`:**
+          - every Fantasy key exists in English with the same placeholders and plural forms
+            (ADR-0100);
+          - every English value outside `errors` that names Agenda, Application, Round or Prep
+            (as a word, in any case or plural) has a Fantasy override, with a short allowlist for
+            the values where the word means something else. Without this test, a key added later
+            silently stays Corporate in Fantasy.
+        - **The glossary:** this pull request removes the four _Fantasy (planned)_ marks.
 
       No level or XP: they wait for the feature behind them.
 
    5. **The Theme choice:**
-      - **`THEMES`:** Fantasy joins `THEMES` and becomes `DEFAULT_THEME` here, not before. The
-        shell's component tests default the session to Corporate, with a test per Frame.
-      - **The account menu:** with two Themes, its Appearance gains the Theme choice, a radio group
-        of the Themes beside the Mode's. A change calls `PUT /api/me/theme`, applies the stored
-        value and refetches the session, so the shell's effect on the session's Theme doesn't put
-        the old one back.
-      - **First render:** the shell picks the Frame from the cached Theme on its first render, the
-        loading state's included, so nothing jumps when the session loads and the cache matches the account (ADR-0112
-        accepts the one jump when it doesn't).
-      - **The browser tests' accounts:** the shared account that `e2e/auth.setup.ts` creates is
-        set to Corporate through the same endpoint once it is confirmed, and the setup reloads and waits for the Corporate Frame before saving its storage state, so the cached Theme is Corporate too; and the signed-out specs
-        seed the cached Theme as Corporate, so the pages under test don't change with the
-        default. The test of the Theme choice itself signs up an account of its own.
-      - **The problem report:** its diagnostics gain the Theme beside the Mode, as `theme`, typed
-        as the contract's `Theme`. Reusing the name has two costs: any report stored before step 4
-        holds a Mode in `theme`, so it loses its diagnostics, and a browser tab still running a
-        build from before step 4 sends a Mode there, so its report is refused with a 400. The
-        owner accepted both (2026-12-02): there are no users yet, so no reports or open tabs are
-        expected from before step 4 ships.
-      - **Screenshots and axe:** `screenshotThemes` and `expectAccessible` (`e2e/support.ts`) run
-        every Theme in `THEMES` × light and dark, completing ADR-0099's "all four".
-        - Each Theme is a different layout, so they switch it as ADR-0112 says: rewrite the
-          session response's Theme with `page.route` and reload, never by setting `data-theme`
-          and never through a test hook in the production bundle. Signed out, they seed the cached Theme instead. A test with a menu or dialog open passes a
-          callback that opens it again; afterwards the helpers put back the starting Theme, and a
-          Frame that scrolls inside a panel is captured whole (ADR-0112).
-        - They import `design-system/theme/themes.ts` itself rather than the design system's
-          `index.ts`, which pulls in React and CSS that Playwright can't load: the one exception
-          to importing the design system through its `index.ts`, with a comment saying why.
-        - A screenshot becomes `<name>-<theme>-<mode>.png`, so the factory's
-          `preferred-screenshots.sh`, `test-load-screenshots.sh` and `reviewer.md` change with
-          it, and `load-screenshots.sh`'s caps (32 a project, 64 in all) are revisited, since
-          each name now gives four files.
-        - A browser test with reduced motion emulated checks that the Scenes don't animate.
-      - **The first paint:** before React runs, it is painted from the bare `:root` tokens
-        (Corporate's). Step 5 decides whether that needs a pre-paint script now that Fantasy is
-        the default. The CSP allows no inline script, so it would be a file of its own.
+      - **5a. Fantasy becomes reachable:**
+        - **`THEMES`:** Fantasy joins `THEMES` as `['fantasy', 'corporate']` and becomes
+          `DEFAULT_THEME` here, not before. The shell's component tests default the session to
+          Corporate, with a test per Frame.
+        - **The account menu:** with two Themes, its Appearance gains the Theme choice: a radio
+          group of the Themes in `THEMES` order beside the Mode's, its labels a
+          `Record<Theme, string>` in the shell's catalog. The Theme is applied only once the
+          server answers, never optimistically:
+          - while `PUT /api/me/theme` runs, the group is disabled;
+          - on success, the shell applies the stored value and refetches the session, so its
+            effect on the session's Theme doesn't put the old one back. The Frame changes, the
+            menu closes with the old Frame, and focus moves to the new Frame's account button
+            (ADR-0112);
+          - on failure, the Theme stays, the radio goes back, and the shell's snackbar shows the
+            error through `errors`.
+        - **First render:** the shell picks the Frame from the cached Theme on its first render,
+          the loading state's included, so nothing jumps when the session loads and the cache
+          matches the account (ADR-0112 accepts the one jump when it doesn't).
+        - **The first paint:** before React runs, the page is painted from the bare `:root`
+          tokens, which are Corporate's. Now that Fantasy is the default, a script fixes that:
+          - `apps/web/public/look.js`, loaded with a blocking `<script src>` in `index.html`'s
+            `<head>`. The CSP allows no inline script, and this file is `'self'`;
+          - before the first paint it sets `data-theme` from `roundtable.look` and `data-mode`
+            from `roundtable.mode`;
+          - with no cached Theme it sets Fantasy, the default. A value this build doesn't know,
+            or Mode `system`, sets nothing;
+          - a unit test runs it against a fake `localStorage`.
+        - **The browser tests' accounts:**
+          - the shared account that `e2e/auth.setup.ts` creates is set to Corporate through the
+            same endpoint once it is confirmed. The setup then reloads and waits for the
+            Corporate Frame before saving its storage state, so the cached Theme is Corporate
+            too;
+          - the signed-out specs seed the cached Theme as Corporate, so the pages under test
+            don't change with the default;
+          - the test of the Theme choice itself signs up an account of its own.
+        - **The problem report:** its diagnostics gain the Theme beside the Mode, as `theme`,
+          typed as the contract's `Theme`. Reusing the name has two costs:
+          - any report stored before step 4 holds a Mode in `theme`, so it loses its diagnostics;
+          - a browser tab still running a build from before step 4 sends a Mode there, so its
+            report is refused with a 400.
+
+          The owner accepted both (2026-12-02): there are no users yet, so no reports or open
+          tabs are expected from before step 4 ships.
+
+        - **The glossary:** this pull request removes Theme's _(planned)_ mark.
+      - **5b. Every Theme in the browser tests:** `screenshotThemes` and `expectAccessible`
+        (`e2e/support.ts`) run every Theme in `THEMES` × light and dark, completing ADR-0099's
+        "all four".
+        - **Switching Theme:** each Theme is a different layout, so they switch it as ADR-0112
+          says:
+          - signed in, they rewrite the session response's Theme with `page.route` and reload,
+            never by setting `data-theme` and never through a test hook in the production bundle;
+          - signed out, they seed the cached Theme instead;
+          - a test with a menu or dialog open passes a callback that opens it again;
+          - afterwards they put back the starting Theme;
+          - a Frame that scrolls inside a panel is captured whole (ADR-0112).
+        - **Imports:** they import `design-system/theme/themes.ts` itself rather than the design
+          system's `index.ts`, which pulls in React and CSS that Playwright can't load. That is
+          the one exception to importing the design system through its `index.ts`, with a
+          comment saying why.
+        - **Screenshot names:** a screenshot becomes `<name>-<theme>-<mode>.png`. The factory's
+          `preferred-screenshots.sh`, `test-preferred-screenshots.sh`, `test-load-screenshots.sh`
+          and `reviewer.md` change with it.
+        - **Caps:** `load-screenshots.sh`'s caps stay at 32 a project and 64 in all. Instead,
+          `preferred-screenshots.sh` takes `<name>-fantasy-light.png` and
+          `<name>-corporate-dark.png` first for each name it prefers, so two files show both
+          Themes and both Modes. The other two of each name come only if there's room.
+        - **Reduced motion:** a browser test with reduced motion emulated checks that the Scenes
+          don't animate.
+
 6. **Art**, later: characters for Fantasy and proper illustrations for Corporate, into the same
    slots, and more Scenes. A Theme choice joins a first-run flow when one is built.
 
