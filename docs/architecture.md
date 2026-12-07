@@ -351,12 +351,19 @@ over black and white, and the canvas, against `on-surface`, `on-surface-variant`
 `error` at 4.5:1 and `outline` at 3:1, in every Theme and Mode.
 **Frames** ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme brings a Frame, the
 shell's layout for it, over the same components. `shell/frames/` holds them: `types.ts`'s
-`FrameProps` (the account, the page's anchor, `onNewApplication`, `onReportProblem`, and the refs
-for the account and New application buttons) and `index.ts`'s `FRAMES`, one Frame per Theme,
-Corporate's `CorporateFrame` only so far. The signed-in shell (`shell/SignedInShell.tsx`) renders
-`FRAMES[theme]` for the current Theme, and keeps outside it whatever must outlive a change of
-Frame: the `PageHeaderSlotProvider`, the session's Theme effect, and the New application and Report
-a problem dialogs, which return focus through the refs to whichever Frame is showing. The **stable
+`FrameProps`, the parts the shell builds once and the page, and `index.ts`'s `FRAMES`, one Frame
+per Theme, Corporate's `CorporateFrame` only so far. The parts are the navigation as data
+(`navigation.ts`'s entries: destination, label, Lucide icon, exact matching), the account (its
+display name for the avatar, the menu's items from `AccountMenu.tsx` as a node: who is signed in,
+Appearance, Report a problem, Sign out, and the props to spread on the button that opens it), and
+New application (label, icon, and the props to spread on its button). The buttons' refs travel
+inside those props, so a Frame can't leave them off, and no Frame sees identity's `SignedIn`: a
+Frame only chooses where the parts go and in what chrome. The signed-in shell
+(`shell/SignedInShell.tsx`) renders `FRAMES[theme]` for the current Theme, and keeps outside it
+whatever must outlive a change of Frame: the `PageHeaderSlotProvider`, the session's Theme effect,
+and the New application and Report a problem dialogs, which return focus through the refs to
+whichever Frame is showing. It puts the sign-out error above the page's anchor in `page`, so every
+Frame shows it on the page Surface. The **stable
 page host**: the router's root `Layout` renders the page (`<Outlet />`) once, through a portal, into
 one detached element made once per signed-in session, and the Frame places the host's anchor where
 the page goes, which attaches that element there. Changing Frame moves the element and never

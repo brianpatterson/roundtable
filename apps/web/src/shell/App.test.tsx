@@ -219,9 +219,17 @@ describe('App: session expiry', () => {
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
     await signOut();
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      "Couldn't sign out. Check your connection and try again.",
-    );
+    const alert = await screen.findByRole('alert');
+
+    expect(alert.textContent).toBe("Couldn't sign out. Check your connection and try again.");
+    // Above the page, on the page Surface: in the main, before the page's table.
+    const main = screen.getByRole('main');
+
+    expect(main.contains(alert)).toBe(true);
+    expect(
+      alert.compareDocumentPosition(within(main).getByRole('table')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
   });

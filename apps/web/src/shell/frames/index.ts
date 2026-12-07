@@ -4,7 +4,11 @@ import { CorporateFrame } from './CorporateFrame';
 import { CorporateSignedOutFrame } from './CorporateSignedOutFrame';
 import type { FrameProps } from './types';
 
-export type { FrameProps } from './types';
+export { AccountMenuItems } from './AccountMenu';
+
+export { useNavigation } from './navigation';
+
+export type { AccountPart, FrameProps, NavigationEntry, NewApplicationPart } from './types';
 
 /** Each Theme's signed-in Frame (ADR-0112): the signed-in shell renders the current Theme's. */
 export const FRAMES: Record<Theme, ComponentType<FrameProps>> = {

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type ComponentType } from 'react';
-import { PageHeaderSlotProvider, useTheme } from '../design-system';
+import { useTranslation } from 'react-i18next';
+import { Plus } from 'lucide-react';
+import { Alert, PageHeaderSlotProvider, useTheme } from '../design-system';
 import { useNewApplicationDialog } from '../modules/applications';
 import type { SignedIn } from '../modules/identity';
 import { useReportProblem } from '../modules/support';
-import { FRAMES, type FrameProps } from './frames';
+import { AccountMenuItems, FRAMES, useNavigation, type FrameProps } from './frames';
 import type { PageHost } from './router';
 
 export interface SignedInShellProps {
@@ -15,13 +17,17 @@ export interface SignedInShellProps {
 }
 
 /**
- * The signed-in app around the page (ADR-0112): the current Theme's Frame, and what must outlive a
- * change of Frame, outside it: the page (through the stable host), the shell's dialogs, the page
- * header's slots and the session's Theme. A Frame only arranges; it holds nothing to lose.
+ * The signed-in app around the page (ADR-0112): the current Theme's Frame, given the parts every
+ * Frame shows (the navigation, the account menu, New application and the sign-out notice), and
+ * what must outlive a change of Frame, outside it: the page (through the stable host), the shell's
+ * dialogs, the page header's slots and the session's Theme. A Frame only arranges the parts; it
+ * holds nothing to lose.
  */
 export function SignedInShell({ account, page, frame }: SignedInShellProps) {
+  const { t } = useTranslation('shell');
   const { theme, setTheme } = useTheme();
   const Frame = frame ?? FRAMES[theme];
+  const navigation = useNavigation();
 
   // The session's Theme applies, and is cached for the next visit's first paint, on sign-in and
   // whenever it changes. Signing out leaves the cache as it is.
@@ -29,6 +35,7 @@ export function SignedInShell({ account, page, frame }: SignedInShellProps) {
     setTheme(account.theme);
   }, [account.theme, setTheme]);
 
+  // Both travel inside their parts, spread on the Frame's buttons, so no Frame can leave one off.
   const accountButtonRef = useRef<HTMLButtonElement>(null);
   const newApplicationButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -58,12 +65,31 @@ export function SignedInShell({ account, page, frame }: SignedInShellProps) {
     // Above the Frame and the page, so a page's header moves between Frames' slots.
     <PageHeaderSlotProvider>
       <Frame
-        account={account}
-        page={page.anchor}
-        onNewApplication={newApplication.open}
-        onReportProblem={report.open}
-        accountButtonRef={accountButtonRef}
-        newApplicationButtonRef={newApplicationButtonRef}
+        navigation={navigation}
+        account={{
+          name: account.userName,
+          button: { ref: accountButtonRef, label: t('account') },
+          menu: (
+            <AccountMenuItems
+              name={account.userName}
+              email={account.userEmail}
+              onReportProblem={report.open}
+              onSignOut={account.signOut}
+            />
+          ),
+        }}
+        newApplication={{
+          label: t('newApplication'),
+          icon: Plus,
+          button: { ref: newApplicationButtonRef, onClick: newApplication.open },
+        }}
+        page={
+          <>
+            {/* Why the last sign-out failed: above the page, in whichever Frame shows it. */}
+            {account.signOutError && <Alert tone="error">{account.signOutError}</Alert>}
+            {page.anchor}
+          </>
+        }
       />
       {page.portal}
       {report.dialog}
