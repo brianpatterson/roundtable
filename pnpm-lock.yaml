@@ -193,10 +193,10 @@ importers:
     dependencies:
       '@effect/platform-node':
         specifier: 4.1.6
-        version: 4.1.6(effect@4.1.6)(redis@6.3.1(@opentelemetry/api@1.10.0))
+        version: 4.1.6(effect@4.2.0)(redis@6.3.1(@opentelemetry/api@1.10.0))
       '@effect/sql-pg':
         specifier: 4.1.6
-        version: 4.1.6(effect@4.1.6)
+        version: 4.1.6(effect@4.2.0)
       '@roundtable/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -205,13 +205,13 @@ importers:
         version: 11.20.0
       better-auth:
         specifier: ^1.7.28
-        version: 1.7.29(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)))
+        version: 1.7.29(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)))
       drizzle-orm:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7)
+        version: 1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7)
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.0
+        version: 4.2.0
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -221,7 +221,7 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 4.1.6
-        version: 4.1.6(effect@4.1.6)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)))
+        version: 4.1.6(effect@4.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)))
       '@stryker-mutator/api':
         specifier: 10.1.1
         version: 10.1.1
@@ -236,7 +236,7 @@ importers:
         version: 8.23.1
       drizzle-kit:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7))
+        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7))
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -263,7 +263,7 @@ importers:
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       better-auth:
         specifier: ^1.7.28
-        version: 1.7.29(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)))
+        version: 1.7.29(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)))
       diff:
         specifier: ^9.0.0
         version: 9.0.0
@@ -317,8 +317,8 @@ importers:
         specifier: ^6.3.0
         version: 6.3.0(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.0
+        version: 4.2.0
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
@@ -332,8 +332,8 @@ importers:
   packages/contract:
     dependencies:
       effect:
-        specifier: 4.1.6
-        version: 4.1.6
+        specifier: 4.2.0
+        version: 4.2.0
 
   tools/conductor: {}
 
@@ -2157,8 +2157,8 @@ packages:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
     engines: {node: '>= 0.4'}
 
-  effect@4.1.6:
-    resolution: {integrity: sha512-P3CxMsdcSCle/7/FnPILd9GJkNqGtduKam2LX9Xsb8LoOjmeQ9Kmsuh16JwtIthaxLyiTCOzUUt+PZsXIohl+A==}
+  effect@4.2.0:
+    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   electron-to-chromium@1.5.486:
     resolution: {integrity: sha512-rpybw4Ac4ak/An6G1Me2+61xzwobowDGyuJe71QHHOVpkZv4fPVobsLl7WH6zHSKusAMpaHxGKTpOvpy7+r3dQ==}
@@ -3396,12 +3396,12 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
-  '@better-auth/drizzle-adapter@1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7))':
+  '@better-auth/drizzle-adapter@1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7))':
     dependencies:
       '@better-auth/core': 1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5)
       '@better-auth/utils': 0.5.1
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7)
+      drizzle-orm: 1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7)
 
   '@better-auth/kysely-adapter@1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(kysely@0.29.7)':
     dependencies:
@@ -3437,28 +3437,28 @@ snapshots:
 
   '@better-fetch/fetch@1.3.3': {}
 
-  '@effect/platform-node-shared@4.1.6(effect@4.1.6)':
+  '@effect/platform-node-shared@4.1.6(effect@4.2.0)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.1.6
+      effect: 4.2.0
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@4.1.6(effect@4.1.6)(redis@6.3.1(@opentelemetry/api@1.10.0))':
+  '@effect/platform-node@4.1.6(effect@4.2.0)(redis@6.3.1(@opentelemetry/api@1.10.0))':
     dependencies:
-      '@effect/platform-node-shared': 4.1.6(effect@4.1.6)
-      effect: 4.1.6
+      '@effect/platform-node-shared': 4.1.6(effect@4.2.0)
+      effect: 4.2.0
       redis: 6.3.1(@opentelemetry/api@1.10.0)
       undici: 8.14.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/sql-pg@4.1.6(effect@4.1.6)':
+  '@effect/sql-pg@4.1.6(effect@4.2.0)':
     dependencies:
-      effect: 4.1.6
+      effect: 4.2.0
 
   '@effect/tsgo-darwin-arm64@0.73.7':
     optional: true
@@ -3491,9 +3491,9 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.73.7
       '@effect/tsgo-win32-x64': 0.73.7
 
-  '@effect/vitest@4.1.6(effect@4.1.6)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)))':
+  '@effect/vitest@4.1.6(effect@4.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)))':
     dependencies:
-      effect: 4.1.6
+      effect: 4.2.0
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
 
   '@esbuild/aix-ppc64@0.28.2':
@@ -4266,10 +4266,10 @@ snapshots:
       is-alphanumerical: 2.0.1
       is-decimal: 2.0.1
 
-  better-auth@1.7.29(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))):
+  better-auth@1.7.29(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))):
     dependencies:
       '@better-auth/core': 1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5)
-      '@better-auth/drizzle-adapter': 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7))
+      '@better-auth/drizzle-adapter': 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7))
       '@better-auth/kysely-adapter': 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(kysely@0.29.7)
       '@better-auth/memory-adapter': 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)
       '@better-auth/mongo-adapter': 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.14)(kysely@0.29.7)(nanostores@1.5.5))(@better-auth/utils@0.5.1)
@@ -4286,8 +4286,8 @@ snapshots:
       nanostores: 1.5.5
       zod: 4.6.7
     optionalDependencies:
-      drizzle-kit: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7))
-      drizzle-orm: 1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7)
+      drizzle-kit: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7))
+      drizzle-orm: 1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7)
       pg: 8.23.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -4378,16 +4378,16 @@ snapshots:
 
   dotenv@17.4.2: {}
 
-  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7)):
+  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7)):
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7)
+      drizzle-orm: 1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7)
 
-  drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.1.6))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.1.6)(pg@8.23.1)(zod@4.6.7):
+  drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.1.6(effect@4.2.0))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.0)(pg@8.23.1)(zod@4.6.7):
     optionalDependencies:
-      '@effect/sql-pg': 4.1.6(effect@4.1.6)
+      '@effect/sql-pg': 4.1.6(effect@4.2.0)
       '@opentelemetry/api': 1.10.0
       '@types/pg': 8.23.1
-      effect: 4.1.6
+      effect: 4.2.0
       pg: 8.23.1
       zod: 4.6.7
 
@@ -4397,7 +4397,7 @@ snapshots:
       es-errors: 1.3.0
       gopd: 1.2.0
 
-  effect@4.1.6: {}
+  effect@4.2.0: {}
 
   electron-to-chromium@1.5.486: {}
 
