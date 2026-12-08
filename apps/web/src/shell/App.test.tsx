@@ -37,7 +37,7 @@ const expectSignedInCacheCleared = (queryClient: QueryClient) => {
 
 /** Opens the account menu (the avatar in the top bar). */
 const openAccountMenu = async () => {
-  await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Account, Ada' }));
 
   return screen.findByRole('menu');
 };
@@ -61,7 +61,7 @@ const signOut = async () => {
 const expectSignInPageWithNotice = async () => {
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
   expect(screen.getByRole('status').textContent).toBe('You were signed out. Sign in again.');
-  expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Account, Ada' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
 };
 
@@ -190,7 +190,7 @@ describe('App: session expiry', () => {
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
   });
 
   it('retries a read that keeps failing three times, then shows the error', async () => {
@@ -208,7 +208,7 @@ describe('App: session expiry', () => {
     // Long past any further back-off: no fifth read.
     await vi.advanceTimersByTimeAsync(60_000);
     expect(failedReads()).toBe(4);
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
   });
 
   it('keeps the user signed in, showing the error, when a sign-out fails', async () => {
@@ -230,7 +230,7 @@ describe('App: session expiry', () => {
       alert.compareDocumentPosition(within(main).getByRole('table')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
   });
 
@@ -246,7 +246,7 @@ describe('App: session expiry', () => {
       'Something went wrong. Please try again.',
     );
     // Behind the dialog, which stays open with the error.
-    expect(screen.getByRole('button', { name: 'Account', hidden: true })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada', hidden: true })).toBeDefined();
   });
 });
 
@@ -370,7 +370,7 @@ describe('App: report a problem', () => {
     });
     // The menu's item is gone with the menu: focus returns to the button that opened it.
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account' })),
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account, Ada' })),
     );
     expect(fake.received('support.createReport')).toEqual([
       {
@@ -385,6 +385,6 @@ describe('App: report a problem', () => {
       },
     ]);
     // Still signed in: the report has nothing to do with the session.
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
   });
 });

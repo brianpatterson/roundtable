@@ -22,7 +22,10 @@ current state as a whole.
   ([ADR-0047](../adr/0047-factory-dispatcher.md)).
 - After a build, `.github/factory/merge-main.sh` merges in a main that changed only `.github/`,
   `.claude/` or `CLAUDE.md`, which the agent's sandbox can't write, and pushes with a fresh App
-  token ([ADR-0072](../adr/0072-factory-merges-main-after-the-build.md)).
+  token ([ADR-0072](../adr/0072-factory-merges-main-after-the-build.md)). When such a main
+  refused the agent's own push, it returns `requeue`, and once `.github/factory/requeue.sh` confirms
+  main changed a workflow, the Conductor builds the ticket again from main
+  ([ADR-0122](../adr/0122-requeue-a-build-main-outran.md)).
 - Then it hands the ticket to the owner if the agent published a branch other than the ticket's
   own, or changed the factory's rules ([ADR-0047](../adr/0047-factory-dispatcher.md)).
   `.github/factory/other-lane-builds.sh` names the other lane's ticket building at the same time,
@@ -163,7 +166,9 @@ current state as a whole.
   not on pull requests ([ADR-0027](../adr/0027-mutation-testing-stryker.md),
   [ADR-0039](../adr/0039-nightly-mutation-and-security-audit.md)), except CI's run on a mutation
   ticket's one file, which the reviewer reads
-  ([ADR-0069](../adr/0069-stryker-on-mutation-pull-requests.md)).
+  ([ADR-0069](../adr/0069-stryker-on-mutation-pull-requests.md)), on the lines of the ticket's own
+  mutants (`tools/stryker/ticket-mutants.mjs`,
+  [ADR-0120](../adr/0120-mutate-only-the-tickets-mutants.md)).
 - It then tops up to five open tests-only `mutation` tickets, one per file, through
   `.github/factory/file-mutation-issue.sh`, labeled `ready` by the workflow, which the dispatcher
   accepts on that kind of ticket only ([ADR-0051](../adr/0051-nightly-mutation-tickets.md),
@@ -190,6 +195,9 @@ current state as a whole.
   kill them, with every run of PR code sandboxed (`.github/factory/sandbox.sh`,
   `tools/stryker/disables.mjs`, [ADR-0084](../adr/0084-verify-stryker-disables.md)), mutating only
   the lines of the mutants they hide ([ADR-0089](../adr/0089-stryker-runs-finish-inside-their-steps.md)).
+  The review reads the check's verdict, and a comment it disproves is a blocking finding for
+  Rework; only a check with no evidence either way (a timeout, a mutant that errored) goes to the owner
+  ([ADR-0121](../adr/0121-a-disproved-disable-goes-to-rework.md)).
 
 ## Security audit
 

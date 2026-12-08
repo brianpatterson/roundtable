@@ -1,0 +1,63 @@
+/* Fills the positioned element that holds it, under everything that element draws. */
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The new picture fades in over the last one shown. */
+.layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--ds-motion-crossfade) ease-in-out;
+}
+
+.shown {
+  opacity: 1;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--ds-motion-crossfade) cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Closer in: the same picture, scaled over the crossfade's duration. */
+.scene[data-zoom] .image {
+  transform: scale(1.35);
+}
+
+/* A faint warm glow whose opacity alternates over 5s (ADR-0112's accepted exception to 2.2.2). */
+.candlelight {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 55%, var(--ds-color-candlelight), transparent 70%);
+  animation: flicker 5s ease-in-out infinite alternate;
+}
+
+@keyframes flicker {
+  from {
+    opacity: 0.55;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* The crossfade and the zoom are already instant (the tokens); the flicker doesn't play at all. */
+@media (prefers-reduced-motion: reduce) {
+  .candlelight {
+    animation: none;
+  }
+
+  .layer,
+  .image {
+    transition: none;
+  }
+}

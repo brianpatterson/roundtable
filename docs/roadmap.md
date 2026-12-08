@@ -639,7 +639,8 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
         unused `common.appName` goes; the wordmark reads the shell's), and `auth.module.css`'s
         `.page` keeps only its column and gap: its width, margin and padding go.
 
-   Pieces 4 and 5 were planned on 2026-12-06 and are built in five pull requests, in this order,
+   Pieces 4 and 5 were planned on 2026-12-06 and are built in five pull requests, in this order
+   (4a ✅ in [#593](https://github.com/brianpatterson/roundtable/pull/593); 4b ✅ built 2026-12-08),
    each leaving a working app. Corporate stays the only Theme a user can reach until 5a. Each pull
    request updates `docs/architecture.md` for what it builds. Their names, 4a to 5b, are this
    step's pieces, not Phase 4's steps 5a and 5b.

@@ -1,0 +1,23 @@
+/* The ring's two tinctures and its rims are tokens, so the roundel follows the Theme and Mode. */
+.roundel {
+  display: block;
+  flex-shrink: 0;
+}
+
+.gules {
+  stroke: var(--ds-color-seal);
+}
+
+.or {
+  stroke: var(--ds-color-or);
+}
+
+.rim {
+  fill: none;
+  stroke: var(--ds-color-or);
+}
+
+.table {
+  fill: var(--ds-color-or);
+  opacity: 0.35;
+}
