@@ -30,7 +30,7 @@ test('the account menu works from the keyboard: Appearance and Report a problem'
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Agenda' })).toBeVisible();
 
-  const account = page.getByRole('button', { name: 'Account' });
+  const account = page.getByRole('button', { name: 'Account, Browser Test' });
 
   await account.focus();
   await page.keyboard.press('Enter');

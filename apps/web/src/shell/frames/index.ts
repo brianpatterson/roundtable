@@ -6,6 +6,11 @@ import type { FrameProps } from './types';
 
 export { AccountMenuItems } from './AccountMenu';
 
+// Fantasy's Frames, which no Theme names until Fantasy is one (UX rework step 5, piece 5a).
+export { FantasyFrame } from './FantasyFrame';
+
+export { FantasySignedOutFrame } from './FantasySignedOutFrame';
+
 export { useNavigation } from './navigation';
 
 export type { AccountPart, FrameProps, NavigationEntry, NewApplicationPart } from './types';

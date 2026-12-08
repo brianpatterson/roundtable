@@ -27,3 +27,6 @@ apps/web/test-results/
 
 # The security auditor's throwaway tests and findings (ADR-0036); never committed.
 apps/api/test/audit/
+
+# What make-wartable.py writes; the app's copies are in the design system (UX rework step 5, 4b).
+docs/research/2026-12-step-5-looks/art/

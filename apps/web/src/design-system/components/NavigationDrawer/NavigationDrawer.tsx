@@ -11,6 +11,11 @@ export interface NavigationDrawerProps {
    * page, opened by a button in the top app bar, on phones. `useExpandedLayout` decides.
    */
   readonly modal: boolean;
+  /**
+   * A standard drawer sticks beside the page under the top app bar, 240px wide; `inPanel` makes it
+   * fill the panel a Frame holds it in instead (Fantasy's side panel). A modal drawer ignores it.
+   */
+  readonly inPanel?: boolean;
   /** Whether the modal drawer is open. A standard drawer ignores it. */
   readonly open: boolean;
   /** Called with `false` when the modal drawer closes: Escape, a click outside, a swipe, or a link. */
@@ -26,13 +31,14 @@ export interface NavigationDrawerProps {
 export function NavigationDrawer({
   label,
   modal,
+  inPanel = false,
   open,
   onOpenChange,
   children,
 }: NavigationDrawerProps) {
   if (!modal) {
     return (
-      <nav aria-label={label} className={styles.standard}>
+      <nav aria-label={label} className={inPanel ? styles.inPanel : styles.standard}>
         <ul className={styles.list}>{children}</ul>
       </nav>
     );

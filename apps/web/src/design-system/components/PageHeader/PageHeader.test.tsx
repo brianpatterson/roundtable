@@ -125,6 +125,31 @@ describe('PageHeader: in a slot', () => {
     expect(heading().closest('header')).toBe(header);
   });
 
+  it('renders one element in the slot, empty until it holds a header and again once it goes', () => {
+    function Frame({ withHeader }: { withHeader: boolean }) {
+      return (
+        <PageHeaderSlotProvider>
+          <Slot />
+          <Page>{withHeader && <PageHeader headingId="x" title="Agenda" />}</Page>
+        </PageHeaderSlotProvider>
+      );
+    }
+
+    const { rerender } = render(<Frame withHeader={false} />);
+    const element = () => slot().children;
+
+    // A Frame hides what it draws around an empty slot with `:has(> :empty)`.
+    expect(element()).toHaveLength(1);
+    expect(element()[0]?.childNodes).toHaveLength(0);
+
+    rerender(<Frame withHeader />);
+    expect(element()[0]?.contains(heading())).toBe(true);
+
+    rerender(<Frame withHeader={false} />);
+    expect(element()).toHaveLength(1);
+    expect(element()[0]?.childNodes).toHaveLength(0);
+  });
+
   it('goes back in place when the only slot unmounts', () => {
     function Frame({ withSlot }: { withSlot: boolean }) {
       return (

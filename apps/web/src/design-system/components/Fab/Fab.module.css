@@ -1,0 +1,64 @@
+.fab {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid var(--ds-color-gilt);
+  border-radius: var(--ds-shape-full);
+  background: var(--ds-color-seal);
+  color: var(--ds-color-on-seal);
+  box-shadow: var(--ds-elevation-2);
+  cursor: pointer;
+  isolation: isolate;
+
+  /* The state layer. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: currentcolor;
+    opacity: 0;
+    transition: opacity var(--ds-motion-short);
+  }
+
+  @media (hover: hover) {
+    &:hover:not([data-disabled])::before {
+      opacity: var(--ds-state-hover);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ds-color-primary);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible::before,
+  &:active:not([data-disabled])::before {
+    opacity: var(--ds-state-pressed);
+  }
+
+  &[data-disabled] {
+    cursor: default;
+    background: color-mix(
+      in srgb,
+      var(--ds-color-on-surface) var(--ds-state-disabled-container),
+      transparent
+    );
+    color: color-mix(
+      in srgb,
+      var(--ds-color-on-surface) var(--ds-state-disabled-content),
+      transparent
+    );
+  }
+}
+
+.icon {
+  display: inline-flex;
+}

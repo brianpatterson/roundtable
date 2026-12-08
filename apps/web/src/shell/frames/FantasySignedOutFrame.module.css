@@ -1,0 +1,49 @@
+/* Layout only (CLAUDE.md rule 12): the Scene, the panel and the wordmark's look are tokens. */
+.frame {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: var(--ds-space-8) var(--ds-space-4);
+}
+
+/* Above the Scene. */
+.header,
+.main {
+  position: relative;
+  z-index: 1;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+/* On the Scene itself, the one part not on a Surface (ADR-0112). */
+.wordmark {
+  margin: 0;
+  color: var(--ds-color-on-scene);
+  font: var(--ds-type-wordmark);
+  text-shadow: var(--ds-scene-text-shadow);
+}
+
+/* Centered horizontally, a fixed distance from the top: never vertically, so it doesn't jump. */
+.main {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--ds-space-6);
+}
+
+/* The panel is capped here, since a Surface takes no className; on a phone it fills the width. */
+.card {
+  width: 100%;
+  max-width: 400px;
+}
+
+.report {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--ds-space-4);
+}

@@ -1,3 +1,6 @@
+# The source of Fantasy's six Scenes (UX rework step 5, piece 4b). It still writes into art/ beside
+# itself; the app's copies are in apps/web/src/design-system/art/fantasy/, so after regenerating
+# them, copy art/*.svg there. art/ is not committed here.
 # PROTOTYPE: writes art/wartable-day.svg and art/wartable-night.svg for the AL ("At the Table")
 # shell: a round table seen from above, as a virtual tabletop's battle map would be. Flagstones,
 # an oak top with a rim painted in faint gules and or, a campaign map, a few tokens, candles.
@@ -6,6 +9,7 @@ import math, os, random
 W, H = 1600, 1000
 CX, CY, R = 800, 520, 470
 here = os.path.dirname(os.path.abspath(__file__))
+os.makedirs(os.path.join(here, 'art'), exist_ok=True)
 
 
 def flagstones(r, fill, line, var):

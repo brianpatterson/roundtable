@@ -7,7 +7,8 @@ export const en = {
   // The navigation's accessible name.
   pages: 'Pages',
   openNavigation: 'Open navigation',
-  account: 'Account',
+  // The account button's name holds the name it shows (WCAG 2.5.3, Label in Name).
+  account: 'Account, {{name}}',
   appearance: 'Appearance',
   reportProblem: 'Report a problem',
   signOut: 'Sign out',
