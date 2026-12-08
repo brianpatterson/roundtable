@@ -1,7 +1,7 @@
 import { EffectDrizzleQueryError } from 'drizzle-orm/effect-core';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { describe, expect, it } from 'vitest';
-import { describeError, describeParams, postgresFields, redactLogLine } from './redact.js';
+import { describeError, describeParams, postgresFields, redactLogText } from './redact.js';
 
 // The redactions themselves are tested where they're used (logging.test.ts, error-tracking.test.ts),
 // against real failures. These pin the details those tests don't reach (ADR-0027's API spike).
@@ -118,8 +118,8 @@ describe('postgresFields', () => {
 });
 
 // Better Auth resolves `.` and `..` segments and reads `\` as `/` before it routes, so the reset
-// route runs for each of these paths. In a log line, the path is inside a JSON string.
-describe('redactLogLine', () => {
+// route runs for each of these paths. Each string in a log line goes through redactLogText.
+describe('redactLogText', () => {
   it.each([
     '/api/auth/reset-password/abc123',
     '/api/auth/reset-password/./abc123',
@@ -128,17 +128,10 @@ describe('redactLogLine', () => {
     '/api/auth/reset-password\\abc123',
     '/api/auth\\reset-password/abc123',
   ])('drops everything after the reset route in %s', (path) => {
-    const line = JSON.stringify({
-      'http.url': path,
-      msg: `InternalError (GET ${path}): failed\n    at handler`,
-    });
-
-    const redacted = redactLogLine(line);
-
-    expect(redacted).not.toContain('abc123');
-    expect(JSON.parse(redacted)).toEqual({
-      'http.url': expect.stringMatching(/reset-password.<redacted>$/),
-      msg: expect.stringMatching(/reset-password.<redacted>\): failed\n {4}at handler$/),
-    });
+    expect(redactLogText(path)).not.toContain('abc123');
+    expect(redactLogText(path)).toMatch(/reset-password.<redacted>$/);
+    expect(redactLogText(`InternalError (GET ${path}): failed\n    at handler`)).toMatch(
+      /reset-password.<redacted>\): failed\n {4}at handler$/,
+    );
   });
 });

@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { Cause, Effect, Exit, Schema } from 'effect';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { betterAuthLogger, createLogger, effectLoggerLayer, serializeError } from './logging.js';
-import { redactLogLine, redactQueryParamsInJson } from './redact.js';
 import { Database } from '../database/effect.js';
 import { applications } from '../../modules/applications/index.js';
 import { users } from '../../modules/identity/index.js';
@@ -268,95 +267,6 @@ describe('serializeError with a query value Postgres rejects', () => {
   });
 });
 
-describe('redactQueryParamsInJson', () => {
-  it('redacts parameter values inside a log line and leaves the rest of the JSON intact', () => {
-    const line = JSON.stringify({
-      msg: 'Failed query: select "token" from "sessions" where "token" = $1\nparams: secret-token',
-      err: {
-        stack:
-          'Error: Failed query: select 1\nparams: secret-token,"quoted"\n    at NodePgPreparedQuery (session.js:41:11)',
-      },
-      other: 'untouched',
-    });
-
-    const redacted = redactQueryParamsInJson(line);
-
-    expect(redacted).not.toContain('secret-token');
-    // Already described by the serializer: left alone.
-    const described = JSON.stringify({ msg: 'Failed query: select 1\nparams: <redacted: uuid>' });
-    expect(redactQueryParamsInJson(described)).toBe(described);
-    expect(JSON.parse(redacted)).toEqual({
-      msg: 'Failed query: select "token" from "sessions" where "token" = $1\nparams: <redacted>',
-      err: {
-        stack:
-          'Error: Failed query: select 1\nparams: <redacted>\n    at NodePgPreparedQuery (session.js:41:11)',
-      },
-      other: 'untouched',
-    });
-  });
-});
-
-describe('redactLogLine', () => {
-  it('keeps text after reset-password that only a JSON escape follows, and the line valid', () => {
-    const messages = [
-      'No route for "/api/auth/reset-password" in config',
-      'Open reset-password\n\nIf you did not ask, ignore this',
-      'path reset-password\tnext',
-    ];
-
-    for (const msg of messages) {
-      const line = JSON.stringify({ msg });
-
-      expect(redactLogLine(line)).toBe(line);
-    }
-  });
-
-  it.each([
-    '/api/auth/reset-password/<redacted>/../abc123',
-    '/api/auth/reset-password/<redacted>\\..\\abc123',
-    '/api/auth/reset-password\\<redacted>/../abc123',
-  ])('drops a later segment when the first already reads as redacted: %s', (url) => {
-    const redacted = redactLogLine(JSON.stringify({ url }));
-
-    expect(redacted).not.toContain('abc123');
-    expect(JSON.parse(redacted)).toEqual({
-      url: expect.stringMatching(/^\/api\/auth\/reset-password[/\\]<redacted>$/),
-    });
-  });
-
-  it('leaves an already redacted line as it is', () => {
-    const line = JSON.stringify({ url: '/api/auth/reset-password/<redacted>' });
-
-    expect(redactLogLine(line)).toBe(line);
-  });
-
-  it('ends the redacted path at a JSON escape that is not a backslash or a quote', () => {
-    const line = JSON.stringify({ msg: 'GET /api/auth/reset-password/abc123\n\nnext line' });
-
-    expect(JSON.parse(redactLogLine(line))).toEqual({
-      msg: 'GET /api/auth/reset-password/<redacted>\n\nnext line',
-    });
-  });
-
-  it.each([
-    ['a slash', '/api/auth/reset-password/abc123'],
-    ['a backslash', '/api/auth/reset-password\\abc123'],
-    ['a dot segment', '/api/auth/reset-password/x/../abc123'],
-    ['backslashes around a dot segment', '/api/auth/reset-password/x\\..\\abc123'],
-    ['a quote inside the path', '/api/auth/reset-password/x"/../abc123'],
-  ])('redacts the path after reset-password written with %s', (_, path) => {
-    const line = JSON.stringify({ url: path, status: 200 });
-    const redacted = redactLogLine(line);
-
-    expect(redacted).not.toContain('abc123');
-    // The separator after reset-password stays as it was written.
-    expect(JSON.parse(redacted)).toEqual({
-      url: expect.stringMatching(/^\/api\/auth\/reset-password[/\\]<redacted>$/),
-      status: 200,
-    });
-  });
-});
-
 /** The fields of a log line these tests read. */
 const LogLine = Schema.Struct({
   level: Schema.Int,
@@ -448,5 +358,308 @@ describe("Better Auth's logger, sent to pino", () => {
     ]);
     expect(lines[1]).not.toHaveProperty('err');
     expect(raw.join('')).not.toContain('a@example.com');
+  });
+});
+
+/** The parsed lines a logger wrote, after logging with it. */
+function loggedLines(write: (log: ReturnType<typeof createLogger>) => void) {
+  const raw: string[] = [];
+
+  write(createLogger({ stream: { write: (line) => void raw.push(line) } }));
+
+  return { raw: raw.join(''), lines: raw.map((line) => JSON.parse(line)) };
+}
+
+// Each string is redacted as plain text before pino writes it, so what JSON escapes in a string
+// (a newline, a backslash, a quote) is no different from any other character.
+describe('the redaction pino applies before it writes a line', () => {
+  it('redacts query parameters in the message and in a field, and leaves the rest', () => {
+    const { lines } = loggedLines((log) =>
+      log.error(
+        {
+          err: {
+            stack:
+              'Error: Failed query: select 1\nparams: secret-token,"quoted"\n    at NodePgPreparedQuery (session.js:41:11)',
+          },
+          other: 'untouched',
+          described: 'Failed query: select 1\nparams: <redacted: uuid>',
+        },
+        'Failed query: select "token" from "sessions" where "token" = $1\nparams: secret-token',
+      ),
+    );
+
+    expect(lines[0]).toMatchObject({
+      msg: 'Failed query: select "token" from "sessions" where "token" = $1\nparams: <redacted>',
+      err: {
+        stack:
+          'Error: Failed query: select 1\nparams: <redacted>\n    at NodePgPreparedQuery (session.js:41:11)',
+      },
+      other: 'untouched',
+      // Already described by the serializer: left alone.
+      described: 'Failed query: select 1\nparams: <redacted: uuid>',
+    });
+  });
+
+  it('keeps text after reset-password that is not a path', () => {
+    const messages = [
+      'No route for "/api/auth/reset-password" in config',
+      'Open reset-password\n\nIf you did not ask, ignore this',
+      'path reset-password\tnext',
+    ];
+
+    const { lines } = loggedLines((log) => {
+      for (const msg of messages) log.info(msg);
+    });
+
+    expect(lines.map((line) => Schema.decodeUnknownSync(LogLine)(line).msg)).toEqual(messages);
+  });
+
+  it.each([
+    '/api/auth/reset-password/<redacted>/../abc123',
+    '/api/auth/reset-password/<redacted>\\..\\abc123',
+    '/api/auth/reset-password\\<redacted>/../abc123',
+    // Already redacted: comes out the same.
+    '/api/auth/reset-password/<redacted>',
+  ])('drops a later segment when the first already reads as redacted: %s', (url) => {
+    const { raw, lines } = loggedLines((log) => log.info({ url }));
+
+    expect(raw).not.toContain('abc123');
+    expect(lines[0]).toMatchObject({
+      url: expect.stringMatching(/^\/api\/auth\/reset-password[/\\]<redacted>$/),
+    });
+  });
+
+  it('ends the redacted path at a newline', () => {
+    const { lines } = loggedLines((log) =>
+      log.info('GET /api/auth/reset-password/abc123\n\nnext line'),
+    );
+
+    expect(lines[0]).toMatchObject({ msg: 'GET /api/auth/reset-password/<redacted>\n\nnext line' });
+  });
+
+  it.each([
+    ['a slash', '/api/auth/reset-password/abc123'],
+    ['a backslash', '/api/auth/reset-password\\abc123'],
+    ['a dot segment', '/api/auth/reset-password/x/../abc123'],
+    ['backslashes around a dot segment', '/api/auth/reset-password/x\\..\\abc123'],
+    ['a quote inside the path', '/api/auth/reset-password/x"/../abc123'],
+  ])('redacts the path after reset-password written with %s', (_, path) => {
+    const { raw, lines } = loggedLines((log) => log.info({ url: path, status: 200 }));
+
+    expect(raw).not.toContain('abc123');
+    // The separator after reset-password stays as it was written.
+    expect(lines[0]).toMatchObject({
+      url: expect.stringMatching(/^\/api\/auth\/reset-password[/\\]<redacted>$/),
+      status: 200,
+    });
+  });
+
+  it('drops a query string from a URL in any field', () => {
+    const { raw } = loggedLines((log) =>
+      log.warn(
+        { link: new URL('http://localhost/api/auth/verify-email?token=qs-token-1') },
+        'at /verify?token=qs-token-2',
+      ),
+    );
+
+    expect(raw).not.toContain('qs-token');
+    expect(raw).toContain('http://localhost/api/auth/verify-email');
+  });
+
+  it("leaves the caller's objects as they were", () => {
+    const fields = {
+      request: { url: '/api/auth/reset-password/abc123' },
+      list: ['/x?token=abc123'],
+    };
+
+    const before = structuredClone(fields);
+
+    loggedLines((log) => log.info(fields));
+
+    expect(fields).toEqual(before);
+  });
+
+  it('writes a cyclic object once and a deep one without overflowing the stack', () => {
+    type Node = { url: string; next?: Node; self?: Node };
+
+    const cyclic: Node = { url: '/api/auth/reset-password/cycle-token' };
+    cyclic.self = cyclic;
+
+    let deep: Node = { url: '/api/auth/reset-password/deep-token' };
+
+    for (let level = 0; level < 100_000; level += 1) deep = { url: 'level', next: deep };
+
+    const { raw, lines } = loggedLines((log) => log.info({ cyclic, deep }));
+
+    expect(lines).toHaveLength(1);
+    expect(raw).not.toContain('-token');
+  });
+
+  it.each([
+    [
+      'a getter that throws',
+      () => ({
+        n: {
+          get a() {
+            throw new Error('getter');
+          },
+        },
+      }),
+    ],
+    [
+      'a toJSON that throws',
+      () => ({
+        a: {
+          toJSON() {
+            throw new Error('toJSON');
+          },
+        },
+      }),
+    ],
+    [
+      'a Proxy whose ownKeys throws',
+      () => ({
+        p: new Proxy(
+          {},
+          {
+            ownKeys() {
+              throw new Error('ownKeys');
+            },
+          },
+        ),
+      }),
+    ],
+  ])('writes a placeholder for %s instead of throwing', (_, fields) => {
+    const { lines } = loggedLines((log) => log.info(fields(), 'still written'));
+
+    expect(lines).toHaveLength(1);
+    expect(JSON.stringify(lines[0])).toContain('[unable to serialize]');
+    expect(lines[0]).toMatchObject({ msg: 'still written' });
+  });
+
+  it('writes a __proto__ key as a field, and keeps both keys that redact to the same text', () => {
+    const { lines } = loggedLines((log) =>
+      log.info({
+        nested: JSON.parse('{"__proto__":{"u":"/x"},"x":1}'),
+        '/api/auth/reset-password/one': 1,
+        '/api/auth/reset-password/two': 2,
+      }),
+    );
+
+    expect(lines[0].nested).toEqual({ ['__proto__']: { u: '/x' }, x: 1 });
+    expect(Object.keys(lines[0].nested)).toEqual(['__proto__', 'x']);
+    expect(lines[0]).toMatchObject({
+      '/api/auth/reset-password/<redacted>': 1,
+      '/api/auth/reset-password/<redacted> (2)': 2,
+    });
+  });
+
+  it('summarizes a Buffer and caps a long array', () => {
+    const started = performance.now();
+
+    const { lines } = loggedLines((log) =>
+      log.info({
+        buffer: Buffer.alloc(5_000_000),
+        bytes: new Uint8Array(10),
+        items: Array.from({ length: 1_000_000 }, (_, index) => index),
+      }),
+    );
+
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(lines[0]).toMatchObject({
+      buffer: '[Buffer 5000000 bytes]',
+      bytes: '[Uint8Array 10 bytes]',
+    });
+    expect(lines[0].items).toHaveLength(1001);
+    expect(lines[0].items.slice(0, 2)).toEqual([0, 1]);
+    expect(lines[0].items.at(-1)).toBe('... 999000 more items not written');
+  });
+});
+
+// Every place a string can sit in what a caller logs. A new kind of value pino writes that the
+// walk doesn't enter shows up here as the token in the raw line.
+describe('a reset token anywhere in what is logged', () => {
+  const token = 'NowhereToken0123456789';
+  const path = `/api/auth/reset-password/${token}`;
+
+  const cases: [string, (log: ReturnType<typeof createLogger>) => void][] = [
+    ['the message', (log) => log.info(`GET ${path}`)],
+    ['a printf argument', (log) => log.info('GET %s', path)],
+    ['a top-level field', (log) => log.info({ url: path })],
+    ['a nested field', (log) => log.info({ request: { headers: { referer: path } } })],
+    ['an array', (log) => log.info({ urls: ['/a', [path]] })],
+    ['an object in an array', (log) => log.info({ hops: [{ url: path }] })],
+    ['a key', (log) => log.info({ [path]: true })],
+    ['err', (log) => log.error({ err: new Error(`failed at ${path}`) })],
+    ['an Error as the only argument', (log) => log.error(new Error(`failed at ${path}`))],
+    ['an Error under another key', (log) => log.error({ failure: new Error(`at ${path}`) })],
+    ['a nested Error', (log) => log.error({ context: { errors: [new Error(`at ${path}`)] } })],
+    [
+      "an Error's cause",
+      (log) => log.error({ err: new Error('outer', { cause: new Error(path) }) }),
+    ],
+    ['err that is not an Error', (log) => log.error({ err: { message: path } })],
+    ['a URL object', (log) => log.info({ url: new URL(`http://localhost${path}`) })],
+    ["a child logger's bindings", (log) => log.child({ url: path }).info('hi')],
+    [
+      "a grandchild logger's bindings",
+      (log) => log.child({ a: 1 }).child({ url: path }).info('hi'),
+    ],
+    [
+      'bindings set after a child is made',
+      (log) => {
+        const child = log.child({ a: 1 });
+
+        child.setBindings({ url: path });
+        child.info('hi');
+      },
+    ],
+    [
+      'bindings set on the root logger',
+      (log) => {
+        log.setBindings({ url: path });
+        log.info('hi');
+      },
+    ],
+  ];
+
+  it.each(cases)('is redacted in %s', (_, write) => {
+    const { raw, lines } = loggedLines(write);
+
+    expect(lines.length).toBeGreaterThan(0);
+    expect(raw).not.toContain(token);
+    expect(raw).toContain('reset-password/<redacted>');
+  });
+
+  it("keeps a child's and a grandchild's bindings, and sets bindings only on its own logger", () => {
+    const { lines } = loggedLines((log) => {
+      const child = log.child({ a: 1 });
+
+      child.child({ b: 2 }).info('grandchild');
+      child.setBindings({ c: 3 });
+      child.info('child');
+      log.info('root');
+    });
+
+    expect(lines).toMatchObject([
+      { a: 1, b: 2, msg: 'grandchild' },
+      { a: 1, c: 3, msg: 'child' },
+      { msg: 'root' },
+    ]);
+    expect(lines[2]).not.toHaveProperty('a');
+    expect(lines[2]).not.toHaveProperty('c');
+  });
+
+  it('is redacted in a nested Effect log annotation', () => {
+    const { log, raw } = capturedLogger();
+
+    Effect.runSync(
+      Effect.log('Sent').pipe(
+        Effect.annotateLogs({ request: { url: path, redirects: [path] } }),
+        Effect.provide(effectLoggerLayer(log)),
+      ),
+    );
+
+    expect(raw.join('')).not.toContain(token);
   });
 });

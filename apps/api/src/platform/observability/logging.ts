@@ -1,6 +1,6 @@
-import { Cause, Logger as EffectLogger, References } from 'effect';
+import { Cause, Logger as EffectLogger, Predicate, References } from 'effect';
 import pino from 'pino';
-import { causeChain, describeError, postgresFields, redactLogLine } from './redact.js';
+import { causeChain, describeError, postgresFields, redactLogText } from './redact.js';
 
 type SerializedError = {
   type: string;
@@ -32,42 +32,210 @@ export function serializeError(err: Error): SerializedError {
   return serialized;
 }
 
+/** A log field's value once it's been through `redactLogValue`: what JSON can write. */
+export type LogValue =
+  string | number | boolean | bigint | null | undefined | LogValue[] | { [key: string]: LogValue };
+
 /**
- * An Error among a log entry's own fields under a key other than `err` (`{ error }`), serialized
- * as `err` is. Pino would otherwise write its enumerable properties, Drizzle's `params` array
- * among them. Only top-level fields are read, and not a child logger's bindings, which pino
- * writes without this formatter.
+ * How deep `redactLogValue` copies, and how many items or keys of one array or object. Our own
+ * limits, so one log call's work stays bounded: pino itself writes any depth and length (its
+ * `depthLimit` and `edgeLimit` apply only when `JSON.stringify` throws).
  */
-function serializeErrorFields<Value>(fields: Readonly<Record<string, Value>>) {
-  return Object.fromEntries(
-    Object.entries(fields).map(([key, value]) => [
-      key,
-      key !== 'err' && value instanceof Error ? serializeError(value) : value,
-    ]),
-  );
+const MAX_DEPTH = 10;
+const MAX_ITEMS = 1000;
+
+/** What a value that can't be read (a getter or `toJSON` that throws) is written as. */
+const UNREADABLE = '[unable to serialize]';
+
+/** A value still to copy, and where its copy goes. */
+interface Pending {
+  /** Any value a caller logged: the walk reads it with predicates, never assumes its type. */
+  readonly source: unknown;
+  readonly depth: number;
+  readonly place: (copy: LogValue) => void;
 }
 
-/** Pino options for the API's logger: what's above, plus a last pass over each finished line. */
+/** An object copy: no prototype, so a `__proto__` key is a field like any other. */
+type LogObject = { [key: string]: LogValue };
+
+/**
+ * What JSON would write for a value, ahead of the copy: an Error as `serializeError` describes
+ * it (pino would write its enumerable properties, Drizzle's `params` among them), binary data as
+ * its size (a Buffer's `toJSON` lists every byte), and anything else with a `toJSON` (a Date, a
+ * URL) as what that returns.
+ */
+const asWritten = <A>(value: A) =>
+  value instanceof Error
+    ? serializeError(value)
+    : ArrayBuffer.isView(value)
+      ? `[${value.constructor.name} ${value.byteLength} bytes]`
+      : Predicate.hasProperty(value, 'toJSON') && Predicate.isFunction(value.toJSON)
+        ? value.toJSON()
+        : value;
+
+/**
+ * One value, read: a leaf to write as it is, or an array's items or an object's entries (at
+ * most MAX_ITEMS of them, and how many more there were) still to copy. Reading runs the
+ * caller's code (getters, `toJSON`, a Proxy's traps), so anything that throws reads as
+ * UNREADABLE: a log call never throws.
+ */
+type Read =
+  | { readonly leaf: LogValue }
+  | { readonly items: unknown[]; readonly more: number }
+  | { readonly entries: [string, unknown][]; readonly more: number };
+
+function read<A>(source: A): Read {
+  try {
+    const value: unknown = asWritten(source);
+
+    if (Predicate.isString(value)) return { leaf: redactLogText(value) };
+
+    if (
+      Predicate.isNumber(value) ||
+      Predicate.isBoolean(value) ||
+      Predicate.isBigInt(value) ||
+      Predicate.isNullish(value)
+    )
+      return { leaf: value };
+
+    if (!Predicate.isObjectOrArray(value)) return { leaf: undefined };
+
+    if (Array.isArray(value)) {
+      return { items: value.slice(0, MAX_ITEMS), more: Math.max(0, value.length - MAX_ITEMS) };
+    }
+
+    const keys = Object.keys(value);
+
+    return {
+      entries: keys.slice(0, MAX_ITEMS).map((key) => [key, value[key]]),
+      more: Math.max(0, keys.length - MAX_ITEMS),
+    };
+  } catch {
+    return { leaf: UNREADABLE };
+  }
+}
+
+/** `key`, or `key (2)`, `key (3)`… if the copy has it already (two keys redacted alike). */
+function freeKey(copy: LogObject, key: string): string {
+  let free = key;
+
+  for (let n = 2; Object.hasOwn(copy, free); n += 1) free = `${key} (${n})`;
+
+  return free;
+}
+
+/**
+ * A copy of a log value with every string in it, object keys included, put through
+ * `redactLogText`, and every Error, at any depth and under any key, serialized first. The
+ * caller's objects are left as they are. The walk keeps its own stack, so a deep value can't
+ * overflow the call stack, stops at MAX_DEPTH and MAX_ITEMS, and copies an object it has already
+ * copied (a cycle) only once. Functions and symbols become `undefined`, which JSON leaves out.
+ */
+export function redactLogValue<A>(root: A): LogValue {
+  let result: LogValue = undefined;
+  const copies = new Map<unknown, LogValue>();
+  const stack: Pending[] = [{ source: root, depth: 0, place: (copy) => (result = copy) }];
+
+  for (let next = stack.pop(); next; next = stack.pop()) {
+    const { source, depth, place } = next;
+    const copied = copies.get(source);
+
+    if (copied !== undefined) {
+      place(copied);
+      continue;
+    }
+
+    const value = read(source);
+
+    if ('leaf' in value) place(value.leaf);
+    else if (depth >= MAX_DEPTH) place('[Object]');
+    else if ('items' in value) {
+      const copy: LogValue[] = value.items.map(() => undefined);
+
+      copies.set(source, copy);
+      place(copy);
+      value.items.forEach((item, index) =>
+        stack.push({ source: item, depth: depth + 1, place: (c) => (copy[index] = c) }),
+      );
+
+      if (value.more) copy.push(`... ${value.more} more items not written`);
+    } else {
+      const copy: LogObject = Object.create(null);
+
+      copies.set(source, copy);
+      place(copy);
+
+      for (const [key, item] of value.entries) {
+        const safeKey = freeKey(copy, redactLogText(key));
+
+        // Set now, so the copy keeps the original's key order.
+        copy[safeKey] = undefined;
+        stack.push({ source: item, depth: depth + 1, place: (c) => (copy[safeKey] = c) });
+      }
+
+      if (value.more) copy[freeKey(copy, '...')] = `${value.more} more keys not written`;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * A log entry's fields, or a child logger's bindings, redacted as `redactLogValue` does. Pino
+ * calls this before it serializes any field (`formatters.log`).
+ */
+function redactLogFields<Value>(fields: Readonly<Record<string, Value>>) {
+  const copy = redactLogValue(fields);
+
+  // Spread into a plain object: pino calls `hasOwnProperty` on bindings. Spreading defines each
+  // key as an own field, `__proto__` included.
+  return Predicate.isObject(copy) ? { ...copy } : {};
+}
+
+/**
+ * Pino options for the API's logger. `formatters.log` sees every field before pino serializes
+ * it, and the `msg` serializer sees the message once it's formatted, so every string is redacted
+ * as plain text. Pino runs a field's serializer after `formatters.log`, on what it returned:
+ * `err` is already serialized there, so it's passed through instead of going to pino's own
+ * error serializer.
+ */
 export const loggerOptions = {
-  serializers: { err: serializeError },
-  formatters: { log: serializeErrorFields },
-  hooks: {
-    // Catches query parameters written as text anywhere in the line (a message copied from an
-    // error's message) and the password reset token in a request's path (`http.url`).
-    streamWrite: redactLogLine,
-  },
+  serializers: { err: <A>(value: A) => value, msg: redactLogValue },
+  formatters: { log: redactLogFields },
 } satisfies pino.LoggerOptions;
 
 /** The API's logger: JSON lines (pino), redacted as above. Promise code and Effect code share it. */
 export type Log = pino.Logger;
 
+/**
+ * Pino writes a logger's bindings once, when a child is made or `setBindings` is called, without
+ * `formatters.log` (and it gives children no `formatters.bindings`), so both redact them first.
+ * They're set on the root only: pino makes a child with `Object.create(parent)`, so every child
+ * and grandchild inherits them, with `this` the logger they're called on. `Object.assign` keeps
+ * pino's signatures out of it: theirs are generic in custom levels, which the API doesn't use.
+ */
+function redactBindings(log: Log): Log {
+  const pinoChild: (this: Log, bindings: pino.Bindings, options?: pino.ChildLoggerOptions) => Log =
+    log.child;
+
+  const pinoSetBindings = log.setBindings;
+
+  return Object.assign(log, {
+    child(this: Log, bindings: pino.Bindings, options?: pino.ChildLoggerOptions) {
+      return pinoChild.call(this, redactLogFields(bindings), options);
+    },
+    setBindings(this: Log, bindings: pino.Bindings) {
+      pinoSetBindings.call(this, redactLogFields(bindings));
+    },
+  });
+}
+
 /** To stdout, or to `stream` (tests read the lines). `enabled: false` writes nothing. */
 export function createLogger(
   options: { stream?: { write(line: string): void }; enabled?: boolean } = {},
 ): Log {
-  return pino(
-    { ...loggerOptions, enabled: options.enabled ?? true },
-    options.stream ?? process.stdout,
+  return redactBindings(
+    pino({ ...loggerOptions, enabled: options.enabled ?? true }, options.stream ?? process.stdout),
   );
 }
 

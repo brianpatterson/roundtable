@@ -58,13 +58,23 @@ export class EmailTransport extends Context.Service<
 >()('roundtable/EmailTransport') {
   /**
    * Development: logs the email instead of sending it, so links (password resets, email
-   * verification) can be copied from the API's log.
+   * verification) can be copied from the API's log, tokens and all; the browser tests read the
+   * confirmation link there too. The log redacts tokens and query strings (ADR-0119), so this
+   * writes through a child logger that replaces the redaction with nothing, to the same stream.
+   * Production never gets here: env.ts refuses to start with NODE_ENV=production (which the API's
+   * Dockerfile sets) unless Resend is configured, and then email.ts picks Resend.
    */
-  static readonly log = (log: Pick<Log, 'info'>) =>
-    Layer.succeed(EmailTransport, {
+  static readonly log = (log: Pick<Log, 'child'>) => {
+    const unredacted = log.child(
+      {},
+      { formatters: { log: (fields) => fields }, serializers: { msg: (msg: string) => msg } },
+    );
+
+    return Layer.succeed(EmailTransport, {
       send: (email) =>
-        Effect.sync(() => log.info({ email }, `Email to ${email.to}: ${email.subject}`)),
+        Effect.sync(() => unredacted.info({ email }, `Email to ${email.to}: ${email.subject}`)),
     });
+  };
 
   /** From a Promise-returning function (tests capture emails, or fail, with one). */
   static readonly fromPromise = (send: SendEmail) =>
