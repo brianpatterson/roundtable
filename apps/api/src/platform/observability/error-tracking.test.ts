@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { Cause, Effect, ErrorReporter, Redacted } from 'effect';
 import { HttpServerError, HttpServerRequest } from 'effect/http';
 import type { ErrorEvent } from '@sentry/node';
 import { errorTrackingLayer, initErrorTracking, scrubEvent, Sentry } from './error-tracking.js';
 import { redactQueryParams } from './redact.js';
 import { users } from '../../modules/identity/index.js';
-import { env, setupTestApp, signUp } from '#test/helpers';
+import { env, setupTestApp, signUp, type TestAppOptions } from '#test/helpers';
 
 const DEAD_DATABASE = 'postgres://app:app@localhost:1/nowhere';
 
@@ -362,9 +362,17 @@ describe('error reporting', () => {
   });
 
   // Each app starts Sentry when it's built, reporting into `events`, and closes it when closed.
+  // It closes when its test finishes, failed or not: only one may be open at a time.
+  const capturing = (options: Omit<TestAppOptions, 'errorEvents'> = {}) => {
+    const t = setupTestApp({ ...options, errorEvents: events });
+
+    onTestFinished(() => t.close());
+
+    return t;
+  };
+
   const failing = () =>
-    setupTestApp({
-      errorEvents: events,
+    capturing({
       sendEmail: async () => {
         throw new Error('Resend is down');
       },
@@ -391,11 +399,10 @@ describe('error reporting', () => {
     // Which flow broke (ErrorReporter.attributes on EmailSendFailed), never the address.
     expect(event?.extra).toMatchObject({ emailKind: 'verification' });
     expect(JSON.stringify(event)).not.toContain('x@example.com');
-    await t.close();
   });
 
   it('reports the daily email limit once it drops an email', async () => {
-    const t = setupTestApp({ env: { EMAIL_LIMIT_PER_DAY: 1 }, errorEvents: events });
+    const t = capturing({ env: { EMAIL_LIMIT_PER_DAY: 1 } });
     await t.migrate();
     await t.reset();
 
@@ -414,11 +421,10 @@ describe('error reporting', () => {
 
     expect(event?.extra).toMatchObject({ emailKind: 'verification', limit: 1 });
     expect(t.sentEmails).toHaveLength(1);
-    await t.close();
   });
 
   it('reports a crash in one of our own routes, without the query string', async () => {
-    const t = setupTestApp({ crashRoute: true, errorEvents: events });
+    const t = capturing({ crashRoute: true });
     const res = await t.inject({ method: 'GET', url: '/api/test-crash?token=leak' });
 
     expect(res.statusCode).toBe(500);
@@ -428,7 +434,6 @@ describe('error reporting', () => {
     expect(event).toBeDefined();
     // (Not the whole event: it includes this file's source lines as context, which say 'leak'.)
     expect(JSON.stringify(event!.request ?? {})).not.toContain('leak');
-    await t.close();
   });
 
   it('keeps query parameters, like a session token, out of database errors', async () => {
@@ -442,7 +447,7 @@ describe('error reporting', () => {
 
     // Same request against an unreachable database: Better Auth's session lookup fails, and
     // Drizzle's error message ends with the query's parameters (here, the raw token).
-    const broken = setupTestApp({ databaseUrl: DEAD_DATABASE, errorEvents: events });
+    const broken = capturing({ databaseUrl: DEAD_DATABASE });
 
     const res = await broken.inject({
       method: 'GET',
@@ -462,7 +467,6 @@ describe('error reporting', () => {
     expect(JSON.stringify(event)).toContain(`params: <redacted: string(${token.length})>`);
     // The SQL itself stays: it's what tells you which query failed.
     expect(JSON.stringify(event)).toContain('from \\"sessions\\"');
-    await broken.close();
     await t.close();
   });
 
@@ -507,7 +511,7 @@ describe('error reporting', () => {
   });
 
   it('does not report expected errors like a wrong password', async () => {
-    const t = setupTestApp({ errorEvents: events });
+    const t = capturing();
     await t.migrate();
     await t.reset();
     const { email } = await signUp(t);
@@ -522,7 +526,6 @@ describe('error reporting', () => {
     expect(res.statusCode).toBe(401);
     await Sentry.flush(2000);
     expect(events).toHaveLength(0);
-    await t.close();
   });
 });
 

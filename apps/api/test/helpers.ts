@@ -68,7 +68,8 @@ export interface TestAppOptions {
   crashRoute?: boolean;
   /**
    * Turn error tracking on, scrubbed as in production, capturing each event here instead of
-   * sending it. Sentry has one client per process: one such app at a time.
+   * sending it. Sentry has one client per process: one such app at a time (a second throws until
+   * the first closes, so close it when its test finishes, failed or not).
    */
   errorEvents?: ErrorEvent[];
 }
