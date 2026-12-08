@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-08_
 
 ## 1. What the system does
 
@@ -294,7 +294,7 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader, Page with its BackLink, PageHeaderSlot and PageHeaderSlotProvider so far) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
+the web app's components (Button, IconButton, Link, TextField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader, Page with its BackLink, PageHeaderSlot and PageHeaderSlotProvider, Fab, Scene so far), its art (`art/fantasy/`: Fantasy's six Scene SVGs and the `Roundel`) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `Comparison` is the only importer of `diff`
 (jsdiff): two texts of a Document as written, line by line (`diffLines`) with each changed line's
 words marked (`diffWordsWithSpace`) in a `<del>` or an `<ins>` and announced as "Removed" or
 "Added", side by side and one column on a phone, all set as text. `MarkdownDocument` is the one Document
@@ -343,10 +343,15 @@ first child of its page Surface in `<main>`. The other token roles a Theme sets:
 `--ds-navigation-drawer-fill`, and `--ds-navigation-item-shape` with the current page's
 `--ds-navigation-item-active-{fill,ink,shadow}`), the type roles
 `--ds-type-display` and `--ds-type-label` (with its case and tracking), and the durations
-`--ds-motion-crossfade` and `--ds-motion-entrance` (both `0ms` under reduced motion, in every
-Theme), with `--ds-surface-entrance-delay`, which a Frame sets around its panels to stagger them,
-and a Frame's accents: `--ds-color-gilt` (a page Surface's edge), `--ds-color-highlight` (the
-hairline inside it) and a dock's `--ds-color-seal` with `--ds-color-on-seal`. Corporate's look is **Soft cards**
+`--ds-motion-crossfade`, `--ds-motion-entrance` and `--ds-motion-stagger` (all `0ms` under
+reduced motion, in every Theme), with `--ds-surface-entrance-delay`, which a Frame sets around its
+panels to stagger them in steps of `--ds-motion-stagger`, and a Frame's accents:
+`--ds-color-gilt` (a page Surface's edge), `--ds-color-highlight` (the hairline inside it), a dock's
+`--ds-color-seal` with `--ds-color-on-seal` (a `Fab`'s fill and icon), the roundel's
+`--ds-color-or`, the Scene's `--ds-color-candlelight`, and `--ds-color-on-scene` with
+`--ds-scene-text-shadow` for the brand drawn straight on a Scene. A Frame may also set
+`--ds-page-header-subtitle-{font,case,tracking}` around its `PageHeaderSlot` (Fantasy's title
+plaque gives the subtitle the label role). Corporate's look is **Soft cards**
 ([the step 5 looks](research/2026-12-step-5-looks.md)): a `surface-container` canvas that the top
 bar and the standard drawer sit on with no fill or edge of their own (the bar's fill is the canvas,
 opaque, since it's sticky; the phone's modal drawer keeps its own), pill navigation with the current
@@ -379,8 +384,25 @@ button, unless it's in a dialog. Beside `FRAMES`, `SIGNED_OUT_FRAMES` holds each
 signed-out Frame, which `App` passes to `AuthGate`'s `frame`: Corporate's `CorporateSignedOutFrame`
 puts the wordmark (the page's `h1`) centered on the canvas, then in `<main>` one page Surface, at
 most 400px wide and a fixed distance from the top (it fills a phone's width), holding the page and
-support's `ReportProblem` at its bottom. Still to come in step 5: Fantasy's Frames, with a Scene
-(a full-window picture per route) behind the signed-in one, and the Theme picker.
+support's `ReportProblem` at its bottom. **Fantasy's Frames** (step 5's piece 4b), built but in
+neither record until Fantasy joins `THEMES` (piece 5a), so no user reaches them yet:
+`FantasyFrame` is **At the Table**, the whole window with no page scroll, over the design system's
+`Scene`, a decorative `<picture>` of the route's Scene (`shell/scenes.ts`: the round table for
+`/` and any route not listed, the map room for `/applications` and, zoomed 1.35×, for everything
+under it, the armory for `/personas`, `/personas/…` and `/versions/…`). Only the Mode's version
+loads (with Mode `system`, a `<source media="(prefers-color-scheme: dark)">` lets the browser pick
+the night one); a new Scene crossfades in over the last once loaded, a change of zoom only scales,
+and a faint candlelight flickers over it except under reduced motion. Its DOM order is its focus
+order: a `<header>` with the brand (the `Roundel` and the wordmark, the page's `h1`, on the Scene)
+and the account (the avatar and the name, on a small page Surface); the navigation in a side page
+Surface (the standard `NavigationDrawer`, `inPanel`); `<main>`, one page Surface that scrolls
+inside itself, the title plaque (the `PageHeaderSlot`, ruled off in gilt) first; a `<footer>` dock
+at the bottom center with New application as a `Fab` (the seal). The page keeps the dock's height
+clear below its last row and as `scroll-padding-bottom`. On a phone the top row is the menu button,
+the roundel and the avatar, each on a small Surface, the wordmark visually hidden; the navigation
+opens as the modal drawer. `FantasySignedOutFrame` centers the roundel and the wordmark over the
+round table, above one frosted page panel at most 400px wide. Every account button is named
+"Account, {name}" (WCAG 2.5.3). Still to come in step 5: Fantasy's labels and the Theme picker.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`
