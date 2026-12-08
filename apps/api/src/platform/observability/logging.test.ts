@@ -2,7 +2,14 @@ import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { eq } from 'drizzle-orm';
 import { Cause, Effect, Exit, Schema } from 'effect';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { betterAuthLogger, createLogger, effectLoggerLayer, serializeError } from './logging.js';
+import {
+  betterAuthLogger,
+  createLogger,
+  effectLoggerLayer,
+  loggerOptions,
+  serializeError,
+  unredactedChild,
+} from './logging.js';
 import { Database } from '../database/effect.js';
 import { applications } from '../../modules/applications/index.js';
 import { users } from '../../modules/identity/index.js';
@@ -501,6 +508,20 @@ describe('the redaction pino applies before it writes a line', () => {
     expect(lines[0].shared).toEqual([{ kept: true }, { kept: true }]);
   });
 
+  it('copies an object met twice for each depth it is met at, so neither copy is cut short', () => {
+    const shared = { a: { b: { c: 'kept' } } };
+
+    const { lines } = loggedLines((log) =>
+      log.info({
+        near: shared,
+        far: { l1: { l2: { l3: { l4: { l5: { l6: { shared } } } } } } },
+      }),
+    );
+
+    expect(lines[0].near).toEqual({ a: { b: { c: 'kept' } } });
+    expect(lines[0].far.l1.l2.l3.l4.l5.l6.shared).toEqual({ a: { b: '[Object]' } });
+  });
+
   it('writes a cyclic object and a deep one without overflowing the stack', () => {
     type Node = { url: string; next?: Node; self?: Node };
 
@@ -588,15 +609,12 @@ describe('the redaction pino applies before it writes a line', () => {
   });
 
   it('summarizes a Buffer and caps a long array', () => {
+    const buffer = Buffer.alloc(5_000_000);
+    const items = Array.from({ length: 1_000_000 }, (_, index) => index);
+    // Only the log call is timed: building the inputs is the runner's work, not the walk's.
     const started = performance.now();
 
-    const { lines } = loggedLines((log) =>
-      log.info({
-        buffer: Buffer.alloc(5_000_000),
-        bytes: new Uint8Array(10),
-        items: Array.from({ length: 1_000_000 }, (_, index) => index),
-      }),
-    );
+    const { lines } = loggedLines((log) => log.info({ buffer, bytes: new Uint8Array(10), items }));
 
     expect(performance.now() - started).toBeLessThan(1000);
     expect(lines[0]).toMatchObject({
@@ -704,5 +722,25 @@ describe('a reset token anywhere in what is logged', () => {
     );
 
     expect(raw.join('')).not.toContain(token);
+  });
+});
+
+describe('unredactedChild', () => {
+  it('writes fields and the message as they are, to the same stream', () => {
+    const link = 'http://localhost:3001/api/auth/verify-email?token=dev-token&callbackURL=/';
+
+    const { raw, lines } = loggedLines((log) =>
+      unredactedChild(log).info({ email: { text: link } }, `Open ${link}`),
+    );
+
+    expect(raw).toContain('dev-token');
+    expect(lines[0]).toMatchObject({ email: { text: link }, msg: `Open ${link}` });
+  });
+
+  // unredactedChild turns off each of loggerOptions' serializers and formatters. Redaction added
+  // through another kind of option would stay on there, and the development email log would
+  // lose its links' tokens: extend unredactedChild along with this list.
+  it('covers every kind of option that redacts', () => {
+    expect(Object.keys(loggerOptions).toSorted()).toEqual(['formatters', 'serializers']);
   });
 });

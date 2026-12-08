@@ -1,4 +1,4 @@
-import { Cause, Logger as EffectLogger, Predicate, References } from 'effect';
+import { Cause, Logger as EffectLogger, Predicate, Record, References } from 'effect';
 import pino from 'pino';
 import { causeChain, describeError, postgresFields, redactLogText } from './redact.js';
 
@@ -60,6 +60,18 @@ interface Pending {
 interface Ancestors {
   readonly source: unknown;
   readonly up: Ancestors | undefined;
+}
+
+function remember<A>(
+  copies: Map<unknown, Map<number, LogValue>>,
+  source: A,
+  depth: number,
+  copy: LogValue,
+) {
+  const byDepth = copies.get(source) ?? new Map<number, LogValue>();
+
+  byDepth.set(depth, copy);
+  copies.set(source, byDepth);
 }
 
 function isAncestor<A>(source: A, ancestors: Ancestors | undefined): boolean {
@@ -143,12 +155,13 @@ function freeKey(copy: LogObject, key: string): string {
  * caller's objects are left as they are. The walk keeps its own stack, so a deep value can't
  * overflow the call stack, and stops at MAX_DEPTH and MAX_ITEMS. An object inside itself is
  * written as `[Circular]`, so the copy has no cycle: pino would otherwise write that field again
- * with its own, smaller depth and length limits. An object met twice elsewhere is copied once.
- * Functions and symbols become `undefined`, which JSON leaves out.
+ * with its own, smaller depth and length limits. An object met twice elsewhere is copied once
+ * per depth it's met at, so each copy is cut at MAX_DEPTH from where it sits. Functions and symbols become `undefined`, which JSON leaves out.
  */
 function redactLogValue<A>(root: A): LogValue {
   let result: LogValue = undefined;
-  const copies = new Map<unknown, LogValue>();
+  // By object, then by the depth it was copied at.
+  const copies = new Map<unknown, Map<number, LogValue>>();
 
   const stack: Pending[] = [
     { source: root, depth: 0, ancestors: undefined, place: (copy) => (result = copy) },
@@ -162,7 +175,7 @@ function redactLogValue<A>(root: A): LogValue {
       continue;
     }
 
-    const copied = copies.get(source);
+    const copied = copies.get(source)?.get(depth);
 
     if (copied !== undefined) {
       place(copied);
@@ -176,7 +189,7 @@ function redactLogValue<A>(root: A): LogValue {
     else if ('items' in value) {
       const copy: LogValue[] = value.items.map(() => undefined);
 
-      copies.set(source, copy);
+      remember(copies, source, depth, copy);
       place(copy);
       const inside = { source, up: ancestors };
 
@@ -193,7 +206,7 @@ function redactLogValue<A>(root: A): LogValue {
     } else {
       const copy: LogObject = Object.create(null);
 
-      copies.set(source, copy);
+      remember(copies, source, depth, copy);
       place(copy);
 
       const inside = { source, up: ancestors };
@@ -244,6 +257,23 @@ export const loggerOptions = {
 
 /** The API's logger: JSON lines (pino), redacted as above. Promise code and Effect code share it. */
 export type Log = pino.Logger;
+
+const passThrough = <A>(value: A) => value;
+
+/**
+ * A child of `log` that writes to the same stream without the redaction: each of loggerOptions'
+ * serializers and formatters replaced by one that passes its value through. Only for development
+ * output whose secrets are the point, such as the email log's links (`EmailTransport.log`).
+ */
+export function unredactedChild(log: Pick<Log, 'child'>): Log {
+  return log.child(
+    {},
+    {
+      serializers: Record.map(loggerOptions.serializers, () => passThrough),
+      formatters: Record.map(loggerOptions.formatters, () => passThrough),
+    },
+  );
+}
 
 /**
  * Pino writes a logger's bindings once, when a child is made or `setBindings` is called, without
