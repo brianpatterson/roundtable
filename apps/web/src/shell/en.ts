@@ -1,6 +1,6 @@
 // The shell's English catalog, the `shell` namespace (ADR-0100, ADR-0102): the words of the layout
-// around every page. The Fantasy variant will override only the keys whose text names Agenda,
-// Application, Round or Prep.
+// around every page. Its Fantasy variant, `en.fantasy.ts`, overrides only the keys whose text names
+// Agenda, Application, Round or Prep.
 export const en = {
   appName: 'Roundtable',
   newApplication: 'New application',

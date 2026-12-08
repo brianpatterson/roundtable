@@ -3,3 +3,5 @@
 export { en } from './en';
 
 export { errorText, useErrorText } from './errorText';
+
+export type { CatalogVariant } from './variant';
