@@ -244,15 +244,36 @@ function redactLogFields<Value>(fields: Readonly<Record<string, Value>>) {
 }
 
 /**
+ * A log call's printf arguments, redacted before pino formats them into the message. `%j`, `%o`
+ * and `%O` write an argument with `JSON.stringify`, so by the time `serializers.msg` sees it, it
+ * is JSON text, escapes and all, which the plain-text patterns miss. The arguments are the ones
+ * after the message: the first argument, or the second when the first is the fields.
+ */
+function redactPrintfArguments(
+  this: pino.Logger,
+  args: Parameters<pino.LogFn>,
+  method: pino.LogFn,
+) {
+  const message = Predicate.isString(args[0]) ? 0 : 1;
+  const redacted: Parameters<pino.LogFn> = [...args];
+
+  for (let at = message + 1; at < redacted.length; at += 1)
+    redacted[at] = redactLogValue(redacted[at]);
+
+  method.apply(this, redacted);
+}
+
+/**
  * Pino options for the API's logger. `formatters.log` sees every field before pino serializes
- * it, and the `msg` serializer sees the message once it's formatted, so every string is redacted
- * as plain text. Pino runs a field's serializer after `formatters.log`, on what it returned:
- * `err` is already serialized there, so it's passed through instead of going to pino's own
- * error serializer.
+ * it, `hooks.logMethod` sees the printf arguments before pino formats them, and the `msg`
+ * serializer sees the message once it's formatted, so every string is redacted as plain text.
+ * Pino runs a field's serializer after `formatters.log`, on what it returned: `err` is already
+ * serialized there, so it's passed through instead of going to pino's own error serializer.
  */
 export const loggerOptions = {
   serializers: { err: <A>(value: A) => value, msg: redactLogValue },
   formatters: { log: redactLogFields },
+  hooks: { logMethod: redactPrintfArguments },
 } satisfies pino.LoggerOptions;
 
 /** The API's logger: JSON lines (pino), redacted as above. Promise code and Effect code share it. */
@@ -264,6 +285,8 @@ const passThrough = <A>(value: A) => value;
  * A child of `log` that writes to the same stream without the redaction: each of loggerOptions'
  * serializers and formatters replaced by one that passes its value through. Only for development
  * output whose secrets are the point, such as the email log's links (`EmailTransport.log`).
+ * Printf arguments are still redacted: pino sets `hooks` on the root logger, and a child can't
+ * replace them. Put what must be kept in the fields or the message itself.
  */
 export function unredactedChild(log: Pick<Log, 'child'>): Log {
   return log.child(

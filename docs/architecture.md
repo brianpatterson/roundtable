@@ -1109,7 +1109,7 @@ flowchart LR
   must wrap the whole server: provided anywhere narrower, Effect's request logs go to the
   console unredacted. The App (`server.ts`) applies it in both of its adapters, so no caller
   places it. `test/server.test.ts` runs the real server to check it. Errors are logged as type, message and stack only, at any depth and under any key, and
-  every string in a line (fields, nested values, keys, the message, child bindings) is scrubbed
+  every string in a line (fields, nested values, keys, printf arguments, the message, child bindings) is scrubbed
   of database query parameters, URL query strings and the token in a password reset link's path
   before pino serializes it (`platform/observability/`,
   [ADR-0119](adr/0119-redact-log-values-before-serializing.md)). A failed deploy prints only the API's

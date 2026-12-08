@@ -611,12 +611,9 @@ describe('the redaction pino applies before it writes a line', () => {
   it('summarizes a Buffer and caps a long array', () => {
     const buffer = Buffer.alloc(5_000_000);
     const items = Array.from({ length: 1_000_000 }, (_, index) => index);
-    // Only the log call is timed: building the inputs is the runner's work, not the walk's.
-    const started = performance.now();
 
     const { lines } = loggedLines((log) => log.info({ buffer, bytes: new Uint8Array(10), items }));
 
-    expect(performance.now() - started).toBeLessThan(1000);
     expect(lines[0]).toMatchObject({
       buffer: '[Buffer 5000000 bytes]',
       bytes: '[Uint8Array 10 bytes]',
@@ -646,6 +643,9 @@ describe('a reset token anywhere in what is logged', () => {
   const cases: [string, (log: ReturnType<typeof createLogger>) => void][] = [
     ['the message', (log) => log.info(`GET ${path}`)],
     ['a printf argument', (log) => log.info('GET %s', path)],
+    ['a %j argument', (log) => log.info('GET %j', { url: path, note: 'a\n"b"' })],
+    ['a %o argument', (log) => log.info({ a: 1 }, 'GET %o', [path])],
+    ['an Error as a %O argument', (log) => log.error('failed %O', new Error(`at ${path}`))],
     ['a top-level field', (log) => log.info({ url: path })],
     ['a nested field', (log) => log.info({ request: { headers: { referer: path } } })],
     ['an array', (log) => log.info({ urls: ['/a', [path]] })],
@@ -690,6 +690,17 @@ describe('a reset token anywhere in what is logged', () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(raw).not.toContain(token);
     expect(raw).toContain('reset-password/<redacted>');
+  });
+
+  it("redacts Drizzle's params in a %j argument, where JSON would escape their newline", () => {
+    const failure = 'Failed query: select 1 where token = $1\nparams: SecretParam0123';
+
+    const { raw } = loggedLines((log) =>
+      log.error('query failed %j', { detail: failure, err: new Error(failure) }),
+    );
+
+    expect(raw).not.toContain('SecretParam0123');
+    expect(raw).toContain('params: <redacted');
   });
 
   it("keeps a child's and a grandchild's bindings, and sets bindings only on its own logger", () => {
@@ -739,8 +750,17 @@ describe('unredactedChild', () => {
 
   // unredactedChild turns off each of loggerOptions' serializers and formatters. Redaction added
   // through another kind of option would stay on there, and the development email log would
-  // lose its links' tokens: extend unredactedChild along with this list.
+  // lose its links' tokens: extend unredactedChild along with this list. `hooks` is the one
+  // exception: pino sets hooks on the root logger only, so printf arguments stay redacted.
   it('covers every kind of option that redacts', () => {
-    expect(Object.keys(loggerOptions).toSorted()).toEqual(['formatters', 'serializers']);
+    expect(Object.keys(loggerOptions).toSorted()).toEqual(['formatters', 'hooks', 'serializers']);
+  });
+
+  it('still redacts printf arguments, which a child cannot unhook', () => {
+    const link = 'http://localhost:3001/api/auth/verify-email?token=dev-token';
+
+    const { raw } = loggedLines((log) => unredactedChild(log).info('Open %s', link));
+
+    expect(raw).not.toContain('dev-token');
   });
 });

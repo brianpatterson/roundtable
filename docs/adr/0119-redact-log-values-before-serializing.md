@@ -32,16 +32,18 @@ for children. Pino writes each value with `JSON.stringify`, at any depth and len
    text inside values, and a token can sit in any string (a message, a stack, an annotation).
 3. **Redact each value before pino serializes it (chosen)**: `formatters.log` copies the fields,
    serializing every Error (at any depth, under any key) with `serializeError` and running every
-   string, keys included, through the plain-text `redactLogText`; the `msg` serializer does the
-   same for the message; `createLogger` wraps `child` and `setBindings` so bindings are copied the
-   same way. Cons: a
+   string, keys included, through the plain-text `redactLogText`; `hooks.logMethod` does the same
+   for the printf arguments, before `%j`, `%o` and `%O` turn them into JSON text inside the
+   message; the `msg` serializer does the same for the message; `createLogger` wraps `child` and
+   `setBindings` so bindings are copied the same way. Cons: a
    new way for text to enter a line (a pino option that skips `formatters.log`) has to be routed
    through the walk, so a test logs a token in each place a string can sit.
 
 ## Decision
 
 Redact log values as plain text before pino serializes them, with one walk over each entry's
-fields, the message and child bindings, and remove the JSON-escaped patterns.
+fields, its printf arguments, the message and child bindings, and remove the JSON-escaped
+patterns.
 
 ## Consequences
 
@@ -62,4 +64,6 @@ fields, the message and child bindings, and remove the JSON-escaped patterns.
 - `err` is serialized inside the walk, so the `err` serializer passes it through rather than
   letting pino's default serializer read the result as an error again.
 - A child logger made with its own `serializers` or `formatters` option can replace these, as the
-  development email transport does on purpose; nothing else does. Revisit if it starts to, or if pino changes the order above.
+  development email transport does on purpose; nothing else does. Pino sets `hooks` on the root
+  logger only, so even that child's printf arguments are redacted: it keeps its links in the
+  fields and the message. Revisit if it starts to, or if pino changes the order above.
