@@ -1,0 +1,163 @@
+/*
+ * Layout only (CLAUDE.md rule 12): every fill, edge and type is a token. The whole window, no page
+ * scroll: the brand and the account across the top, the navigation's panel beside the page's, and
+ * the dock floating at the bottom center. The Scene fills the frame under all of it.
+ */
+.frame {
+  /* The dock's height: the seal and its ring. The page keeps this much clear below its last row. */
+  --dock-height: calc(56px + 2 * var(--ds-space-2) + 2px);
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template:
+    'top top' auto
+    'side main' minmax(0, 1fr)
+    / 212px minmax(0, 1fr);
+  gap: var(--ds-space-3) 14px;
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: 10px var(--ds-space-4) var(--ds-space-4);
+  overflow: hidden;
+}
+
+/* Above the Scene. */
+.top,
+.side,
+.main,
+.dock {
+  position: relative;
+  z-index: 1;
+}
+
+/*
+ * The panels rise in one after another, a step of --ds-motion-stagger apart. The top row's buttons
+ * sit on small page Surfaces of their own, padded just enough to frame them.
+ */
+.chip {
+  --ds-surface-entrance-delay: 0ms;
+  --ds-surface-page-padding: var(--ds-space-1);
+}
+
+.account {
+  margin-inline-start: auto;
+}
+
+.side {
+  --ds-surface-entrance-delay: var(--ds-motion-stagger);
+  --ds-surface-page-padding: var(--ds-space-3);
+
+  grid-area: side;
+  min-height: 0;
+}
+
+.main {
+  /*
+   * The page panel's own padding moves onto its scroller, so the page scrolls right to the panel's
+   * edge: read here, before the panel's is set to 0 below, and inherited as a value.
+   */
+  --page-padding: var(--ds-surface-page-padding);
+  --ds-surface-entrance-delay: calc(var(--ds-motion-stagger) * 2);
+
+  grid-area: main;
+  min-height: 0;
+}
+
+.dock {
+  --ds-surface-entrance-delay: calc(var(--ds-motion-stagger) * 3);
+  --ds-surface-page-padding: var(--ds-space-2);
+  --ds-surface-page-radius: var(--ds-shape-full);
+
+  position: absolute;
+  bottom: var(--ds-space-4);
+  left: 50%;
+  translate: -50% 0;
+}
+
+/* The side panel and the page panel fill their cells; the side one scrolls if the list is long. */
+.side > *,
+.main > * {
+  height: 100%;
+}
+
+.side > * {
+  overflow-y: auto;
+}
+
+.main > * {
+  --ds-surface-page-padding: 0;
+
+  display: flex;
+  flex-direction: column;
+}
+
+/* The page scrolls inside its panel, clear of the dock: a focused control scrolls above it too. */
+.scroller {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: var(--page-padding);
+  padding-bottom: calc(var(--dock-height) + var(--ds-space-6));
+  overflow-y: auto;
+  scroll-padding-bottom: calc(var(--dock-height) + var(--ds-space-6));
+}
+
+.top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-width: 0;
+}
+
+/* On the Scene itself, the one part not on a Surface (ADR-0112). */
+.wordmark {
+  margin: 0;
+  color: var(--ds-color-on-scene);
+  font: var(--ds-type-wordmark);
+  text-shadow: var(--ds-scene-text-shadow);
+  white-space: nowrap;
+}
+
+/* The title plaque: the page's header across the top of its panel, ruled off from the page. */
+.plaque {
+  --ds-page-header-subtitle-font: var(--ds-type-label);
+  --ds-page-header-subtitle-case: var(--ds-type-label-case);
+  --ds-page-header-subtitle-tracking: var(--ds-type-label-tracking);
+
+  margin-bottom: var(--ds-space-4);
+  border-bottom: 1px solid var(--ds-color-gilt);
+}
+
+/* An empty plaque (a page without a header) draws no rule. */
+.plaque:not(:has(h2)) {
+  display: none;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Below the expanded width (useExpandedLayout): no side panel, the page takes the rest. */
+@media (width < 840px) {
+  .frame {
+    grid-template:
+      'top' auto
+      'main' minmax(0, 1fr)
+      / minmax(0, 1fr);
+    gap: var(--ds-space-2);
+    padding: var(--ds-space-2);
+  }
+}

@@ -336,7 +336,7 @@ describe('the Surface tokens in tokens.css', () => {
 
 describe('the motion tokens in tokens.css', () => {
   const rules = parseRules(tokensCss.replaceAll(/\/\*[\s\S]*?\*\//g, ''));
-  const durations = ['--ds-motion-crossfade', '--ds-motion-entrance'];
+  const durations = ['--ds-motion-crossfade', '--ds-motion-entrance', '--ds-motion-stagger'];
 
   it('start a page Surface’s entrance with no delay unless a Frame sets one', () => {
     expect(cascade(tokensCss).tokens('', 'light', false)['--ds-surface-entrance-delay']).toBe(
@@ -344,7 +344,7 @@ describe('the motion tokens in tokens.css', () => {
     );
   });
 
-  it('turn every Theme’s crossfade and entrance off under reduced motion', () => {
+  it('turn every Theme’s crossfade, entrance and stagger off under reduced motion', () => {
     const reduced = rules.findLastIndex(({ media }) =>
       /prefers-reduced-motion:\s*reduce/.test(media ?? ''),
     );

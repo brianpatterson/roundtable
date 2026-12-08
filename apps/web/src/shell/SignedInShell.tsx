@@ -68,7 +68,7 @@ export function SignedInShell({ account, page, frame }: SignedInShellProps) {
         navigation={navigation}
         account={{
           name: account.userName,
-          button: { ref: accountButtonRef, label: t('account') },
+          button: { ref: accountButtonRef, label: t('account', { name: account.userName }) },
           menu: (
             <AccountMenuItems
               name={account.userName}

@@ -34,7 +34,9 @@
 
 .subtitle {
   color: var(--ds-color-on-surface-variant);
-  font: var(--ds-type-body-medium);
+  font: var(--ds-page-header-subtitle-font);
+  text-transform: var(--ds-page-header-subtitle-case);
+  letter-spacing: var(--ds-page-header-subtitle-tracking);
 }
 
 .actions {

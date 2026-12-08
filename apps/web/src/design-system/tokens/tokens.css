@@ -46,13 +46,19 @@
   --ds-color-scrim: light-dark(rgb(0 0 0 / 32%), rgb(0 0 0 / 32%));
   /*
    * A Frame's own accents: the gilt hairline on a page Surface's edge, the light hairline just
-   * inside it, and the round seal of a dock's main action with its icon. Corporate draws none of
-   * them, so its values only keep every Theme defined (ADR-0110).
+   * inside it, the round seal of a dock's main action with its icon, the brand's roundel (a ring
+   * parted in the seal's red and gold, `or`), and the candlelight that flickers over a Scene.
+   * Corporate draws none of them, so its values only keep every Theme defined (ADR-0110).
    */
   --ds-color-gilt: var(--ds-color-outline-variant);
   --ds-color-highlight: transparent;
   --ds-color-seal: var(--ds-color-primary);
   --ds-color-on-seal: var(--ds-color-on-primary);
+  --ds-color-or: var(--ds-color-outline);
+  --ds-color-candlelight: transparent;
+  /* Text drawn straight on a Scene (the brand), with the shadow that lifts it off the art */
+  --ds-color-on-scene: var(--ds-color-on-surface);
+  --ds-scene-text-shadow: none;
   /* Paper and ink: what a printed Document is, black on white in every theme */
   --ds-color-print-paper: #ffffff;
   --ds-color-print-ink: #000000;
@@ -86,6 +92,13 @@
   --ds-type-label: var(--ds-type-label-large);
   --ds-type-label-case: none;
   --ds-type-label-tracking: normal;
+  /*
+   * A page header's subtitle: body text, unless the Frame that holds the header sets these (the
+   * title plaque gives it the label role)
+   */
+  --ds-page-header-subtitle-font: var(--ds-type-body-medium);
+  --ds-page-header-subtitle-case: none;
+  --ds-page-header-subtitle-tracking: normal;
 
   /*
    * Surfaces: what Surface draws, at two levels (ADR-0113). A blur is the whole backdrop-filter
@@ -155,6 +168,8 @@
   --ds-motion-entrance: 0ms;
   /* How long a page Surface waits before its entrance: a Frame staggers its panels with it */
   --ds-surface-entrance-delay: 0ms;
+  /* The step between one panel's entrance and the next's, which a Frame multiplies per panel */
+  --ds-motion-stagger: 0ms;
 }
 
 /*
@@ -184,6 +199,10 @@
   --ds-color-highlight: light-dark(rgb(255 255 255 / 12%), rgb(255 255 255 / 6%));
   --ds-color-seal: light-dark(#9e2a2f, #e0565c);
   --ds-color-on-seal: #ffffff;
+  --ds-color-or: #c8963a;
+  --ds-color-candlelight: light-dark(rgb(255 196 112 / 14%), rgb(255 170 80 / 12%));
+  --ds-color-on-scene: #fff4e0;
+  --ds-scene-text-shadow: 0 1px 2px rgb(0 0 0 / 80%), 0 0 12px rgb(0 0 0 / 55%);
 
   --ds-font-family: 'Alegreya Variable', Georgia, serif;
   --ds-font-family-display: 'Cinzel Variable', var(--ds-font-family);
@@ -217,6 +236,7 @@
 
   --ds-motion-crossfade: 700ms;
   --ds-motion-entrance: 360ms;
+  --ds-motion-stagger: 60ms;
 }
 
 :root[data-theme='fantasy'][data-mode='dark'] {
@@ -231,11 +251,15 @@
   }
 }
 
-/* Under reduced motion, every Theme's crossfade and entrance are an instant change (ADR-0112) */
+/*
+ * Under reduced motion, every Theme's crossfade and entrance are an instant change (ADR-0112), and
+ * no panel waits its turn: a delayed entrance would hold it hidden for the delay.
+ */
 @media (prefers-reduced-motion: reduce) {
   :root,
   :root[data-theme] {
     --ds-motion-crossfade: 0ms;
     --ds-motion-entrance: 0ms;
+    --ds-motion-stagger: 0ms;
   }
 }

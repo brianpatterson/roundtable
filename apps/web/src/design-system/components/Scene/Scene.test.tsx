@@ -1,0 +1,107 @@
+import { act, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ModeProvider, type Mode } from '../../theme/ModeProvider';
+import { Scene, type SceneName } from './Scene';
+
+afterEach(() => window.localStorage.clear());
+
+const renderScene = (mode: Mode, name: SceneName = 'map-room', zoom?: boolean) => {
+  window.localStorage.setItem('roundtable.mode', mode);
+
+  return render(
+    <ModeProvider>
+      <Scene name={name} zoom={zoom} />
+    </ModeProvider>,
+  );
+};
+
+const scene = (container: HTMLElement) => container.querySelector('[data-scene]');
+const images = (container: HTMLElement) => Array.from(container.querySelectorAll('img'));
+const sources = (container: HTMLElement) => Array.from(container.querySelectorAll('source'));
+
+describe('Scene', () => {
+  it('is decorative: hidden from screen readers, its picture with an empty alt', () => {
+    const { container } = renderScene('light');
+
+    expect(scene(container)?.getAttribute('aria-hidden')).toBe('true');
+    expect(images(container).map((image) => image.getAttribute('alt'))).toEqual(['']);
+  });
+
+  it('loads only the day version in the light Mode', () => {
+    const { container } = renderScene('light');
+
+    expect(images(container).map((image) => image.getAttribute('src'))).toEqual([
+      expect.stringContaining('maproom-day'),
+    ]);
+    expect(sources(container)).toEqual([]);
+  });
+
+  it('loads only the night version in the dark Mode', () => {
+    const { container } = renderScene('dark', 'armory');
+
+    expect(images(container).map((image) => image.getAttribute('src'))).toEqual([
+      expect.stringContaining('armory-night'),
+    ]);
+    expect(sources(container)).toEqual([]);
+  });
+
+  it('lets the browser pick the night version when the system is dark, with Mode system', () => {
+    const { container } = renderScene('system', 'round-table');
+
+    expect(
+      sources(container).map((source) => [source.media, source.getAttribute('srcset')]),
+    ).toEqual([['(prefers-color-scheme: dark)', expect.stringContaining('wartable-night')]]);
+    expect(images(container).map((image) => image.getAttribute('src'))).toEqual([
+      expect.stringContaining('wartable-day'),
+    ]);
+  });
+
+  it('fades a new Scene in over the last one once it has loaded, then lets the last one go', () => {
+    const { container, rerender } = renderScene('light', 'round-table');
+
+    rerender(
+      <ModeProvider>
+        <Scene name="armory" />
+      </ModeProvider>,
+    );
+
+    const [under, over] = images(container);
+
+    expect([under, over].map((image) => image?.getAttribute('src'))).toEqual([
+      expect.stringContaining('wartable-day'),
+      expect.stringContaining('armory-day'),
+    ]);
+
+    const layer = over?.closest('picture')?.parentElement;
+
+    expect(layer?.className).not.toMatch(/shown/);
+
+    act(() => {
+      if (over) fireEvent.load(over);
+    });
+    expect(layer?.className).toMatch(/shown/);
+
+    act(() => {
+      if (layer) fireEvent.transitionEnd(layer);
+    });
+    expect(images(container).map((image) => image.getAttribute('src'))).toEqual([
+      expect.stringContaining('armory-day'),
+    ]);
+  });
+
+  it('keeps the same picture when only zoom changes, marking it zoomed', () => {
+    const { container, rerender } = renderScene('light', 'map-room');
+    const image = images(container)[0];
+
+    expect(scene(container)?.hasAttribute('data-zoom')).toBe(false);
+
+    rerender(
+      <ModeProvider>
+        <Scene name="map-room" zoom />
+      </ModeProvider>,
+    );
+
+    expect(images(container)).toEqual([image]);
+    expect(scene(container)?.hasAttribute('data-zoom')).toBe(true);
+  });
+});

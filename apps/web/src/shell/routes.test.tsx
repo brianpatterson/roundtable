@@ -162,7 +162,7 @@ describe('App: the Agenda and the Applications table', () => {
     await openApp('/');
     await findAgenda();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Account, Ada' }));
 
     const choices = within(await screen.findByRole('menu')).getAllByRole('menuitemradio');
 
@@ -174,7 +174,7 @@ describe('App: the Agenda and the Applications table', () => {
     await openApp('/');
     await findAgenda();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Account, Ada' }));
 
     const appearance = within(await screen.findByRole('menu')).getByRole('group', {
       name: 'Appearance',
@@ -205,7 +205,7 @@ describe('App: the Agenda and the Applications table', () => {
 
     await openApp('/');
     await findAgenda();
-    await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Account, Ada' }));
 
     expect(
       within(await screen.findByRole('menu'))
@@ -301,7 +301,7 @@ describe('App: an application’s page', () => {
 
     await findApplicationPage();
     // The signed-in layout is still around it.
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
   });
 
   it('asks a signed-out user to sign in, then shows the application they opened', async () => {
@@ -356,7 +356,7 @@ describe('App: an application’s page', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
     expect(screen.getByRole('status').textContent).toBe('You were signed out. Sign in again.');
-    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Account, Ada' })).toBeNull();
   });
 });
 
@@ -386,7 +386,7 @@ describe('App: a Persona’s page', () => {
     await openApp(`/personas/${PERSONA_ID}`);
 
     expect(await screen.findByRole('heading', { name: 'Backend engineer' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
   });
 
   it('says a Persona that isn’t the user’s is not found, with a way back', async () => {
@@ -481,7 +481,7 @@ describe('App: a Comparison’s page', () => {
 
     expect(await screen.findByRole('heading', { name: 'Resume v1 → draft' })).toBeDefined();
     expect(currentPages()).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
   });
 
   it('compares two Versions when that URL is opened directly', async () => {
@@ -491,7 +491,7 @@ describe('App: a Comparison’s page', () => {
 
     expect(await screen.findByRole('heading', { name: 'Resume v1 → v2' })).toBeDefined();
     expect(currentPages()).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Account' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
   });
 });
 
