@@ -73,6 +73,12 @@ export interface TestAppOptions {
   errorEvents?: ErrorEvent[];
 }
 
+/**
+ * Whether an app capturing `errorEvents` is open. Sentry keeps one client per process, so a
+ * second such app would take the events of the first, whose tests then see none.
+ */
+let capturingApp = false;
+
 /** Sentry only starts with a DSN; this one is never sent to, since beforeSend drops events. */
 const TEST_SENTRY_DSN = Redacted.make('https://public@o0.ingest.sentry.io/0');
 
@@ -88,6 +94,16 @@ export function setupTestApp(options: TestAppOptions = {}) {
   // Identity sends its emails after answering: each send, until a test waits for it.
   const backgroundSends: Promise<void>[] = [];
   const { errorEvents } = options;
+
+  if (errorEvents) {
+    if (capturingApp) {
+      throw new Error(
+        'Another app capturing errorEvents is still open: close it first, or share one app in this file.',
+      );
+    }
+
+    capturingApp = true;
+  }
 
   const appEnv: Env = {
     ...env,
@@ -168,6 +184,8 @@ export function setupTestApp(options: TestAppOptions = {}) {
     close: async () => {
       await dispose();
       await admin.pool.end();
+
+      if (errorEvents) capturingApp = false;
     },
   };
 }
