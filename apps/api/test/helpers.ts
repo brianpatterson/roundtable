@@ -68,10 +68,17 @@ export interface TestAppOptions {
   crashRoute?: boolean;
   /**
    * Turn error tracking on, scrubbed as in production, capturing each event here instead of
-   * sending it. Sentry has one client per process: one such app at a time.
+   * sending it. Sentry has one client per process: one such app at a time (a second throws until
+   * the first closes, so close it when its test finishes, failed or not).
    */
   errorEvents?: ErrorEvent[];
 }
+
+/**
+ * Whether an app capturing `errorEvents` is open. Sentry keeps one client per process, so a
+ * second such app would take the events of the first, whose tests then see none.
+ */
+let capturingApp = false;
 
 /** Sentry only starts with a DSN; this one is never sent to, since beforeSend drops events. */
 const TEST_SENTRY_DSN = Redacted.make('https://public@o0.ingest.sentry.io/0');
@@ -82,12 +89,20 @@ const TEST_SENTRY_DSN = Redacted.make('https://public@o0.ingest.sentry.io/0');
  * (ADR-0022 step 4) while the same tests keep checking the same behaviour.
  */
 export function setupTestApp(options: TestAppOptions = {}) {
+  const { errorEvents } = options;
+
+  // Before opening anything, so a refused app leaves no pool behind.
+  if (errorEvents && capturingApp) {
+    throw new Error(
+      'Another app capturing errorEvents is still open: close it first, or share one app in this file.',
+    );
+  }
+
   // For migrations and resets: test-only work the App knows nothing about, as in production.
   const admin = createDb(env.DATABASE_URL, 'roundtable-test-admin');
   const sentEmails: Email[] = [];
   // Identity sends its emails after answering: each send, until a test waits for it.
   const backgroundSends: Promise<void>[] = [];
-  const { errorEvents } = options;
 
   const appEnv: Env = {
     ...env,
@@ -120,6 +135,9 @@ export function setupTestApp(options: TestAppOptions = {}) {
       ? HttpRouter.add('GET', '/api/test-crash', Effect.die(new Error('route exploded')))
       : undefined,
   });
+
+  // Only once the app is built: an app that failed to start holds no Sentry client.
+  if (errorEvents) capturingApp = true;
 
   const inject = (request: InjectRequest) => injectWeb(handler, request);
 
@@ -166,8 +184,13 @@ export function setupTestApp(options: TestAppOptions = {}) {
     },
     /** Stops the App (closing its pools, flushing Sentry) and the test's own connections. */
     close: async () => {
-      await dispose();
-      await admin.pool.end();
+      try {
+        await dispose();
+        await admin.pool.end();
+      } finally {
+        // Even if closing fails, so the next app reports its own failure, not "still open".
+        if (errorEvents) capturingApp = false;
+      }
     },
   };
 }
