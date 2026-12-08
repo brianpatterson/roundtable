@@ -8,9 +8,11 @@ describe('apps capturing errorEvents', () => {
   it('refuses a second one while the first is open, and allows it once that one closes', async () => {
     const first = setupTestApp({ errorEvents: [] });
 
-    expect(() => setupTestApp({ errorEvents: [] })).toThrow(/still open/);
-
-    await first.close();
+    try {
+      expect(() => setupTestApp({ errorEvents: [] })).toThrow(/still open/);
+    } finally {
+      await first.close();
+    }
 
     const second = setupTestApp({ errorEvents: [] });
 
