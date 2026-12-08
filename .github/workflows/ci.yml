@@ -248,14 +248,18 @@ jobs:
         run: pnpm install --frozen-lockfile
       # The lines of the ticket's mutants as `--mutate` ranges, or the whole file when it finds none
       # of them (ADR-0120).
-      - name: Find the ticket's mutants
-        id: mutants
+      # The token only for reading the ticket: the next step runs the pull request's code.
+      - name: Read the ticket
         if: env.FILE != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh issue view "$TICKET" -R "$GITHUB_REPOSITORY" --json body --jq .body >"$RUNNER_TEMP/ticket.md" ||
             : >"$RUNNER_TEMP/ticket.md"
+      - name: Find the ticket's mutants
+        id: mutants
+        if: env.FILE != ''
+        run: |
           echo '[]' >"$RUNNER_TEMP/ticket-missing.json"
           mutate=$(node tools/stryker/ticket-mutants.mjs ranges "apps/$APP" "$FILE" "$RUNNER_TEMP/ticket.md" "$RUNNER_TEMP/ticket-missing.json" --base HEAD^1) ||
             mutate=$FILE
