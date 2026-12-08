@@ -32,8 +32,10 @@ all the review and `mutation-merge.sh` need.
 
 `tools/stryker/ticket-mutants.mjs` reads the ticket's list of mutants (line, mutator,
 replacement). It runs Stryker's own instrumenter on the file as the pull request has it. For each
-listed mutant, it first moves the listed line by the file's diff from main to the pull request
-(the lines the pull request adds above it, such as disable comments). It then takes the mutant
+listed mutant, it first moves the listed line by the file's diff from the commit the nightly run
+mutated, which the ticket records, to the pull request's merge commit: main's changes since and
+the lines the pull request adds above it, such as disable comments. A ticket from before the
+commit was recorded is moved by the pull request's changes alone. It then takes the mutant
 with the same mutator and replacement nearest that line that no other listed one took, the lower
 of two as near, and prints a `--mutate` range spanning all of that mutant's lines. Matching by
 the listed line alone could take a same-kind mutant just above, which the ticket didn't list
@@ -46,7 +48,8 @@ same ranges for its own check.
 
 - An API ticket's Stryker run takes the initial test run plus about one full suite run per listed
   mutant, not per mutant in the file.
-- The review's report counts only the ticket's lines. A mutant elsewhere in the file that a new
+- The review's report says which ran, the ticket's lines or the whole file, and counts only what
+  ran. A mutant elsewhere in the file that a new
   disable comment hides isn't in it. The disable check still finds those with the instrumenter
   (ADR-0084).
 - A listed mutant that can't be found again (main or the pull request changed its code) isn't

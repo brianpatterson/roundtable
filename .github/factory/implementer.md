@@ -288,8 +288,10 @@ That's not a reason to skip a disable an equivalent mutant needs:
   - Stryker applies a comment only when it comes before code in the same block. A `restore` at the
     end of a block, just above a `}`, never applies, and the disable then hides every later mutant
     of that kind to the end of the file (#338). Put the `restore` above the next statement after
-    the block instead, and confirm with Stryker that it hides nothing else: the report lists each
-    `Ignored` mutant with its reason.
+    the block instead, and confirm with Stryker that it hides nothing else, on the lines from the
+    `disable` to the end of the file (`--mutate <file>:<disable line>-<last line>`, not the
+    ticket's ranges, which leave the rest out): every mutant past the `restore` that the report
+    lists `Ignored` is one the pair hides by mistake.
 - **Confirm each kill with Stryker, on the ticket's mutants' lines alone:**
   `pnpm --filter @roundtable/api test:mutation --mutate src/path/file.ts:117-117,src/path/file.ts:173-180 --force`
   (or `@roundtable/web`), one `<file>:<from>-<to>` range per mutant, spanning all of its lines as

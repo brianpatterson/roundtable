@@ -34,12 +34,25 @@ none() {
 [ -f "$src" ] && [ ! -L "$src" ] || none "CI's Stryker run on this commit failed, timed out or didn't start"
 [ "$(wc -c <"$src")" -le "$max_bytes" ] || none "the report is over $max_bytes bytes"
 
-if ! jq -r --arg file "$expected" --argjson max "$max_mutants" '
+# What CI mutated (`ticket-ranges.txt` beside the report, ADR-0120): the ticket's lines when it
+# holds a range of the file, else the whole file, as before the ranges or when none was found.
+ranges="$1/ticket-ranges.txt"
+scope=whole
+if [ -f "$ranges" ] && [ ! -L "$ranges" ] && [ "$(wc -c <"$ranges")" -le 100000 ] &&
+  grep -qE "^${expected//./\\.}:[0-9]+-[0-9]+(,|\$)" "$ranges"; then
+  scope=lines
+fi
+
+if ! jq -r --arg file "$expected" --arg scope "$scope" --argjson max "$max_mutants" '
   def cut($n): tostring | gsub("[\\s`]+"; " ") | if length > $n then .[0:$n] + "…" else . end;
   (.files | keys | map(select(. != $file)) | length) as $others
   | [.files[$file].mutants // empty | .[]] as $all
   | "# Stryker on this pull request\n\n" +
-    "CI ran `test:mutation --force` on this commit, on the lines of the ticket'"'"'s mutants (ADR-0120): the counts are for those lines, not the whole file. Killed and timed-out mutants are counted, not listed.\n\n" +
+    (if $scope == "lines" then
+      "CI ran `test:mutation --force` on this commit, on the lines of the ticket'"'"'s mutants (ADR-0120): the counts are for those lines, not the whole file. Killed and timed-out mutants are counted, not listed.\n\n"
+    else
+      "CI ran `test:mutation --mutate \($file) --force` on this commit, on the whole file. Killed and timed-out mutants are counted, not listed.\n\n"
+    end) +
     (if $others > 0 then "**Warning:** the report also covers \($others) other file(s), which a run on one file doesn'"'"'t produce. Treat it as unreliable.\n\n" else "" end) +
     "## `\($file)`\n\n" +
     if ($all | length) == 0 then "The report has no mutants for this file.\n" else

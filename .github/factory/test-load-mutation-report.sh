@@ -21,9 +21,20 @@ report() { # report <dir>: two killed, one survived, one not covered, one ignore
 }
 
 report "$work/full"
+echo 'src/modules/identity/Page.tsx:12-12,src/modules/identity/Page.tsx:7-9' >"$work/full/ticket-ranges.txt"
 out=$("$here/load-mutation-report.sh" "$work/full" src/modules/identity/Page.tsx "$work/dest" 2>&1)
 got=$(cat "$work/dest/report.md")
 expect_in "says what it ran" "$got" "on the lines of the ticket's mutants"
+# The whole file ran: no ticket's mutants found, or no record of what ran.
+for ran in src/modules/identity/Page.tsx none; do
+  report "$work/whole-$ran"
+  [ "$ran" = none ] || echo "$ran" >"$work/whole-$ran/ticket-ranges.txt"
+  "$here/load-mutation-report.sh" "$work/whole-$ran" src/modules/identity/Page.tsx "$work/dest-whole-$ran" >/dev/null 2>&1
+  whole=$(cat "$work/dest-whole-$ran/report.md")
+  expect_in "says the whole file ran ($ran)" "$whole" "--mutate src/modules/identity/Page.tsx --force\` on this commit, on the whole file"
+  refute_lines() { case "$1" in *"ticket's mutants"*) fail "says only the ticket's lines ran ($ran)" ;; esac; }
+  refute_lines "$whole"
+done
 expect_in "names the file" "$got" '## `src/modules/identity/Page.tsx`'
 expect_in "counts every status" "$got" "Ignored: 1, Killed: 2, NoCoverage: 1, Survived: 1, Timeout: 1"
 expect_in "lists a survivor" "$got" '- line 12: Survived, ConditionalExpression: `` true ``'

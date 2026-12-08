@@ -10,7 +10,8 @@
 #
 #   file-mutation-issue.sh <app dir>=<mutation.json> ...   e.g. apps/web=apps/web/reports/mutation/mutation.json
 #
-# Env: GITHUB_REPOSITORY, RUN_URL (the mutation run), LIMIT (mutants per ticket, default 25),
+# Env: GITHUB_REPOSITORY, RUN_URL (the mutation run), COMMIT (the commit it mutated, which CI
+# moves the listed lines from, ADR-0120), LIMIT (mutants per ticket, default 25),
 # MAX_OPEN (open tickets, default 5), DRY_RUN=true prints the tickets and files nothing, GH
 # overrides the gh binary (tests).
 set -euo pipefail
@@ -20,6 +21,8 @@ GH=${GH:-gh}
 repo=$GITHUB_REPOSITORY
 limit=${LIMIT:-25}
 max_open=${MAX_OPEN:-5}
+commit=${COMMIT:-}
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || commit=
 
 open=$("$GH" issue list -R "$repo" --label mutation --state open --limit 100 --json title --jq '[.[].title]')
 slots=$((max_open - $(jq length <<<"$open")))
@@ -78,7 +81,7 @@ while read -r pick; do
   issue_title="Mutation: test \`$path\`"
 
   # shellcheck disable=SC2016 # backticks are Markdown
-  body=$(jq -r --argjson limit "$limit" --arg run "${RUN_URL:-}" --arg path "$path" --arg file "$file" --arg package "$package" '
+  body=$(jq -r --argjson limit "$limit" --arg run "${RUN_URL:-}" --arg commit "$commit" --arg path "$path" --arg file "$file" --arg package "$package" '
     .mutants as $all | $all[0:$limit] as $some
     | ([$all[] | select(.status == "Survived")] | length) as $survived
     | ([$all[] | select(.status == "NoCoverage")] | length) as $uncovered
@@ -100,7 +103,8 @@ while read -r pick; do
       "### Out of scope\n\nChanging what `\($path)` does, or refactoring it to make a test easier: anything in it but a disable comment. If a mutant can only be killed by changing the code, leave it, and say which and why in the pull request. Mutants in other files.\n\n" +
       "### Docs impact\n\nNone.\n\n" +
       "<sub>Filed by the nightly mutation run (ADR-0051, ADR-0052) and labeled `ready` by it: it asks only for tests. Close it as not planned to stop tickets for this file.</sub>\n\n" +
-      "<!-- mutants: \($some | map(.key) | tojson | @base64) -->"
+      "<!-- mutants: \($some | map(.key) | tojson | @base64) -->" +
+      (if $commit != "" then "\n<!-- nightly-commit: \($commit) -->" else "" end)
   ' <<<"$pick")
 
   if [ "${DRY_RUN:-}" = true ]; then

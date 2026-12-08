@@ -35,7 +35,7 @@ report() { jq -sc 'reduce .[] as $x ({files: {}}; .files[$x.file].mutants += [$x
 run() { # run, with LIMIT or DRY_RUN set before it if needed: sets $output and $status
   : >"$work/created"
   status=0
-  output=$(GH="$work/gh" GITHUB_REPOSITORY=o/r RUN_URL=https://run \
+  output=$(GH="$work/gh" GITHUB_REPOSITORY=o/r RUN_URL=https://run COMMIT=${COMMIT-0123456789abcdef0123456789abcdef01234567} \
     "$here/file-mutation-issue.sh" "apps/api=$work/api.json" "apps/web=$work/web.json" 2>&1) || status=$?
 }
 refute() { # refute <name> <text> <what it must not contain>
@@ -78,6 +78,9 @@ expect_in "it lists a survivor with its line" "$created" '`apps/web/src/Page.tsx
 refute "an ignored mutant isn't listed" "$created" "Page.tsx:8"
 expect_in "the command runs Stryker on the mutants' lines alone" "$created" "pnpm --filter @roundtable/web test:mutation --mutate src/Page.tsx:<from>-<to>,src/Page.tsx:<from>-<to>,… --force"
 expect_in "it asks for tests only" "$created" "changes only test files"
+expect_in "it names the commit the run mutated" "$created" "<!-- nightly-commit: 0123456789abcdef0123456789abcdef01234567 -->"
+COMMIT='not a sha' run
+refute "a commit that isn't a full sha is left out" "$(cat "$work/created")" "nightly-commit"
 
 # A file the owner declined is skipped; the next file down is filed, its mutants in line order and
 # its multi-line replacement on one line.

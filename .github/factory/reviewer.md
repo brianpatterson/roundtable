@@ -102,8 +102,10 @@ the owner always merges.
    Check the ticket's Stryker criterion against `./mutation/report.md`, CI's run on this commit
    ([ADR-0069](../../docs/adr/0069-stryker-on-mutation-pull-requests.md)), not the description's
    word. A listed mutant the pull request says a test kills, but the report shows `Survived` or
-   `NoCoverage`, is **blocking**. The report lists every `Ignored` mutant with its reason, so it
-   shows each mutant a disable silences, not only the one it was written for. With no report,
+   `NoCoverage`, is **blocking**. The report lists each `Ignored` mutant with its reason, but
+   when its header says it ran on the ticket's lines, it covers only those
+   ([ADR-0120](../../docs/adr/0120-mutate-only-the-tickets-mutants.md)): a mutant a disable hides
+   elsewhere isn't in it, and `./mutation/disables.md` is where that shows. With no report,
    say the criterion isn't verified, and leave the Stryker run out of **Check by hand**: the next
    nightly run checks it. A listed mutant under the report's **Not checked** wasn't mutated
    ([ADR-0120](../../docs/adr/0120-mutate-only-the-tickets-mutants.md)): say it isn't verified,

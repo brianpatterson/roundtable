@@ -230,13 +230,22 @@ jobs:
       FILE: ${{ needs.mutation-target.outputs.file }}
       TICKET: ${{ needs.mutation-target.outputs.ticket }}
     steps:
-      # The pull request's merge commit and its first parent, main, whose diff to the file tells
-      # ticket-mutants.mjs where the lines the pull request adds moved each listed mutant.
+      # First, before any of the pull request's code (its install scripts included) is on the
+      # runner: the only step that holds the token.
+      - name: Read the ticket
+        if: env.FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue view "$TICKET" -R "$GITHUB_REPOSITORY" --json body --jq .body >"$RUNNER_TEMP/ticket.md" ||
+            : >"$RUNNER_TEMP/ticket.md"
+      # The pull request's merge commit with main's history, back to the nightly commit the ticket
+      # names, so the file's diff from it tells where each listed mutant is now (ADR-0120).
       - uses: actions/checkout@v7
         if: env.FILE != ''
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: env.FILE != ''
       - uses: actions/setup-node@v7
@@ -246,24 +255,21 @@ jobs:
           cache: pnpm
       - if: env.FILE != ''
         run: pnpm install --frozen-lockfile
-      # The lines of the ticket's mutants as `--mutate` ranges, or the whole file when it finds none
-      # of them (ADR-0120).
-      # The token only for reading the ticket: the next step runs the pull request's code.
-      - name: Read the ticket
-        if: env.FILE != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue view "$TICKET" -R "$GITHUB_REPOSITORY" --json body --jq .body >"$RUNNER_TEMP/ticket.md" ||
-            : >"$RUNNER_TEMP/ticket.md"
+      # The lines of the ticket's mutants as `--mutate` ranges, moved from the nightly commit (main's
+      # changes since and the pull request's), or the whole file when it finds none (ADR-0120). A
+      # ticket from before the commit was recorded moves them by the pull request's changes alone.
       - name: Find the ticket's mutants
         id: mutants
         if: env.FILE != ''
         run: |
           echo '[]' >"$RUNNER_TEMP/ticket-missing.json"
-          mutate=$(node tools/stryker/ticket-mutants.mjs ranges "apps/$APP" "$FILE" "$RUNNER_TEMP/ticket.md" "$RUNNER_TEMP/ticket-missing.json" --base HEAD^1) ||
+          base=$(grep -oE '<!-- nightly-commit: [0-9a-f]{40} -->' "$RUNNER_TEMP/ticket.md" | grep -oE '[0-9a-f]{40}' | head -n 1 || true)
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=HEAD^1; fi
+          mutate=$(node tools/stryker/ticket-mutants.mjs ranges "apps/$APP" "$FILE" "$RUNNER_TEMP/ticket.md" "$RUNNER_TEMP/ticket-missing.json" --base "$base") ||
             mutate=$FILE
           echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
+          # What ran, for the review's report: the ticket's lines, or the whole file.
+          printf '%s\n' "$mutate" >"$RUNNER_TEMP/ticket-ranges.txt"
       # `--force`: a fresh checkout has no incremental results, but nothing here should reuse them.
       - name: Mutate the ticket's mutants
         if: env.FILE != ''
@@ -275,11 +281,11 @@ jobs:
           timeout --kill-after=30s 23m pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force ||
             { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 23 minutes: no report."; exit "$s"; }
       # Beside the report, and only with one (mutation-merge.sh reads the artifact as the report): the
-      # listed mutants not found again, which the review lists as not checked (ADR-0120).
+      # listed mutants not found again, which the review lists as not checked, and what ran (ADR-0120).
       - if: ${{ !cancelled() && env.FILE != '' }}
         run: |
           [ ! -f "apps/$APP/reports/mutation/mutation.json" ] ||
-            cp "$RUNNER_TEMP/ticket-missing.json" "apps/$APP/reports/mutation/ticket-missing.json" || true
+            cp "$RUNNER_TEMP/ticket-missing.json" "$RUNNER_TEMP/ticket-ranges.txt" "apps/$APP/reports/mutation/" || true
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && env.FILE != '' }}
         with:
@@ -287,6 +293,7 @@ jobs:
           path: |
             apps/${{ env.APP }}/reports/mutation/mutation.json
             apps/${{ env.APP }}/reports/mutation/ticket-missing.json
+            apps/${{ env.APP }}/reports/mutation/ticket-ranges.txt
           if-no-files-found: ignore
           retention-days: 14
 
