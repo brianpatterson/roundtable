@@ -351,7 +351,6 @@ export function effectLoggerLayer(log: Log) {
     EffectLogger.make(({ message, logLevel, cause, fiber }) => {
       const level = PINO_LEVELS[logLevel];
 
-      // Stryker disable next-line StringLiteral: without the early return, pino's own silent method is called, and it writes nothing
       if (level === 'silent') return;
       const annotations = fiber.getRef(References.CurrentLogAnnotations);
       const failed = Cause.hasFails(cause) || Cause.hasDies(cause);

@@ -1,6 +1,6 @@
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { eq } from 'drizzle-orm';
-import { Cause, Effect, Exit, Schema } from 'effect';
+import { Cause, Effect, Exit, References, Schema } from 'effect';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   betterAuthLogger,
@@ -348,6 +348,30 @@ describe("Effect's logger, sent to pino", () => {
         err: { type: 'TypeError', message: 'undefined is not a function' },
       },
     ]);
+  });
+
+  it('logs nothing at level None, without reading the message', () => {
+    // Effect's log functions take only a Severity, but a Logger is handed any LogLevel, None
+    // included. The message is one String() can't convert, so building the text for a line
+    // that is never written would throw.
+    const lines = logged(
+      Effect.gen(function* () {
+        const loggers = yield* References.CurrentLoggers;
+        const fiber = yield* Effect.fiber;
+
+        for (const logger of loggers) {
+          logger.log({
+            message: Object.create(null),
+            logLevel: 'None',
+            cause: Cause.empty,
+            fiber,
+            date: new Date(),
+          });
+        }
+      }),
+    );
+
+    expect(lines).toEqual([]);
   });
 });
 
