@@ -81,7 +81,11 @@ export function PageHeaderSlotProvider({ children }: { readonly children: ReactN
   return <SlotsContext value={slots}>{children}</SlotsContext>;
 }
 
-/** Where a Frame puts the page's header (the top of a card, a panel's plaque). */
+/**
+ * Where a Frame puts the page's header (the top of a card, a panel's plaque). It renders one
+ * element, empty while it holds no header, so a Frame can hide what it draws around an empty slot
+ * (`:has(> :empty)`).
+ */
 export function PageHeaderSlot() {
   const slots = useContext(SlotsContext);
   const ref = useRef<HTMLDivElement>(null);

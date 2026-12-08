@@ -137,8 +137,11 @@
   border-bottom: 1px solid var(--ds-color-gilt);
 }
 
-/* An empty plaque (a page without a header) draws no rule. */
-.plaque:not(:has(h2)) {
+/*
+ * An empty plaque (a page without a header) draws no rule. The plaque holds only the slot, which
+ * is empty until it holds a header (PageHeaderSlot's contract).
+ */
+.plaque:has(> :empty) {
   display: none;
 }
 

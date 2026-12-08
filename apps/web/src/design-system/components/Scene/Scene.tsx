@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import armoryDay from '../../art/fantasy/armory-day.svg';
 import armoryNight from '../../art/fantasy/armory-night.svg';
 import mapRoomDay from '../../art/fantasy/maproom-day.svg';
@@ -26,26 +26,30 @@ export interface SceneProps {
   readonly zoom?: boolean;
 }
 
-/** One picture in the stack: shown once its image has loaded, so a crossfade never fades in a blank. */
+/**
+ * One picture in the stack. It is shown once its image has loaded, so a crossfade never fades in
+ * a blank, and settled once it has faded in: the pictures under it can go.
+ */
 interface Layer {
   readonly name: SceneName;
   readonly key: number;
-  readonly shown: boolean;
+  readonly state: 'loading' | 'fading' | 'settled';
+}
+
+/** A CSS duration token's value in milliseconds: `700ms`, `0.7s`; anything else is no time. */
+function milliseconds(duration: string): number {
+  const value = Number.parseFloat(duration);
+
+  if (!Number.isFinite(value)) return 0;
+
+  return duration.trim().endsWith('ms') ? value : value * 1000;
 }
 
 /**
  * Only the Mode's version: with `system`, the browser picks the night version itself when the
  * system is dark, and switches it when that changes.
  */
-function Picture({
-  name,
-  mode,
-  onLoad,
-}: {
-  name: SceneName;
-  mode: Mode;
-  onLoad: (image: HTMLImageElement) => void;
-}) {
+function Picture({ name, mode, onLoad }: { name: SceneName; mode: Mode; onLoad: () => void }) {
   const { day, night } = SCENES[name];
 
   return (
@@ -56,8 +60,8 @@ function Picture({
         src={mode === 'dark' ? night : day}
         alt=""
         decoding="async"
-        onLoad={(event) => onLoad(event.currentTarget)}
-        onError={(event) => onLoad(event.currentTarget)}
+        onLoad={onLoad}
+        onError={onLoad}
       />
     </picture>
   );
@@ -66,43 +70,65 @@ function Picture({
 /**
  * The picture a Frame lays its panels over (ADR-0112): it fills the element that holds it, which
  * must be positioned. Decorative, so hidden from screen readers. A change of Scene crossfades over
- * `--ds-motion-crossfade`: the new picture fades in over the last one shown, once it has loaded.
+ * `--ds-motion-crossfade`: the new picture fades in over the ones before it, once it has loaded.
  * A faint candlelight flickers over it, slowly, except under reduced motion.
  */
 export function Scene({ name, zoom = false }: SceneProps) {
   const { mode } = useMode();
-  const [layers, setLayers] = useState<readonly Layer[]>(() => [{ name, key: 0, shown: true }]);
+  const scene = useRef<HTMLDivElement>(null);
 
-  // SAFETY: the state starts with one layer and every update below keeps at least one.
+  const [layers, setLayers] = useState<readonly Layer[]>(() => [
+    { name, key: 0, state: 'settled' },
+  ]);
+
+  // SAFETY: the state starts with one layer and every update below keeps the last settled one.
   const top = layers.at(-1) as Layer;
 
-  // A new Scene goes on top of the last one shown; anything older, or still loading, is dropped.
+  // A new Scene goes on top. Everything from the last settled picture up stays under it, pictures
+  // still fading in included, so a change mid-crossfade never shows the bare frame; a picture
+  // that never loaded is dropped.
   if (top.name !== name) {
-    const under = top.shown ? top : (layers.findLast((layer) => layer.shown) ?? top);
+    const loaded = layers.filter((layer) => layer.state !== 'loading');
 
-    setLayers([under, { name, key: top.key + 1, shown: false }]);
-  }
-
-  // Once the new picture has faded in, the ones under it are hidden for good: let them go.
-  const settle = (key: number) =>
-    setLayers((current) => current.filter((layer) => layer.key >= key));
-
-  const show = (key: number, image: HTMLImageElement) => {
-    setLayers((current) =>
-      current.map((layer) =>
-        layer.key === key && !layer.shown ? { ...layer, shown: true } : layer,
-      ),
+    const base = Math.max(
+      0,
+      loaded.findLastIndex((layer) => layer.state === 'settled'),
     );
 
-    // With no crossfade (reduced motion), no transition runs to end: it has already faded in.
-    const element = image.closest('picture')?.parentElement;
-    const fades = element && Number.parseFloat(getComputedStyle(element).transitionDuration) > 0;
+    setLayers([...loaded.slice(base), { name, key: top.key + 1, state: 'loading' }]);
+  }
 
-    if (!fades) settle(key);
+  // Once a picture has faded in, the ones under it are hidden for good: let them go.
+  const settle = (key: number) =>
+    setLayers((current) =>
+      current
+        .filter((layer) => layer.key >= key)
+        .map((layer) => (layer.key === key ? { ...layer, state: 'settled' } : layer)),
+    );
+
+  // With no crossfade (reduced motion, or a Theme without one) no transition runs, and no
+  // transitionend would come: the picture has faded in as soon as it shows.
+  const show = (key: number) => {
+    const crossfade = scene.current
+      ? milliseconds(getComputedStyle(scene.current).getPropertyValue('--ds-motion-crossfade'))
+      : 0;
+
+    if (crossfade === 0) {
+      settle(key);
+
+      return;
+    }
+
+    setLayers((current) =>
+      current.map((layer) =>
+        layer.key === key && layer.state === 'loading' ? { ...layer, state: 'fading' } : layer,
+      ),
+    );
   };
 
   return (
     <div
+      ref={scene}
       className={styles.scene}
       aria-hidden="true"
       data-scene={name}
@@ -111,12 +137,12 @@ export function Scene({ name, zoom = false }: SceneProps) {
       {layers.map((layer) => (
         <div
           key={layer.key}
-          className={layer.shown ? `${styles.layer} ${styles.shown}` : styles.layer}
+          className={layer.state === 'loading' ? styles.layer : `${styles.layer} ${styles.shown}`}
           onTransitionEnd={(event) => {
-            if (event.target === event.currentTarget) settle(layer.key);
+            if (event.target === event.currentTarget && layer.state === 'fading') settle(layer.key);
           }}
         >
-          <Picture name={layer.name} mode={mode} onLoad={(image) => show(layer.key, image)} />
+          <Picture name={layer.name} mode={mode} onLoad={() => show(layer.key)} />
         </div>
       ))}
       <div className={styles.candlelight} />
