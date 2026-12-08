@@ -161,6 +161,7 @@ function CopyToDraft({
 }
 
 /** Compare with…'s choice that isn't a Version. A Version's id is a UUID, so it's never this. */
+// Stryker disable next-line StringLiteral: only compared with itself, and "" isn't a UUID either
 const CURRENT_DRAFT = 'draft';
 
 /**
