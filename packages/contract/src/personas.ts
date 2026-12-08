@@ -398,6 +398,24 @@ export class DocumentEmpty extends Schema.TaggedError<
   readonly [ErrorReporter.ignore] = true;
 }
 
+/**
+ * The most Versions one user can have, across all their Personas and both kinds of Document.
+ * Versions are never deleted, so a user at the limit can still send or tailor with a draft that
+ * equals its Document's latest Version, which creates none.
+ */
+export const MAX_VERSIONS = 500;
+
+/**
+ * The user already has `MAX_VERSIONS` Versions, so freezing a changed draft can't create another:
+ * a 400, and nothing the request would have changed is.
+ */
+export class TooManyVersions extends Schema.TaggedError<
+  TooManyVersions,
+  { readonly brand: unique symbol }
+>()('TooManyVersions', {}, { httpApiStatus: 400 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
 /** A missing Version, or another user's: always 404, never 403. */
 export class VersionNotFound extends Schema.TaggedError<
   VersionNotFound,
@@ -463,12 +481,13 @@ export class DocumentsApi extends HttpApiGroup.make('documents')
       error: [PersonaNotFound, DraftChanged],
     }),
     // Freezes the draft as the next Version. A draft equal to the latest Version's text answers
-    // with that Version, unchanged, and creates none; an empty draft is `DocumentEmpty`.
+    // with that Version, unchanged, and creates none; an empty draft is `DocumentEmpty`. A new
+    // Version past the user's `MAX_VERSIONS` is `TooManyVersions`.
     HttpApiEndpoint.post('createVersion', '/:id/documents/:kind/versions', {
       params: { id: PersonaId, kind: DocumentKind },
       payload: CreateVersion.check(isFreeOfNul),
       success: Version.pipe(HttpApiSchema.status(201)),
-      error: [PersonaNotFound, DocumentEmpty],
+      error: [PersonaNotFound, DocumentEmpty, TooManyVersions],
     }),
     // The Document's Versions, newest first, without their text.
     HttpApiEndpoint.get('listVersions', '/:id/documents/:kind/versions', {

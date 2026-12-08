@@ -283,7 +283,9 @@ describe('two freezes at once', () => {
       Effect.runPromise(
         Database.use((db) =>
           db.transaction((tx) =>
-            freezeDraft(tx, id, 'resume', label).pipe(Effect.tap(() => Effect.sleep(holdFor))),
+            freezeDraft(tx, userId, id, 'resume', label).pipe(
+              Effect.tap(() => Effect.sleep(holdFor)),
+            ),
           ),
         ).pipe(Effect.provide(database)),
       );
@@ -318,9 +320,9 @@ describe('freezeDraft', () => {
     const id = await persona();
 
     const result = await Effect.runPromise(
-      Database.use((db) => db.transaction((tx) => freezeDraft(tx, id, 'resume', null))).pipe(
-        Effect.provide(database),
-      ),
+      Database.use((db) =>
+        db.transaction((tx) => freezeDraft(tx, userId, id, 'resume', null)),
+      ).pipe(Effect.provide(database)),
     );
 
     expect(result).toBeNull();

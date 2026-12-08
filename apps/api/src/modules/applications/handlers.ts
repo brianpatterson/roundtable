@@ -8,11 +8,15 @@ import {
   ApplicationSent,
   CurrentUser,
   ForkNotFound,
+  MAX_APPLICATIONS,
   MAX_PREP_TASKS,
+  MAX_ROUNDS,
   MAX_TAGS,
   PrepTaskNotFound,
   RoundtableApi,
+  TooManyApplications,
   TooManyPrepTasks,
+  TooManyRounds,
   TooManyTags,
   sameTag,
   type RoundRating,
@@ -69,6 +73,28 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
     const ownedBy = (userId: string, id: string) =>
       and(eq(applications.id, id), eq(applications.userId, userId));
+
+    /**
+     * Fails with `TooManyApplications` if the user has `MAX_APPLICATIONS` already, read through
+     * `reader`. Decisive only inside a transaction holding the user's Applications lock
+     * (`lockApplications`).
+     */
+    const checkRoomForApplication = (reader: Database['Service'] | Transaction, userId: string) =>
+      Effect.gen(function* () {
+        const [existing] = yield* reader
+          .select({ count: count() })
+          .from(applications)
+          .where(eq(applications.userId, userId))
+          .pipe(Effect.orDie);
+
+        if ((existing?.count ?? 0) >= MAX_APPLICATIONS) return yield* new TooManyApplications();
+      });
+
+    /** Takes the user's Applications lock until `tx` ends: creates wait for each other on it. */
+    const lockApplications = (tx: Transaction, userId: string) =>
+      tx
+        .execute(sql`select pg_advisory_xact_lock(hashtext('applications'), hashtext(${userId}))`)
+        .pipe(Effect.orDie);
 
     /**
      * A Skill id a request names: the signed-in user's (archived or not), or `SkillNotFound`.
@@ -213,15 +239,33 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
           const persona = yield* findPersona(payload.personaId);
 
+          // A user has at most `MAX_APPLICATIONS`. Checked first, so one refused freezes nothing
+          // below; a create at once can still pass it, and the check under the lock decides. A
+          // create refused there may have frozen a Version for its send, which stays (one at most,
+          // and it counts toward MAX_VERSIONS), as an update's send can (sending.ts).
+          yield* checkRoomForApplication(db, user.id);
+
           // Its id is chosen here, so it can be sent before it's inserted.
           const id = randomUUID();
           const sent = yield* sendOnCreate(yield* sender, id, payload.status, persona);
 
-          const [row] = yield* db
-            .insert(applications)
-            .values({ ...payload, id, userId: user.id, ...sent })
-            .returning()
-            .pipe(Effect.orDie);
+          // Counted and inserted under the user's lock, so two at once can't both pass the limit.
+          const row = yield* db
+            .transaction((tx) =>
+              Effect.gen(function* () {
+                yield* lockApplications(tx, user.id);
+                yield* checkRoomForApplication(tx, user.id);
+
+                const [inserted] = yield* tx
+                  .insert(applications)
+                  .values({ ...payload, id, userId: user.id, ...sent })
+                  .returning()
+                  .pipe(Effect.orDie);
+
+                return inserted;
+              }),
+            )
+            .pipe(Effect.catchTag('SqlError', Effect.die));
 
           // Stryker disable next-line StringLiteral: an insert with returning always returns its row, so the message is never used
           if (!row) return yield* Effect.die(new Error('insert returned no row'));
@@ -372,8 +416,8 @@ export const ApplicationsLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
 
           // One transaction holding the application's row, so two first Rounds added at once
-          // can't both miss each other, and a Round is never added to an application being
-          // deleted.
+          // can't both miss each other, two at once can't both pass `MAX_ROUNDS`, and a Round is
+          // never added to an application being deleted.
           const row = yield* db
             .transaction((tx) =>
               Effect.gen(function* () {
@@ -381,14 +425,19 @@ export const ApplicationsLive = HttpApiBuilder.group(
                   .select({ id: applications.id, status: applications.status })
                   .from(applications)
                   .where(ownedBy(user.id, params.id))
-                  .for('update');
+                  .for('update')
+                  .pipe(Effect.orDie);
 
                 if (!application) return undefined;
 
                 const earlier = yield* tx
                   .select()
                   .from(rounds)
-                  .where(eq(rounds.applicationId, application.id));
+                  .where(eq(rounds.applicationId, application.id))
+                  .pipe(Effect.orDie);
+
+                // An Application has at most `MAX_ROUNDS` Rounds.
+                if (earlier.length >= MAX_ROUNDS) return yield* new TooManyRounds();
 
                 const [round] = yield* tx
                   .insert(rounds)
@@ -397,15 +446,18 @@ export const ApplicationsLive = HttpApiBuilder.group(
                     interviewType: payload.interviewType,
                     ...scheduleOf(payload),
                   })
-                  .returning();
+                  .returning()
+                  .pipe(Effect.orDie);
 
                 // Stryker disable next-line StringLiteral: an insert with returning always returns its row, so the message is never used
                 if (!round) return yield* Effect.die(new Error('insert returned no row'));
 
-                yield* roundAdded(tx, application, earlier, round, payload.timeZone);
+                yield* roundAdded(tx, application, earlier, round, payload.timeZone).pipe(
+                  Effect.orDie,
+                );
 
                 // Answered as every Round is: a new one has no prep tasks yet.
-                const [answer] = yield* withPrepTasks(tx, [round]);
+                const [answer] = yield* withPrepTasks(tx, [round]).pipe(Effect.orDie);
 
                 // Stryker disable next-line StringLiteral: one Round in is one answer out, so the message is never used
                 if (!answer) return yield* Effect.die(new Error('the round has no answer'));
@@ -413,7 +465,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
                 return answer;
               }),
             )
-            .pipe(Effect.orDie);
+            .pipe(Effect.catchTag('SqlError', Effect.die));
 
           if (!row) return yield* new ApplicationNotFound();
 

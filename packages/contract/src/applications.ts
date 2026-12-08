@@ -14,6 +14,7 @@ import {
   PersonaNotFound,
   PutDocument,
   SkillNotFound,
+  TooManyVersions,
   VersionSummary,
 } from './personas.js';
 import { isFreeOfNul } from './requests.js';
@@ -375,6 +376,9 @@ export const CreateRound = Schema.Struct({
 }).check(isConsistentSchedule);
 
 export type CreateRound = typeof CreateRound.Type;
+
+/** The most Rounds one Application can have. */
+export const MAX_ROUNDS = 50;
 
 /** The most Tags one Round can have. */
 export const MAX_TAGS = 10;
@@ -770,6 +774,25 @@ export class TooManyPrepTasks extends Schema.TaggedError<
   readonly [ErrorReporter.ignore] = true;
 }
 
+/** The most Applications one user can have. Deleting one makes room for another. */
+export const MAX_APPLICATIONS = 1000;
+
+/** The user already has `MAX_APPLICATIONS` Applications, so another can't be created: a 400. */
+export class TooManyApplications extends Schema.TaggedError<
+  TooManyApplications,
+  { readonly brand: unique symbol }
+>()('TooManyApplications', {}, { httpApiStatus: 400 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/** The Application already has `MAX_ROUNDS` Rounds, so another can't be added: a 400. */
+export class TooManyRounds extends Schema.TaggedError<
+  TooManyRounds,
+  { readonly brand: unique symbol }
+>()('TooManyRounds', {}, { httpApiStatus: 400 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
 /** A Round's path: its application's id and its own, both UUIDs; a malformed one is a 400. */
 const RoundParams = { id: ApplicationId, roundId: Schema.String.check(Schema.isUUID()) };
 
@@ -784,20 +807,29 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
       success: Application,
       error: ApplicationNotFound,
     }),
-    // A Persona that isn't the user's is a 404; an archived one can't be picked (409).
+    // A Persona that isn't the user's is a 404; an archived one can't be picked (409). A user with
+    // `MAX_APPLICATIONS` can't create another; a send that would freeze a Version past
+    // `MAX_VERSIONS` creates nothing.
     HttpApiEndpoint.post('create', '/', {
       payload: CreateApplication.check(isFreeOfNul),
       success: Application.pipe(HttpApiSchema.status(201)),
-      error: [PersonaNotFound, PersonaArchived],
+      error: [PersonaNotFound, PersonaArchived, TooManyApplications, TooManyVersions],
     }),
     // A change to rejected fails the latest pending Rounds whose Outcome the user hasn't set. A
     // Persona other than the one it has must be the user's and active; the one it has stays even
-    // if it was archived since. One with Forks keeps its Persona (ApplicationHasForks).
+    // if it was archived since. One with Forks keeps its Persona (ApplicationHasForks). A send that
+    // would freeze a Version past `MAX_VERSIONS` changes nothing (TooManyVersions).
     HttpApiEndpoint.patch('update', '/:id', {
       params: IdParams,
       payload: UpdateApplication.check(isFreeOfNul),
       success: Application,
-      error: [ApplicationNotFound, PersonaNotFound, PersonaArchived, ApplicationHasForks],
+      error: [
+        ApplicationNotFound,
+        PersonaNotFound,
+        PersonaArchived,
+        ApplicationHasForks,
+        TooManyVersions,
+      ],
     }),
     // Deletes the Application, and then its Forks.
     HttpApiEndpoint.delete('delete', '/:id', {
@@ -814,11 +846,18 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     // Forks (GLOSSARY.md, ADR-0092): a saved Application's own copy of its Persona's resume or
     // cover letter. A missing or another user's Application is ApplicationNotFound on each.
     // Tailors one: freezes the Persona's draft as a Version, as sending does, and copies it. One
-    // the Application has already is answered as it is, and nothing is frozen.
+    // the Application has already is answered as it is, and nothing is frozen. One that would
+    // freeze a Version past `MAX_VERSIONS` makes no Fork (TooManyVersions).
     HttpApiEndpoint.post('tailorFork', '/:id/documents/:kind/fork', {
       params: ForkParams,
       success: Fork.pipe(HttpApiSchema.status(201)),
-      error: [ApplicationNotFound, ApplicationSent, ApplicationHasNoPersona, DocumentEmpty],
+      error: [
+        ApplicationNotFound,
+        ApplicationSent,
+        ApplicationHasNoPersona,
+        DocumentEmpty,
+        TooManyVersions,
+      ],
     }),
     HttpApiEndpoint.get('getFork', '/:id/documents/:kind/fork', {
       params: ForkParams,
@@ -847,12 +886,13 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
       error: ApplicationNotFound,
     }),
     // Adding the first Round of an applied application moves it to interviewing, and passes the
-    // pending Rounds before it whose Outcome the user hasn't set.
+    // pending Rounds before it whose Outcome the user hasn't set. An Application with `MAX_ROUNDS`
+    // can't have another (TooManyRounds).
     HttpApiEndpoint.post('createRound', '/:id/rounds', {
       params: IdParams,
       payload: CreateRound.check(isFreeOfNul),
       success: Round.pipe(HttpApiSchema.status(201)),
-      error: ApplicationNotFound,
+      error: [ApplicationNotFound, TooManyRounds],
     }),
     // Sets, changes or clears a Round's schedule, as a whole.
     HttpApiEndpoint.put('scheduleRound', '/:id/rounds/:roundId/schedule', {

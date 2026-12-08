@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import {
   DOCUMENT_KINDS,
@@ -6,7 +6,9 @@ import {
   DraftChanged,
   ForkNotFound,
   ForkSent,
+  MAX_VERSIONS,
   PersonaNotFound,
+  TooManyVersions,
   VersionNotFound,
   type ApplicationDocument,
   type CreateVersion,
@@ -149,19 +151,34 @@ const frozenAs = (reader: Reader, personaId: string, kind: DocumentKind, text: s
     );
 
 /**
- * Freezes the draft of Persona `personaId`'s Document `kind` as a Version (GLOSSARY.md), in `tx`:
- * the Document's latest Version if the draft's text equals it (unchanged, its label too), otherwise
- * a new one, numbered one more than the latest (1 for the first) and labeled `label`. An empty
- * draft, never written or `""`, is `null`, and nothing is created: a caller that freezes several
- * Documents skips it, and the endpoint answers `DocumentEmpty`.
+ * Takes the user's Versions lock, held until `tx` ends: a transaction that may freeze a draft
+ * (`freezeDraft`) takes it as its first statement, before any row lock, so two at once can't both
+ * pass `MAX_VERSIONS`, and every such transaction takes this lock before any row (a Fork's, then a
+ * Document's, for those that lock both), so their locks come in one order and can't deadlock.
+ */
+export const lockVersions = (tx: Transaction, userId: string) =>
+  tx
+    .execute(sql`select pg_advisory_xact_lock(hashtext('versions'), hashtext(${userId}))`)
+    .pipe(Effect.orDie);
+
+/**
+ * Freezes the draft of the user's Persona `personaId`'s Document `kind` as a Version (GLOSSARY.md),
+ * in `tx`: the Document's latest Version if the draft's text equals it (unchanged, its label too),
+ * otherwise a new one, numbered one more than the latest (1 for the first) and labeled `label`. An
+ * empty draft, never written or `""`, is `null`, and nothing is created: a caller that freezes
+ * several Documents skips it, and the endpoint answers `DocumentEmpty`. A new Version when the
+ * user has `MAX_VERSIONS` already, across all their Personas, is `TooManyVersions`, and the caller
+ * lets `tx` roll back; reusing the latest is never refused.
  *
- * It holds the Document's row `for update` until `tx` ends, so a save of the draft or another
- * freeze waits for it: two freezes at once number distinct, consecutive Versions, and the unique
- * index on `(persona_id, kind, number)` refuses anything else. Whose Persona it is is the caller's
- * to check first.
+ * `tx` must hold the user's Versions lock (`lockVersions`), taken first, so the count it checks
+ * stays true until it commits. It holds the Document's row `for update` until `tx` ends, so a save
+ * of the draft or another freeze waits for it: two freezes at once number distinct, consecutive
+ * Versions, and the unique index on `(persona_id, kind, number)` refuses anything else. Whose
+ * Persona it is is the caller's to check first.
  */
 export const freezeDraft = (
   tx: Transaction,
+  userId: string,
   personaId: string,
   kind: DocumentKind,
   label: string | null,
@@ -179,6 +196,15 @@ export const freezeDraft = (
     const frozen = yield* frozenAs(tx, personaId, kind, draft.text);
 
     if (frozen.latest) return frozen.latest;
+
+    const [versions] = yield* tx
+      .select({ count: count() })
+      .from(documentVersions)
+      .innerJoin(personas, eq(personas.id, documentVersions.personaId))
+      .where(eq(personas.userId, userId))
+      .pipe(Effect.orDie);
+
+    if ((versions?.count ?? 0) >= MAX_VERSIONS) return yield* new TooManyVersions();
 
     const [created] = yield* tx
       .insert(documentVersions)
@@ -235,14 +261,14 @@ export class Documents extends Context.Service<
     ) => Effect.Effect<Document, PersonaNotFound | DraftChanged>;
     /**
      * Freezes the draft as a Version (`freezeDraft`); a blank label is none. An empty draft is
-     * `DocumentEmpty`.
+     * `DocumentEmpty`; a new Version past the user's `MAX_VERSIONS` is `TooManyVersions`.
      */
     readonly createVersion: (
       userId: string,
       personaId: string,
       kind: DocumentKind,
       version: CreateVersion,
-    ) => Effect.Effect<Version, PersonaNotFound | DocumentEmpty>;
+    ) => Effect.Effect<Version, PersonaNotFound | DocumentEmpty | TooManyVersions>;
     /** The Document's Versions, newest first, without their text. */
     readonly listVersions: (
       userId: string,
@@ -257,13 +283,14 @@ export class Documents extends Context.Service<
      * if it's marked already), and freezes the draft of each kind without one (`freezeDraft`,
      * unlabeled). Answers each kind's Fork's or Version's id, `null` for an empty draft, which
      * freezes nothing. Strays are neither marked nor answered. A new Application, with no Forks
-     * yet, passes the id it will be created with.
+     * yet, passes the id it will be created with. A new Version past the user's `MAX_VERSIONS` is
+     * `TooManyVersions`, and nothing is marked or frozen.
      */
     readonly freezeForSend: (
       userId: string,
       personaId: string,
       applicationId: string,
-    ) => Effect.Effect<SentVersions, PersonaNotFound>;
+    ) => Effect.Effect<SentVersions, PersonaNotFound | TooManyVersions>;
     /**
      * For an Application moving back to saved: clears `sentAt` on every Fork of the user's filed
      * under `applicationId`, so they can be edited again. Applications clears its record after it
@@ -303,7 +330,8 @@ export class Documents extends Context.Service<
     /**
      * The Application's Fork of `kind`: the one it has, unchanged, or a new one at revision 1,
      * copied from the Persona's draft frozen (`freezeDraft`, unlabeled) in the same transaction,
-     * which replaces a stray of that kind. An empty draft is `DocumentEmpty`, and nothing changes.
+     * which replaces a stray of that kind. An empty draft is `DocumentEmpty`, and a new Version past
+     * the user's `MAX_VERSIONS` is `TooManyVersions`: either way, nothing changes.
      * Two at once create one Fork, and both answer it. One at once of another Persona, before a
      * Persona change, leaves a stray that this one replaces.
      */
@@ -312,7 +340,7 @@ export class Documents extends Context.Service<
       personaId: string,
       applicationId: string,
       kind: DocumentKind,
-    ) => Effect.Effect<Fork, PersonaNotFound | DocumentEmpty>;
+    ) => Effect.Effect<Fork, PersonaNotFound | DocumentEmpty | TooManyVersions>;
     /**
      * Saves the Fork as `revision + 1`, if it's at `revision`; at any other, `DraftChanged` and it's
      * unchanged. Of two saves from the same revision, exactly one succeeds. A Fork marked sent is
@@ -432,7 +460,13 @@ export class Documents extends Context.Service<
           const label = version.label ? version.label : null;
 
           const frozen = yield* db
-            .transaction((tx) => freezeDraft(tx, personaId, kind, label))
+            .transaction((tx) =>
+              Effect.gen(function* () {
+                yield* lockVersions(tx, userId);
+
+                return yield* freezeDraft(tx, userId, personaId, kind, label);
+              }),
+            )
             .pipe(Effect.catchTag('SqlError', Effect.die));
 
           if (!frozen) return yield* new DocumentEmpty();
@@ -478,9 +512,12 @@ export class Documents extends Context.Service<
           return yield* db
             .transaction((tx) =>
               Effect.gen(function* () {
+                yield* lockVersions(tx, userId);
+
                 // The Fork's row is held from here, in the order tailoring takes its locks (the
-                // Fork, then the draft), so an edit or a discard waits for the send and then finds
-                // the Fork marked.
+                // Versions lock, the Fork, then the draft), so an edit or a discard waits for the
+                // send and then finds the Fork marked. A refused freeze (`TooManyVersions`) rolls
+                // back the Forks it marked.
                 const sendKind = (kind: DocumentKind) =>
                   Effect.gen(function* () {
                     const [marked] = yield* tx
@@ -495,7 +532,7 @@ export class Documents extends Context.Service<
 
                     if (marked) return marked.id;
 
-                    const frozen = yield* freezeDraft(tx, personaId, kind, null);
+                    const frozen = yield* freezeDraft(tx, userId, personaId, kind, null);
 
                     return frozen?.id ?? null;
                   });
@@ -605,6 +642,8 @@ export class Documents extends Context.Service<
           const tailored = yield* db
             .transaction((tx) =>
               Effect.gen(function* () {
+                yield* lockVersions(tx, userId);
+
                 const lockFork = tx
                   .select({ personaId: documentForks.personaId, fork: forkColumns })
                   .from(documentForks)
@@ -616,7 +655,7 @@ export class Documents extends Context.Service<
 
                 if (existing?.personaId === personaId) return existing.fork;
 
-                const version = yield* freezeDraft(tx, personaId, kind, null);
+                const version = yield* freezeDraft(tx, userId, personaId, kind, null);
 
                 // Nothing was written: a stray stays until a tailoring replaces it.
                 if (!version) return undefined;

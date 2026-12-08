@@ -825,11 +825,14 @@ describe('expected errors stay out of Sentry', () => {
       'SkillArchived',
       'SkillNameTaken',
       'SkillNotFound',
+      'TooManyApplications',
       'TooManyPersonaSkills',
       'TooManyPersonas',
       'TooManyPrepTasks',
+      'TooManyRounds',
       'TooManySkills',
       'TooManyTags',
+      'TooManyVersions',
       'Unauthorized',
       'VersionNotFound',
     ]);
@@ -841,6 +844,12 @@ describe('expected errors stay out of Sentry', () => {
     expect(new contract.ApplicationSent()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.ApplicationHasNoPersona()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.ApplicationHasForks()[ErrorReporter.ignore]).toBe(true);
+  });
+
+  it('TooManyVersions, TooManyApplications and TooManyRounds (400) set ErrorReporter.ignore', () => {
+    expect(new contract.TooManyVersions()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.TooManyApplications()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.TooManyRounds()[ErrorReporter.ignore]).toBe(true);
   });
 
   it('DocumentEmpty (409) and VersionNotFound (404) set ErrorReporter.ignore', () => {

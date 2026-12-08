@@ -8,11 +8,15 @@ import {
   ApplicationHasNoPersona,
   ApplicationNotFound,
   ApplicationSent,
+  MAX_APPLICATIONS,
   MAX_PREP_TASKS,
+  MAX_ROUNDS,
   MAX_TAGS,
   PrepTaskNotFound,
   RoundNotFound,
+  TooManyApplications,
   TooManyPrepTasks,
+  TooManyRounds,
   TooManyTags,
 } from '../applications.js';
 import {
@@ -23,6 +27,7 @@ import {
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
   MAX_SKILLS,
+  MAX_VERSIONS,
   PersonaArchived,
   PersonaNameTaken,
   PersonaNotFound,
@@ -32,6 +37,7 @@ import {
   TooManyPersonaSkills,
   TooManyPersonas,
   TooManySkills,
+  TooManyVersions,
   VersionNotFound,
 } from '../personas.js';
 import { ReportNotFound, ReportRateLimited } from '../support.js';
@@ -89,7 +95,19 @@ const errors = {
     'applicationNotFound',
     'That application no longer exists.',
   ),
+  TooManyApplications: single(
+    Schema.is(TooManyApplications),
+    'tooManyApplications',
+    `You can have at most ${MAX_APPLICATIONS} applications. Delete one to add another.`,
+    { max: MAX_APPLICATIONS },
+  ),
   RoundNotFound: single(Schema.is(RoundNotFound), 'roundNotFound', 'That round no longer exists.'),
+  TooManyRounds: single(
+    Schema.is(TooManyRounds),
+    'tooManyRounds',
+    `An application can have at most ${MAX_ROUNDS} rounds.`,
+    { max: MAX_ROUNDS },
+  ),
   TooManyTags: single(
     Schema.is(TooManyTags),
     'tooManyTags',
@@ -195,6 +213,12 @@ const errors = {
     "There's nothing to save yet: this document is empty.",
   ),
   VersionNotFound: single(Schema.is(VersionNotFound), 'versionNotFound', 'Version not found.'),
+  TooManyVersions: single(
+    Schema.is(TooManyVersions),
+    'tooManyVersions',
+    `You can have at most ${MAX_VERSIONS} versions across all your documents.`,
+    { max: MAX_VERSIONS },
+  ),
   ForkNotFound: single(
     Schema.is(ForkNotFound),
     'forkNotFound',

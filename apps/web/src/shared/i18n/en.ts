@@ -5,7 +5,9 @@
 export const en = {
   // Applications
   applicationNotFound: 'That application no longer exists.',
+  tooManyApplications: 'You can have at most {{max}} applications. Delete one to add another.',
   roundNotFound: 'That round no longer exists.',
+  tooManyRounds: 'An application can have at most {{max}} rounds.',
   tooManyTags: 'A round can have at most {{max}} tags.',
   prepTaskNotFound: 'That prep task no longer exists.',
   tooManyPrepTasks: 'A round can have at most {{max}} prep tasks.',
@@ -33,6 +35,8 @@ export const en = {
   draftChanged: 'This document changed in another tab or device. Reload to see the latest.',
   documentEmpty: "There's nothing to save yet: this document is empty.",
   versionNotFound: 'Version not found.',
+  tooManyVersions:
+    'You can have at most {{max}} versions across all your documents. Undo the changes since the latest version to save or send it.',
   forkNotFound: 'That tailored document no longer exists.',
   forkSent: 'This tailored document was sent with the application, so it can no longer change.',
 
