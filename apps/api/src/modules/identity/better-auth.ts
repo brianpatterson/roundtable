@@ -2,8 +2,8 @@ import { Cause, Context, Effect, ErrorReporter, Layer, Option, Redacted, Schema 
 import { PASSWORD_MIN_LENGTH, nulPath, type AuthProvider } from '@roundtable/contract';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware } from 'better-auth/api';
-import { and, eq, ne, notExists } from 'drizzle-orm';
+import { createAuthMiddleware, sendVerificationEmailFn } from 'better-auth/api';
+import { and, eq } from 'drizzle-orm';
 import { PromiseDatabase, type Db } from '../../platform/database/promise.js';
 import { accounts, sessions, users, verifications } from './schema.js';
 import { Mailer, type Email, type SendEmail } from '../email/index.js';
@@ -61,28 +61,48 @@ export class BetterAuthFailed extends Schema.TaggedError<
 
 const readSignUpEmail = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.String }));
 
+/** The user a sign-up answered with; an error answer (a refused sign-up) has none. */
+const readSignedUpUser = Schema.decodeUnknownOption(
+  Schema.Struct({ user: Schema.Struct({ id: Schema.String }) }),
+);
+
 /**
- * Deletes the account a sign-up with `email` would collide with, if no one has confirmed that
- * email yet and it has only a password (a GitHub or Google account that hasn't confirmed its
- * email is in use: it has a session and data, so it stays). Such an account never had a session,
- * so it holds nothing. Better Auth would otherwise answer the new sign-up without changing
- * anything, keeping the first password; with it gone, the new sign-up creates the account, its
- * password is the only one, and the first sign-up's links (bound to the deleted user's id)
- * confirm nothing. Sessions and accounts go with the user (on delete cascade).
+ * The error Better Auth answers when its insert of the new user fails: after all its checks, so
+ * the sign-up was accepted, and another sign-up for the same email created the user first.
  */
-export async function replaceUnconfirmedAccount(db: Db, email: string): Promise<void> {
-  await db.delete(users).where(
-    and(
-      eq(users.email, email.toLowerCase()),
-      eq(users.emailVerified, false),
-      notExists(
-        db
-          .select()
-          .from(accounts)
-          .where(and(eq(accounts.userId, users.id), ne(accounts.providerId, 'credential'))),
-      ),
-    ),
-  );
+const readLostRace = Schema.decodeUnknownOption(
+  Schema.Struct({ body: Schema.Struct({ code: Schema.Literal('FAILED_TO_CREATE_USER') }) }),
+);
+
+/**
+ * Whether a sign-up Better Auth accepted leaves the email to an account someone else made, which
+ * no one has confirmed and which opens only with its password: Better Auth answered with another
+ * user (`answeredId`: its answer to a duplicate) or lost the race to create it. An account that
+ * also opens another way (GitHub, Google) isn't the sign-up's to settle: its other sign-in would
+ * keep it open after the owner confirmed.
+ */
+export function isContested(
+  existing: { readonly id: string; readonly emailVerified: boolean },
+  signIns: ReadonlyArray<string>,
+  answeredId: Option.Option<string>,
+  lostRace: boolean,
+): boolean {
+  if (existing.emailVerified || signIns.some((provider) => provider !== 'credential')) return false;
+
+  return lostRace || Option.exists(answeredId, (id) => id !== existing.id);
+}
+
+/**
+ * Removes the password of the account with id `userId` and signs out its sessions, so it opens
+ * only through its emailed links (and a reset, which sets a new password). Its data stays.
+ */
+export async function dropPassword(db: Db, userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(accounts)
+      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, 'credential')));
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+  });
 }
 
 export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
@@ -92,6 +112,9 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
     database: drizzleAdapter(db, {
       // Stryker disable next-line StringLiteral: another provider only changes ILIKE to LOWER() LIKE (same matches), JSON, array and UUID-id handling, and dates in text columns, none of which our tables have
       provider: 'pg',
+      // A sign-up's user and its password are written together, so a sign-up that loses the race
+      // to create the same user sees both once it fails (the `after` hook relies on it).
+      transaction: true,
       schema: { user: users, session: sessions, account: accounts, verification: verifications },
     }),
     // The Theme column (ADR-0103) comes back with the session's user (null until set). `input:
@@ -101,9 +124,8 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
       // No session until the user clicks the emailed link: proves they own the address, which
-      // account linking (below) relies on, and stops sign-ups with someone else's email. A later
-      // sign-up with the same email replaces an unconfirmed one (the `before` hook below), so
-      // the link the owner clicks confirms the account whose password they chose.
+      // account linking (below) relies on, and stops sign-ups with someone else's email. A second
+      // sign-up for an unconfirmed email removes its password (the `after` hook below).
       requireEmailVerification: true,
       // A reset means the password may have leaked: sign out every other device.
       revokeSessionsOnPasswordReset: true,
@@ -133,13 +155,35 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
     },
     socialProviders: socialProviders(env),
     hooks: {
-      // Before Better Auth looks the email up, so it finds no account and creates a new one.
-      before: createAuthMiddleware(async (ctx) => {
+      // A sign-up Better Auth accepted, for an email whose account no one has confirmed: it
+      // answered as for a new one and changed nothing, so the account would keep the first
+      // sign-up's password, whoever chose it, and the owner's click on the link would hand it to
+      // them. Two people have claimed the email and only its owner can click the link, so the
+      // password goes, with its sessions: the link signs the owner in, and a reset gives them a
+      // password of their own. It runs after Better Auth's checks, so a refused sign-up changes
+      // nothing; nothing is deleted, so an account with data keeps it. (isContested says which.)
+      after: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== '/sign-up/email') return;
 
         const body = readSignUpEmail(ctx.body);
+        const answeredId = Option.map(readSignedUpUser(ctx.context.returned), (r) => r.user.id);
+        const lostRace = Option.isSome(readLostRace(ctx.context.returned));
 
-        if (Option.isSome(body)) await replaceUnconfirmedAccount(db, body.value.email);
+        // Refused (an error other than a lost race): nothing changed, and nothing will.
+        if (Option.isNone(body) || (Option.isNone(answeredId) && !lostRace)) return;
+
+        const found = await ctx.context.internalAdapter.findUserByEmail(
+          body.value.email.toLowerCase(),
+          { includeAccounts: true },
+        );
+
+        const signIns = found?.accounts.map((account) => account.providerId) ?? [];
+
+        if (!found || !isContested(found.user, signIns, answeredId, lostRace)) return;
+
+        await dropPassword(db, found.user.id);
+        // The owner may be the one who just signed up, waiting for a link.
+        await sendVerificationEmailFn(ctx, found.user);
       }),
     },
     // Let a user who signed up with email later sign in with GitHub/Google using the same email,
@@ -208,17 +252,44 @@ export function reportingFailures(
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
 
+const NUL = '\u0000';
+
 /**
- * Better Auth's handler, answering a JSON body with a NUL character in its text with a 400 instead
- * of calling it. Its routes don't go through the contract (which refuses one in every other
- * body), and Postgres can't store one: a name with it would be a 500 and a Sentry event. Needs a
- * body read into memory first (limitingBodySize), as it reads it before Better Auth does.
+ * Whether a request to Better Auth carries a NUL character: in its path (`%00`), its query, or
+ * its body, as JSON or as a form. Better Auth reads all of them, and from the query and form too
+ * (a reset token, a sign-up's fields).
+ */
+async function carriesNul(request: Request): Promise<boolean> {
+  const url = new URL(request.url);
+  const text = await request.clone().text();
+
+  // Read the body the way Better Auth's HTTP layer (better-call) does: as JSON for a JSON content
+  // type, whatever the body looks like, and as a form for anything else it accepts.
+  const asJson = /^application\/([a-z0-9.+-]*\+)?json/i.test(
+    request.headers.get('content-type') ?? '',
+  );
+
+  const json = asJson ? readJson(text) : Option.none();
+  const form = asJson ? [] : [...new URLSearchParams(text)].flat();
+
+  return (
+    /%00/i.test(url.pathname) ||
+    [...url.searchParams].flat().some((part) => part.includes(NUL)) ||
+    text.includes(NUL) ||
+    form.some((part) => part.includes(NUL)) ||
+    (Option.isSome(json) && nulPath(json.value) !== undefined)
+  );
+}
+
+/**
+ * Better Auth's handler, answering a request with a NUL character with a 400 instead of calling
+ * it. Its routes don't go through the contract (which refuses one in every other body), and
+ * Postgres can't store or look one up: a name or token with it would be a 500 and a Sentry event.
+ * Needs a body read into memory first (limitingBodySize), as it reads it before Better Auth does.
  */
 export function refusingNul(handler: WebHandler): WebHandler {
   return async (request) => {
-    const body = readJson(await request.clone().text());
-
-    if (Option.isSome(body) && nulPath(body.value)) {
+    if (await carriesNul(request)) {
       return Response.json(
         { code: 'INVALID_TEXT', message: 'Text must not contain NUL characters' },
         { status: 400 },

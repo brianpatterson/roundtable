@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Application } from '@roundtable/contract';
+import { eq } from 'drizzle-orm';
+import { Option } from 'effect';
 import { env, linkPath, setupTestApp, signUp, signUpUnverified, takeEmail } from '#test/helpers';
+import { isContested } from './better-auth.js';
+import { users } from './schema.js';
 
 /** As it arrives on the wire (dates as strings). */
 type ApplicationJson = typeof Application.Encoded;
@@ -190,7 +194,7 @@ describe('email verification', () => {
 
         return email;
       },
-      // The sign-up replaces the unconfirmed one, so the address gets its link, as for a new one.
+      // The sign-up removes the unconfirmed one's password and sends the address a fresh link.
       emails: ['Confirm your email for Roundtable'],
     },
   ])(
@@ -237,6 +241,30 @@ describe('email verification', () => {
         payload: { email, password },
       });
 
+    const click = (link: string) => t.inject({ method: 'GET', url: link });
+
+    const resetPassword = async (email: string, newPassword: string) => {
+      await t.inject({
+        method: 'POST',
+        url: '/api/auth/request-password-reset',
+        headers: { origin: env.BETTER_AUTH_URL },
+        payload: { email, redirectTo: '/reset-password' },
+      });
+
+      const token = new URL(
+        (await takeEmail(t, email, 'Reset your')).text.match(/https?:\/\/\S+/)![0],
+      ).pathname
+        .split('/')
+        .pop();
+
+      return t.inject({
+        method: 'POST',
+        url: '/api/auth/reset-password',
+        headers: { origin: env.BETTER_AUTH_URL },
+        payload: { token, newPassword },
+      });
+    };
+
     const signUpTwice = async () => {
       const first = await signUpUnverified(t, undefined, 'first horse battery');
       const firstLink = linkPath(await takeEmail(t, first.email, 'Confirm your email'));
@@ -246,44 +274,71 @@ describe('email verification', () => {
       return { email: first.email, firstLink, secondLink };
     };
 
-    it('replaces the first: only its own password signs in once confirmed', async () => {
+    it('leaves the account with neither password, before and after it is confirmed', async () => {
       const { email, secondLink } = await signUpTwice();
 
       expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
-      expect((await t.inject({ method: 'GET', url: secondLink })).statusCode).toBe(302);
+      expect((await signIn(email, 'second horse battery')).statusCode).toBe(401);
+      expect((await click(secondLink)).statusCode).toBe(302);
       expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
-      expect((await signIn(email, 'second horse battery')).statusCode).toBe(200);
+      expect((await signIn(email, 'second horse battery')).statusCode).toBe(401);
     });
 
-    it("makes the first sign-up's link confirm nothing", async () => {
-      const { email, firstLink } = await signUpTwice();
+    it.each(['firstLink', 'secondLink'] as const)(
+      'signs in whoever clicks the %s, the address’s owner',
+      async (which) => {
+        const links = await signUpTwice();
 
-      const res = await t.inject({ method: 'GET', url: firstLink });
+        const res = await click(links[which]);
 
-      expect(res.headers.location).toMatch(/^\/\?error=/);
-      expect(res.cookies.some((c) => c.name.endsWith('session_token'))).toBe(false);
-      expect((await signIn(email, 'second horse battery')).statusCode).toBe(403);
+        expect(res.statusCode).toBe(302);
+        expect(res.cookies.some((c) => c.name.endsWith('session_token') && c.value)).toBe(true);
+      },
+    );
+
+    it('lets the owner set a password of their own with a reset', async () => {
+      const { email, secondLink } = await signUpTwice();
+      await click(secondLink);
+
+      expect((await resetPassword(email, 'owner horse battery')).statusCode).toBe(200);
+      expect((await signIn(email, 'owner horse battery')).statusCode).toBe(200);
+      expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
     });
 
-    it('sends no link when the first password is tried afterwards', async () => {
+    it('sends no link when either password is tried afterwards', async () => {
       const { email } = await signUpTwice();
 
-      expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
+      await signIn(email, 'first horse battery');
+      await signIn(email, 'second horse battery');
       await t.settled();
+
       expect(t.sentEmails.filter((e) => e.to === email)).toEqual([]);
     });
 
-    it('replaces the first when the second spells the email in capitals', async () => {
+    it('works the same when the second spells the email in capitals', async () => {
       const { email } = await signUpUnverified(t, undefined, 'first horse battery');
       await takeEmail(t, email, 'Confirm your email');
 
       await signUpUnverified(t, email.toUpperCase(), 'second horse battery');
-      await t.inject({
-        method: 'GET',
-        url: linkPath(await takeEmail(t, email, 'Confirm your email')),
+
+      expect(await takeEmail(t, email, 'Confirm your email')).toBeDefined();
+      expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
+    });
+
+    it('changes nothing when Better Auth refuses the second sign-up', async () => {
+      const { email } = await signUpUnverified(t, undefined, 'first horse battery');
+      const link = linkPath(await takeEmail(t, email, 'Confirm your email'));
+
+      const refused = await t.inject({
+        method: 'POST',
+        url: '/api/auth/sign-up/email',
+        headers: { origin: env.BETTER_AUTH_URL },
+        payload: { email, password: 'short', name: 'Someone' },
       });
 
-      expect((await signIn(email, 'second horse battery')).statusCode).toBe(200);
+      expect(refused.statusCode).toBe(400);
+      await click(link);
+      expect((await signIn(email, 'first horse battery')).statusCode).toBe(200);
     });
 
     it('leaves a confirmed account as it is', async () => {
@@ -292,6 +347,63 @@ describe('email verification', () => {
       await signUpUnverified(t, email, 'second horse battery');
 
       expect((await signIn(email, password)).statusCode).toBe(200);
+      expect((await signIn(email, 'second horse battery')).statusCode).toBe(401);
+    });
+
+    it('keeps the data of an unconfirmed account that has some, and signs out its sessions', async () => {
+      const { email, cookie } = await signUp(t);
+      await t.inject({
+        method: 'POST',
+        url: '/api/applications',
+        headers: { cookie },
+        payload: { company: 'Kept Co', jobTitle: 'Engineer' },
+      });
+      // An account from before confirmation was required: it has data and no confirmed email.
+      await t.db.update(users).set({ emailVerified: false }).where(eq(users.email, email));
+
+      await signUpUnverified(t, email, 'second horse battery');
+
+      const before = await t.inject({
+        method: 'GET',
+        url: '/api/applications',
+        headers: { cookie },
+      });
+
+      expect(before.statusCode).toBe(401);
+
+      const owner = await click(linkPath(await takeEmail(t, email, 'Confirm your email')));
+      const ownerCookie = owner.cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+
+      const list = await t.inject({
+        method: 'GET',
+        url: '/api/applications',
+        headers: { cookie: ownerCookie },
+      });
+
+      expect(list.json<Application[]>().map((a) => a.company)).toEqual(['Kept Co']);
+    });
+
+    it('leaves neither password when the two sign-ups arrive at once', async () => {
+      const email = `user-${crypto.randomUUID()}@example.com`;
+
+      const signUpWith = (password: string) =>
+        t.inject({
+          method: 'POST',
+          url: '/api/auth/sign-up/email',
+          headers: { origin: env.BETTER_AUTH_URL },
+          payload: { email, password, name: 'Someone' },
+        });
+
+      const answers = await Promise.all([
+        signUpWith('first horse battery'),
+        signUpWith('second horse battery'),
+      ]);
+
+      // Both looked the email up before either created it: one insert lost.
+      expect(answers.map((a) => a.statusCode).sort()).toEqual([200, 422]);
+      await click(linkPath(await takeEmail(t, email, 'Confirm your email')));
+
+      expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
       expect((await signIn(email, 'second horse battery')).statusCode).toBe(401);
     });
   });
@@ -348,5 +460,43 @@ describe('per-user data', () => {
     });
 
     expect(aliceView.json<ApplicationJson>().status).toBe('applied');
+  });
+});
+
+describe('isContested', () => {
+  const pending = { id: 'a', emailVerified: false };
+  const answered = (id: string) => Option.some(id);
+
+  it.each([
+    [
+      'a duplicate of a pending password account',
+      pending,
+      ['credential'],
+      answered('b'),
+      false,
+      true,
+    ],
+    ['a lost race for one', pending, ['credential'], Option.none(), true, true],
+    ['the account it just created', pending, ['credential'], answered('a'), false, false],
+    ['a refused sign-up', pending, ['credential'], Option.none(), false, false],
+    [
+      'a confirmed account',
+      { id: 'a', emailVerified: true },
+      ['credential'],
+      answered('b'),
+      false,
+      false,
+    ],
+    [
+      'one that also opens with GitHub',
+      pending,
+      ['credential', 'github'],
+      answered('b'),
+      false,
+      false,
+    ],
+    ['one that opens only with GitHub', pending, ['github'], answered('b'), true, false],
+  ])('%s', (_case, existing, signIns, answeredId, lostRace, expected) => {
+    expect(isContested(existing, signIns, answeredId, lostRace)).toBe(expected);
   });
 });

@@ -1,10 +1,10 @@
-// Text Postgres can't store, sent to Better Auth's routes, which the contract doesn't decode: a 400
+// Text Postgres can't store or look up, sent to Better Auth's routes, which the contract doesn't decode: a 400
 // from refusingNul, not a 500 and a Sentry event.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/node';
 import { env, setupTestApp, signUp } from '#test/helpers';
 
-describe('a NUL character in a name sent to Better Auth', () => {
+describe('a NUL character sent to Better Auth', () => {
   const events: ErrorEvent[] = [];
   const t = setupTestApp({ errorEvents: events });
 
@@ -33,6 +33,18 @@ describe('a NUL character in a name sent to Better Auth', () => {
     });
 
     expect([signUpRes.statusCode, update.statusCode]).toEqual([400, 400]);
+    expect(events).toEqual([]);
+  });
+
+  it('is a 400 in a reset token sent in the query, and reports nothing', async () => {
+    const res = await t.inject({
+      method: 'POST',
+      url: '/api/auth/reset-password?token=%00',
+      headers: { origin: env.BETTER_AUTH_URL },
+      payload: { newPassword: 'a brand new password' },
+    });
+
+    expect(res.statusCode).toBe(400);
     expect(events).toEqual([]);
   });
 });

@@ -151,6 +151,8 @@ describe('GitHub sign-in', () => {
       .where(eq(users.email, 'unconfirmed@example.com'));
 
     expect(before?.emailVerified).toBe(false);
+    await t.settled();
+    const sentBefore = t.sentEmails.length;
 
     await signUpUnverified(t, 'unconfirmed@example.com');
 
@@ -158,6 +160,9 @@ describe('GitHub sign-in', () => {
     expect(after.map((u) => u.id)).toEqual([before?.id]);
     const linked = await t.db.select().from(accounts).where(eq(accounts.userId, before!.id));
     expect(linked.map((a) => a.providerId)).toEqual(['github']);
+    // No link either: clicking one would confirm the GitHub account's email for its holder.
+    await t.settled();
+    expect(t.sentEmails.slice(sentBefore)).toEqual([]);
   });
 
   it("refuses to link when GitHub hasn't verified the email", async () => {

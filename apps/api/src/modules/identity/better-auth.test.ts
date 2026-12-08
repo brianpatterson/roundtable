@@ -187,31 +187,71 @@ describe("Better Auth's handler, refusing NUL characters", () => {
     return new Response(null, { status: 200 });
   };
 
-  const post = (body: string) =>
-    refusingNul(ok)(new Request(`${env.BETTER_AUTH_URL}/api/auth/x`, { method: 'POST', body }));
+  const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
+
+  interface Sent {
+    readonly path?: string;
+    readonly headers?: Readonly<Record<string, string>>;
+  }
+
+  const JSON_TYPE = { 'content-type': 'application/json' };
+
+  const post = (body: string, { path = '/api/auth/x', headers = JSON_TYPE }: Sent = {}) =>
+    refusingNul(ok)(
+      new Request(`${env.BETTER_AUTH_URL}${path}`, { method: 'POST', body, headers }),
+    );
 
   beforeEach(() => {
     called = 0;
   });
 
-  it.each([
+  it.each<[string, string, Sent?]>([
     ['a value', '{"name":"a\\u0000b"}'],
     ['a nested value', '{"a":[{"b":"\\u0000"}]}'],
     ['a key', '{"a\\u0000":1}'],
-  ])('answers a 400 for one in %s, without calling Better Auth', async (_where, body) => {
-    const res = await post(body);
+    ['a form field', 'name=a%00b', { headers: FORM }],
+    ['a form key', 'a%00=b', { headers: FORM }],
+    [
+      'a form in capitals',
+      'name=a%00b',
+      { headers: { 'content-type': 'Application/X-WWW-Form-Urlencoded' } },
+    ],
+    ['a form without a content type', 'name=a%00b', { headers: {} }],
+    ['a form that also parses as JSON', '"&name=a%00b&x"', { headers: FORM }],
+    [
+      'JSON with a JSON suffix type',
+      '{"a":"\\u0000"}',
+      { headers: { 'content-type': 'application/merge-patch+json' } },
+    ],
+    ['the raw body', 'a\u0000b'],
+    ['the query', '{}', { path: '/api/auth/reset-password?token=%00' }],
+    ['a query key', '{}', { path: '/api/auth/x?a%00=b' }],
+    ['the path', '{}', { path: '/api/auth/reset-password/%00' }],
+  ])(
+    'answers a 400 for one in %s, without calling Better Auth',
+    async (_where, body, options = {}) => {
+      const res = await post(body, options);
 
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ code: 'INVALID_TEXT', message: expect.any(String) });
-    expect(called).toBe(0);
-  });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ code: 'INVALID_TEXT', message: expect.any(String) });
+      expect(called).toBe(0);
+    },
+  );
 
-  it.each([
+  it.each<[string, string, Sent?]>([
     ['JSON without one', '{"name":"a\\\\u0000b"}'],
     ['a body that is not JSON', 'a=b'],
     ['an empty body', ''],
-  ])('passes %s through', async (_what, body) => {
-    expect((await post(body)).status).toBe(200);
+    ['a form with an escaped percent sign', 'name=100%2500', { headers: FORM }],
+    ['JSON that spells %00 as text', '{"name":"100%00"}'],
+    [
+      'JSON in a capitalized type, spelling %00',
+      '{"name":"100%00"}',
+      { headers: { 'content-type': 'Application/JSON; charset=utf-8' } },
+    ],
+    ['a query without one', '{}', { path: '/api/auth/verify-email?token=abc&callbackURL=%2F' }],
+  ])('passes %s through', async (_what, body, options = {}) => {
+    expect((await post(body, options)).status).toBe(200);
     expect(called).toBe(1);
   });
 
