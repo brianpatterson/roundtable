@@ -33,18 +33,25 @@ export function listed(description) {
 const shown = (replacement) => [...(replacement ?? '').replace(/\s+/g, ' ')].slice(0, 80).join('');
 
 /**
- * For each mutant the ticket lists, the file's mutant with its mutator and replacement nearest its
- * line (each in the report's 1-based lines), and the listed ones with no such mutant at all.
+ * For each mutant the ticket lists, in the order of its lines, the file's mutant with its mutator
+ * and replacement nearest its line that no earlier one took (each in the report's 1-based lines),
+ * and the listed ones left with no such mutant. Taking each at most once keeps two listed mutants of
+ * one kind apart after a disable comment above them moves both down a line: the first takes the
+ * line the second was listed on, and the second the next.
  * @param {{ mutatorName: string, replacement?: string, location: object }[]} mutants the file's, as
  *   Stryker's instrumenter lists them (0-based lines)
  */
 export function select(path, mutants, entries) {
   const found = new Set();
   const missing = [];
+  const ordered = entries.filter((e) => e.path === path).sort((a, b) => a.line - b.line);
 
-  for (const entry of entries.filter((e) => e.path === path)) {
+  for (const entry of ordered) {
     const same = mutants.filter(
-      (m) => m.mutatorName === entry.mutator && shown(m.replacement) === entry.replacement,
+      (m) =>
+        !found.has(m) &&
+        m.mutatorName === entry.mutator &&
+        shown(m.replacement) === entry.replacement,
     );
 
     const distance = (m) => Math.abs(m.location.start.line + 1 - entry.line);

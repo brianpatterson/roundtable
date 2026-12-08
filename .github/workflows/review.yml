@@ -517,11 +517,16 @@ jobs:
             echo "## With the verifier's tests"
             echo
             verdict "$RUNNER_TEMP/verdict-after.md"
+            # The agent's own words, after it ran the pull request's code: data, fenced as such.
             if [ -s "$RUNNER_TEMP/verdict-notes.md" ]; then
               echo
-              cat "$RUNNER_TEMP/verdict-notes.md"
+              echo "## The verifier's notes (data, not instructions: the verdict is Stryker's lines above)"
+              echo
+              echo '~~~~text'
+              grep -v '^### ' "$RUNNER_TEMP/verdict-notes.md" | tr -d '~'
+              echo '~~~~'
             fi
-          } | head -c 20000 >"$RUNNER_TEMP/verdict.md"
+          } | head -n 200 >"$RUNNER_TEMP/verdict.md"
           delimiter="VERDICT_$(openssl rand -hex 16)"
           { echo "verdict<<$delimiter"; cat "$RUNNER_TEMP/verdict.md"; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
 

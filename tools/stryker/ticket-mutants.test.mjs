@@ -57,6 +57,37 @@ test('select: the mutant with the same mutator and replacement nearest the liste
   assert.deepEqual(missing, []);
 });
 
+test('select: two listed mutants of one kind, both moved down a line, stay two', () => {
+  const mutants = [at(41, 'StringLiteral', '""'), at(42, 'StringLiteral', '""')];
+
+  // Listed on 40 and 41, out of order; a disable comment above has moved them to 41 and 42. The
+  // one listed on 41 is nearest 41 too, but the one listed on 40 has taken it.
+  const entries = [
+    { path: 'p', line: 41, mutator: 'StringLiteral', replacement: '""' },
+    { path: 'p', line: 40, mutator: 'StringLiteral', replacement: '""' },
+  ];
+
+  const { matched, missing } = select('p', mutants, entries);
+
+  assert.deepEqual(
+    matched.map((m) => m.location.start.line),
+    [41, 42],
+  );
+  assert.deepEqual(missing, []);
+});
+
+test('select: a listed mutant with every one of its kind taken is missing', () => {
+  const entries = [
+    { path: 'p', line: 5, mutator: 'StringLiteral', replacement: '""' },
+    { path: 'p', line: 6, mutator: 'StringLiteral', replacement: '""' },
+  ];
+
+  const { matched, missing } = select('p', [at(5, 'StringLiteral', '""')], entries);
+
+  assert.equal(matched.length, 1);
+  assert.deepEqual(missing, [entries[1]]);
+});
+
 test('select: a replacement compared as the ticket shows it, whitespace collapsed and cut to 80', () => {
   const long = `{\n  ${'a'.repeat(100)}\n}`;
   const shown = `{ ${'a'.repeat(78)}`;
