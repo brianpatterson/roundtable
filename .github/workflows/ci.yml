@@ -253,7 +253,8 @@ jobs:
         run: |
           gh issue view "$TICKET" -R "$GITHUB_REPOSITORY" --json body --jq .body >"$RUNNER_TEMP/ticket.md" ||
             : >"$RUNNER_TEMP/ticket.md"
-          mutate=$(node tools/stryker/ticket-mutants.mjs ranges "apps/$APP" "$FILE" "$RUNNER_TEMP/ticket.md") ||
+          echo '[]' >"$RUNNER_TEMP/ticket-missing.json"
+          mutate=$(node tools/stryker/ticket-mutants.mjs ranges "apps/$APP" "$FILE" "$RUNNER_TEMP/ticket.md" "$RUNNER_TEMP/ticket-missing.json") ||
             mutate=$FILE
           echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
       # `--force`: a fresh checkout has no incremental results, but nothing here should reuse them.
@@ -266,11 +267,19 @@ jobs:
         run: |
           timeout --kill-after=30s 23m pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force ||
             { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 23 minutes: no report."; exit "$s"; }
+      # Beside the report, and only with one (mutation-merge.sh reads the artifact as the report): the
+      # listed mutants not found again, which the review lists as not checked (ADR-0120).
+      - if: ${{ !cancelled() && env.FILE != '' }}
+        run: |
+          [ ! -f "apps/$APP/reports/mutation/mutation.json" ] ||
+            cp "$RUNNER_TEMP/ticket-missing.json" "apps/$APP/reports/mutation/ticket-missing.json" || true
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && env.FILE != '' }}
         with:
           name: mutation-check
-          path: apps/${{ env.APP }}/reports/mutation/mutation.json
+          path: |
+            apps/${{ env.APP }}/reports/mutation/mutation.json
+            apps/${{ env.APP }}/reports/mutation/ticket-missing.json
           if-no-files-found: ignore
           retention-days: 14
 

@@ -45,5 +45,7 @@ same ranges for its own check.
 - The review's report counts only the ticket's lines. A mutant elsewhere in the file that a new
   disable comment hides isn't in it. The disable check still finds those with the instrumenter
   (ADR-0084).
-- A listed mutant whose code the pull request changed can't be found, and goes unchecked. The
-  job warns about it, and any source change other than a disable comment is already the Owner's.
+- A listed mutant that can't be found again (main or the pull request changed its code) isn't
+  mutated, so the report has no line for it, just as for a killed one. The job annotates it as a
+  warning and uploads the list beside the report, and the review's report lists it as not
+  checked, which the reviewer treats as not verified.

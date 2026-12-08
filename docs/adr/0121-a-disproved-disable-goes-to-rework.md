@@ -25,15 +25,22 @@ fix (remove the comment, add the verifier's test) is the kind of change Rework m
 ## Decision
 
 Review's `verify` job sums up its two Stryker verdicts and the verifier's notes. The review reads
-that summary as `./mutation/disables.md`. In `reviewer.md`, a disabled mutant the summary shows
-`Killed` is a **blocking** finding: remove the comment and add a test for the behavior the note
-names. `mutation-merge.sh` now hands a pull request with a failed check to the Owner only when its
-review passed anyway. That happens when Stryker didn't finish, leaving no verdict. Otherwise it
-waits for Rework.
+that summary as `./mutation/disables.md`. In `reviewer.md`, a comment the check disproves is a
+**blocking** finding, with the fix its line calls for:
+
+- a hidden mutant `Killed` or `Timeout`: remove the comment and add a test for the behavior the
+  verifier's note names;
+- a comment that hides nothing: remove it;
+- a mutant hidden outside every comment's lines: move the `restore`.
+
+A mutant `RuntimeError`, `CompileError` or missing from the report, or a run with no verdict, is no
+evidence either way, and raises nothing. `mutation-merge.sh` now hands a pull request with a failed
+check to the Owner only when its review passed anyway, which happens only in those cases.
+Otherwise it waits for Rework.
 
 ## Consequences
 
 - A comment disproved with a test goes back through Rework and the review, not to the Owner.
-- A check that timed out still goes to the Owner, as before.
+- A check that timed out, or whose mutants errored, still goes to the Owner, as before.
 - Nothing from a suspicious verifier run reaches the review. That run is still handed over
   (ADR-0029).

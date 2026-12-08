@@ -11,7 +11,14 @@
 // (a disable comment above it moves it down one), and the mutator and replacement alone repeat
 // (`""` for every string literal).
 //
-import { readFileSync, realpathSync } from 'node:fs';
+//   node ticket-mutants.mjs ranges <app dir> <file> <description file> [<missing.json>]
+//     Run from the repository's root, <app dir> as the ticket names it (`apps/api`), <file>
+//     relative to it. Prints Stryker's `--mutate` value: the lines of each mutant found, as
+//     `ranges` in disables.mjs gives them. With no mutants listed, or none found, the whole file,
+//     as before. Each listed one it can't find again is a `::warning::` on stderr and, with
+//     <missing.json>, written there as `[{line, mutator, replacement}]` for the review: it wasn't
+//     mutated, so the report has no line for it, just as for a killed one.
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import console from 'node:console';
 import process from 'node:process';
@@ -76,10 +83,11 @@ export function select(path, mutants, entries) {
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [command, ...args] = process.argv.slice(2);
 
-  if (command === 'ranges' && args.length === 3) {
-    const [app, file, descriptionPath] = args;
+  if (command === 'ranges' && (args.length === 3 || args.length === 4)) {
+    const [app, file, descriptionPath, missingPath] = args;
     const entries = listed(readFileSync(descriptionPath, 'utf8'));
     let mutate = file;
+    let unchecked = [];
 
     if (entries.length === 0) {
       console.error(`The ticket lists no mutants: mutating all of ${file}.`);
@@ -95,20 +103,31 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
 
       const { matched, missing } = select(`${app}/${file}`, mutants, entries);
 
-      for (const m of missing) {
-        console.error(
-          `Not in the file any more: line ${m.line}, ${m.mutator} \`${m.replacement}\``,
-        );
-      }
-
-      if (matched.length === 0)
+      if (matched.length === 0) {
         console.error(`None of the ticket's mutants found: all of ${file}.`);
-      else mutate = ranges(file, matched);
+      } else {
+        mutate = ranges(file, matched);
+        unchecked = missing.map(({ line, mutator, replacement }) => ({
+          line,
+          mutator,
+          replacement,
+        }));
+
+        // A GitHub annotation in CI: not mutated, so absent from the report, as a killed one is.
+        for (const m of unchecked) {
+          console.error(
+            `::warning::Listed mutant not in ${file} any more, so not mutated: line ${m.line}, ${m.mutator} \`${m.replacement}\``,
+          );
+        }
+      }
     }
+
+    // What the review lists as not checked (load-mutation-report.sh); none when it ran the file.
+    if (missingPath) writeFileSync(missingPath, JSON.stringify(unchecked));
 
     console.log(mutate);
   } else {
-    console.error('usage: ticket-mutants.mjs ranges <app dir> <file> <description>');
+    console.error('usage: ticket-mutants.mjs ranges <app dir> <file> <description> [missing.json]');
     process.exitCode = 2;
   }
 }

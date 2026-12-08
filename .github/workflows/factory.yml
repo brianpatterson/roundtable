@@ -453,6 +453,8 @@ jobs:
             git fetch -q --no-tags origin "+refs/heads/$base:refs/remotes/origin/$base"
             git checkout -q --detach "origin/$base"
           fi
+          # The commit the agent starts from, which `requeue` measures main's changes from (ADR-0122).
+          echo "start=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
           echo "base=$base" >>"$GITHUB_OUTPUT"
           echo "Building #$ISSUE into $base."
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -569,6 +571,7 @@ jobs:
           DESCRIPTION: ${{ runner.temp }}/report-guard/description.txt
           # main, or the Batch branch it was built into (ADR-0082).
           BASE: ${{ steps.base.outputs.base || 'main' }}
+          START: ${{ steps.base.outputs.start }}
         run: |
           outcome=$(jq -r '.outcome // "failed"' <<<"${RESULT:-{\}}")
           summary=$(jq -r --arg why "${REASON:-}" '.summary // ("The implementer stopped without a summary" + (if $why == "" then "" else ": " + $why end) + ". See the run log.")' <<<"${RESULT:-{\}}")
@@ -621,12 +624,12 @@ jobs:
           }
           # Built, but GitHub refused the push: main changed `.github/` while it worked, and the App
           # may not push a branch that would undo that (#590), nor can its sandbox merge it in. Only
-          # when main really did change those files since this run started: then `ready` and
+          # when main really did change those files since the commit it started from: then `ready` and
           # `building` stay, and the Conductor builds it again from main's new tip, as it does any
           # build that ended without a pull request, handing it over after two (ADR-0122).
-          if [ "$outcome" = requeue ] && [ "$BASE" = main ]; then
+          if [ "$outcome" = requeue ] && [ "$BASE" = main ] && [ -n "$START" ]; then
             moved=0
-            "$RUNNER_TEMP/protected-changes.sh" "$GITHUB_SHA" main >/dev/null || moved=$?
+            "$RUNNER_TEMP/protected-changes.sh" "$START" main >/dev/null || moved=$?
             if [ "$moved" = 1 ]; then
               # shellcheck disable=SC2016 # backticks are Markdown
               gh issue comment "$ISSUE" --body "$(printf '**The implementer couldn'"'"'t publish its work:**\n\n%s\n\nMain changed the factory'"'"'s own files while it worked, so the factory builds it again from main. Nothing for you to do.\n\n<sub>[Run](%s). ADR-0122.</sub>\n' \

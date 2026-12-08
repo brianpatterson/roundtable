@@ -31,7 +31,23 @@ expect_in "lists an uncovered mutant, on one line, without backticks" "$got" '- 
 expect_in "lists an ignored mutant with its reason" "$got" '- line 20: Ignored, ArrayDeclaration: `` [] `` (any constant list runs the effect once)'
 case "$got" in *"line 9:"* | *"line 3:"* | *"line 4:"*) fail "lists a killed or timed-out mutant: [$got]" ;; esac
 expect "lists in line order" "7 12 20" "$(grep -o '^- line [0-9]*' <<<"$got" | awk '{print $3}' | tr '\n' ' ' | sed 's/ $//')"
-expect_in "counts what it listed" "$out" "3 mutants not killed."
+expect_in "counts what it listed" "$out" "3 mutants not killed, 0 not checked."
+case "$got" in *"Not checked"*) fail "lists unchecked mutants with no list of them: [$got]" ;; esac
+
+# The ticket's mutants CI couldn't find again (ADR-0120): listed as not checked, cut short.
+report "$work/missing"
+printf '[{"line":9,"mutator":"Regex","replacement":"/x`y/"},{"line":"bad"}]' >"$work/missing/ticket-missing.json"
+out=$("$here/load-mutation-report.sh" "$work/missing" src/modules/identity/Page.tsx "$work/dest-missing" 2>&1)
+got=$(cat "$work/dest-missing/report.md")
+expect_in "lists a listed mutant not found again as not checked" "$got" '- listed line 9: Regex: `` /x y/ ``'
+expect_in "says to treat it as not verified" "$got" "Treat each as not verified."
+expect_in "counts what it didn't check" "$out" "3 mutants not killed, 2 not checked."
+printf '[]' >"$work/missing/ticket-missing.json"
+"$here/load-mutation-report.sh" "$work/missing" src/modules/identity/Page.tsx "$work/dest-none" >/dev/null 2>&1
+case "$(cat "$work/dest-none/report.md")" in *"Not checked"*) fail "an empty list adds a section" ;; esac
+printf 'not json' >"$work/missing/ticket-missing.json"
+"$here/load-mutation-report.sh" "$work/missing" src/modules/identity/Page.tsx "$work/dest-junk" >/dev/null 2>&1
+expect_in "an unreadable list still leaves the report" "$(cat "$work/dest-junk/report.md")" "Survived: 1"
 
 MAX_MUTANTS=1 "$here/load-mutation-report.sh" "$work/full" src/modules/identity/Page.tsx "$work/capped" >/dev/null
 expect "stops at the mutant cap" 1 "$(grep -c '^- line' "$work/capped/report.md")"

@@ -195,7 +195,7 @@ current state as a whole.
   `tools/stryker/disables.mjs`, [ADR-0084](../adr/0084-verify-stryker-disables.md)), mutating only
   the lines of the mutants they hide ([ADR-0089](../adr/0089-stryker-runs-finish-inside-their-steps.md)).
   The review reads the check's verdict, and a comment it disproves is a blocking finding for
-  Rework; only a check with no verdict goes to the owner
+  Rework; only a check with no evidence either way (a timeout, a mutant that errored) goes to the owner
   ([ADR-0121](../adr/0121-a-disproved-disable-goes-to-rework.md)).
 
 ## Security audit

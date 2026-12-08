@@ -1,8 +1,8 @@
 // Pins how CI's `mutation` job finds a Mutation ticket's mutants in the pull request's version of
 // its file (ADR-0120). Run by scripts/test-stryker-ticket-mutants.sh, which CI's script tests run.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -160,4 +160,35 @@ test('the command line: the ranges of the listed mutants, or the whole file', ()
   assert.equal(run(listedNow), 'src/a.ts:3-3,src/a.ts:4-4,src/a.ts:4-6');
   assert.equal(run('No list here.'), 'src/a.ts');
   assert.equal(run(`- \`${repo}/src/a.ts:3\` Survived, Regex: \`\` /x/ \`\``), 'src/a.ts');
+});
+
+test("the command line: a listed mutant it can't find again is written down and warned about", () => {
+  const missingPath = join(repo, 'missing.json');
+  const gone = `- \`${repo}/src/a.ts:9\` Survived, Regex: \`\` /x/ \`\``;
+  const found = `- \`${repo}/src/a.ts:2\` Survived, StringLiteral: \`\` "" \`\``;
+
+  const run = (description) => {
+    writeFileSync(join(repo, 'description.md'), description);
+
+    return spawnSync(
+      'node',
+      [script, 'ranges', repo, 'src/a.ts', join(repo, 'description.md'), missingPath],
+      { encoding: 'utf8' },
+    );
+  };
+
+  const narrowed = run(`${found}\n${gone}`);
+
+  assert.equal(narrowed.stdout.trim(), 'src/a.ts:3-3');
+  assert.match(
+    narrowed.stderr,
+    /^::warning::Listed mutant not in src\/a\.ts any more.*line 9, Regex/m,
+  );
+  assert.deepEqual(JSON.parse(readFileSync(missingPath, 'utf8')), [
+    { line: 9, mutator: 'Regex', replacement: '/x/' },
+  ]);
+
+  // The whole file ran: nothing went unmutated.
+  run(gone);
+  assert.deepEqual(JSON.parse(readFileSync(missingPath, 'utf8')), []);
 });
