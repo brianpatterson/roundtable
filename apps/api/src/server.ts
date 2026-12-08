@@ -1,7 +1,13 @@
 import { sql } from 'drizzle-orm';
 import { NodeHttpServer } from '@effect/platform-node';
 import { ByteSize, Effect, Layer } from 'effect';
-import { HttpIncomingMessage, HttpRouter, HttpServer } from 'effect/http';
+import {
+  HttpIncomingMessage,
+  HttpRouter,
+  HttpServer,
+  HttpServerRequest,
+  HttpServerResponse,
+} from 'effect/http';
 import { HttpApiBuilder, HttpApiMiddleware } from 'effect/http-api';
 import { RoundtableApi } from '@roundtable/contract';
 import { createServer } from 'node:http';
@@ -72,15 +78,21 @@ const ReportErrors = HttpRouter.middleware((httpEffect) => Effect.withErrorRepor
 });
 
 /**
- * Bodies Effect reads (every HttpApi endpoint's payload) stop at the limit, with a 413. Better
- * Auth's route gets the body as a Web Request, which this doesn't reach: identity limits it.
+ * A request that declares a body past the limit gets a 413 before any of it is read, on every
+ * route. Bodies Effect reads (every HttpApi endpoint's payload) also stop at the limit as they
+ * arrive, with a 413. Better Auth's route gets the body as a Web Request, which MaxBodySize
+ * doesn't reach: identity limits it.
  */
 const LimitBodySize = HttpRouter.middleware(
   (httpEffect) =>
-    Effect.provideService(
-      httpEffect,
-      HttpIncomingMessage.MaxBodySize,
-      ByteSize.bytes(MAX_REQUEST_BODY_BYTES),
+    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+      Number(request.headers['content-length']) > MAX_REQUEST_BODY_BYTES
+        ? Effect.succeed(HttpServerResponse.empty({ status: 413 }))
+        : Effect.provideService(
+            httpEffect,
+            HttpIncomingMessage.MaxBodySize,
+            ByteSize.bytes(MAX_REQUEST_BODY_BYTES),
+          ),
     ),
   { global: true },
 );

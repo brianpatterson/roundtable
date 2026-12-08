@@ -227,6 +227,7 @@ describe("Better Auth's handler, refusing NUL characters", () => {
     ['the query', '{}', { path: '/api/auth/reset-password?token=%00' }],
     ['a query key', '{}', { path: '/api/auth/x?a%00=b' }],
     ['the path', '{}', { path: '/api/auth/reset-password/%00' }],
+    ['JSON nested 50,000 deep', `${'['.repeat(50_000)}"\\u0000"${']'.repeat(50_000)}`],
   ])(
     'answers a 400 for one in %s, without calling Better Auth',
     async (_where, body, options = {}) => {
@@ -250,6 +251,7 @@ describe("Better Auth's handler, refusing NUL characters", () => {
       { headers: { 'content-type': 'Application/JSON; charset=utf-8' } },
     ],
     ['a query without one', '{}', { path: '/api/auth/verify-email?token=abc&callbackURL=%2F' }],
+    ['JSON nested 50,000 deep without one', `${'['.repeat(50_000)}"a"${']'.repeat(50_000)}`],
   ])('passes %s through', async (_what, body, options = {}) => {
     expect((await post(body, options)).status).toBe(200);
     expect(called).toBe(1);

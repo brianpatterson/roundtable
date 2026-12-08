@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { Cause, Effect, Exit, Schema } from 'effect';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { betterAuthLogger, createLogger, effectLoggerLayer, serializeError } from './logging.js';
-import { redactQueryParamsInJson } from './redact.js';
+import { redactLogLine, redactQueryParamsInJson } from './redact.js';
 import { Database } from '../database/effect.js';
 import { applications } from '../../modules/applications/index.js';
 import { users } from '../../modules/identity/index.js';
@@ -296,6 +296,67 @@ describe('redactQueryParamsInJson', () => {
   });
 });
 
+describe('redactLogLine', () => {
+  it('keeps text after reset-password that only a JSON escape follows, and the line valid', () => {
+    const messages = [
+      'No route for "/api/auth/reset-password" in config',
+      'Open reset-password\n\nIf you did not ask, ignore this',
+      'path reset-password\tnext',
+    ];
+
+    for (const msg of messages) {
+      const line = JSON.stringify({ msg });
+
+      expect(redactLogLine(line)).toBe(line);
+    }
+  });
+
+  it.each([
+    '/api/auth/reset-password/<redacted>/../abc123',
+    '/api/auth/reset-password/<redacted>\\..\\abc123',
+    '/api/auth/reset-password\\<redacted>/../abc123',
+  ])('drops a later segment when the first already reads as redacted: %s', (url) => {
+    const redacted = redactLogLine(JSON.stringify({ url }));
+
+    expect(redacted).not.toContain('abc123');
+    expect(JSON.parse(redacted)).toEqual({
+      url: expect.stringMatching(/^\/api\/auth\/reset-password[/\\]<redacted>$/),
+    });
+  });
+
+  it('leaves an already redacted line as it is', () => {
+    const line = JSON.stringify({ url: '/api/auth/reset-password/<redacted>' });
+
+    expect(redactLogLine(line)).toBe(line);
+  });
+
+  it('ends the redacted path at a JSON escape that is not a backslash or a quote', () => {
+    const line = JSON.stringify({ msg: 'GET /api/auth/reset-password/abc123\n\nnext line' });
+
+    expect(JSON.parse(redactLogLine(line))).toEqual({
+      msg: 'GET /api/auth/reset-password/<redacted>\n\nnext line',
+    });
+  });
+
+  it.each([
+    ['a slash', '/api/auth/reset-password/abc123'],
+    ['a backslash', '/api/auth/reset-password\\abc123'],
+    ['a dot segment', '/api/auth/reset-password/x/../abc123'],
+    ['backslashes around a dot segment', '/api/auth/reset-password/x\\..\\abc123'],
+    ['a quote inside the path', '/api/auth/reset-password/x"/../abc123'],
+  ])('redacts the path after reset-password written with %s', (_, path) => {
+    const line = JSON.stringify({ url: path, status: 200 });
+    const redacted = redactLogLine(line);
+
+    expect(redacted).not.toContain('abc123');
+    // The separator after reset-password stays as it was written.
+    expect(JSON.parse(redacted)).toEqual({
+      url: expect.stringMatching(/^\/api\/auth\/reset-password[/\\]<redacted>$/),
+      status: 200,
+    });
+  });
+});
+
 /** The fields of a log line these tests read. */
 const LogLine = Schema.Struct({
   level: Schema.Int,
@@ -322,6 +383,19 @@ function capturedLogger() {
 
   return { log, raw, lines };
 }
+
+describe('an error logged under a key other than err', () => {
+  const queryError = () => new DrizzleQueryError('select $1', ['session-token-abc']);
+
+  it('is serialized like err, without its params', () => {
+    const { log, raw } = capturedLogger();
+
+    log.error({ error: queryError() }, 'failed');
+
+    expect(raw.join('')).not.toContain('session-token-abc');
+    expect(raw.join('')).toContain('params: <redacted: string(17)>');
+  });
+});
 
 describe("Effect's logger, sent to pino", () => {
   const logged = (effect: Effect.Effect<void>) => {

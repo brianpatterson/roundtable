@@ -1,12 +1,13 @@
 import * as Sentry from '@sentry/node';
 import { Cause, Effect, ErrorReporter, Layer, Redacted, Schema } from 'effect';
+import { HttpServerError } from 'effect/http';
 import type { Env } from '../config/env.js';
 import {
   causeChain,
   describeError,
   postgresFields,
   redactQueryParams,
-  redactResetPasswordToken,
+  redactRequestText,
 } from './redact.js';
 
 /**
@@ -54,16 +55,18 @@ const isString = Schema.is(Schema.String);
  * Second line of defence, in case an integration attaches more than `dataCollection` allows.
  * Removes secrets that can ride along in a request: query strings carry one-time tokens
  * (`/verify-email?token=…`, which signs the holder in), the reset link carries one in its path
- * (`/reset-password/<token>`, in the url and in the transaction name), and headers can carry
- * cookies.
+ * (`/reset-password/<token>`, in the url, the transaction name and Effect's error messages), and
+ * headers can carry cookies. Any text that can name the request's URL (the transaction,
+ * exception values, breadcrumbs) loses query strings, fragments, user names and what follows
+ * the reset route (redactRequestText).
  */
 export function scrubEvent<T extends Sentry.ErrorEvent>(event: T, hint?: Sentry.EventHint): T {
   const request = event.request;
 
-  if (event.transaction) event.transaction = redactResetPasswordToken(event.transaction);
+  if (event.transaction) event.transaction = redactRequestText(event.transaction);
 
   if (request) {
-    if (request.url) request.url = redactResetPasswordToken(request.url.replace(/\?.*/s, ''));
+    if (request.url) request.url = redactRequestText(request.url.replace(/[?#].*/s, ''));
     delete request.query_string;
     delete request.cookies;
     delete request.data;
@@ -77,7 +80,9 @@ export function scrubEvent<T extends Sentry.ErrorEvent>(event: T, hint?: Sentry.
 
   // Database query parameters can be credentials (see redact.ts). With the original error at
   // hand, each exception in the chain is matched to its error and gets the values' shapes;
-  // anything unmatched still loses its values.
+  // anything unmatched still loses its values. Effect's HttpServerError messages name the
+  // request's path ("InternalError (GET /api/auth/reset-password/…)"), and a library's message
+  // can quote the whole URL, so URLs are redacted too.
   const original = hint?.originalException instanceof Error ? hint.originalException : undefined;
 
   const described = new Map(
@@ -86,7 +91,9 @@ export function scrubEvent<T extends Sentry.ErrorEvent>(event: T, hint?: Sentry.
 
   for (const exception of event.exception?.values ?? []) {
     if (exception.value) {
-      exception.value = described.get(exception.value) ?? redactQueryParams(exception.value);
+      exception.value = redactRequestText(
+        described.get(exception.value) ?? redactQueryParams(exception.value),
+      );
     }
   }
 
@@ -96,12 +103,12 @@ export function scrubEvent<T extends Sentry.ErrorEvent>(event: T, hint?: Sentry.
 
   for (const breadcrumb of event.breadcrumbs ?? []) {
     if (breadcrumb.message) {
-      breadcrumb.message = redactResetPasswordToken(redactQueryParams(breadcrumb.message));
+      breadcrumb.message = redactRequestText(redactQueryParams(breadcrumb.message));
     }
 
     const url = breadcrumb.data?.url;
 
-    if (breadcrumb.data && isString(url)) breadcrumb.data.url = redactResetPasswordToken(url);
+    if (breadcrumb.data && isString(url)) breadcrumb.data.url = redactRequestText(url);
   }
 
   return event;
@@ -120,6 +127,15 @@ const reporterLayer = ErrorReporter.layer(
       // exception in the chain to its original error to show query values as kinds.
       const original = Cause.squash(cause);
 
+      // A body past the size limit is the client's mistake, answered 413. An HttpApi endpoint
+      // reads its payload with Effect.orDie, so it arrives here as a defect: not one of ours.
+      if (
+        HttpServerError.isHttpServerError(original) &&
+        original.reason instanceof HttpServerError.RequestParseError &&
+        original.reason.reason === 'BodyTooLarge'
+      )
+        return;
+
       // `attributes` are what the error declares with ErrorReporter.attributes (e.g. the email
       // kind): our own fields, never user data.
       Sentry.captureException(original instanceof Error ? original : error, {
@@ -135,7 +151,8 @@ const reporterLayer = ErrorReporter.layer(
  * Error tracking for the App's lifetime: starts Sentry when built (only with SENTRY_DSN) and
  * reports Effect's failures to it, then flushes queued events and closes it when released.
  * Sentry has one client per process, so run at most one App with error tracking at a time.
- * `overrides` are for tests (a beforeSend that captures events instead of sending them).
+ * `overrides` are for tests (a transport or beforeSend that captures events instead of sending
+ * them).
  */
 export const errorTrackingLayer = (env: Env, overrides: Partial<Sentry.NodeOptions> = {}) =>
   Layer.unwrap(

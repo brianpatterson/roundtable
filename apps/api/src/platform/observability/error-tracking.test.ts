@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Redacted } from 'effect';
+import { Cause, Effect, ErrorReporter, Redacted } from 'effect';
+import { HttpServerError, HttpServerRequest } from 'effect/http';
 import type { ErrorEvent } from '@sentry/node';
-import { initErrorTracking, scrubEvent, Sentry } from './error-tracking.js';
+import { errorTrackingLayer, initErrorTracking, scrubEvent, Sentry } from './error-tracking.js';
 import { redactQueryParams } from './redact.js';
 import { users } from '../../modules/identity/index.js';
 import { env, setupTestApp, signUp } from '#test/helpers';
@@ -79,8 +80,11 @@ describe('scrubEvent', () => {
       ],
     });
 
-    expect(event.transaction).toBe('GET /api/auth/reset-password/<redacted>');
-    expect(event.request?.url).toBe('https://example.test/api/auth/reset-password/<redacted>');
+    // The separator after reset-password stays as it was written.
+    expect(event.transaction).toMatch(/^GET \/api\/auth\/reset-password[/\\]<redacted>$/);
+    expect(event.request?.url).toMatch(
+      /^https:\/\/example\.test\/api\/auth\/reset-password[/\\]<redacted>$/,
+    );
     expect(event.breadcrumbs).toEqual([
       { message: 'GET /api/auth/reset-password/<redacted>' },
       {
@@ -89,6 +93,175 @@ describe('scrubEvent', () => {
       },
       { category: 'http', data: { status_code: 500 } },
     ]);
+  });
+
+  // Effect's HttpServerError messages name the request's path: "InternalError (GET /api/…)".
+  it('drops the path segment after /reset-password/ from exception values', () => {
+    const original = new Error('InternalError (GET /api/auth/reset-password/abc123): failed');
+
+    const event = scrubEvent(
+      {
+        type: undefined,
+        exception: {
+          values: [
+            { type: 'Error', value: original.message },
+            { type: 'Error', value: 'RequestParseError (GET /api/auth/reset-password/def456)' },
+          ],
+        },
+      },
+      { originalException: original },
+    );
+
+    expect(event.exception?.values?.map((v) => v.value)).toEqual([
+      'InternalError (GET /api/auth/reset-password/<redacted>): failed',
+      'RequestParseError (GET /api/auth/reset-password/<redacted>)',
+    ]);
+  });
+
+  // Better Auth reads the path through WHATWG URL, which resolves `.` and `..` segments and reads
+  // `\` as `/`, so each of these runs the reset route with the token after it. Sentry names the
+  // raw path.
+  it.each([
+    ['a dot segment', '/api/auth/reset-password/./abc123'],
+    ['an encoded dot segment', '/api/auth/reset-password/%2e/abc123'],
+    ['a segment removed by ..', '/api/auth/reset-password/x)/../abc123'],
+    ['a backslash after the route', '/api/auth/reset-password\\abc123'],
+    ['a backslash before the route', '/api/auth\\reset-password/abc123'],
+    // Node accepts `"` in a request target and WHATWG URL percent-encodes it, so the `..` after
+    // it still removes the segment; the same goes for a segment that reads `<redacted>`.
+    ['a quote in a segment removed by ..', '/api/auth/reset-password/"/../abc123'],
+    ['a <redacted> segment removed by ..', '/api/auth/reset-password/<redacted>/../abc123'],
+  ])('drops everything after /reset-password/ when the path has %s', (_, path) => {
+    const event = scrubEvent(
+      {
+        type: undefined,
+        transaction: `GET ${path}`,
+        request: { url: `https://example.test${path}?callbackURL=x` },
+        exception: { values: [{ type: 'Error', value: `InternalError (GET ${path}): failed` }] },
+        breadcrumbs: [{ message: `GET ${path}` }, { data: { url: `https://example.test${path}` } }],
+      },
+      { originalException: new Error('another error') },
+    );
+
+    expect(JSON.stringify(event)).not.toContain('abc123');
+    expect(event.exception?.values?.[0]?.value).toMatch(/reset-password.<redacted>\): failed$/);
+  });
+
+  // A library's error message can quote the whole URL it was given: undici's Request does when
+  // the Host header has a user name, and that URL has the request's query string.
+  it('drops query strings, fragments and user names from URLs in exception values and breadcrumbs', () => {
+    const url = 'http://u:p@localhost/api/auth/verify-email?token=abc123&callbackURL=/#part';
+
+    const event = scrubEvent(
+      {
+        type: undefined,
+        transaction: 'GET /api/auth/verify-email?token=abc123',
+        exception: {
+          values: [
+            { type: 'TypeError', value: `Request cannot be constructed from a URL: ${url}` },
+            { type: 'Error', value: 'GET /api/auth/callback/github?code=abc123&state=abc123 x' },
+          ],
+        },
+        breadcrumbs: [{ message: `fetch ${url}` }, { data: { url } }],
+      },
+      { originalException: new Error('another error') },
+    );
+
+    expect(event.exception?.values?.map((v) => v.value)).toEqual([
+      'Request cannot be constructed from a URL: http://localhost/api/auth/verify-email',
+      'GET /api/auth/callback/github x',
+    ]);
+    expect(event.transaction).toBe('GET /api/auth/verify-email');
+    expect(event.breadcrumbs).toEqual([
+      { message: 'fetch http://localhost/api/auth/verify-email' },
+      { data: { url: 'http://localhost/api/auth/verify-email' } },
+    ]);
+  });
+
+  // Each token is cut at its first `?` or `#` after a `/` in one pass: a long path with many
+  // slashes and no query string takes time in proportion to its length.
+  it('scrubs a long path with many slashes in linear time', () => {
+    const path = `/api/auth/${'a/'.repeat(50_000)}`;
+    const started = performance.now();
+
+    const event = scrubEvent({
+      type: undefined,
+      transaction: `GET ${path}`,
+      request: { url: `https://example.test${path}` },
+      exception: { values: [{ type: 'Error', value: `RequestParseError (GET ${path})` }] },
+    });
+
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(event.transaction).toBe(`GET ${path}`);
+  });
+
+  it('keeps question marks and hashes that follow no path', () => {
+    const value = 'Is the column #3 a uuid? and/or? a / b?';
+
+    const event = scrubEvent({
+      type: undefined,
+      exception: { values: [{ type: 'Error', value }] },
+    });
+
+    expect(event.exception?.values?.[0]?.value).toBe(value);
+  });
+
+  // Better Auth routes on the resolved path: `\` reads as `/`, and `.`, `..` and `%2e%2e`
+  // segments are resolved, so the token can sit in any later segment.
+  it.each([
+    ['a backslash', 'reset-password\\abc123'],
+    ['a dot segment', 'reset-password/x/../abc123'],
+    ['an encoded dot segment', 'reset-password/x/%2e%2e/abc123'],
+    ['a single-dot segment', 'reset-password/./abc123'],
+  ])('drops the whole path after reset-password written with %s', (_, path) => {
+    const event = scrubEvent({
+      type: undefined,
+      transaction: `GET /api/auth/${path}`,
+      request: { url: `https://example.test/api/auth/${path}?callbackURL=x` },
+    });
+
+    // The separator after reset-password stays as it was written.
+    expect(event.transaction).toMatch(/^GET \/api\/auth\/reset-password[/\\]<redacted>$/);
+    expect(event.request?.url).toMatch(
+      /^https:\/\/example\.test\/api\/auth\/reset-password[/\\]<redacted>$/,
+    );
+  });
+
+  // Effect's request errors name the path in their message: "RequestParseError (GET <path>): …".
+  // The redaction gives back the closing "):" only where it ends the path, so a token in a later
+  // segment (`reset-password/x)/../<token>`) still goes.
+  const requestError = () =>
+    new HttpServerError.RequestParseError({
+      request: HttpServerRequest.fromWeb(
+        new Request('https://example.test/api/auth/reset-password/abc123?callbackURL=x'),
+      ),
+      description: 'Invalid URL',
+    });
+
+  it("drops the path after reset-password from an Effect request error's message", () => {
+    const error = requestError();
+
+    expect(error.message).toContain('abc123');
+
+    const event = scrubEvent(
+      { type: undefined, exception: { values: [{ type: 'Error', value: error.message }] } },
+      { originalException: error },
+    );
+
+    expect(event.exception?.values?.[0]?.value).toBe(
+      'RequestParseError (GET /api/auth/reset-password/<redacted>): Invalid URL',
+    );
+  });
+
+  it('drops the path after reset-password from an exception value it cannot match', () => {
+    const event = scrubEvent({
+      type: undefined,
+      exception: { values: [{ type: 'Error', value: requestError().message }] },
+    });
+
+    expect(event.exception?.values?.[0]?.value).toBe(
+      'RequestParseError (GET /api/auth/reset-password/<redacted>): Invalid URL',
+    );
   });
 });
 
@@ -350,5 +523,44 @@ describe('error reporting', () => {
     await Sentry.flush(2000);
     expect(events).toHaveLength(0);
     await t.close();
+  });
+});
+
+describe("the reporter, given a request's parse failure as a defect", () => {
+  const reported = (reason: 'BodyTooLarge' | 'Parse') => {
+    const events: ErrorEvent[] = [];
+    const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/reports'));
+
+    const defect = new HttpServerError.HttpServerError({
+      reason: new HttpServerError.RequestParseError({ request, reason }),
+    });
+
+    return Effect.runPromise(
+      ErrorReporter.report(Cause.die(defect)).pipe(
+        Effect.andThen(Effect.promise(() => Sentry.flush(2000))),
+        Effect.provide(
+          errorTrackingLayer(
+            { ...env, SENTRY_DSN: Redacted.make('https://public@o0.ingest.sentry.io/0') },
+            {
+              beforeSend: (event) => {
+                events.push(event);
+
+                return null;
+              },
+            },
+          ),
+        ),
+        Effect.as(events),
+      ),
+    );
+  };
+
+  // An HttpApi endpoint reads its payload with Effect.orDie: a body past the limit is a 413.
+  it('sends nothing for a body past the size limit', async () => {
+    expect(await reported('BodyTooLarge')).toEqual([]);
+  });
+
+  it('sends any other one', async () => {
+    expect(await reported('Parse')).toHaveLength(1);
   });
 });

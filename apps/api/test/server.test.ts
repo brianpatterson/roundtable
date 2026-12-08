@@ -2,15 +2,25 @@
 // other tests use. A layer provided in the wrong place passed every other test yet sent request
 // logs to the console unredacted under the real server, so this checks the real one.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ErrorEvent } from '@sentry/node';
+import type { Event, NodeOptions } from '@sentry/node';
 import { Cause, Effect, Exit, Fiber, Layer, Redacted, Schema } from 'effect';
 import { generateKeyPairSync } from 'node:crypto';
+import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { serveApp } from '../src/server.js';
-import { scrubEvent, Sentry } from '../src/platform/observability/error-tracking.js';
+import { Sentry } from '../src/platform/observability/error-tracking.js';
 import { createLogger } from '../src/platform/observability/logging.js';
 import { MAX_REQUEST_BODY_BYTES } from '../src/platform/http/body-limit.js';
 import { env, setupTestApp, signUp } from './helpers.js';
+
+/** What a Sentry transport is handed to send: the events as they leave the process. */
+type Envelope = Parameters<ReturnType<NonNullable<NodeOptions['transport']>>['send']>[0];
+
+type EnvelopeItem = Envelope[1][number];
+
+const isEventItem = (
+  item: EnvelopeItem,
+): item is Extract<EnvelopeItem, [{ type: 'event' }, Event]> => item[0].type === 'event';
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -27,7 +37,7 @@ const freePort = () =>
   });
 
 describe('the production server (serveApp)', () => {
-  const events: ErrorEvent[] = [];
+  const events: Event[] = [];
   const lines: string[] = [];
 
   const consoleOutput = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
@@ -60,12 +70,17 @@ describe('the production server (serveApp)', () => {
             SENTRY_DSN: Redacted.make('https://public@o0.ingest.sentry.io/0'),
           },
           log: createLogger({ stream: { write: (line) => void lines.push(line) } }),
+          // A transport, not a beforeSend: the App's own beforeSend runs, and these are the
+          // events as they'd leave the process.
           errorTracking: {
-            beforeSend: (event, hint) => {
-              events.push(scrubEvent(event, hint));
+            transport: () => ({
+              send: async ([, items]) => {
+                for (const item of items) if (isEventItem(item)) events.push(item[1]);
 
-              return null;
-            },
+                return {};
+              },
+              flush: async () => true,
+            }),
           },
           port,
           host: '127.0.0.1',
@@ -114,15 +129,8 @@ describe('the production server (serveApp)', () => {
     const reported = events.find((e) => e.exception?.values?.at(-1)?.type === 'UnknownError');
 
     expect(reported).toBeDefined();
-
-    // What's sent: Sentry deletes sdkProcessingMetadata before building the envelope
-    // (@sentry/core createEventEnvelope). It holds the raw incoming request, cookie included,
-    // for the SDK's own processing; event.request is what Sentry receives, and it's scrubbed.
-    if (!reported) throw new Error('no event from our reporter');
-    const { sdkProcessingMetadata: _internal, ...sent } = reported;
-
-    expect(JSON.stringify(sent)).not.toContain(token);
-    expect(JSON.stringify(sent.request ?? {})).not.toContain('session_token');
+    expect(JSON.stringify(reported)).not.toContain(token);
+    expect(JSON.stringify(reported?.request ?? {})).not.toContain('session_token');
   });
 
   // The reset link carries its token in the path, and the Node server's Http integration attaches
@@ -140,28 +148,195 @@ describe('the production server (serveApp)', () => {
     expect(res.status).toBe(500);
     await Sentry.flush(2000);
 
-    const reported = events
-      .slice(before)
-      .map(({ sdkProcessingMetadata: _internal, ...sent }) => sent);
+    const reported = events.slice(before);
 
     expect(reported.length).toBeGreaterThan(0);
     expect(JSON.stringify(reported)).not.toContain(resetToken);
     expect(reported.some((e) => e.request?.url?.endsWith('/reset-password/<redacted>'))).toBe(true);
+    expect(reported.some((e) => e.transaction?.endsWith('/reset-password/<redacted>'))).toBe(true);
+  });
+
+  // A Host header no URL accepts fails the request before Better Auth sees it, and Effect's error
+  // message names the method and path: "RequestParseError (GET /api/auth/reset-password/…)".
+  it("reports a request Effect can't read without the path segment after /reset-password/", async () => {
+    const resetToken = 'UnreadableRequestPathSegment0123';
+    const before = events.length;
+
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      const { hostname, port } = new URL(base);
+
+      request(
+        {
+          hostname,
+          port,
+          path: `/api/auth/reset-password/${resetToken}`,
+          headers: { host: 'a b' },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        },
+      )
+        .on('error', reject)
+        .end();
+    });
+
+    expect(status).toBe(400);
+    await Sentry.flush(2000);
+
+    const reported = events.slice(before);
+
+    expect(
+      reported.some((e) => e.exception?.values?.[0]?.value?.startsWith('RequestParseError (GET')),
+    ).toBe(true);
+    expect(JSON.stringify(reported)).not.toContain(resetToken);
+  });
+
+  // Sends a request target exactly as written: fetch would resolve `./` before sending it.
+  const sendRaw = (path: string, host?: string) =>
+    new Promise<number | undefined>((resolve, reject) => {
+      const { hostname, port } = new URL(base);
+
+      request({ hostname, port, path, headers: host ? { host } : {} }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      })
+        .on('error', reject)
+        .end();
+    });
+
+  // Better Auth resolves the `./` and runs the reset route with the token after it, which fails
+  // on the dead database; Sentry's Http integration names the raw path.
+  it('reports a reset link with a dot segment without anything after /reset-password/', async () => {
+    const resetToken = 'DotSegmentResetPathSegment0123';
+    const before = events.length;
+
+    const status = await sendRaw(`/api/auth/reset-password/./${resetToken}?callbackURL=/`);
+
+    expect(status).toBe(500);
+    await Sentry.flush(2000);
+
+    const reported = events.slice(before);
+
+    expect(reported.length).toBeGreaterThan(0);
+    expect(JSON.stringify(reported)).not.toContain(resetToken);
+    expect(reported.some((e) => e.transaction?.endsWith('/reset-password/<redacted>'))).toBe(true);
+  });
+
+  // With a user name in the Host header, undici refuses to build the Request and its message
+  // quotes the whole URL, query string included.
+  it('reports a request whose Host has a user name without its query string', async () => {
+    const verifyToken = 'HostUserNameVerifyToken0123456';
+    const before = events.length;
+
+    const status = await sendRaw(
+      `/api/auth/verify-email?token=${verifyToken}&callbackURL=/`,
+      'u:p@localhost',
+    );
+
+    expect(status).toBe(500);
+    await Sentry.flush(2000);
+
+    const reported = events.slice(before);
+
+    expect(reported.length).toBeGreaterThan(0);
+    expect(JSON.stringify(reported)).not.toContain(verifyToken);
+    expect(JSON.stringify(reported)).not.toContain('u:p@');
+  });
+
+  // Better Auth routes on `new URL(request.url).pathname`, which resolves dot segments (also
+  // percent-encoded) and reads a backslash as a slash, while the request log names the path as
+  // it was sent. fetch normalizes a URL first, so these go out through node:http as written.
+  it.each([
+    ['a backslash', '/api/auth/reset-password\\PathFormToken0001'],
+    ['a dot segment', '/api/auth/reset-password/x/../PathFormToken0002'],
+    ['an encoded dot segment', '/api/auth/reset-password/x/%2e%2e/PathFormToken0003'],
+    ['a single-dot segment', '/api/auth/reset-password/./PathFormToken0004'],
+  ])('logs a reset link path written with %s without its token', async (_, path) => {
+    const resetToken = path.slice(-17);
+    const before = lines.length;
+
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      const req = request(`${base}${path}`, { path }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      });
+
+      req.on('error', reject);
+      req.end();
+    });
+
+    expect(status).toBeDefined();
+    const logged = lines.slice(before);
+
+    expect(logged.some((line) => line.includes('reset-password'))).toBe(true);
+    expect(logged.join('')).not.toContain(resetToken);
   });
 
   // The Node server reads bodies its own way (and hands Better Auth a stream): the limit holds.
   it.each([
     ['a contract endpoint', '/api/reports'],
     ["one of Better Auth's", '/api/auth/sign-in/email'],
-  ])('answers 413 to a body past the size limit on %s', async (_, path) => {
-    const res = await fetch(`${base}${path}`, {
+  ])('answers 413 to a body past the size limit on %s, reporting nothing', async (_, path) => {
+    const before = events.length;
+    const body = JSON.stringify({ description: 'x'.repeat(MAX_REQUEST_BODY_BYTES), pagePath: '/' });
+    const headers = { 'content-type': 'application/json', origin: env.BETTER_AUTH_URL };
+
+    // With its length declared, and streamed in chunks without one.
+    const declared = await fetch(`${base}${path}`, { method: 'POST', headers, body });
+
+    const chunked = await fetch(`${base}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: env.BETTER_AUTH_URL },
-      body: JSON.stringify({ description: 'x'.repeat(MAX_REQUEST_BODY_BYTES), pagePath: '/' }),
+      headers,
+      body: new Blob([body]).stream(),
+      // @ts-expect-error -- Node needs it for a stream body; the DOM types lack it
+      duplex: 'half',
     });
 
-    expect(res.status).toBe(413);
+    expect([declared.status, chunked.status]).toEqual([413, 413]);
+    await Sentry.flush(2000);
+    expect(events.slice(before)).toEqual([]);
   });
+
+  // A client that declares a large body and sends it slowly gets its answer at once, not after
+  // the server has read up to the limit.
+  it.each([
+    ['a contract endpoint', '/api/reports'],
+    ["one of Better Auth's", '/api/auth/sign-in/email'],
+  ])(
+    'answers 413 to a declared length past the limit on %s before the body arrives',
+    async (_, path) => {
+      const status = await new Promise<number | undefined>((resolve, reject) => {
+        const req = request(`${base}${path}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'content-length': String(100 * 1024 * 1024),
+            origin: env.BETTER_AUTH_URL,
+          },
+        });
+
+        const timer = setTimeout(() => {
+          req.destroy();
+          resolve(undefined);
+        }, 2000);
+
+        req.on('response', (res) => {
+          clearTimeout(timer);
+          res.resume();
+          resolve(res.statusCode);
+          req.destroy();
+        });
+        req.on('error', (error) => {
+          clearTimeout(timer);
+          reject(error);
+        });
+        req.write('x'.repeat(1024));
+      });
+
+      expect(status).toBe(413);
+    },
+  );
 
   // Last: it stops the server.
   it('logs that it is shutting down when stopped', async () => {

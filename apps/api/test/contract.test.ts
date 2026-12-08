@@ -901,6 +901,8 @@ describe('a NUL character in a request body', () => {
     ['an array', { tags: ['x', 'a\u0000'] }, ['tags', 1]],
     ['a key', { company: 'A', ['x\u0000']: 1 }, ['x\u0000']],
     ['a nested value', { d: { errors: [{ message: '\u0000' }] } }, ['d', 'errors', 0, 'message']],
+    ['a nested key before a later one', { a: { ['\u0000']: 1 }, ['b\u0000']: 1 }, ['a', '\u0000']],
+    ['a key before its value', { ['k\u0000']: '\u0000' }, ['k\u0000']],
   ])('in %s is found, with its path', (_where, input, path) => {
     expect(contract.nulPath(input)).toEqual(path);
   });
@@ -910,6 +912,22 @@ describe('a NUL character in a request body', () => {
     ['a backslash and u0000', { company: 'a\\u0000b' }],
   ])('is not found in %s', (_what, input) => {
     expect(contract.nulPath(input)).toBeUndefined();
+  });
+
+  // A body nested a hundred thousand levels deep is a few hundred KiB: the walk must not recurse
+  // or copy its path per level.
+  const nested = (depth: number, leaf: string) =>
+    JSON.parse(`${'['.repeat(depth)}${JSON.stringify(leaf)}${']'.repeat(depth)}`);
+
+  it('is found in a value nested 100,000 deep, with its path', () => {
+    const path = contract.nulPath(nested(100_000, 'a\u0000'));
+
+    expect(path).toHaveLength(100_000);
+    expect(path?.every((key) => key === 0)).toBe(true);
+  });
+
+  it('is not found in a value nested 100,000 deep without one', () => {
+    expect(contract.nulPath(nested(100_000, 'a'))).toBeUndefined();
   });
 
   it('fails decoding at the field it is in', () => {

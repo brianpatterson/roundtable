@@ -1,11 +1,15 @@
 // Request bodies have one size limit for every route: the contract's endpoints, which Effect
 // reads, and Better Auth's, which get the body as a Web Request. Past it, a 413 before parsing.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { ErrorEvent } from '@sentry/node';
 import { MAX_REQUEST_BODY_BYTES } from '../src/platform/http/body-limit.js';
+import { Sentry } from '../src/platform/observability/error-tracking.js';
 import { env, setupTestApp } from './helpers.js';
 
 describe('request body size', () => {
-  const t = setupTestApp();
+  // A body too large is the client's mistake, answered 413: nothing for Sentry.
+  const events: ErrorEvent[] = [];
+  const t = setupTestApp({ errorEvents: events });
   const tooLong = 'x'.repeat(MAX_REQUEST_BODY_BYTES);
 
   beforeAll(async () => {
@@ -13,6 +17,9 @@ describe('request body size', () => {
     await t.reset();
   });
   afterAll(() => t.close());
+  beforeEach(() => {
+    events.length = 0;
+  });
 
   it.each([
     ['a contract endpoint', '/api/reports', { description: tooLong, pagePath: '/' }],
@@ -30,6 +37,8 @@ describe('request body size', () => {
     });
 
     expect(res.statusCode).toBe(413);
+    await Sentry.flush(2000);
+    expect(events).toEqual([]);
   });
 
   it('reads a body under the limit as before', async () => {

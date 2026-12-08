@@ -32,13 +32,28 @@ export function serializeError(err: Error): SerializedError {
   return serialized;
 }
 
+/**
+ * An Error among a log entry's own fields under a key other than `err` (`{ error }`), serialized
+ * as `err` is. Pino would otherwise write its enumerable properties, Drizzle's `params` array
+ * among them. Only top-level fields are read, and not a child logger's bindings, which pino
+ * writes without this formatter.
+ */
+function serializeErrorFields<Value>(fields: Readonly<Record<string, Value>>) {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [
+      key,
+      key !== 'err' && value instanceof Error ? serializeError(value) : value,
+    ]),
+  );
+}
+
 /** Pino options for the API's logger: what's above, plus a last pass over each finished line. */
 export const loggerOptions = {
   serializers: { err: serializeError },
+  formatters: { log: serializeErrorFields },
   hooks: {
-    // Catches query parameters anywhere in the line, including messages copied from an error's
-    // message and errors logged under keys other than `err`, and the password reset token in a
-    // request's path (`http.url`).
+    // Catches query parameters written as text anywhere in the line (a message copied from an
+    // error's message) and the password reset token in a request's path (`http.url`).
     streamWrite: redactLogLine,
   },
 } satisfies pino.LoggerOptions;

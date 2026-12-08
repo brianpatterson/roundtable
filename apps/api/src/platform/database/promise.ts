@@ -1,5 +1,5 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Context, Effect, Layer, Redacted } from 'effect';
+import { Cause, Context, Effect, Layer, Redacted } from 'effect';
 import pg from 'pg';
 
 export type Db = NodePgDatabase;
@@ -33,9 +33,23 @@ export class PromiseDatabase extends Context.Service<PromiseDatabase, Db>()(
   static readonly layer = (url: Redacted.Redacted<string>) =>
     Layer.effect(
       PromiseDatabase,
-      Effect.acquireRelease(
-        Effect.sync(() => createDb(url)),
-        ({ pool }) => Effect.promise(() => pool.end()),
-      ).pipe(Effect.map(({ db }) => db)),
+      Effect.gen(function* () {
+        const run = Effect.runForkWith(yield* Effect.context<never>());
+
+        const { db, pool } = yield* Effect.acquireRelease(
+          Effect.sync(() => createDb(url)),
+          ({ pool }) => Effect.promise(() => pool.end()),
+        );
+
+        // The server can close a connection while it waits in the pool (a restart, a failover).
+        // pg's pool then emits 'error', and with no listener Node ends the process and prints the
+        // error itself. Logged through Effect's logger instead, it gets the redacted log; the
+        // pool has already dropped the connection and opens another when it needs one.
+        pool.on('error', (err) => {
+          run(Effect.logWarning('Idle database connection closed', Cause.fail(err)));
+        });
+
+        return db;
+      }),
     );
 }

@@ -1,5 +1,7 @@
+import { EffectDrizzleQueryError } from 'drizzle-orm/effect-core';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { describe, expect, it } from 'vitest';
-import { describeError, describeParams, postgresFields } from './redact.js';
+import { describeError, describeParams, postgresFields, redactLogLine } from './redact.js';
 
 // The redactions themselves are tested where they're used (logging.test.ts, error-tracking.test.ts),
 // against real failures. These pin the details those tests don't reach (ADR-0027's API spike).
@@ -49,6 +51,39 @@ describe('describeError', () => {
     expect(describeError(err).message).toBe('Failed query: select $1\nparams: <redacted>');
   });
 
+  // A text parameter can hold a line that looks like a stack frame. The parameters that follow it
+  // must still be replaced, in the message and in the stack.
+  const frameLikeParams = ['A\n    at B', 'person@example.com', false];
+  const frameLikeSummary = 'params: <redacted: string(10), string(18), boolean>';
+
+  it("replaces all of a Drizzle error's params when one of them looks like a stack frame", () => {
+    const described = describeError(
+      new DrizzleQueryError('insert into users values ($1, $2, $3)', frameLikeParams),
+    );
+
+    expect(described.message).toBe(
+      `Failed query: insert into users values ($1, $2, $3)\n${frameLikeSummary}`,
+    );
+    expect(described.stack).toContain(frameLikeSummary);
+    expect(described.stack).not.toContain('person@example.com');
+    expect(described.stack).not.toContain('at B');
+  });
+
+  it("replaces all of the Effect driver's params when one of them looks like a stack frame", () => {
+    const described = describeError(
+      new EffectDrizzleQueryError({
+        query: 'insert into users values ($1, $2, $3)',
+        params: frameLikeParams,
+        cause: undefined,
+      }),
+    );
+
+    expect(described.message).toBe(
+      `Failed query: insert into users values ($1, $2, $3)\n${frameLikeSummary}`,
+    );
+    expect(described.stack).not.toContain('person@example.com');
+  });
+
   it('builds the stack from the name and message when the error has none', () => {
     const err = new TypeError('Failed query: select $1\nparams: secret-token');
     err.stack = undefined;
@@ -79,5 +114,31 @@ describe('postgresFields', () => {
     for (const code of ['X23505', '23505X', 'ECONNREFUSED']) {
       expect(postgresFields(postgresError('failed', code))).toBeUndefined();
     }
+  });
+});
+
+// Better Auth resolves `.` and `..` segments and reads `\` as `/` before it routes, so the reset
+// route runs for each of these paths. In a log line, the path is inside a JSON string.
+describe('redactLogLine', () => {
+  it.each([
+    '/api/auth/reset-password/abc123',
+    '/api/auth/reset-password/./abc123',
+    '/api/auth/reset-password/%2e/abc123',
+    '/api/auth/reset-password/x)/../abc123',
+    '/api/auth/reset-password\\abc123',
+    '/api/auth\\reset-password/abc123',
+  ])('drops everything after the reset route in %s', (path) => {
+    const line = JSON.stringify({
+      'http.url': path,
+      msg: `InternalError (GET ${path}): failed\n    at handler`,
+    });
+
+    const redacted = redactLogLine(line);
+
+    expect(redacted).not.toContain('abc123');
+    expect(JSON.parse(redacted)).toEqual({
+      'http.url': expect.stringMatching(/reset-password.<redacted>$/),
+      msg: expect.stringMatching(/reset-password.<redacted>\): failed\n {4}at handler$/),
+    });
   });
 });
