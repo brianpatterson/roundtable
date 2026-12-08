@@ -626,8 +626,10 @@ jobs:
           # the Conductor builds it again from main, handing it over after two. requeue.sh decides
           # whether to believe it (ADR-0122).
           if "$RUNNER_TEMP/requeue.sh" "$outcome" "$BASE" "$START"; then
+            # On a user report, only the step, as for a built one below (ADR-0041).
+            [ "$REPORT" != true ] || summary="Building it again from main."
             # shellcheck disable=SC2016 # backticks are Markdown
-            gh issue comment "$ISSUE" --body "$(printf '**The implementer couldn'"'"'t publish its work:**\n\n%s\n\nMain changed the factory'"'"'s own files while it worked, so the factory builds it again from main. Nothing for you to do.\n\n<sub>[Run](%s). ADR-0122.</sub>\n' \
+            gh issue comment "$ISSUE" --body "$(printf '**The implementer couldn'"'"'t publish its work:**\n\n%s\n\nMain changed the factory'"'"'s own files while it worked, so the factory builds it again from main, unless this was its second build without a pull request: then it'"'"'s handed to you.\n\n<sub>[Run](%s). ADR-0122.</sub>\n' \
               "$summary" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
             exit 0
           fi

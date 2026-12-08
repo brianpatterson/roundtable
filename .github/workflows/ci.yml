@@ -230,10 +230,13 @@ jobs:
       FILE: ${{ needs.mutation-target.outputs.file }}
       TICKET: ${{ needs.mutation-target.outputs.ticket }}
     steps:
+      # The pull request's merge commit and its first parent, main, whose diff to the file tells
+      # ticket-mutants.mjs where the lines the pull request adds moved each listed mutant.
       - uses: actions/checkout@v7
         if: env.FILE != ''
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: env.FILE != ''
       - uses: actions/setup-node@v7
@@ -254,7 +257,7 @@ jobs:
           gh issue view "$TICKET" -R "$GITHUB_REPOSITORY" --json body --jq .body >"$RUNNER_TEMP/ticket.md" ||
             : >"$RUNNER_TEMP/ticket.md"
           echo '[]' >"$RUNNER_TEMP/ticket-missing.json"
-          mutate=$(node tools/stryker/ticket-mutants.mjs ranges "apps/$APP" "$FILE" "$RUNNER_TEMP/ticket.md" "$RUNNER_TEMP/ticket-missing.json") ||
+          mutate=$(node tools/stryker/ticket-mutants.mjs ranges "apps/$APP" "$FILE" "$RUNNER_TEMP/ticket.md" "$RUNNER_TEMP/ticket-missing.json" --base HEAD^1) ||
             mutate=$FILE
           echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
       # `--force`: a fresh checkout has no incremental results, but nothing here should reuse them.

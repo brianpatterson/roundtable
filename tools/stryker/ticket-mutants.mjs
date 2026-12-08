@@ -11,13 +11,16 @@
 // (a disable comment above it moves it down one), and the mutator and replacement alone repeat
 // (`""` for every string literal).
 //
-//   node ticket-mutants.mjs ranges <app dir> <file> <description file> [<missing.json>]
+//   node ticket-mutants.mjs ranges <app dir> <file> <description file> [<missing.json>] [--base <rev>]
 //     Run from the repository's root, <app dir> as the ticket names it (`apps/api`), <file>
 //     relative to it. Prints Stryker's `--mutate` value: the lines of each mutant found, as
 //     `ranges` in disables.mjs gives them. With no mutants listed, or none found, the whole file,
 //     as before. Each listed one it can't find again is a `::warning::` on stderr and, with
 //     <missing.json>, written there as `[{line, mutator, replacement}]` for the review: it wasn't
-//     mutated, so the report has no line for it, just as for a killed one.
+//     mutated, so the report has no line for it, just as for a killed one. With --base, each
+//     listed line is first moved by the file's diff from <rev> to HEAD (`shift`): CI passes the
+//     pull request's base, so the lines it adds above a mutant can't send the match elsewhere.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import console from 'node:console';
@@ -40,15 +43,47 @@ export function listed(description) {
 const shown = (replacement) => [...(replacement ?? '').replace(/\s+/g, ' ')].slice(0, 80).join('');
 
 /**
+ * Where a line of the base's file is in the head's, from `git diff -U0 <base> HEAD`: moved by every
+ * hunk above it, and a line a hunk changed taken to where that hunk starts now. A pull request on a
+ * Mutation ticket only adds lines to the file (disable comments), so this is exact for its changes.
+ * @param {string} diff
+ * @returns {(line: number) => number}
+ */
+export function shift(diff) {
+  const hunks = [...diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)].map((m) => ({
+    oldStart: Number(m[1]),
+    oldCount: m[2] === undefined ? 1 : Number(m[2]),
+    newStart: Number(m[3]),
+    newCount: m[4] === undefined ? 1 : Number(m[4]),
+  }));
+
+  return (line) => {
+    let delta = 0;
+
+    for (const h of hunks) {
+      // A hunk of no old lines inserts after its old start; one of some replaces them.
+      const last = h.oldCount === 0 ? h.oldStart : h.oldStart + h.oldCount - 1;
+
+      if (h.oldCount > 0 && line >= h.oldStart && line <= last) return h.newStart;
+
+      if (line > last) delta += h.newCount - h.oldCount;
+    }
+
+    return line + delta;
+  };
+}
+
+/**
  * For each mutant the ticket lists, in the order of its lines, the file's mutant with its mutator
- * and replacement nearest its line that no earlier one took (each in the report's 1-based lines),
- * and the listed ones left with no such mutant. Taking each at most once keeps two listed mutants of
- * one kind apart after a disable comment above them moves both down a line: the first takes the
- * line the second was listed on, and the second the next.
+ * and replacement nearest where its line is now (`at`, by default where it was) that no earlier one
+ * took, each in the report's 1-based lines, and the listed ones left with no such mutant. Taking each
+ * at most once keeps two listed mutants of one kind apart; of two as near, the lower wins, since
+ * added lines only move a mutant down.
  * @param {{ mutatorName: string, replacement?: string, location: object }[]} mutants the file's, as
  *   Stryker's instrumenter lists them (0-based lines)
+ * @param {(line: number) => number} [at] where a listed line is now (`shift`)
  */
-export function select(path, mutants, entries) {
+export function select(path, mutants, entries, at = (line) => line) {
   const found = new Set();
   const missing = [];
   const ordered = entries.filter((e) => e.path === path).sort((a, b) => a.line - b.line);
@@ -61,8 +96,12 @@ export function select(path, mutants, entries) {
         shown(m.replacement) === entry.replacement,
     );
 
-    const distance = (m) => Math.abs(m.location.start.line + 1 - entry.line);
-    const nearest = same.sort((a, b) => distance(a) - distance(b))[0];
+    const target = at(entry.line);
+    const distance = (m) => Math.abs(m.location.start.line + 1 - target);
+
+    const nearest = same.sort(
+      (a, b) => distance(a) - distance(b) || b.location.start.line - a.location.start.line,
+    )[0];
 
     if (nearest) found.add(nearest);
     else missing.push(entry);
@@ -83,6 +122,9 @@ export function select(path, mutants, entries) {
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [command, ...args] = process.argv.slice(2);
 
+  const baseAt = args.indexOf('--base');
+  const base = baseAt === -1 ? undefined : args.splice(baseAt, 2)[1];
+
   if (command === 'ranges' && (args.length === 3 || args.length === 4)) {
     const [app, file, descriptionPath, missingPath] = args;
     const entries = listed(readFileSync(descriptionPath, 'utf8'));
@@ -101,7 +143,28 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
         ignorers: [],
       });
 
-      const { matched, missing } = select(`${app}/${file}`, mutants, entries);
+      let at;
+
+      if (base) {
+        try {
+          const diff = execFileSync(
+            'git',
+            ['diff', '-U0', '--no-renames', base, 'HEAD', '--', `./${file}`],
+            {
+              cwd: app,
+              encoding: 'utf8',
+            },
+          );
+
+          at = shift(diff);
+        } catch {
+          console.error(
+            `::warning::Couldn't diff ${file} against ${base}: matching by the listed lines.`,
+          );
+        }
+      }
+
+      const { matched, missing } = select(`${app}/${file}`, mutants, entries, at);
 
       if (matched.length === 0) {
         console.error(`None of the ticket's mutants found: all of ${file}.`);
@@ -127,7 +190,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
 
     console.log(mutate);
   } else {
-    console.error('usage: ticket-mutants.mjs ranges <app dir> <file> <description> [missing.json]');
+    console.error(
+      'usage: ticket-mutants.mjs ranges <app dir> <file> <description> [missing.json] [--base <rev>]',
+    );
     process.exitCode = 2;
   }
 }

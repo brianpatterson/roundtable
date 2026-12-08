@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { listed, select } from './ticket-mutants.mjs';
+import { listed, select, shift } from './ticket-mutants.mjs';
 
 const script = join(import.meta.dirname, 'ticket-mutants.mjs');
 const api = join(import.meta.dirname, '../../apps/api');
@@ -74,6 +74,43 @@ test('select: two listed mutants of one kind, both moved down a line, stay two',
     [41, 42],
   );
   assert.deepEqual(missing, []);
+});
+
+test('select: of two as near, the lower, since added lines only move a mutant down', () => {
+  // Listed on 50, moved to 51 by a comment above; the one on 49 was killed, so isn't listed.
+  const mutants = [at(49, 'StringLiteral', '""'), at(51, 'StringLiteral', '""')];
+  const entries = [{ path: 'p', line: 50, mutator: 'StringLiteral', replacement: '""' }];
+
+  assert.deepEqual(
+    select('p', mutants, entries).matched.map((m) => m.location.start.line),
+    [51],
+  );
+});
+
+test('select: a listed line moved by the diff matches where it is now, past a nearer one', () => {
+  // Listed on 50; a `disable` … `restore` pair above moved it to 52. The one on 49 is nearer 50.
+  const mutants = [at(49, 'StringLiteral', '""'), at(52, 'StringLiteral', '""')];
+  const entries = [{ path: 'p', line: 50, mutator: 'StringLiteral', replacement: '""' }];
+
+  const diff = [
+    '@@ -10,0 +11 @@',
+    '+  // Stryker disable X: r',
+    '@@ -20,0 +22 @@',
+    '+  // Stryker restore X',
+  ].join('\n');
+
+  assert.deepEqual(
+    select('p', mutants, entries, shift(diff)).matched.map((m) => m.location.start.line),
+    [52],
+  );
+});
+
+test('shift: lines below an insertion move down; a changed line goes to its hunk', () => {
+  const diff = ['@@ -3,0 +4 @@', '+a', '@@ -9,2 +10,3 @@', '-b', '-c', '+d', '+e', '+f'].join('\n');
+  const to = shift(diff);
+
+  assert.deepEqual([1, 3, 4, 8, 9, 10, 11, 20].map(to), [1, 3, 5, 9, 10, 10, 13, 22]);
+  assert.equal(shift('')(7), 7);
 });
 
 test('select: a listed mutant with every one of its kind taken is missing', () => {
@@ -191,4 +228,37 @@ test("the command line: a listed mutant it can't find again is written down and 
   // The whole file ran: nothing went unmutated.
   run(gone);
   assert.deepEqual(JSON.parse(readFileSync(missingPath, 'utf8')), []);
+});
+
+test('the command line: --base moves the listed lines by the diff from it', () => {
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+
+  const lines = ['export function a() {', '  f("x");', '  g("y");', '  return "z";', '}'];
+
+  writeFileSync(join(repo, 'src/b.ts'), lines.join('\n'));
+  git('init', '-q');
+  git('add', 'src/b.ts');
+  git('commit', '-qm', 'base');
+  // Two comments above `g("y")` move it from line 3 to 5: `f("x")`, on 2, is nearer 3.
+  lines.splice(2, 0, '  // one', '  // two');
+  writeFileSync(join(repo, 'src/b.ts'), lines.join('\n'));
+  git('commit', '-qam', 'head');
+  writeFileSync(
+    join(repo, 'description.md'),
+    `- \`${repo}/src/b.ts:3\` Survived, StringLiteral: \`\` "" \`\``,
+  );
+
+  const ranges = (...extra) =>
+    execFileSync(
+      'node',
+      [script, 'ranges', repo, 'src/b.ts', join(repo, 'description.md'), ...extra],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+    ).trim();
+
+  assert.equal(ranges('--base', 'HEAD~1'), 'src/b.ts:5-5');
+  assert.equal(ranges(), 'src/b.ts:2-2');
 });

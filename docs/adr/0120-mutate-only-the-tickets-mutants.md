@@ -32,8 +32,12 @@ all the review and `mutation-merge.sh` need.
 
 `tools/stryker/ticket-mutants.mjs` reads the ticket's list of mutants (line, mutator,
 replacement). It runs Stryker's own instrumenter on the file as the pull request has it. For each
-listed mutant, it takes the one with the same mutator and replacement nearest the listed line,
-and prints a `--mutate` range spanning all of that mutant's lines. CI's `mutation` job runs
+listed mutant, it first moves the listed line by the file's diff from main to the pull request
+(the lines the pull request adds above it, such as disable comments). It then takes the mutant
+with the same mutator and replacement nearest that line that no other listed one took, the lower
+of two as near, and prints a `--mutate` range spanning all of that mutant's lines. Matching by
+the listed line alone could take a same-kind mutant just above, which the ticket didn't list
+because it was killed, and leave the listed one unrun without a word. CI's `mutation` job runs
 Stryker on those ranges. When the ticket lists no mutants, or none is found, it runs the whole
 file, as before. The implementer's instructions and the ticket's acceptance criterion use the
 same ranges for its own check.

@@ -234,7 +234,8 @@ with these differences:
   your questions as the `summary` if the ticket isn't ready (commit nothing then). When GitHub
   refuses your push with `refusing to allow a GitHub App to create or update workflow`, main
   changed `.github/` while you worked, which your sandbox can't merge in: return `requeue`, with
-  what you built as the `summary`, and the factory builds the ticket again from main
+  what you built as the `summary` (on a user report, a stop line, as always), and the factory
+  builds the ticket again from main
   ([ADR-0122](../../docs/adr/0122-requeue-a-build-main-outran.md)).
 
 ## Mutation tickets
