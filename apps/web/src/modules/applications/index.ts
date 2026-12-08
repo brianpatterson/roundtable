@@ -14,5 +14,8 @@ export { ForkPage } from './ForkPage';
 // New application in a dialog, for the shell's top bar (UX rework step 2).
 export { useNewApplicationDialog, type NewApplicationDialog } from './NewApplicationDialog';
 
-// Its words, which the shell assembles with every other module's (ADR-0102).
+// Its words, in English and in Fantasy's labels, which the shell assembles with every other
+// module's (ADR-0100, ADR-0102).
 export { en } from './en';
+
+export { enFantasy } from './en.fantasy';

@@ -1,12 +1,21 @@
 import { Exit, Schema } from 'effect';
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { resources } from './i18n';
+import { FANTASY_LANGUAGE, resources } from './i18n';
 
 // Every module's catalog, found on disk rather than listed by hand, so a new module's can't be
 // left out of the assembly (ADR-0102).
 const moduleCatalogs = import.meta.glob<{ en: unknown }>('../modules/*/en.ts', { eager: true });
 
-const moduleIndexes = import.meta.glob<{ en?: unknown }>('../modules/*/index.ts', { eager: true });
+const moduleFantasyCatalogs = import.meta.glob<{ enFantasy: unknown }>(
+  '../modules/*/en.fantasy.ts',
+  { eager: true },
+);
+
+const moduleIndexes = import.meta.glob<{ en?: unknown; enFantasy?: unknown }>(
+  '../modules/*/index.ts',
+  { eager: true },
+);
 
 const moduleName = (path: string) => /^\.\.\/modules\/([^/]+)\//.exec(path)?.[1];
 
@@ -47,14 +56,147 @@ describe('the catalogs', () => {
     expect(Object.keys(resources.en).sort()).toEqual([...modules, 'errors', 'shell'].sort());
   });
 
+  it('assemble every module’s Fantasy variant under the module’s name, as its index exports it', () => {
+    const modules = Object.keys(moduleFantasyCatalogs).map(moduleName);
+
+    expect(modules.length).toBeGreaterThan(0);
+
+    for (const name of modules) {
+      const catalog = moduleFantasyCatalogs[`../modules/${name}/en.fantasy.ts`]?.enFantasy;
+
+      expect(moduleIndexes[`../modules/${name}/index.ts`]?.enFantasy, `${name}'s index`).toBe(
+        catalog,
+      );
+      expect(
+        Object.entries(resources[FANTASY_LANGUAGE]).find(([ns]) => ns === name)?.[1],
+        name,
+      ).toBe(catalog);
+    }
+
+    expect(Object.keys(resources[FANTASY_LANGUAGE]).sort()).toEqual([...modules, 'shell'].sort());
+  });
+
   it('reject blank text at any depth', () => {
     expect(Exit.isSuccess(Schema.decodeUnknownExit(Catalog)({ a: { b: 'Save' } }))).toBe(true);
     expect(Exit.isSuccess(Schema.decodeUnknownExit(Catalog)({ a: { b: ' ' } }))).toBe(false);
   });
 
   it('hold only text that isn’t blank', () => {
+    for (const [language, namespaces] of Object.entries(resources)) {
+      for (const [namespace, catalog] of Object.entries(namespaces)) {
+        expect(
+          Exit.isSuccess(Schema.decodeUnknownExit(Catalog)(catalog)),
+          `${language} ${namespace}`,
+        ).toBe(true);
+      }
+    }
+  });
+});
+
+const isText = Schema.is(Text);
+
+const parseCatalog = Schema.decodeUnknownSync(Catalog);
+
+/** A catalog's text by its full key, `agendaPage.title`. */
+function flatten(catalog: Catalog, prefix = ''): Map<string, string> {
+  const entries = new Map<string, string>();
+
+  for (const [key, value] of Object.entries(catalog)) {
+    if (isText(value)) entries.set(prefix + key, value);
+    else for (const entry of flatten(value, `${prefix}${key}.`)) entries.set(...entry);
+  }
+
+  return entries;
+}
+
+const PLURAL = /_(zero|one|two|few|many|other)$/;
+
+/** What a translation must keep: its placeholders and its `<Trans>` components. */
+const slots = (text: string) =>
+  [...text.matchAll(/\{\{(\w+)\}\}|<\/?(\w+)>/g)].map(([slot]) => slot).sort();
+
+/** The plural forms each key of a catalog has, by the key without its suffix. */
+function pluralForms(keys: Iterable<string>): Map<string, string[]> {
+  const forms = new Map<string, string[]>();
+
+  for (const key of keys) {
+    const form = PLURAL.exec(key)?.[1];
+    const base = key.replace(PLURAL, '');
+
+    if (form) forms.set(base, [...(forms.get(base) ?? []), form]);
+  }
+
+  return forms;
+}
+
+// Agenda, Application, Round and Prep, as words in any case or plural: the four terms Fantasy
+// renames (GLOSSARY.md). Placeholders and `<Trans>` components' names aren't words a user reads.
+const RENAMED = /\b(agenda|applications?|rounds?|prep)\b/i;
+
+const words = (text: string) => text.replace(/\{\{\w+\}\}|<\/?\w+>/g, ' ');
+
+// English values that name one of the four in another sense, which Fantasy leaves as they are, by
+// `namespace.key`.
+// "prepare" and "Roundtable" aren't the words, so none does yet.
+const NOT_RENAMED: readonly string[] = [];
+
+describe('Fantasy’s labels', () => {
+  it('read Fantasy’s text where it has its own, and English everywhere else', async () => {
+    await i18next.changeLanguage(FANTASY_LANGUAGE);
+
+    const applications = i18next.getFixedT(null, 'applications');
+    const personas = i18next.getFixedT(null, 'personas');
+
+    expect(applications('agendaPage.title')).toBe('Adventure Log');
+    expect(applications('common.cancel')).toBe('Cancel');
+    expect(personas('personasPage.skill', { count: 2 })).toBe('2 skills');
+
+    await i18next.changeLanguage('en');
+
+    expect(i18next.getFixedT(null, 'applications')('agendaPage.title')).toBe('Agenda');
+  });
+
+  it('override only English keys, with the same placeholders and plural forms', () => {
+    for (const [namespace, catalog] of Object.entries(resources[FANTASY_LANGUAGE])) {
+      const english = flatten(
+        parseCatalog(Object.entries(resources.en).find(([ns]) => ns === namespace)?.[1]),
+      );
+
+      const fantasy = flatten(parseCatalog(catalog));
+
+      for (const [key, text] of fantasy) {
+        const englishText = english.get(key);
+
+        expect(englishText, `${namespace} ${key} is in English`).toBeDefined();
+        expect(slots(text), `${namespace} ${key}`).toEqual(slots(englishText ?? ''));
+      }
+
+      const englishForms = pluralForms(english.keys());
+
+      for (const [key, forms] of pluralForms(fantasy.keys())) {
+        expect(forms.sort(), `${namespace} ${key}`).toEqual(englishForms.get(key)?.sort());
+      }
+    }
+  });
+
+  it('rename Agenda, Application, Round and Prep everywhere but errors', () => {
     for (const [namespace, catalog] of Object.entries(resources.en)) {
-      expect(Exit.isSuccess(Schema.decodeUnknownExit(Catalog)(catalog)), namespace).toBe(true);
+      if (namespace === 'errors') continue;
+
+      const fantasy = flatten(
+        parseCatalog(
+          Object.entries(resources[FANTASY_LANGUAGE]).find(([ns]) => ns === namespace)?.[1] ?? {},
+        ),
+      );
+
+      for (const [key, text] of flatten(parseCatalog(catalog))) {
+        if (!RENAMED.test(words(text)) || NOT_RENAMED.includes(`${namespace}.${key}`)) continue;
+
+        const fantasyText = fantasy.get(key);
+
+        expect(fantasyText, `${namespace} ${key}: "${text}" has a Fantasy override`).toBeDefined();
+        expect(words(fantasyText ?? ''), `${namespace} ${key} in Fantasy`).not.toMatch(RENAMED);
+      }
     }
   });
 });
