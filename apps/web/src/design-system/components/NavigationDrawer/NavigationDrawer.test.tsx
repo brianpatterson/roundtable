@@ -79,6 +79,23 @@ describe('NavigationDrawer, standard', () => {
   });
 });
 
+describe('NavigationDrawer, in a panel', () => {
+  it('is the same landmark, laid out by its panel instead of sticking under a top app bar', () => {
+    render(
+      <NavigationDrawer label="Pages" modal={false} inPanel open={false} onOpenChange={() => {}}>
+        <li>Agenda</li>
+      </NavigationDrawer>,
+    );
+
+    const nav = screen.getByRole('navigation', { name: 'Pages' });
+
+    expect(within(nav).getAllByRole('listitem')).toHaveLength(1);
+    expect(rule('.standard')).toContain('position: sticky;');
+    expect(rule('.inPanel')).not.toMatch(/position|width|height|padding/);
+    expect(rule('.inPanel')).toContain('background: var(--ds-navigation-drawer-fill);');
+  });
+});
+
 describe('NavigationDrawer, tokens', () => {
   it('fills the standard drawer from the Theme, and keeps the modal one on its own surface', () => {
     expect(rule('.standard')).toContain('background: var(--ds-navigation-drawer-fill);');

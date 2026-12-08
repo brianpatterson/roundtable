@@ -10,6 +10,12 @@
   overflow-y: auto;
 }
 
+/* In a panel of its Frame's own, which gives it its width and its padding. */
+.inPanel {
+  box-sizing: border-box;
+  background: var(--ds-navigation-drawer-fill);
+}
+
 .backdrop {
   position: fixed;
   inset: 0;

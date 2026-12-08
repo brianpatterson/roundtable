@@ -20,6 +20,8 @@ export {
 
 export { Dialog, type DialogProps } from './components/Dialog/Dialog';
 
+export { Fab, type FabProps } from './components/Fab/Fab';
+
 export { FormDialog, type FormDialogProps } from './components/FormDialog/FormDialog';
 
 export { IconButton, type IconButtonProps } from './components/IconButton/IconButton';
@@ -59,6 +61,10 @@ export {
 export { Page, type PageProps } from './components/Page/Page';
 
 export { PageHeaderSlot, PageHeaderSlotProvider } from './components/PageHeader/PageHeader';
+
+export { Roundel } from './art/fantasy/Roundel';
+
+export { Scene, type SceneName, type SceneProps } from './components/Scene/Scene';
 
 export { SectionHeader, type SectionHeaderProps } from './components/SectionHeader/SectionHeader';
 
