@@ -632,6 +632,100 @@ describe('the redaction pino applies before it writes a line', () => {
     expect(lines[0].wide).toMatchObject({ k0: 1, k999: 1, '...': '1 more keys not written' });
     expect(lines[0].wide).not.toHaveProperty('k1000');
   });
+
+  it('keeps every key that redacts to the same text, numbered in order', () => {
+    const { lines } = loggedLines((log) =>
+      log.info({
+        '/api/auth/reset-password/one': 1,
+        '/api/auth/reset-password/two': 2,
+        '/api/auth/reset-password/three': 3,
+      }),
+    );
+
+    expect(lines[0]).toMatchObject({
+      '/api/auth/reset-password/<redacted>': 1,
+      '/api/auth/reset-password/<redacted> (2)': 2,
+      '/api/auth/reset-password/<redacted> (3)': 3,
+    });
+  });
+
+  it('writes null as null, and an object whose toJSON is not a function as its fields', () => {
+    const { lines } = loggedLines((log) =>
+      log.info({ nothing: null, labelled: { toJSON: 'plain text', kept: true } }),
+    );
+
+    expect(lines[0]).toMatchObject({
+      nothing: null,
+      labelled: { toJSON: 'plain text', kept: true },
+    });
+  });
+
+  it('leaves out functions and symbols, as JSON does', () => {
+    const { lines } = loggedLines((log) =>
+      log.info({ callback: () => 1, marker: Symbol('marker'), kept: true }, 'still written'),
+    );
+
+    expect(lines[0]).toMatchObject({ kept: true, msg: 'still written' });
+    expect(lines[0]).not.toHaveProperty('callback');
+    expect(lines[0]).not.toHaveProperty('marker');
+  });
+
+  // Reading runs the caller's getters, so an object read twice could be written two ways.
+  it('reads an object or array met twice at one depth once, so both places agree', () => {
+    let reads = 0;
+
+    const counted = {
+      get reads() {
+        reads += 1;
+
+        return reads;
+      },
+    };
+
+    const countedList = Object.defineProperty([0], 0, {
+      get: () => {
+        reads += 1;
+
+        return reads;
+      },
+      enumerable: true,
+    });
+
+    const { lines } = loggedLines((log) =>
+      log.info({
+        first: counted,
+        second: counted,
+        firstList: countedList,
+        secondList: countedList,
+      }),
+    );
+
+    expect(lines[0].first).toEqual(lines[0].second);
+    expect(lines[0].firstList).toEqual(lines[0].secondList);
+  });
+
+  it('writes an array inside itself as [Circular]', () => {
+    const list: unknown[] = ['kept'];
+
+    list.push(list);
+
+    const { lines } = loggedLines((log) => log.info({ list }));
+
+    expect(lines[0].list).toEqual(['kept', '[Circular]']);
+  });
+
+  it('cuts nested arrays off at the same depth as nested objects', () => {
+    type Nested = string | Nested[];
+
+    let nested: Nested = 'bottom';
+
+    for (let level = 0; level < 12; level += 1) nested = [nested];
+
+    const { raw } = loggedLines((log) => log.info({ nested }));
+
+    expect(raw).not.toContain('bottom');
+    expect(raw).toContain('[Object]');
+  });
 });
 
 // Every place a string can sit in what a caller logs. A new kind of value pino writes that the
