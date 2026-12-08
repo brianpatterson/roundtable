@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ModeProvider, type Mode } from '../../theme/ModeProvider';
+import sceneCss from './Scene.module.css?raw';
 import { Scene, type SceneName } from './Scene';
 
 afterEach(() => window.localStorage.clear());
@@ -76,6 +77,9 @@ describe('Scene', () => {
 
     expect(layer?.className).not.toMatch(/shown/);
 
+    // jsdom has no stylesheet: give the layer the crossfade's duration a Theme would.
+    if (layer) layer.style.transitionDuration = '0.7s';
+
     act(() => {
       if (over) fireEvent.load(over);
     });
@@ -84,6 +88,26 @@ describe('Scene', () => {
     act(() => {
       if (layer) fireEvent.transitionEnd(layer);
     });
+    expect(images(container).map((image) => image.getAttribute('src'))).toEqual([
+      expect.stringContaining('armory-day'),
+    ]);
+  });
+
+  it('lets the last Scene go as soon as the new one loads when there is no crossfade', () => {
+    const { container, rerender } = renderScene('light', 'round-table');
+
+    rerender(
+      <ModeProvider>
+        <Scene name="armory" />
+      </ModeProvider>,
+    );
+
+    act(() => {
+      const over = images(container)[1];
+
+      if (over) fireEvent.load(over);
+    });
+
     expect(images(container).map((image) => image.getAttribute('src'))).toEqual([
       expect.stringContaining('armory-day'),
     ]);
@@ -103,5 +127,16 @@ describe('Scene', () => {
 
     expect(images(container)).toEqual([image]);
     expect(scene(container)?.hasAttribute('data-zoom')).toBe(true);
+  });
+});
+
+describe('Scene, under reduced motion', () => {
+  it('stops the flicker, and makes the crossfade and the zoom instant', () => {
+    const start = sceneCss.indexOf('@media (prefers-reduced-motion: reduce)');
+    const block = sceneCss.slice(start, sceneCss.indexOf('\n}', start));
+
+    expect(start).toBeGreaterThan(-1);
+    expect(block).toMatch(/\.candlelight \{\s*animation: none;/);
+    expect(block).toMatch(/\.layer,\s*\.image \{\s*transition: none;/);
   });
 });

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ComponentType } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setUpFakeApi } from '../../shared/testing/fake-api';
 import { resetAppBetweenTests } from '../testing';
 import type { FrameProps } from './types';
@@ -344,5 +344,73 @@ describe("Frames: Fantasy's", () => {
         within(screen.getByRole('contentinfo')).getByRole('button', { name: 'New application' }),
       ),
     );
+  });
+});
+
+/**
+ * Makes the window phone-sized until `vi.unstubAllGlobals()`: jsdom has no `matchMedia` of its
+ * own. Returns `resize`, which widens (true) or narrows (false) it again.
+ */
+const narrowWindow = () => {
+  let wide = false;
+  const listeners = new Set<() => void>();
+
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return wide;
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+
+  return (toWide: boolean) =>
+    act(() => {
+      wide = toWide;
+      listeners.forEach((listener) => listener());
+    });
+};
+
+describe("Frames: Fantasy's, on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the avatar alone and keeps the wordmark for screen readers', async () => {
+    narrowWindow();
+    const { Fantasy } = await renderShell('/applications');
+
+    await screen.findByRole('button', { name: 'Account, Ada' });
+    await replaceFrame(Fantasy);
+
+    const account = screen.getByRole('button', { name: 'Account, Ada' });
+
+    // The avatar's initials are drawn by CSS: no name written beside it.
+    expect(account.textContent).toBe('');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Roundtable');
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+  });
+
+  it('opens the navigation as a sheet from the menu button, and closes it when the window widens', async () => {
+    const resize = narrowWindow();
+    const { Fantasy } = await renderShell('/applications');
+
+    await screen.findByRole('button', { name: 'Account, Ada' });
+    await replaceFrame(Fantasy);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Pages' });
+
+    expect(
+      within(sheet)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Agenda', 'Applications', 'Personas']);
+
+    // Widening shows the side panel and closes the sheet, so narrowing again doesn't reopen it.
+    await resize(true);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pages' })).toBeNull());
+    expect(screen.getByRole('navigation', { name: 'Pages' })).toBeDefined();
+
+    await resize(false);
+    expect(screen.queryByRole('dialog', { name: 'Pages' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open navigation' })).toBeDefined();
   });
 });

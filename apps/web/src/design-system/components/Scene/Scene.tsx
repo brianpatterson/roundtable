@@ -37,7 +37,15 @@ interface Layer {
  * Only the Mode's version: with `system`, the browser picks the night version itself when the
  * system is dark, and switches it when that changes.
  */
-function Picture({ name, mode, onLoad }: { name: SceneName; mode: Mode; onLoad: () => void }) {
+function Picture({
+  name,
+  mode,
+  onLoad,
+}: {
+  name: SceneName;
+  mode: Mode;
+  onLoad: (image: HTMLImageElement) => void;
+}) {
   const { day, night } = SCENES[name];
 
   return (
@@ -48,8 +56,8 @@ function Picture({ name, mode, onLoad }: { name: SceneName; mode: Mode; onLoad: 
         src={mode === 'dark' ? night : day}
         alt=""
         decoding="async"
-        onLoad={onLoad}
-        onError={onLoad}
+        onLoad={(event) => onLoad(event.currentTarget)}
+        onError={(event) => onLoad(event.currentTarget)}
       />
     </picture>
   );
@@ -75,16 +83,23 @@ export function Scene({ name, zoom = false }: SceneProps) {
     setLayers([under, { name, key: top.key + 1, shown: false }]);
   }
 
-  const show = (key: number) =>
+  // Once the new picture has faded in, the ones under it are hidden for good: let them go.
+  const settle = (key: number) =>
+    setLayers((current) => current.filter((layer) => layer.key >= key));
+
+  const show = (key: number, image: HTMLImageElement) => {
     setLayers((current) =>
       current.map((layer) =>
         layer.key === key && !layer.shown ? { ...layer, shown: true } : layer,
       ),
     );
 
-  // Once the new picture has faded in, the ones under it are hidden for good: let them go.
-  const settle = (key: number) =>
-    setLayers((current) => current.filter((layer) => layer.key >= key));
+    // With no crossfade (reduced motion), no transition runs to end: it has already faded in.
+    const element = image.closest('picture')?.parentElement;
+    const fades = element && Number.parseFloat(getComputedStyle(element).transitionDuration) > 0;
+
+    if (!fades) settle(key);
+  };
 
   return (
     <div
@@ -101,7 +116,7 @@ export function Scene({ name, zoom = false }: SceneProps) {
             if (event.target === event.currentTarget) settle(layer.key);
           }}
         >
-          <Picture name={layer.name} mode={mode} onLoad={() => show(layer.key)} />
+          <Picture name={layer.name} mode={mode} onLoad={(image) => show(layer.key, image)} />
         </div>
       ))}
       <div className={styles.candlelight} />
