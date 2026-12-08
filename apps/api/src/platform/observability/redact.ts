@@ -12,19 +12,8 @@ import { Cause, Match, Option, Schema } from 'effect';
 /** Everything after "params: " in a Drizzle query error, up to any stack frames that follow. */
 const QUERY_PARAMS = /(Failed query: [\s\S]*?\nparams: )(?!<redacted)(?:(?!\n\s+at )[\s\S])*/g;
 
-/**
- * The same, inside a JSON string (a log line): newlines are the two characters `\n`, and the
- * match must stay within the string, so it consumes only string characters and escapes.
- */
-const QUERY_PARAMS_IN_JSON =
-  /(Failed query: (?:[^"\\]|\\.)*?\\nparams: )(?!<redacted)(?:(?!\\n\s+at )(?:[^"\\]|\\.))*/g;
-
 export function redactQueryParams(text: string, replacement = '<redacted>'): string {
   return text.replace(QUERY_PARAMS, (_match, prefix: string) => prefix + replacement);
-}
-
-export function redactQueryParamsInJson(json: string): string {
-  return json.replace(QUERY_PARAMS_IN_JSON, '$1<redacted>');
 }
 
 /**
@@ -41,15 +30,6 @@ export function redactQueryParamsInJson(json: string): string {
  * messages read "(GET /api/…): …"). Text already redacted matches again and comes out the same.
  */
 const RESET_PASSWORD_TOKEN = /([/\\]reset-password[/\\])[^\s?#]*?(?=\)?:?(?:[\s?#]|$))/g;
-
-/**
- * The same, inside a JSON string (a log line): a backslash is the two characters `\\` and a quote
- * is `\"`, and both are part of the path (Node accepts a `"` in a request target, and Better Auth's
- * URL parsing percent-encodes it, so `/reset-password/x"/../<token>` runs the same route). The
- * match ends at the closing quote or at any other escape, such as `\n`, so the line stays valid.
- */
-const RESET_PASSWORD_TOKEN_IN_JSON =
-  /((?:\/|\\\\)reset-password(?:\/|\\\\))(?:[^\s"\\?#]|\\\\|\\")*?(?=\)?:?(?:[\s"?#]|\\[^\\"]|$))/g;
 
 /**
  * A URL or path in text, up to its query string or fragment, and what follows them. Query
@@ -81,9 +61,13 @@ export function redactRequestText(text: string): string {
   );
 }
 
-/** Every redaction a finished log line goes through (pino's `streamWrite` hook). */
-export function redactLogLine(json: string): string {
-  return redactQueryParamsInJson(json).replace(RESET_PASSWORD_TOKEN_IN_JSON, '$1<redacted>');
+/**
+ * Every redaction a string in a log line goes through: Drizzle's query parameters, and what
+ * `redactRequestText` removes from URLs. It runs on each value before pino serializes it
+ * (`redactLogValue`), so it reads plain text, never JSON escapes.
+ */
+export function redactLogText(text: string): string {
+  return redactRequestText(redactQueryParams(text));
 }
 
 const isUuid = Schema.is(Schema.String.check(Schema.isUUID()));

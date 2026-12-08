@@ -1117,9 +1117,11 @@ flowchart LR
   logger, and so does Effect (request logs, failures) through a bridge in `platform/observability/logging.ts`, which
   must wrap the whole server: provided anywhere narrower, Effect's request logs go to the
   console unredacted. The App (`server.ts`) applies it in both of its adapters, so no caller
-  places it. `test/server.test.ts` runs the real server to check it. Errors are logged as type, message and stack only, and every line is
-  scrubbed of database query parameters and of the token in a password reset link's path
-  before it's written (`platform/observability/`). A failed deploy prints only the API's
+  places it. `test/server.test.ts` runs the real server to check it. Errors are logged as type, message and stack only, at any depth and under any key, and
+  every string in a line (fields, nested values, keys, printf arguments, the message, child bindings) is scrubbed
+  of database query parameters, URL query strings and the token in a password reset link's path
+  before pino serializes it (`platform/observability/`,
+  [ADR-0119](adr/0119-redact-log-values-before-serializing.md)). A failed deploy prints only the API's
   warning and error lines (and any non-JSON crash output) to the public Deploy workflow log;
   request logs stay on the server.
 - **Disposable server:** IPs and the data volume are separate OpenTofu resources, so the server

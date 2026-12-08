@@ -75,15 +75,23 @@ const recordingFetch =
 describe('EmailLive', () => {
   it.live('logs the email instead of sending it when Resend is not configured', () =>
     Effect.gen(function* () {
-      const lines = yield* sendAll([reset('a@example.com')], {
-        RESEND_API_KEY: undefined,
-        EMAIL_FROM: undefined,
-      });
+      const link = 'https://example.com/api/auth/verify-email?token=dev-token-123&callbackURL=/';
+
+      const lines = yield* sendAll(
+        [reset('a@example.com'), { ...reset('b@example.com'), text: link }],
+        {
+          RESEND_API_KEY: undefined,
+          EMAIL_FROM: undefined,
+        },
+      );
 
       const logged = lines.filter((line) => line.includes('Email to a@example.com'));
 
       assert.lengthOf(logged, 1);
       assert.include(logged[0], 'https://example.com/reset');
+      // In development the link is copied from the log, so its token stays (production never
+      // logs emails: env.ts requires Resend there).
+      assert.isTrue(lines.some((line) => line.includes(link)));
     }),
   );
 

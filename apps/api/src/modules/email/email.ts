@@ -10,7 +10,7 @@ export interface EmailOptions {
 }
 
 /** Resend when it's configured (always in production; see env.ts), otherwise the log. */
-function transportFromEnv(env: Env, log: Pick<Log, 'info'>) {
+function transportFromEnv(env: Env, log: Pick<Log, 'child'>) {
   return env.RESEND_API_KEY && env.EMAIL_FROM
     ? resendLayer({ apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM })
     : EmailTransport.log(log);
@@ -22,7 +22,7 @@ function transportFromEnv(env: Env, log: Pick<Log, 'info'>) {
  * since it owns the pool and email shares it. If email ever becomes its own service, this layer
  * is what gets swapped for one that asks it over the network.
  */
-export const EmailLive = (env: Env, log: Pick<Log, 'info'>, options: EmailOptions = {}) =>
+export const EmailLive = (env: Env, log: Pick<Log, 'child'>, options: EmailOptions = {}) =>
   Mailer.layer({
     perAddress: env.EMAIL_LIMIT_PER_ADDRESS,
     perDay: env.EMAIL_LIMIT_PER_DAY,
