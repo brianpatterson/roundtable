@@ -292,6 +292,7 @@ export function unredactedChild(log: Pick<Log, 'child'>): Log {
   return log.child(
     {},
     {
+      // Stryker disable next-line ArrowFunction: pino skips a serializer that is undefined, which passes the value through just as passThrough does
       serializers: Record.map(loggerOptions.serializers, () => passThrough),
       formatters: Record.map(loggerOptions.formatters, () => passThrough),
     },
