@@ -50,7 +50,7 @@ fields, the message and child bindings, and remove the JSON-escaped patterns.
 - The walk copies, so the caller's objects are untouched. It keeps its own stack and sets its own
   limits, so one log call's work stays bounded: 10 levels deep, 1,000 items or keys per array or
   object (with a note of how many more there were), binary data (a Buffer) written as its size.
-  It copies a cyclic object once.
+  It writes an object found inside itself as `[Circular]`, so the copy has no cycle (pino would otherwise write that field again with its own depth 5 and length 100 limits), and copies an object met twice elsewhere once.
 - The walk runs the caller's code (getters, `toJSON`, a Proxy's traps). A value whose read throws
   is written as `[unable to serialize]`, so a log call never throws, as pino's own writing doesn't.
 - Copied objects have no prototype, so a `__proto__` key is written as a field. Two keys that

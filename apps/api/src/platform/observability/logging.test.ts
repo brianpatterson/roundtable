@@ -479,7 +479,29 @@ describe('the redaction pino applies before it writes a line', () => {
     expect(fields).toEqual(before);
   });
 
-  it('writes a cyclic object once and a deep one without overflowing the stack', () => {
+  // Pino writes each field with JSON.stringify and, only if that throws (a cycle), again with
+  // its own depth (5) and length (100) limits. A cycle left in the copy would cut its field short.
+  it("writes a cycle as [Circular], so its field keeps the walk's own depth and length", () => {
+    type Cyclic = { name: string; self?: Cyclic; deep?: object; items?: number[] };
+
+    const cyclic: Cyclic = {
+      name: 'loop',
+      deep: { a: { b: { c: { d: { e: { f: 'seven levels down' } } } } } },
+      items: Array.from({ length: 150 }, (_, index) => index),
+    };
+
+    cyclic.self = cyclic;
+    const shared = { kept: true };
+
+    const { lines } = loggedLines((log) => log.info({ cyclic, shared: [shared, shared] }));
+
+    expect(lines[0].cyclic.self).toBe('[Circular]');
+    expect(lines[0].cyclic.deep.a.b.c.d.e.f).toBe('seven levels down');
+    expect(lines[0].cyclic.items).toHaveLength(150);
+    expect(lines[0].shared).toEqual([{ kept: true }, { kept: true }]);
+  });
+
+  it('writes a cyclic object and a deep one without overflowing the stack', () => {
     type Node = { url: string; next?: Node; self?: Node };
 
     const cyclic: Node = { url: '/api/auth/reset-password/cycle-token' };

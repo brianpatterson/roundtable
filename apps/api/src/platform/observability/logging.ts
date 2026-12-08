@@ -33,7 +33,7 @@ export function serializeError(err: Error): SerializedError {
 }
 
 /** A log field's value once it's been through `redactLogValue`: what JSON can write. */
-export type LogValue =
+type LogValue =
   string | number | boolean | bigint | null | undefined | LogValue[] | { [key: string]: LogValue };
 
 /**
@@ -52,7 +52,20 @@ interface Pending {
   /** Any value a caller logged: the walk reads it with predicates, never assumes its type. */
   readonly source: unknown;
   readonly depth: number;
+  /** The objects that contain this one, nearest first: at most MAX_DEPTH of them. */
+  readonly ancestors: Ancestors | undefined;
   readonly place: (copy: LogValue) => void;
+}
+
+interface Ancestors {
+  readonly source: unknown;
+  readonly up: Ancestors | undefined;
+}
+
+function isAncestor<A>(source: A, ancestors: Ancestors | undefined): boolean {
+  for (let at = ancestors; at; at = at.up) if (at.source === source) return true;
+
+  return false;
 }
 
 /** An object copy: no prototype, so a `__proto__` key is a field like any other. */
@@ -128,16 +141,27 @@ function freeKey(copy: LogObject, key: string): string {
  * A copy of a log value with every string in it, object keys included, put through
  * `redactLogText`, and every Error, at any depth and under any key, serialized first. The
  * caller's objects are left as they are. The walk keeps its own stack, so a deep value can't
- * overflow the call stack, stops at MAX_DEPTH and MAX_ITEMS, and copies an object it has already
- * copied (a cycle) only once. Functions and symbols become `undefined`, which JSON leaves out.
+ * overflow the call stack, and stops at MAX_DEPTH and MAX_ITEMS. An object inside itself is
+ * written as `[Circular]`, so the copy has no cycle: pino would otherwise write that field again
+ * with its own, smaller depth and length limits. An object met twice elsewhere is copied once.
+ * Functions and symbols become `undefined`, which JSON leaves out.
  */
-export function redactLogValue<A>(root: A): LogValue {
+function redactLogValue<A>(root: A): LogValue {
   let result: LogValue = undefined;
   const copies = new Map<unknown, LogValue>();
-  const stack: Pending[] = [{ source: root, depth: 0, place: (copy) => (result = copy) }];
+
+  const stack: Pending[] = [
+    { source: root, depth: 0, ancestors: undefined, place: (copy) => (result = copy) },
+  ];
 
   for (let next = stack.pop(); next; next = stack.pop()) {
-    const { source, depth, place } = next;
+    const { source, depth, ancestors, place } = next;
+
+    if (isAncestor(source, ancestors)) {
+      place('[Circular]');
+      continue;
+    }
+
     const copied = copies.get(source);
 
     if (copied !== undefined) {
@@ -154,8 +178,15 @@ export function redactLogValue<A>(root: A): LogValue {
 
       copies.set(source, copy);
       place(copy);
+      const inside = { source, up: ancestors };
+
       value.items.forEach((item, index) =>
-        stack.push({ source: item, depth: depth + 1, place: (c) => (copy[index] = c) }),
+        stack.push({
+          source: item,
+          depth: depth + 1,
+          ancestors: inside,
+          place: (c) => (copy[index] = c),
+        }),
       );
 
       if (value.more) copy.push(`... ${value.more} more items not written`);
@@ -165,12 +196,19 @@ export function redactLogValue<A>(root: A): LogValue {
       copies.set(source, copy);
       place(copy);
 
+      const inside = { source, up: ancestors };
+
       for (const [key, item] of value.entries) {
         const safeKey = freeKey(copy, redactLogText(key));
 
         // Set now, so the copy keeps the original's key order.
         copy[safeKey] = undefined;
-        stack.push({ source: item, depth: depth + 1, place: (c) => (copy[safeKey] = c) });
+        stack.push({
+          source: item,
+          depth: depth + 1,
+          ancestors: inside,
+          place: (c) => (copy[safeKey] = c),
+        });
       }
 
       if (value.more) copy[freeKey(copy, '...')] = `${value.more} more keys not written`;
