@@ -23,7 +23,7 @@ report() { # report <dir>: two killed, one survived, one not covered, one ignore
 report "$work/full"
 out=$("$here/load-mutation-report.sh" "$work/full" src/modules/identity/Page.tsx "$work/dest" 2>&1)
 got=$(cat "$work/dest/report.md")
-expect_in "says what it ran" "$got" "--mutate src/modules/identity/Page.tsx --force"
+expect_in "says what it ran" "$got" "on the lines of the ticket's mutants"
 expect_in "names the file" "$got" '## `src/modules/identity/Page.tsx`'
 expect_in "counts every status" "$got" "Ignored: 1, Killed: 2, NoCoverage: 1, Survived: 1, Timeout: 1"
 expect_in "lists a survivor" "$got" '- line 12: Survived, ConditionalExpression: `` true ``'

@@ -490,7 +490,7 @@ jobs:
             --add-dir ${{ runner.temp }}/user-report
             --allowedTools "Edit,Write,MultiEdit,Bash(cd:*),Bash(pnpm check),Bash(pnpm check:effect),Bash(pnpm check:deps),Bash(pnpm check:adrs),Bash(pnpm check:format),Bash(pnpm check:boundaries),Bash(pnpm check:migrations),Bash(pnpm check:scripts),Bash(shellcheck:*),Bash(scripts/test-*.sh),Bash(deploy/test-*.sh),Bash(bash scripts/test-*.sh),Bash(bash deploy/test-*.sh),Bash(infra/test-cloud-init.sh),Bash(chmod +x scripts/*),Bash(chmod +x deploy/*),Bash(git update-index --chmod=+x:*),Bash(pnpm prettier:*),Bash(pnpm audit:*),Bash(pnpm format:*),Bash(pnpm lint),Bash(pnpm lint:fix),Bash(pnpm typecheck),Bash(pnpm --filter @roundtable/api typecheck),Bash(pnpm --filter @roundtable/web typecheck),Bash(pnpm --filter @roundtable/contract typecheck),Bash(pnpm --filter @roundtable/conductor typecheck),Bash(pnpm --filter @roundtable/conductor test:*),Bash(pnpm test:*),Bash(pnpm --filter @roundtable/web test:*),Bash(pnpm --filter @roundtable/api test:*),Bash(pnpm vitest:*),Bash(pnpm db:generate:*),Bash(pnpm --filter @roundtable/web test:browser:*),Bash(pnpm --filter @roundtable/web test:mutation:*),Bash(pnpm --filter @roundtable/api test:mutation:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(git push),Bash(git push origin:*),Bash(git push -u origin:*),Bash(git fetch:*),Bash(git merge:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(ls:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr checks:*)"
             --disallowedTools "WebFetch,WebSearch,Bash(pnpm exec:*),Bash(pnpm dlx:*),Bash(pnpx:*),Bash(npx:*),Bash(git config:*),Bash(git remote:*),Bash(git -c:*),Bash(git --config-env:*),Bash(git --config-env=*),Bash(git credential:*),Read(./.git/**),Grep(./.git/**),Glob(./.git/**),Edit(./.git/**),Write(./.git/**),Edit(./.github/**),Write(./.github/**),Edit(./.claude/**),Write(./.claude/**),Edit(./CLAUDE.md),Write(./CLAUDE.md)"
-            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["built","needs-info"]},"branch":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","summary"],"additionalProperties":false}'
+            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["built","needs-info","requeue"]},"branch":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","summary"],"additionalProperties":false}'
 
       - name: Explain a failed run
         id: failure
@@ -619,6 +619,21 @@ jobs:
             gh issue comment "$ISSUE" --body "$body"
             exit 0
           }
+          # Built, but GitHub refused the push: main changed `.github/` while it worked, and the App
+          # may not push a branch that would undo that (#590), nor can its sandbox merge it in. Only
+          # when main really did change those files since this run started: then `ready` and
+          # `building` stay, and the Conductor builds it again from main's new tip, as it does any
+          # build that ended without a pull request, handing it over after two (ADR-0122).
+          if [ "$outcome" = requeue ] && [ "$BASE" = main ]; then
+            moved=0
+            "$RUNNER_TEMP/protected-changes.sh" "$GITHUB_SHA" main >/dev/null || moved=$?
+            if [ "$moved" = 1 ]; then
+              # shellcheck disable=SC2016 # backticks are Markdown
+              gh issue comment "$ISSUE" --body "$(printf '**The implementer couldn'"'"'t publish its work:**\n\n%s\n\nMain changed the factory'"'"'s own files while it worked, so the factory builds it again from main. Nothing for you to do.\n\n<sub>[Run](%s). ADR-0122.</sub>\n' \
+                "$summary" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
+              exit 0
+            fi
+          fi
           [ "$outcome" = built ] && [ -n "$branch" ] || needs_info
           compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$branch" 2>/dev/null) || needs_info
           [ "$(echo "$compare" | jq .ahead_by)" -gt 0 ] || needs_info

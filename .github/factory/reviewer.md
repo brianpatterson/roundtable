@@ -106,6 +106,11 @@ the owner always merges.
    shows each mutant a disable silences, not only the one it was written for. With no report,
    say the criterion isn't verified, and leave the Stryker run out of **Check by hand**: the next
    nightly run checks it.
+   When the pull request adds disable comments, `./mutation/disables.md` is the disable check's
+   verdict on this commit ([ADR-0121](../../docs/adr/0121-a-disproved-disable-goes-to-rework.md)).
+   A disabled mutant it shows `Killed` is no equivalent, so its comment is **blocking**: ask for the
+   comment to go and for a test that kills the mutant, through the behavior the verifier's note
+   names. With no verdict (Stryker didn't finish), raise nothing about it: the owner decides.
 7. **The browser.** When the change touches what a user sees or does (`apps/web/src`):
    - Each user-visible behavior it adds has a browser test under `apps/web/e2e/` that would fail
      without it, keyboard and focus behavior included. Each new page, dialog or state is passed

@@ -9,7 +9,7 @@
 # it: the ticket's file's counts by status, and each of its mutants that isn't killed with its line,
 # status, mutator, replacement and (for an ignored one) the disable comment's reason, each cut
 # short, at most $MAX_MUTANTS of them. Any other file in the report is only counted: a run with
-# `--mutate <file>` has none, so one is a sign the report isn't what CI ran. Run from main (copied
+# `--mutate` on one file's lines has none, so one is a sign the report isn't what CI ran. Run from main (copied
 # to $RUNNER_TEMP), so a branch can't loosen it. Never fails the review: with no usable report,
 # the destination gets a line saying so.
 set -euo pipefail
@@ -38,7 +38,7 @@ if ! jq -r --arg file "$expected" --argjson max "$max_mutants" '
   (.files | keys | map(select(. != $file)) | length) as $others
   | [.files[$file].mutants // empty | .[]] as $all
   | "# Stryker on this pull request\n\n" +
-    "CI ran `test:mutation --mutate \($file) --force` on this commit. Killed and timed-out mutants are counted, not listed.\n\n" +
+    "CI ran `test:mutation --force` on this commit, on the lines of the ticket'"'"'s mutants (ADR-0120): the counts are for those lines, not the whole file. Killed and timed-out mutants are counted, not listed.\n\n" +
     (if $others > 0 then "**Warning:** the report also covers \($others) other file(s), which a run on one file doesn'"'"'t produce. Treat it as unreliable.\n\n" else "" end) +
     "## `\($file)`\n\n" +
     if ($all | length) == 0 then "The report has no mutants for this file.\n" else

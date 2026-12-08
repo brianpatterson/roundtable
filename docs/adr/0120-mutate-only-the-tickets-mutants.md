@@ -1,0 +1,49 @@
+# 0120. Mutate only a Mutation ticket's own mutants on its pull request
+
+- **Status:** Accepted
+- **Date:** 2026-12-08
+- **Amends:** [ADR-0069](0069-stryker-on-mutation-pull-requests.md) (what CI's `mutation` job
+  mutates) and [ADR-0089](0089-stryker-runs-finish-inside-their-steps.md)
+
+## Context
+
+CI's `mutation` job ran Stryker on the whole of a Mutation ticket's file. On pull request #615
+(`better-auth.ts`, #610), that was 183 mutants. 148 were static, and each static mutant reruns all
+1,025 API tests. The job reached 55 in its 23 minutes and left no report. The implementer's own
+run had not finished either, so it opened a draft. The review blocked it, Rework had no code to
+push that would run CI again, and it went to the Owner. ADR-0089 saw this coming for the
+killed-set check, and narrowed the disable check to the lines it reads. The `mutation` job and
+the implementer still mutated the whole file. The ticket lists at most 25 mutants, and those are
+all the review and `mutation-merge.sh` need.
+
+## Options considered
+
+1. **Raise the time limits.** All of `better-auth.ts` would take hours. Review's 90-minute budget
+   (ADR-0085) waits on CI.
+2. **`ignoreStatic`.** That skips static mutants, but a ticket's mutants are often static
+   themselves.
+3. **Mutate the lines the ticket names.** But those lines come from the nightly run, and they
+   move: a disable comment above a mutant moves it down a line. A one-line range also misses a
+   mutant spanning several lines (a `BlockStatement`), since Stryker keeps a mutant only when it
+   lies wholly inside a range.
+4. **Find each listed mutant again in the head's file, and mutate its lines.** Chosen.
+
+## Decision
+
+`tools/stryker/ticket-mutants.mjs` reads the ticket's list of mutants (line, mutator,
+replacement). It runs Stryker's own instrumenter on the file as the pull request has it. For each
+listed mutant, it takes the one with the same mutator and replacement nearest the listed line,
+and prints a `--mutate` range spanning all of that mutant's lines. CI's `mutation` job runs
+Stryker on those ranges. When the ticket lists no mutants, or none is found, it runs the whole
+file, as before. The implementer's instructions and the ticket's acceptance criterion use the
+same ranges for its own check.
+
+## Consequences
+
+- An API ticket's Stryker run takes the initial test run plus about one full suite run per listed
+  mutant, not per mutant in the file.
+- The review's report counts only the ticket's lines. A mutant elsewhere in the file that a new
+  disable comment hides isn't in it. The disable check still finds those with the instrumenter
+  (ADR-0084).
+- A listed mutant whose code the pull request changed can't be found, and goes unchecked. The
+  job warns about it, and any source change other than a disable comment is already the Owner's.

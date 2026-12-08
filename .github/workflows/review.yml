@@ -267,6 +267,7 @@ jobs:
     outputs:
       verified: ${{ steps.after.outputs.passed }}
       suspicious: ${{ steps.denials.outputs.suspicious }}
+      verdict: ${{ steps.sum-up.outputs.verdict }}
     services:
       postgres:
         image: postgres:17
@@ -389,7 +390,7 @@ jobs:
             "$RUNNER_TEMP/sandbox.sh" pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force ||
             { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 11 minutes: no verdict."; exit "$s"; }
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" "$RUNNER_TEMP/hidden.json" |
-            tee -a "$GITHUB_STEP_SUMMARY"
+            tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/verdict-before.md"
       # Which of the names Claude Code's sandbox leaves behind are here before it runs: none, unless
       # the commit has them. With the list after it, the log shows where they come from (ADR-0086).
       - name: Note the sandbox's placeholder names
@@ -438,7 +439,7 @@ jobs:
         id: denials
         if: always() && steps.claude.outcome != 'skipped'
         run: '"$RUNNER_TEMP/report-denials.sh"'
-      # Its notes, for the summary only: the verdict is the run below.
+      # Its notes, for the summary and the review: the verdict is the run below.
       - name: Record what the verifier says
         if: always() && steps.claude.outputs.structured_output != ''
         env:
@@ -448,7 +449,7 @@ jobs:
           {
             echo "### The verifier's notes"
             jq -r '.lines[] | "- line \(.line): \(if .killed then "killed" else "not killed" end). \(.note | gsub("[\\r\\n]+"; " "))"' <<<"$RESULT"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY" >"$RUNNER_TEMP/verdict-notes.md"
       # Only once the verifier has finished and reported: an agent that failed, ran out of turns or
       # never started tested nothing, so its absence passes nothing. A suspicious run decides nothing
       # either (ADR-0029).
@@ -498,8 +499,31 @@ jobs:
             { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 11 minutes: no verdict."; exit "$s"; }
           echo "### With the verifier's tests" >> "$GITHUB_STEP_SUMMARY"
           node "$RUNNER_TEMP/disables.mjs" check "apps/$APP/reports/mutation/mutation.json" "$FILE" "$DISABLES" "$RUNNER_TEMP/hidden.json" |
-            tee -a "$GITHUB_STEP_SUMMARY"
+            tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/verdict-after.md"
           echo "passed=true" >> "$GITHUB_OUTPUT"
+      # What the review reads as ./mutation/disables.md (ADR-0121): Stryker's verdict on each comment,
+      # both runs, and the verifier's notes. A mutant it shows killed is a blocking finding Rework can
+      # act on; no verdict stays the Owner's, through mutation-merge.sh. Nothing from a suspicious run.
+      - name: Sum up for the review
+        id: sum-up
+        if: always() && steps.find.outputs.disables != '' && steps.denials.outputs.suspicious != 'true'
+        run: |
+          verdict() { if [ -s "$1" ]; then cat "$1"; else echo "No verdict: this run didn't finish, or didn't run."; fi; }
+          {
+            echo "## With the pull request's tests"
+            echo
+            verdict "$RUNNER_TEMP/verdict-before.md"
+            echo
+            echo "## With the verifier's tests"
+            echo
+            verdict "$RUNNER_TEMP/verdict-after.md"
+            if [ -s "$RUNNER_TEMP/verdict-notes.md" ]; then
+              echo
+              cat "$RUNNER_TEMP/verdict-notes.md"
+            fi
+          } | head -c 20000 >"$RUNNER_TEMP/verdict.md"
+          delimiter="VERDICT_$(openssl rand -hex 16)"
+          { echo "verdict<<$delimiter"; cat "$RUNNER_TEMP/verdict.md"; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
 
   # What the check found, as GitHub sees it, from a job that runs no agent and no pull request code:
   # the `stryker-disables` commit status when every comment held both times, which mutation-merge.sh
@@ -650,6 +674,14 @@ jobs:
       # artifact: the pull request's code wrote that, so main's load-mutation-report.sh keeps a
       # fixed shape of it, for that file only. Other pull requests get no ./mutation/. Never fails
       # the review: every `gh` call here falls back to skipping or to "not verified".
+      # The disable check's verdict on this commit, when it ran (ADR-0121).
+      - name: Load the disable check's verdict
+        if: needs.verify.outputs.verdict != ''
+        env:
+          VERDICT: ${{ needs.verify.outputs.verdict }}
+        run: |
+          mkdir -p mutation
+          printf '# The disable check on this commit (ADR-0084)\n\n%s\n' "$VERDICT" >mutation/disables.md
       - name: Load the mutation report
         env:
           GH_TOKEN: ${{ github.token }}
@@ -686,7 +718,8 @@ jobs:
           prompt: |
             Review pull request #${{ env.PR }} in ${{ github.repository }} at commit ${{ env.SHA }}.
             Its code is checked out in ./pr/, and its browser tests' screenshots are in ./screenshots/.
-            On a mutation ticket's pull request, CI's Stryker report on the ticket's file is ./mutation/report.md.
+            On a mutation ticket's pull request, CI's Stryker report on the ticket's file is ./mutation/report.md,
+            and the disable check's verdict on its disable comments, when it adds any, is ./mutation/disables.md.
             Follow your instructions and return the structured output.
           claude_args: >-
             --model claude-opus-5-5

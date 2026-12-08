@@ -1,0 +1,132 @@
+// Pins how CI's `mutation` job finds a Mutation ticket's mutants in the pull request's version of
+// its file (ADR-0120). Run by scripts/test-stryker-ticket-mutants.sh, which CI's script tests run.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { listed, select } from './ticket-mutants.mjs';
+
+const script = join(import.meta.dirname, 'ticket-mutants.mjs');
+const api = join(import.meta.dirname, '../../apps/api');
+
+/** A mutant as the instrumenter lists it: 0-based lines. */
+const at = (line, mutatorName, replacement, endLine = line) => ({
+  mutatorName,
+  replacement,
+  location: { start: { line: line - 1, column: 2 }, end: { line: endLine - 1, column: 9 } },
+});
+
+test('listed: each mutant line of the description, and nothing else', () => {
+  const description = [
+    '### Mutants',
+    '',
+    '- `apps/api/src/a.ts:14` Survived, Regex: `` /\\d+$/ ``',
+    '- `apps/api/src/a.ts:52` NoCoverage, StringLiteral: `` "" ``',
+    '- `apps/api/src/a.ts:60` Survived, StringLiteral: `` `x ${y}` `` ',
+    "- a list item that isn't a mutant",
+  ].join('\n');
+
+  assert.deepEqual(listed(description), [
+    { path: 'apps/api/src/a.ts', line: 14, mutator: 'Regex', replacement: '/\\d+$/' },
+    { path: 'apps/api/src/a.ts', line: 52, mutator: 'StringLiteral', replacement: '""' },
+    { path: 'apps/api/src/a.ts', line: 60, mutator: 'StringLiteral', replacement: '`x ${y}`' },
+  ]);
+});
+
+test('select: the mutant with the same mutator and replacement nearest the listed line', () => {
+  const mutants = [
+    at(3, 'StringLiteral', '""'),
+    at(41, 'StringLiteral', '""'),
+    at(41, 'ConditionalExpression', 'true'),
+    at(90, 'StringLiteral', '""'),
+  ];
+
+  // Listed on line 40; a disable comment above has moved it to 41.
+  const entries = [
+    { path: 'apps/api/src/a.ts', line: 40, mutator: 'StringLiteral', replacement: '""' },
+  ];
+
+  const { matched, missing } = select('apps/api/src/a.ts', mutants, entries);
+
+  assert.deepEqual(
+    matched.map((m) => [m.location.start.line, m.mutatorName]),
+    [[41, 'StringLiteral']],
+  );
+  assert.deepEqual(missing, []);
+});
+
+test('select: a replacement compared as the ticket shows it, whitespace collapsed and cut to 80', () => {
+  const long = `{\n  ${'a'.repeat(100)}\n}`;
+  const shown = `{ ${'a'.repeat(78)}`;
+  const entries = [{ path: 'p', line: 5, mutator: 'BlockStatement', replacement: shown }];
+
+  const { matched } = select('p', [at(5, 'BlockStatement', long, 9)], entries);
+
+  assert.equal(matched.length, 1);
+  assert.deepEqual(matched[0].location.end, { line: 9, column: 10 });
+});
+
+test('select: a listed mutant the file no longer has is missing, and another file is ignored', () => {
+  const entries = [
+    { path: 'p', line: 5, mutator: 'Regex', replacement: '/x/' },
+    { path: 'other', line: 5, mutator: 'StringLiteral', replacement: '""' },
+  ];
+
+  const { matched, missing } = select('p', [at(5, 'StringLiteral', '""')], entries);
+
+  assert.deepEqual(matched, []);
+  assert.deepEqual(missing, [entries[0]]);
+});
+
+const repo = mkdtempSync(join(tmpdir(), 'ticket-mutants-'));
+
+after(() => rmSync(repo, { recursive: true, force: true }));
+
+test('the command line: the ranges of the listed mutants, or the whole file', () => {
+  mkdirSync(join(repo, 'src'));
+  // The app's Stryker install, which the command loads the instrumenter from.
+  mkdirSync(join(repo, 'node_modules/@stryker-mutator'), { recursive: true });
+  symlinkSync(
+    join(api, 'node_modules/@stryker-mutator/core'),
+    join(repo, 'node_modules/@stryker-mutator/core'),
+  );
+  writeFileSync(
+    join(repo, 'src/a.ts'),
+    [
+      'export function a(x: number) {',
+      '  // Stryker disable next-line StringLiteral: f ignores its argument',
+      '  f("x");',
+      '  if (x > 1) {',
+      '    return "big";',
+      '  }',
+      '  return "small";',
+      '}',
+    ].join('\n'),
+  );
+
+  const run = (description) => {
+    writeFileSync(join(repo, 'description.md'), description);
+
+    return execFileSync(
+      'node',
+      [script, 'ranges', repo, 'src/a.ts', join(repo, 'description.md')],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    ).trim();
+  };
+
+  // Listed before the disable comment was added, so each line is one lower than it is now.
+  const listedNow = [
+    `- \`${repo}/src/a.ts:2\` Survived, StringLiteral: \`\` "" \`\``,
+    `- \`${repo}/src/a.ts:3\` Survived, ConditionalExpression: \`\` true \`\``,
+    `- \`${repo}/src/a.ts:3\` Survived, BlockStatement: \`\` {} \`\``,
+  ].join('\n');
+
+  assert.equal(run(listedNow), 'src/a.ts:3-3,src/a.ts:4-4,src/a.ts:4-6');
+  assert.equal(run('No list here.'), 'src/a.ts');
+  assert.equal(run(`- \`${repo}/src/a.ts:3\` Survived, Regex: \`\` /x/ \`\``), 'src/a.ts');
+});
