@@ -863,6 +863,9 @@ step 5: AI Suggestions (step 8) and Analytics (step 6) wait for it. **Build orde
           cache and render: it seeds `roundtable.look` with `fantasy`, calls `vi.resetModules()`,
           imports `shell/i18n.ts` again, and expects `i18next.language` to be `en-x-fantasy`
           before anything renders.
+          The same goes for 4c's other claim, that `App`'s layout effect changes the words with
+          the Frame in one paint: a test changes the Theme and, inside the same `act`, expects the
+          new Frame and Fantasy's words together, with no render of the new Frame in English.
         - **The first paint:** before React runs, the page is painted from the bare `:root`
           tokens, which are Corporate's. Now that Fantasy is the default, a script fixes that:
           - `apps/web/public/look.js`, loaded with a blocking `<script src>` in `index.html`'s

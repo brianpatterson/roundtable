@@ -311,9 +311,21 @@ describe("Frames: Fantasy's", () => {
     // The renamed terms change; Personas, which Fantasy doesn't rename, stays English.
     expect(links()).toEqual(['Adventure Log', 'Quests', 'Personas']);
     expect(within(screen.getByRole('main')).getAllByRole('heading')[0]?.textContent).toBe('Quests');
-    expect(
+    // The dock's button opens the dialog in the same words: applications' catalog, not the shell's.
+    await userEvent.click(
       within(screen.getByRole('contentinfo')).getByRole('button', { name: 'New quest' }),
-    ).toBeDefined();
+    );
+    expect(await screen.findByRole('dialog', { name: 'New quest' })).toBeDefined();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // The home page is the Adventure Log, in the navigation and on the page's plaque.
+    await userEvent.click(screen.getByRole('link', { name: 'Adventure Log' }));
+    await waitFor(() =>
+      expect(within(screen.getByRole('main')).getAllByRole('heading')[0]?.textContent).toBe(
+        'Adventure Log',
+      ),
+    );
 
     await act(() => i18next.changeLanguage('en'));
 
