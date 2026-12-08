@@ -380,7 +380,7 @@ jobs:
             .github/factory/fetch-report.sh .github/factory/guard-report-text.sh \
             .github/factory/takedown-report-quotes.sh .github/factory/explain-failure.sh \
             .github/factory/flag-suspicious.sh .github/factory/hand-over.sh .github/factory/takedown-credentials.sh \
-            .github/factory/protected-changes.sh .github/factory/merge-main.sh \
+            .github/factory/protected-changes.sh .github/factory/requeue.sh .github/factory/merge-main.sh \
             .github/factory/claude-app-token.sh .github/factory/clean-merge.sh \
             .github/factory/batch-merge.sh .github/factory/merge-gates.sh \
             .github/factory/other-lane-builds.sh .github/factory/classify-head.sh \
@@ -622,20 +622,14 @@ jobs:
             gh issue comment "$ISSUE" --body "$body"
             exit 0
           }
-          # Built, but GitHub refused the push: main changed `.github/` while it worked, and the App
-          # may not push a branch that would undo that (#590), nor can its sandbox merge it in. Only
-          # when main really did change those files since the commit it started from: then `ready` and
-          # `building` stay, and the Conductor builds it again from main's new tip, as it does any
-          # build that ended without a pull request, handing it over after two (ADR-0122).
-          if [ "$outcome" = requeue ] && [ "$BASE" = main ] && [ -n "$START" ]; then
-            moved=0
-            "$RUNNER_TEMP/protected-changes.sh" "$START" main >/dev/null || moved=$?
-            if [ "$moved" = 1 ]; then
-              # shellcheck disable=SC2016 # backticks are Markdown
-              gh issue comment "$ISSUE" --body "$(printf '**The implementer couldn'"'"'t publish its work:**\n\n%s\n\nMain changed the factory'"'"'s own files while it worked, so the factory builds it again from main. Nothing for you to do.\n\n<sub>[Run](%s). ADR-0122.</sub>\n' \
-                "$summary" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
-              exit 0
-            fi
+          # Built, but main's change to `.github/` refused its push: `ready` and `building` stay, and
+          # the Conductor builds it again from main, handing it over after two. requeue.sh decides
+          # whether to believe it (ADR-0122).
+          if "$RUNNER_TEMP/requeue.sh" "$outcome" "$BASE" "$START"; then
+            # shellcheck disable=SC2016 # backticks are Markdown
+            gh issue comment "$ISSUE" --body "$(printf '**The implementer couldn'"'"'t publish its work:**\n\n%s\n\nMain changed the factory'"'"'s own files while it worked, so the factory builds it again from main. Nothing for you to do.\n\n<sub>[Run](%s). ADR-0122.</sub>\n' \
+              "$summary" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
+            exit 0
           fi
           [ "$outcome" = built ] && [ -n "$branch" ] || needs_info
           compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$branch" 2>/dev/null) || needs_info

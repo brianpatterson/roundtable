@@ -23,8 +23,9 @@ current state as a whole.
 - After a build, `.github/factory/merge-main.sh` merges in a main that changed only `.github/`,
   `.claude/` or `CLAUDE.md`, which the agent's sandbox can't write, and pushes with a fresh App
   token ([ADR-0072](../adr/0072-factory-merges-main-after-the-build.md)). When such a main
-  refused the agent's own push, it returns `requeue`, and the Conductor builds the ticket again
-  from main ([ADR-0122](../adr/0122-requeue-a-build-main-outran.md)).
+  refused the agent's own push, it returns `requeue`, and once `.github/factory/requeue.sh` confirms
+  main changed those files, the Conductor builds the ticket again from main
+  ([ADR-0122](../adr/0122-requeue-a-build-main-outran.md)).
 - Then it hands the ticket to the owner if the agent published a branch other than the ticket's
   own, or changed the factory's rules ([ADR-0047](../adr/0047-factory-dispatcher.md)).
   `.github/factory/other-lane-builds.sh` names the other lane's ticket building at the same time,
