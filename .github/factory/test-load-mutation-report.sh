@@ -21,9 +21,20 @@ report() { # report <dir>: two killed, one survived, one not covered, one ignore
 }
 
 report "$work/full"
+echo 'src/modules/identity/Page.tsx:12-12,src/modules/identity/Page.tsx:7-9' >"$work/full/ticket-ranges.txt"
 out=$("$here/load-mutation-report.sh" "$work/full" src/modules/identity/Page.tsx "$work/dest" 2>&1)
 got=$(cat "$work/dest/report.md")
-expect_in "says what it ran" "$got" "--mutate src/modules/identity/Page.tsx --force"
+expect_in "says what it ran" "$got" "on the lines of the ticket's mutants"
+# The whole file ran: no ticket's mutants found, or no record of what ran.
+for ran in src/modules/identity/Page.tsx none; do
+  report "$work/whole-$ran"
+  [ "$ran" = none ] || echo "$ran" >"$work/whole-$ran/ticket-ranges.txt"
+  "$here/load-mutation-report.sh" "$work/whole-$ran" src/modules/identity/Page.tsx "$work/dest-whole-$ran" >/dev/null 2>&1
+  whole=$(cat "$work/dest-whole-$ran/report.md")
+  expect_in "says the whole file ran ($ran)" "$whole" "--mutate src/modules/identity/Page.tsx --force\` on this commit, on the whole file"
+  refute_lines() { case "$1" in *"ticket's mutants"*) fail "says only the ticket's lines ran ($ran)" ;; esac; }
+  refute_lines "$whole"
+done
 expect_in "names the file" "$got" '## `src/modules/identity/Page.tsx`'
 expect_in "counts every status" "$got" "Ignored: 1, Killed: 2, NoCoverage: 1, Survived: 1, Timeout: 1"
 expect_in "lists a survivor" "$got" '- line 12: Survived, ConditionalExpression: `` true ``'
@@ -31,7 +42,23 @@ expect_in "lists an uncovered mutant, on one line, without backticks" "$got" '- 
 expect_in "lists an ignored mutant with its reason" "$got" '- line 20: Ignored, ArrayDeclaration: `` [] `` (any constant list runs the effect once)'
 case "$got" in *"line 9:"* | *"line 3:"* | *"line 4:"*) fail "lists a killed or timed-out mutant: [$got]" ;; esac
 expect "lists in line order" "7 12 20" "$(grep -o '^- line [0-9]*' <<<"$got" | awk '{print $3}' | tr '\n' ' ' | sed 's/ $//')"
-expect_in "counts what it listed" "$out" "3 mutants not killed."
+expect_in "counts what it listed" "$out" "3 mutants not killed, 0 not checked."
+case "$got" in *"Not checked"*) fail "lists unchecked mutants with no list of them: [$got]" ;; esac
+
+# The ticket's mutants CI couldn't find again (ADR-0120): listed as not checked, cut short.
+report "$work/missing"
+printf '[{"line":9,"mutator":"Regex","replacement":"/x`y/"},{"line":"bad"}]' >"$work/missing/ticket-missing.json"
+out=$("$here/load-mutation-report.sh" "$work/missing" src/modules/identity/Page.tsx "$work/dest-missing" 2>&1)
+got=$(cat "$work/dest-missing/report.md")
+expect_in "lists a listed mutant not found again as not checked" "$got" '- listed line 9: Regex: `` /x y/ ``'
+expect_in "says to treat it as not verified" "$got" "Treat each as not verified."
+expect_in "counts what it didn't check" "$out" "3 mutants not killed, 2 not checked."
+printf '[]' >"$work/missing/ticket-missing.json"
+"$here/load-mutation-report.sh" "$work/missing" src/modules/identity/Page.tsx "$work/dest-none" >/dev/null 2>&1
+case "$(cat "$work/dest-none/report.md")" in *"Not checked"*) fail "an empty list adds a section" ;; esac
+printf 'not json' >"$work/missing/ticket-missing.json"
+"$here/load-mutation-report.sh" "$work/missing" src/modules/identity/Page.tsx "$work/dest-junk" >/dev/null 2>&1
+expect_in "an unreadable list still leaves the report" "$(cat "$work/dest-junk/report.md")" "Survived: 1"
 
 MAX_MUTANTS=1 "$here/load-mutation-report.sh" "$work/full" src/modules/identity/Page.tsx "$work/capped" >/dev/null
 expect "stops at the mutant cap" 1 "$(grep -c '^- line' "$work/capped/report.md")"

@@ -152,6 +152,8 @@ jobs:
 
   # Stryker on a mutation ticket's one file (ADR-0051), on the factory's pull request for it, so
   # the reviewer reads which mutants are left instead of taking the implementer's word (ADR-0069).
+  # Only on the lines of the mutants the ticket lists, found again in the head's version of the
+  # file (ADR-0120): all of an API file's mutants took hours (#615).
   # Other pull requests skip it after `mutation-target`'s one `gh` call; `mutation` still starts a
   # runner on every factory branch, so mutation-merge.sh always finds its check run succeeded,
   # even when the ticket's title names no file it can read (then it has no report). Advisory: a failure or a timeout leaves the
@@ -175,6 +177,7 @@ jobs:
     outputs:
       app: ${{ steps.target.outputs.app }}
       file: ${{ steps.target.outputs.file }}
+      ticket: ${{ steps.target.outputs.ticket }}
     steps:
       - name: Find the ticket's file
         id: target
@@ -194,6 +197,7 @@ jobs:
           {
             echo "app=${BASH_REMATCH[1]}"
             echo "file=${BASH_REMATCH[2]}"
+            echo "ticket=$n"
           } >> "$GITHUB_OUTPUT"
 
   # The report on the ticket's file that the reviewer reads and mutation-merge.sh requires. On its
@@ -206,6 +210,7 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
+      issues: read # the ticket's list of mutants
     services:
       postgres:
         image: postgres:17
@@ -223,11 +228,24 @@ jobs:
       TEST_DATABASE_URL: postgres://app:app@localhost:5432/app_test
       APP: ${{ needs.mutation-target.outputs.app }}
       FILE: ${{ needs.mutation-target.outputs.file }}
+      TICKET: ${{ needs.mutation-target.outputs.ticket }}
     steps:
+      # First, before any of the pull request's code (its install scripts included) is on the
+      # runner: the only step that holds the token.
+      - name: Read the ticket
+        if: env.FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue view "$TICKET" -R "$GITHUB_REPOSITORY" --json body --jq .body >"$RUNNER_TEMP/ticket.md" ||
+            : >"$RUNNER_TEMP/ticket.md"
+      # The pull request's merge commit with main's history, back to the nightly commit the ticket
+      # names, so the file's diff from it tells where each listed mutant is now (ADR-0120).
       - uses: actions/checkout@v7
         if: env.FILE != ''
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: env.FILE != ''
       - uses: actions/setup-node@v7
@@ -237,20 +255,45 @@ jobs:
           cache: pnpm
       - if: env.FILE != ''
         run: pnpm install --frozen-lockfile
+      # The lines of the ticket's mutants as `--mutate` ranges, moved from the nightly commit (main's
+      # changes since and the pull request's), or the whole file when it finds none (ADR-0120). A
+      # ticket from before the commit was recorded moves them by the pull request's changes alone.
+      - name: Find the ticket's mutants
+        id: mutants
+        if: env.FILE != ''
+        run: |
+          echo '[]' >"$RUNNER_TEMP/ticket-missing.json"
+          base=$(grep -oE '<!-- nightly-commit: [0-9a-f]{40} -->' "$RUNNER_TEMP/ticket.md" | grep -oE '[0-9a-f]{40}' | head -n 1 || true)
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=HEAD^1; fi
+          mutate=$(node tools/stryker/ticket-mutants.mjs ranges "apps/$APP" "$FILE" "$RUNNER_TEMP/ticket.md" "$RUNNER_TEMP/ticket-missing.json" --base "$base") ||
+            mutate=$FILE
+          echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
+          # What ran, for the review's report: the ticket's lines, or the whole file.
+          printf '%s\n' "$mutate" >"$RUNNER_TEMP/ticket-ranges.txt"
       # `--force`: a fresh checkout has no incremental results, but nothing here should reuse them.
-      # The web app's file takes seconds; the API's a few minutes on a laptop.
-      - name: Mutate the file
+      - name: Mutate the ticket's mutants
         if: env.FILE != ''
         timeout-minutes: 25
         continue-on-error: true
+        env:
+          MUTATE: ${{ steps.mutants.outputs.mutate || needs.mutation-target.outputs.file }}
         run: |
-          timeout --kill-after=30s 23m pnpm --filter "@roundtable/$APP" test:mutation --mutate "$FILE" --force ||
+          timeout --kill-after=30s 23m pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force ||
             { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 23 minutes: no report."; exit "$s"; }
+      # Beside the report, and only with one (mutation-merge.sh reads the artifact as the report): the
+      # listed mutants not found again, which the review lists as not checked, and what ran (ADR-0120).
+      - if: ${{ !cancelled() && env.FILE != '' }}
+        run: |
+          [ ! -f "apps/$APP/reports/mutation/mutation.json" ] ||
+            cp "$RUNNER_TEMP/ticket-missing.json" "$RUNNER_TEMP/ticket-ranges.txt" "apps/$APP/reports/mutation/" || true
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && env.FILE != '' }}
         with:
           name: mutation-check
-          path: apps/${{ env.APP }}/reports/mutation/mutation.json
+          path: |
+            apps/${{ env.APP }}/reports/mutation/mutation.json
+            apps/${{ env.APP }}/reports/mutation/ticket-missing.json
+            apps/${{ env.APP }}/reports/mutation/ticket-ranges.txt
           if-no-files-found: ignore
           retention-days: 14
 

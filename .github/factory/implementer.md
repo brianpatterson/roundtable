@@ -231,7 +231,12 @@ with these differences:
   instead; the workflow posts it on the issue. For a user report, the summary is one of the stop
   lines and nothing more.
 - **Return** `built` with your `branch` once you've opened the pull request, or `needs-info` with
-  your questions as the `summary` if the ticket isn't ready (commit nothing then).
+  your questions as the `summary` if the ticket isn't ready (commit nothing then). When GitHub
+  refuses your push with `refusing to allow a GitHub App to create or update workflow`, main
+  changed `.github/` while you worked, which your sandbox can't merge in: return `requeue`, with
+  what you built as the `summary` (on a user report, a stop line, as always), and the factory
+  builds the ticket again from main
+  ([ADR-0122](../../docs/adr/0122-requeue-a-build-main-outran.md)).
 
 ## Mutation tickets
 
@@ -283,11 +288,16 @@ That's not a reason to skip a disable an equivalent mutant needs:
   - Stryker applies a comment only when it comes before code in the same block. A `restore` at the
     end of a block, just above a `}`, never applies, and the disable then hides every later mutant
     of that kind to the end of the file (#338). Put the `restore` above the next statement after
-    the block instead, and confirm with Stryker that it hides nothing else: the report lists each
-    `Ignored` mutant with its reason.
-- **Confirm each kill with Stryker, on that file alone:**
-  `pnpm --filter @roundtable/web test:mutation --mutate src/path/File.tsx --force` (or
-  `@roundtable/api`, whose run takes a few minutes; add `:<from>-<to>` lines to narrow it).
+    the block instead, and confirm with Stryker that it hides nothing else, on the lines from the
+    `disable` to the end of the file (`--mutate <file>:<disable line>-<last line>`, not the
+    ticket's ranges, which leave the rest out): every mutant past the `restore` that the report
+    lists `Ignored` is one the pair hides by mistake.
+- **Confirm each kill with Stryker, on the ticket's mutants' lines alone:**
+  `pnpm --filter @roundtable/api test:mutation --mutate src/path/file.ts:117-117,src/path/file.ts:173-180 --force`
+  (or `@roundtable/web`), one `<file>:<from>-<to>` range per mutant, spanning all of its lines as
+  the file is now: Stryker keeps only a mutant wholly inside a range. Most of an API file's mutants
+  are static, each rerunning every test, so the whole file can take hours (#615); CI's `mutation`
+  job runs the same ranges ([ADR-0120](../../docs/adr/0120-mutate-only-the-tickets-mutants.md)).
   `--force` tests every mutant again: without it, a rerun reuses the last run's result for mutants
   no test covers directly and can report a survivor your new test already kills (PR 203). Its
   `reports/mutation/mutation.json` shows what's still `Survived` or `NoCoverage`. The ticket's line
