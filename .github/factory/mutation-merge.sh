@@ -240,8 +240,18 @@ decide() {
       fi
       return 0
     fi
+    # A failed check is the review's to act on first (ADR-0121): a disabled mutant Stryker shows
+    # killed is a blocking finding, and Rework takes it. Only a review that passes it anyway (the
+    # check gave no verdict) leaves it to the Owner.
     if [ "$verified" != success ]; then
-      to_owner "$number" "$sha" "it adds Stryker disable comments to \`$source\`, and the disable check didn't show every mutant they hide surviving the verifier's tests (ADR-0084)"
+      ready=0
+      reviewed_ready "$number" "$sha" || ready=$?
+      [ "$ready" -le 1 ] || return 1
+      if [ "$ready" -eq 0 ]; then
+        to_owner "$number" "$sha" "it adds Stryker disable comments to \`$source\`, and the disable check didn't show every mutant they hide surviving the verifier's tests (ADR-0084)"
+      else
+        say "$number" "wait (the disable check failed on $sha: its review asks for changes, or hasn't finished)"
+      fi
       return 0
     fi
   fi

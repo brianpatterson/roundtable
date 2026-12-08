@@ -266,6 +266,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # The commit every shard mutated, which CI diffs the pull request against (ADR-0120).
+          COMMIT: ${{ github.sha }}
           DRY_RUN: ${{ github.ref != 'refs/heads/main' }}
         run: |
           # reports/<app>-mutation-report-<shard>/mutation.json, from each shard that finished.

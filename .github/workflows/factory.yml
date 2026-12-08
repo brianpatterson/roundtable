@@ -380,7 +380,7 @@ jobs:
             .github/factory/fetch-report.sh .github/factory/guard-report-text.sh \
             .github/factory/takedown-report-quotes.sh .github/factory/explain-failure.sh \
             .github/factory/flag-suspicious.sh .github/factory/hand-over.sh .github/factory/takedown-credentials.sh \
-            .github/factory/protected-changes.sh .github/factory/merge-main.sh \
+            .github/factory/protected-changes.sh .github/factory/requeue.sh .github/factory/merge-main.sh \
             .github/factory/claude-app-token.sh .github/factory/clean-merge.sh \
             .github/factory/batch-merge.sh .github/factory/merge-gates.sh \
             .github/factory/other-lane-builds.sh .github/factory/classify-head.sh \
@@ -453,6 +453,8 @@ jobs:
             git fetch -q --no-tags origin "+refs/heads/$base:refs/remotes/origin/$base"
             git checkout -q --detach "origin/$base"
           fi
+          # The commit the agent starts from, which `requeue` measures main's changes from (ADR-0122).
+          echo "start=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
           echo "base=$base" >>"$GITHUB_OUTPUT"
           echo "Building #$ISSUE into $base."
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -490,7 +492,7 @@ jobs:
             --add-dir ${{ runner.temp }}/user-report
             --allowedTools "Edit,Write,MultiEdit,Bash(cd:*),Bash(pnpm check),Bash(pnpm check:effect),Bash(pnpm check:deps),Bash(pnpm check:adrs),Bash(pnpm check:format),Bash(pnpm check:boundaries),Bash(pnpm check:migrations),Bash(pnpm check:scripts),Bash(shellcheck:*),Bash(scripts/test-*.sh),Bash(deploy/test-*.sh),Bash(bash scripts/test-*.sh),Bash(bash deploy/test-*.sh),Bash(infra/test-cloud-init.sh),Bash(chmod +x scripts/*),Bash(chmod +x deploy/*),Bash(git update-index --chmod=+x:*),Bash(pnpm prettier:*),Bash(pnpm audit:*),Bash(pnpm format:*),Bash(pnpm lint),Bash(pnpm lint:fix),Bash(pnpm typecheck),Bash(pnpm --filter @roundtable/api typecheck),Bash(pnpm --filter @roundtable/web typecheck),Bash(pnpm --filter @roundtable/contract typecheck),Bash(pnpm --filter @roundtable/conductor typecheck),Bash(pnpm --filter @roundtable/conductor test:*),Bash(pnpm test:*),Bash(pnpm --filter @roundtable/web test:*),Bash(pnpm --filter @roundtable/api test:*),Bash(pnpm vitest:*),Bash(pnpm db:generate:*),Bash(pnpm --filter @roundtable/web test:browser:*),Bash(pnpm --filter @roundtable/web test:mutation:*),Bash(pnpm --filter @roundtable/api test:mutation:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(git push),Bash(git push origin:*),Bash(git push -u origin:*),Bash(git fetch:*),Bash(git merge:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(ls:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr checks:*)"
             --disallowedTools "WebFetch,WebSearch,Bash(pnpm exec:*),Bash(pnpm dlx:*),Bash(pnpx:*),Bash(npx:*),Bash(git config:*),Bash(git remote:*),Bash(git -c:*),Bash(git --config-env:*),Bash(git --config-env=*),Bash(git credential:*),Read(./.git/**),Grep(./.git/**),Glob(./.git/**),Edit(./.git/**),Write(./.git/**),Edit(./.github/**),Write(./.github/**),Edit(./.claude/**),Write(./.claude/**),Edit(./CLAUDE.md),Write(./CLAUDE.md)"
-            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["built","needs-info"]},"branch":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","summary"],"additionalProperties":false}'
+            --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["built","needs-info","requeue"]},"branch":{"type":"string"},"summary":{"type":"string"}},"required":["outcome","summary"],"additionalProperties":false}'
 
       - name: Explain a failed run
         id: failure
@@ -569,6 +571,7 @@ jobs:
           DESCRIPTION: ${{ runner.temp }}/report-guard/description.txt
           # main, or the Batch branch it was built into (ADR-0082).
           BASE: ${{ steps.base.outputs.base || 'main' }}
+          START: ${{ steps.base.outputs.start }}
         run: |
           outcome=$(jq -r '.outcome // "failed"' <<<"${RESULT:-{\}}")
           summary=$(jq -r --arg why "${REASON:-}" '.summary // ("The implementer stopped without a summary" + (if $why == "" then "" else ": " + $why end) + ". See the run log.")' <<<"${RESULT:-{\}}")
@@ -619,6 +622,17 @@ jobs:
             gh issue comment "$ISSUE" --body "$body"
             exit 0
           }
+          # Built, but main's change to `.github/` refused its push: `ready` and `building` stay, and
+          # the Conductor builds it again from main, handing it over after two. requeue.sh decides
+          # whether to believe it (ADR-0122).
+          if "$RUNNER_TEMP/requeue.sh" "$outcome" "$BASE" "$START"; then
+            # On a user report, only the step, as for a built one below (ADR-0041).
+            [ "$REPORT" != true ] || summary="Building it again from main."
+            # shellcheck disable=SC2016 # backticks are Markdown
+            gh issue comment "$ISSUE" --body "$(printf '**The implementer couldn'"'"'t publish its work:**\n\n%s\n\nMain changed the factory'"'"'s own files while it worked, so the factory builds it again from main, unless this was its second build without a pull request: then it'"'"'s handed to you.\n\n<sub>[Run](%s). ADR-0122.</sub>\n' \
+              "$summary" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
+            exit 0
+          fi
           [ "$outcome" = built ] && [ -n "$branch" ] || needs_info
           compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$branch" 2>/dev/null) || needs_info
           [ "$(echo "$compare" | jq .ahead_by)" -gt 0 ] || needs_info

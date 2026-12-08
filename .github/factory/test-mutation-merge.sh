@@ -165,8 +165,16 @@ echo '[]' >"$work/statuses-s22.json"
 expect_in "a review with no disable check is the Owner's" "$(run 22)" \
   "#22: the Owner's (it adds Stryker disable comments to \`apps/web/src/modules/a/A.tsx\`, and the disable check didn't run on this commit"
 echo '[{"context":"stryker-disables","state":"failure","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
-expect_in "a failed check is the Owner's" "$(run 22)" \
+expect_in "a failed check the review passed anyway (no verdict) is the Owner's" "$(run 22)" \
   "#22: the Owner's (it adds Stryker disable comments to \`apps/web/src/modules/a/A.tsx\`, and the disable check didn't show"
+# A failed check whose review asks for changes is Rework's (ADR-0121), as is one not reviewed yet.
+cp "$work/comments-22.json" "$work/reviewed-22.json"
+edit comments-22.json 'map(.body |= sub("✅ Ready for you"; "✋ Changes needed"))'
+expect_in "a failed check the review asks changes for waits for Rework" "$(run 22)" \
+  "#22: wait (the disable check failed on s22: its review asks for changes, or hasn't finished)"
+echo '[]' >"$work/comments-22.json"
+expect_in "and so does one not reviewed yet" "$(run 22)" "#22: wait (the disable check failed on s22"
+mv "$work/reviewed-22.json" "$work/comments-22.json"
 echo '[{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
 expect_in "a passed check merges" "$(run 22)" "#22: merge (s22: tests and checked disable comments"
 echo '[{"context":"stryker-disables","state":"failure","creator":{"login":"github-actions[bot]"}},{"context":"stryker-disables","state":"success","creator":{"login":"github-actions[bot]"}}]' >"$work/statuses-s22.json"
