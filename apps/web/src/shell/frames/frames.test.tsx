@@ -1,8 +1,10 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18next from 'i18next';
 import { useState, type ComponentType } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setUpFakeApi } from '../../shared/testing/fake-api';
+import { FANTASY_LANGUAGE } from '../i18n';
 import { resetAppBetweenTests } from '../testing';
 import type { FrameProps } from './types';
 
@@ -292,6 +294,42 @@ describe("Frames: Fantasy's", () => {
     // The plaque: the page's header, first in the page panel.
     expect(within(main).getAllByRole('heading')[0]?.textContent).toBe('Applications');
     expect(within(dock).getByRole('button', { name: 'New application' })).toBeDefined();
+  });
+
+  it("shows Fantasy's words when its language is on, and English again when it's off", async () => {
+    const { Fantasy } = await renderShell('/applications');
+
+    await screen.findByRole('button', { name: 'Account, Ada' });
+    await replaceFrame(Fantasy);
+    await act(() => i18next.changeLanguage(FANTASY_LANGUAGE));
+
+    const links = () =>
+      within(screen.getByRole('navigation', { name: 'Pages' }))
+        .getAllByRole('link')
+        .map((link) => link.textContent);
+
+    // The renamed terms change; Personas, which Fantasy doesn't rename, stays English.
+    expect(links()).toEqual(['Adventure Log', 'Quests', 'Personas']);
+    expect(within(screen.getByRole('main')).getAllByRole('heading')[0]?.textContent).toBe('Quests');
+    // The dock's button opens the dialog in the same words: applications' catalog, not the shell's.
+    await userEvent.click(
+      within(screen.getByRole('contentinfo')).getByRole('button', { name: 'New quest' }),
+    );
+    expect(await screen.findByRole('dialog', { name: 'New quest' })).toBeDefined();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // The home page is the Adventure Log, in the navigation and on the page's plaque.
+    await userEvent.click(screen.getByRole('link', { name: 'Adventure Log' }));
+    await waitFor(() =>
+      expect(within(screen.getByRole('main')).getAllByRole('heading')[0]?.textContent).toBe(
+        'Adventure Log',
+      ),
+    );
+
+    await act(() => i18next.changeLanguage('en'));
+
+    expect(links()).toEqual(['Agenda', 'Applications', 'Personas']);
   });
 
   it('opens the account menu from its account button', async () => {

@@ -25,5 +25,8 @@ export { VersionPage } from './VersionPage';
 
 export { usePersonas, useSkills, useVersion } from './queries';
 
-// Its words, which the shell assembles with every other module's (ADR-0102).
+// Its words, in English and in Fantasy's labels, which the shell assembles with every other
+// module's (ADR-0100, ADR-0102).
 export { en } from './en';
+
+export { enFantasy } from './en.fantasy';

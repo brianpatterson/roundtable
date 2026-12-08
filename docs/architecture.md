@@ -96,6 +96,7 @@ flowchart TB
     wsup --> wshared
     shell --- wi18n[shell/i18n<br/>i18next: assembles the catalogs]
     wi18n -->|en.ts| wapps & wper & wid & wsup
+    wi18n -->|en.fantasy.ts| wapps & wper
     wi18n -->|errors| wshared
     shell & wapps & wper & wid & wsup --> ds[design-system/<br/>tokens, theme, components on Base UI,<br/>Link and NavigationItem on TanStack Router]
   end
@@ -145,6 +146,17 @@ catalog, `shell/en.ts` ([ADR-0100](adr/0100-ui-text-in-message-catalogs.md)). Ea
 a catalog of its own, `modules/<name>/en.ts`, one i18next namespace exported from its `index.ts`,
 and `shared/i18n/en.ts` holds the `errors` namespace; `shell/i18n.ts` assembles them all and types
 their keys, with no default namespace ([ADR-0102](adr/0102-each-module-owns-its-catalog.md)).
+**Fantasy's labels** (step 5's piece 4c) are an i18next language variant, `en-x-fantasy`: the
+shell and each module whose text names an Agenda, an Application, a Round or Prep has an
+`en.fantasy.ts` beside its `en.ts`, a `CatalogVariant` (a deep partial) of it holding only those
+keys, in Fantasy's words (`GLOSSARY.md`), and every other key and plural falls back to `en`. The
+`errors` namespace has none. `shell/i18n.ts` maps each Theme to its language (`LANGUAGES`) and
+starts i18next in the cached Theme's (`readTheme`), so the first render is already in its words;
+`App` changes the language with the Theme in a layout effect, so a new Frame and its words come in
+one paint. `<html lang>` stays `en`. `shell/i18n.test.ts` pins the fallback, checks every Fantasy
+key against English (its placeholders, `<Trans>` components and plural forms), and fails when an
+English value outside `errors` names one of the four terms without a Fantasy override. A Frame test switches the language under the Fantasy Frame and sees its words change. Fantasy
+has no entry in `LANGUAGES` until it joins `THEMES` (piece 5a), so no user sees the labels yet.
 An API error carries a catalog key: `toApiError` (`client/errors.ts` in the contract) builds
 every `ApiError` from one record keyed by each error's tag, giving it a `key` in the `errors`
 namespace and `values` for its numbers (`{ max }`), with `message` kept in English for logs and
@@ -402,7 +414,7 @@ clear below its last row and as `scroll-padding-bottom`. On a phone the top row 
 the roundel and the avatar, each on a small Surface, the wordmark visually hidden; the navigation
 opens as the modal drawer. `FantasySignedOutFrame` centers the roundel and the wordmark over the
 round table, above one frosted page panel at most 400px wide. Every account button is named
-"Account, {name}" (WCAG 2.5.3). Still to come in step 5: Fantasy's labels and the Theme picker.
+"Account, {name}" (WCAG 2.5.3). Still to come in step 5: the Theme picker.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`

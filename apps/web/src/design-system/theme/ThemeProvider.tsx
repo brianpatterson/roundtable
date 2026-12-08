@@ -14,7 +14,11 @@ import '../tokens/base.css';
 /** The last Theme the account had, so the next visit paints in it before the session loads. */
 const STORAGE_KEY = 'roundtable.look';
 
-function readTheme(): Theme {
+/**
+ * The cached Theme, or the default when there is none, this build doesn't have it, or storage
+ * can't be read. Exported for the shell, which picks the first render's words with it (ADR-0100).
+ */
+export function readTheme(): Theme {
   try {
     return toTheme(window.localStorage.getItem(STORAGE_KEY));
   } catch {
