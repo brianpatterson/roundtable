@@ -493,6 +493,17 @@ describe('the redaction pino applies before it writes a line', () => {
 
     expect(lines).toHaveLength(1);
     expect(raw).not.toContain('-token');
+
+    // Cut off at MAX_DEPTH (10 levels below the line), not written down to the token.
+    let node = lines[0].deep;
+    let levels = 1;
+
+    while (node.next !== '[Object]') {
+      node = node.next;
+      levels += 1;
+    }
+
+    expect(levels).toBe(9);
   });
 
   it.each([
@@ -573,6 +584,16 @@ describe('the redaction pino applies before it writes a line', () => {
     expect(lines[0].items).toHaveLength(1001);
     expect(lines[0].items.slice(0, 2)).toEqual([0, 1]);
     expect(lines[0].items.at(-1)).toBe('... 999000 more items not written');
+  });
+
+  it('caps an object at 1,000 keys and says how many more there were', () => {
+    const wide = Object.fromEntries(Array.from({ length: 1_001 }, (_, index) => [`k${index}`, 1]));
+
+    const { lines } = loggedLines((log) => log.info({ wide }));
+
+    expect(Object.keys(lines[0].wide)).toHaveLength(1_001);
+    expect(lines[0].wide).toMatchObject({ k0: 1, k999: 1, '...': '1 more keys not written' });
+    expect(lines[0].wide).not.toHaveProperty('k1000');
   });
 });
 
