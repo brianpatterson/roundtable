@@ -19,7 +19,8 @@
 //     <missing.json>, written there as `[{line, mutator, replacement}]` for the review: it wasn't
 //     mutated, so the report has no line for it, just as for a killed one. With --base, each
 //     listed line is first moved by the file's diff from <rev> to HEAD (`shift`): CI passes the
-//     pull request's base, so the lines it adds above a mutant can't send the match elsewhere.
+//     nightly commit the ticket records (its pull request's base, main, for an older ticket), so
+//     neither main's changes since nor the lines the pull request adds send the match elsewhere.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,8 +45,9 @@ const shown = (replacement) => [...(replacement ?? '').replace(/\s+/g, ' ')].sli
 
 /**
  * Where a line of the base's file is in the head's, from `git diff -U0 <base> HEAD`: moved by every
- * hunk above it, and a line a hunk changed taken to where that hunk starts now. A pull request on a
- * Mutation ticket only adds lines to the file (disable comments), so this is exact for its changes.
+ * hunk above it, and a line a hunk changed taken to where that hunk starts now. That's exact for a
+ * Mutation pull request's own changes, which only add lines (disable comments). Main's since the
+ * nightly run may edit or delete lines too; the nearest match in `select` takes up what's left.
  * @param {string} diff
  * @returns {(line: number) => number}
  */

@@ -674,11 +674,6 @@ jobs:
             "$RUNNER_TEMP/preferred-screenshots.sh" pr >"$RUNNER_TEMP/preferred-screenshots.txt" || true
           "$RUNNER_TEMP/load-screenshots.sh" "$RUNNER_TEMP/browser-tests" screenshots "$RUNNER_TEMP/preferred-screenshots.txt"
 
-      # On a mutation ticket's pull request, what Stryker left in the ticket's file on this commit
-      # (ADR-0069). Which ticket and file come from the branch and the ticket's title, not from the
-      # artifact: the pull request's code wrote that, so main's load-mutation-report.sh keeps a
-      # fixed shape of it, for that file only. Other pull requests get no ./mutation/. Never fails
-      # the review: every `gh` call here falls back to skipping or to "not verified".
       # The disable check's verdict on this commit, when it ran (ADR-0121).
       - name: Load the disable check's verdict
         if: needs.verify.outputs.verdict != ''
@@ -687,6 +682,12 @@ jobs:
         run: |
           mkdir -p mutation
           printf '# The disable check on this commit (ADR-0084)\n\n%s\n' "$VERDICT" >mutation/disables.md
+
+      # On a mutation ticket's pull request, what Stryker left in the ticket's file on this commit
+      # (ADR-0069). Which ticket and file come from the branch and the ticket's title, not from the
+      # artifact: the pull request's code wrote that, so main's load-mutation-report.sh keeps a
+      # fixed shape of it, for that file only. Other pull requests get no ./mutation/. Never fails
+      # the review: every `gh` call here falls back to skipping or to "not verified".
       - name: Load the mutation report
         env:
           GH_TOKEN: ${{ github.token }}

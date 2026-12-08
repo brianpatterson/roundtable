@@ -27,7 +27,7 @@ they merged seven.
 The implementer returns a new outcome, `requeue`, when GitHub refuses its push because of a
 workflow file. The workflow trusts it, through `.github/factory/requeue.sh` (tested by
 `test-requeue.sh`), only when `protected-changes.sh` shows that main really did
-change `.github/`, `.claude/` or `CLAUDE.md` since the commit the build started from, and only on `main`, not a
+change a workflow (`.github/workflows/`, the only change that refuses the push) since the commit the build started from, and only on `main`, not a
 Batch branch. Then it leaves `ready` and `building` on and says so on the Ticket, and the
 Conductor builds it again from main's new tip. Otherwise, `requeue` is `needs-info`, as before.
 
