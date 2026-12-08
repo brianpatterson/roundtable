@@ -144,6 +144,11 @@ describe('Fantasy’s labels', () => {
   it('read Fantasy’s text where it has its own, and English everywhere else', async () => {
     await i18next.changeLanguage(FANTASY_LANGUAGE);
 
+    // Fantasy's words, then English's: i18next would fall back to `en` from the language's first
+    // part even without `fallbackLng`, so this pins the chain itself, not only its outcome.
+    expect(i18next.languages).toEqual([FANTASY_LANGUAGE, 'en']);
+    expect(i18next.options.fallbackLng).toEqual({ [FANTASY_LANGUAGE]: ['en'], default: ['en'] });
+
     const applications = i18next.getFixedT(null, 'applications');
     const personas = i18next.getFixedT(null, 'personas');
 

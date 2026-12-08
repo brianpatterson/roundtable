@@ -155,7 +155,7 @@ starts i18next in the cached Theme's (`readTheme`), so the first render is alrea
 `App` changes the language with the Theme in a layout effect, so a new Frame and its words come in
 one paint. `<html lang>` stays `en`. `shell/i18n.test.ts` pins the fallback, checks every Fantasy
 key against English (its placeholders, `<Trans>` components and plural forms), and fails when an
-English value outside `errors` names one of the four terms without a Fantasy override. Fantasy
+English value outside `errors` names one of the four terms without a Fantasy override. A Frame test switches the language under the Fantasy Frame and sees its words change. Fantasy
 has no entry in `LANGUAGES` until it joins `THEMES` (piece 5a), so no user sees the labels yet.
 An API error carries a catalog key: `toApiError` (`client/errors.ts` in the contract) builds
 every `ApiError` from one record keyed by each error's tag, giving it a `key` in the `errors`
