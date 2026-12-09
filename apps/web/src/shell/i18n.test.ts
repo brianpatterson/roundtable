@@ -1,6 +1,6 @@
 import { Exit, Schema } from 'effect';
 import i18next from 'i18next';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FANTASY_LANGUAGE, resources } from './i18n';
 
 // Every module's catalog, found on disk rather than listed by hand, so a new module's can't be
@@ -202,6 +202,50 @@ describe('Fantasy’s labels', () => {
         expect(fantasyText, `${namespace} ${key}: "${text}" has a Fantasy override`).toBeDefined();
         expect(words(fantasyText ?? ''), `${namespace} ${key} in Fantasy`).not.toMatch(RENAMED);
       }
+    }
+  });
+});
+
+// The first render is in the cached Theme's words (ADR-0100): `shell/i18n.ts` starts i18next on
+// the cached Theme's language before anything renders. `test-setup.ts` has loaded it already, so
+// each case caches a Theme, loads it again into fresh modules, and reads that fresh i18next.
+describe('the first language', () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  const startWith = async (cached: string | null) => {
+    if (cached !== null) window.localStorage.setItem('roundtable.look', cached);
+
+    vi.resetModules();
+    await import('./i18n');
+
+    return (await import('i18next')).default;
+  };
+
+  it.each([
+    ['fantasy', FANTASY_LANGUAGE],
+    ['corporate', 'en'],
+    // No cached Theme, or one this build doesn't have: the default, Fantasy.
+    [null, FANTASY_LANGUAGE],
+    ['gothic', FANTASY_LANGUAGE],
+  ])('is the cached Theme’s: %j starts i18next on %s', async (cached, language) => {
+    const fresh = await startWith(cached);
+
+    expect(fresh.language).toBe(language);
+  });
+
+  it('is the default Theme’s, Fantasy’s, when storage throws', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+
+    try {
+      const fresh = await startWith(null);
+
+      expect(fresh.language).toBe(FANTASY_LANGUAGE);
+    } finally {
+      vi.restoreAllMocks();
     }
   });
 });

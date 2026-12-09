@@ -31,11 +31,9 @@ export const resources = {
 
 export type Language = keyof typeof resources;
 
-/**
- * The language each Theme's words are in. Fantasy's joins when Fantasy joins `THEMES` (UX rework
- * step 5, piece 5a): until then `readTheme()` turns a cached `fantasy` into Corporate.
- */
+/** The language each Theme's words are in. */
 export const LANGUAGES: Record<Theme, Language> = {
+  fantasy: FANTASY_LANGUAGE,
   corporate: 'en',
 };
 

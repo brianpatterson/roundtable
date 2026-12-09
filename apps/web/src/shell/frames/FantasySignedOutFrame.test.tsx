@@ -4,7 +4,7 @@ import { createSnackbars } from '../../design-system';
 import { Providers, createQueryClient } from '../Providers';
 import { FantasySignedOutFrame } from './FantasySignedOutFrame';
 
-// Rendered directly: no Theme names Fantasy until UX rework step 5's piece 5a.
+// Rendered directly, the Frame alone; `App.test.tsx` shows it from the cached Theme.
 const renderFrame = () => {
   const snackbars = createSnackbars();
 

@@ -64,6 +64,8 @@ export interface MenuRadioGroupProps<Value extends string> {
   readonly label: string;
   readonly value: Value;
   readonly onValueChange: (value: Value) => void;
+  /** Ignores choices, e.g. while the last one is being saved. */
+  readonly disabled?: boolean;
   /** `MenuRadioItem`s. */
   readonly children: ReactNode;
 }
@@ -73,6 +75,7 @@ export function MenuRadioGroup<Value extends string>({
   label,
   value,
   onValueChange,
+  disabled = false,
   children,
 }: MenuRadioGroupProps<Value>) {
   const labelId = useId();
@@ -83,7 +86,7 @@ export function MenuRadioGroup<Value extends string>({
         {label}
       </BaseMenu.GroupLabel>
       {/* Base UI types values as `any`; the items are `MenuRadioItem<Value>`s, so it's a Value. */}
-      <BaseMenu.RadioGroup value={value} onValueChange={onValueChange}>
+      <BaseMenu.RadioGroup value={value} onValueChange={onValueChange} disabled={disabled}>
         {children}
       </BaseMenu.RadioGroup>
     </BaseMenu.Group>

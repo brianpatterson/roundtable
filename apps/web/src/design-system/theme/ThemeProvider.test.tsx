@@ -19,6 +19,9 @@ function ThemeSetter() {
       <button type="button" onClick={() => setTheme('fantasy')}>
         fantasy
       </button>
+      <button type="button" onClick={() => setTheme('dark')}>
+        unknown
+      </button>
     </>
   );
 }
@@ -48,43 +51,44 @@ describe('ThemeProvider', () => {
   it('always sets data-theme, to the default without a cached Theme', () => {
     renderTheme();
 
-    expect(screen.getByText('Theme: corporate')).toBeDefined();
-    expect(document.documentElement.dataset.theme).toBe('corporate');
+    expect(screen.getByText('Theme: fantasy')).toBeDefined();
+    expect(document.documentElement.dataset.theme).toBe('fantasy');
   });
 
-  it('starts from the cached Theme', () => {
-    window.localStorage.setItem('roundtable.look', 'corporate');
+  it.each(['fantasy', 'corporate'])('starts from the cached %s', (cached) => {
+    window.localStorage.setItem('roundtable.look', cached);
     renderTheme();
 
-    expect(document.documentElement.dataset.theme).toBe('corporate');
+    expect(screen.getByText(`Theme: ${cached}`)).toBeDefined();
+    expect(document.documentElement.dataset.theme).toBe(cached);
   });
 
-  it.each(['dark', 'fantasy', 'garbage'])(
+  it.each(['dark', 'Corporate', 'garbage'])(
     'starts from the default for a cached %s, and leaves the cache as it is',
     (cached) => {
       window.localStorage.setItem('roundtable.look', cached);
       renderTheme();
 
-      expect(screen.getByText('Theme: corporate')).toBeDefined();
-      expect(document.documentElement.dataset.theme).toBe('corporate');
+      expect(screen.getByText('Theme: fantasy')).toBeDefined();
+      expect(document.documentElement.dataset.theme).toBe('fantasy');
       expect(window.localStorage.getItem('roundtable.look')).toBe(cached);
     },
   );
 
-  it('caches a Theme it has', async () => {
+  it.each(['fantasy', 'corporate'])('caches %s', async (theme) => {
     renderTheme();
-    await pick('corporate');
+    await pick(theme);
 
-    expect(document.documentElement.dataset.theme).toBe('corporate');
-    expect(window.localStorage.getItem('roundtable.look')).toBe('corporate');
+    expect(document.documentElement.dataset.theme).toBe(theme);
+    expect(window.localStorage.getItem('roundtable.look')).toBe(theme);
   });
 
-  it.each(['none', 'fantasy'])('forgets the cache for %s', async (label) => {
+  it.each(['none', 'unknown'])('forgets the cache for %s', async (label) => {
     window.localStorage.setItem('roundtable.look', 'corporate');
     renderTheme();
     await pick(label);
 
-    expect(document.documentElement.dataset.theme).toBe('corporate');
+    expect(document.documentElement.dataset.theme).toBe('fantasy');
     expect(window.localStorage.getItem('roundtable.look')).toBeNull();
   });
 
@@ -124,12 +128,15 @@ describe('ThemeProvider', () => {
     });
     renderTheme();
 
-    expect(document.documentElement.dataset.theme).toBe('corporate');
+    expect(document.documentElement.dataset.theme).toBe('fantasy');
 
     await pick('corporate');
-    await pick('none');
 
     expect(document.documentElement.dataset.theme).toBe('corporate');
+
+    await pick('none');
+
+    expect(document.documentElement.dataset.theme).toBe('fantasy');
   });
 
   it('throws outside a ThemeProvider', () => {

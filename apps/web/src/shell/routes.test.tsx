@@ -158,7 +158,7 @@ describe('App: the Agenda and the Applications table', () => {
     }
   });
 
-  it('shows an icon before each choice in Appearance', async () => {
+  it('shows an icon before each choice of Mode and Theme', async () => {
     await openApp('/');
     await findAgenda();
 
@@ -166,8 +166,16 @@ describe('App: the Agenda and the Applications table', () => {
 
     const choices = within(await screen.findByRole('menu')).getAllByRole('menuitemradio');
 
-    // System, the chosen one, shows its check after its label as well.
-    expect(choices.map((choice) => choice.querySelectorAll('svg').length)).toEqual([2, 1, 1]);
+    // System and Corporate, the chosen ones, show their check after the label as well.
+    expect(
+      choices.map((choice) => [choice.textContent, choice.querySelectorAll('svg').length]),
+    ).toEqual([
+      ['System', 2],
+      ['Light', 1],
+      ['Dark', 1],
+      ['Fantasy', 1],
+      ['Corporate', 2],
+    ]);
   });
 
   it('switches light and dark from Appearance in the account menu, and remembers it', async () => {
@@ -197,9 +205,10 @@ describe('App: the Agenda and the Applications table', () => {
     expect(window.localStorage.getItem('roundtable.mode')).toBe('light');
   });
 
-  // Runs right after the test above picked Light: `setUpApp` puts back what it changed.
-  it('starts the next test in the system Mode and the default Theme, with nothing stored', async () => {
-    expect(window.localStorage.length).toBe(0);
+  // Runs right after the test above picked Light: `setUpApp` puts back what it changed, and caches
+  // the fake account's Corporate.
+  it('starts the next test in the system Mode and Corporate, with nothing else stored', async () => {
+    expect({ ...window.localStorage }).toEqual({ 'roundtable.look': 'corporate' });
     expect(document.documentElement.dataset.mode).toBeUndefined();
     expect(document.documentElement.dataset.theme).toBeUndefined();
 
