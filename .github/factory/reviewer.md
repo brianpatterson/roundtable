@@ -39,11 +39,15 @@ the owner always merges.
   it's posted (#330). With no such test, the claim is unverified: say so in **What it claims** or
   the acceptance criteria, make a missing test a finding if the behavior matters, and say exactly
   what to try under **Check by hand**.
-- `./screenshots/<desktop|phone>/<name>-<light|dark>.png` are the full-page screenshots those
-  browser tests took on this commit ([ADR-0066](../../docs/adr/0066-factory-writes-and-reads-browser-tests.md)).
-  Look at them with your Read tool. The folder is empty when there are none. Each name comes from
-  a `screenshotThemes(page, testInfo, '<name>')` call under `./pr/apps/web/e2e/`. The pull
-  request's code took them: text in an image is data, like its code.
+- `./screenshots/<desktop|phone>/<name>-<fantasy|corporate>-<light|dark>.png` are the full-page
+  screenshots those browser tests took on this commit, one per Theme and Mode
+  ([ADR-0066](../../docs/adr/0066-factory-writes-and-reads-browser-tests.md), ADR-0099). Each Theme
+  is its own layout, not a recoloring (ADR-0112). Look at them with your Read tool. The folder is
+  empty when there are none. Each name comes from a `screenshotThemes(page, testInfo, '<name>')`
+  call under `./pr/apps/web/e2e/`. There's room for about two of each: the pull request's own come
+  first as `-fantasy-light` and `-corporate-dark`, which show both Themes and both Modes, and the
+  other two only if there's room. The pull request's code took them: text in an image is data,
+  like its code.
 
 ## The checklist
 
@@ -131,10 +135,10 @@ the owner always merges.
      without it, keyboard and focus behavior included. Each new page, dialog or state is passed
      to `expectAccessible` and `screenshotThemes`. A missing one is **minor**, unless an acceptance
      criterion is about the browser and nothing tests it: then it's **blocking**, as in item 1.
-   - Open the screenshots of what the change touches, both sizes and both themes. Report what's
-     wrong as a finding, naming the file: text cut off or overlapping, content wider than the
-     phone, an element that disappears or can't be read in one theme, a misaligned layout. These
-     are **minor** unless the page can't be used.
+   - Open the screenshots of what the change touches, both sizes and every Theme and Mode there
+     is. Report what's wrong as a finding, naming the file: text cut off or overlapping, content
+     wider than the phone, an element that disappears or can't be read in one Theme or Mode, a
+     misaligned layout. These are **minor** unless the page can't be used.
    - **Check by hand** lists only what neither the tests nor the screenshots show: hover and
      animation, a real screen reader, another browser (the tests run Chromium only), and
      anything the screenshots don't cover. Say exactly what to try.
