@@ -53,4 +53,23 @@ describe('request body size', () => {
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ code: 'PASSWORD_TOO_LONG' });
   });
+
+  it('reads a body that declares exactly the limit', async () => {
+    const fields = { email: 'someone@example.com', password: '' };
+    const padding = MAX_REQUEST_BODY_BYTES - JSON.stringify(fields).length;
+    const payload = { ...fields, password: 'x'.repeat(padding) };
+
+    expect(JSON.stringify(payload).length).toBe(MAX_REQUEST_BODY_BYTES);
+
+    const res = await t.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/email',
+      headers: { origin: env.BETTER_AUTH_URL, 'content-length': String(MAX_REQUEST_BODY_BYTES) },
+      payload,
+    });
+
+    // At the limit is not past it: Better Auth read the body and refused the password itself.
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'PASSWORD_TOO_LONG' });
+  });
 });

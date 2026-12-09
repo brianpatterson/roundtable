@@ -6,7 +6,7 @@ import type { Event, NodeOptions } from '@sentry/node';
 import { Cause, Effect, Exit, Fiber, Layer, Redacted, Schema } from 'effect';
 import { generateKeyPairSync } from 'node:crypto';
 import { request } from 'node:http';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { serveApp } from '../src/server.js';
 import { Sentry } from '../src/platform/observability/error-tracking.js';
 import { createLogger } from '../src/platform/observability/logging.js';
@@ -344,6 +344,56 @@ describe('the production server (serveApp)', () => {
     server = undefined;
 
     expect(lines.map((line) => JSON.parse(line).msg)).toContain('Shutting down');
+  });
+});
+
+/** Whether a TCP connection to `host:port` is accepted (a refused or stalled one is not). */
+const accepts = (host: string, port: number) =>
+  new Promise<boolean>((resolve) => {
+    const socket = connect({ host, port, timeout: 2000 });
+
+    const settle = (accepted: boolean) => {
+      socket.destroy();
+      resolve(accepted);
+    };
+
+    socket.once('connect', () => settle(true));
+    socket.once('error', () => settle(false));
+    socket.once('timeout', () => settle(false));
+  });
+
+// The container publishes the API's port, so by default it listens on every IPv4 address; given a
+// host, only on that one. (Linux routes all of 127.0.0.0/8 to the loopback interface, so
+// 127.0.0.2 reaches a server listening on every IPv4 address.)
+describe('the address the production server listens on', () => {
+  const listening = async <A>(host: string | undefined, probe: (port: number) => Promise<A>) => {
+    const port = await freePort();
+
+    return Effect.runPromise(
+      Effect.scoped(
+        Layer.build(
+          serveApp({ env, log: createLogger({ enabled: false }), port, ...(host && { host }) }),
+        ).pipe(Effect.andThen(() => Effect.promise(() => probe(port)))),
+      ),
+    );
+  };
+
+  it('is every IPv4 address when no host is given, and no IPv6 one', async () => {
+    const reached = await listening(undefined, async (port) => ({
+      ipv4: await accepts('127.0.0.2', port),
+      ipv6: await accepts('::1', port),
+    }));
+
+    expect(reached).toEqual({ ipv4: true, ipv6: false });
+  });
+
+  it('is only the host it is given', async () => {
+    const reached = await listening('127.0.0.1', async (port) => ({
+      given: await accepts('127.0.0.1', port),
+      other: await accepts('127.0.0.2', port),
+    }));
+
+    expect(reached).toEqual({ given: true, other: false });
   });
 });
 

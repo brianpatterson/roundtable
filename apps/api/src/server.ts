@@ -59,6 +59,7 @@ const SystemLive = HttpApiBuilder.group(
 
     return handlers.handleAll({
       health: () =>
+        // Stryker disable next-line StringLiteral: an empty query succeeds whenever select 1 does and fails the same way when the database is unreachable
         db.execute(sql`select 1`).pipe(
           Effect.as('up' as const),
           Effect.orElseSucceed(() => 'down' as const),
