@@ -56,7 +56,9 @@ test('a first visit is in Fantasy, and the account menu changes the Theme', asyn
   await expectAccessible(page);
   await screenshotThemes(page, testInfo, 'shell-fantasy');
 
-  await account.click();
+  // From the keyboard, as the choice below is made.
+  await account.focus();
+  await page.keyboard.press('Enter');
 
   const menu = page.getByRole('menu');
   const themes = menu.getByRole('group', { name: 'Theme' });
@@ -75,7 +77,14 @@ test('a first visit is in Fantasy, and the account menu changes the Theme', asyn
     (response) => response.url().endsWith('/api/me/theme') && response.request().method() === 'PUT',
   );
 
-  await themes.getByRole('menuitemradio', { name: 'Corporate' }).click();
+  // Chosen from the keyboard: from the menu's last item, Sign out, up past Report a problem.
+  const corporate = themes.getByRole('menuitemradio', { name: 'Corporate' });
+
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(corporate).toBeFocused();
+  await page.keyboard.press('Enter');
   expect((await stored).status()).toBe(200);
   await expect(html).toHaveAttribute('data-theme', 'corporate');
   await expect(menu).toBeHidden();

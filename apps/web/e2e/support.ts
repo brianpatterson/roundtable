@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import type { Theme } from '@roundtable/contract';
 import { API_LOG, SCREENSHOTS_DIR } from './paths';
 
 /**
@@ -142,7 +143,7 @@ export async function signUp(page: Page, { name, email }: { name: string; email:
  * Opens a signed-out page with `theme` as the cached Theme, as the last account seen in this
  * browser left it: the signed-out pages show it, as they would that account's.
  */
-export async function cacheTheme(page: Page, theme: 'fantasy' | 'corporate') {
+export async function cacheTheme(page: Page, theme: Theme) {
   await page.addInitScript((cached) => {
     window.localStorage.setItem('roundtable.look', cached);
   }, theme);
