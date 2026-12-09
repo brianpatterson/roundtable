@@ -539,11 +539,15 @@ describe("the reporter, given a request's parse failure as a defect", () => {
   const reported = (reason: 'BodyTooLarge' | 'Parse') =>
     reportedDefect(new HttpServerError.HttpServerError({ reason: parseError(reason) }));
 
-  const reportedDefect = (defect: Error) => {
+  // `around` runs the report, for a test that reports inside a Sentry scope of its own.
+  const reportedDefect = (defect: Error, around = (report: () => void) => report()) => {
     const events: ErrorEvent[] = [];
 
     return Effect.runPromise(
-      ErrorReporter.report(Cause.die(defect)).pipe(
+      Effect.context<never>().pipe(
+        Effect.map((context) =>
+          around(() => Effect.runSyncWith(context)(ErrorReporter.report(Cause.die(defect)))),
+        ),
         Effect.andThen(Effect.promise(() => Sentry.flush(2000))),
         Effect.provide(
           errorTrackingLayer(
@@ -569,6 +573,21 @@ describe("the reporter, given a request's parse failure as a defect", () => {
 
   it('sends any other one, as an error', async () => {
     const events = await reported('Parse');
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.level).toBe('error');
+  });
+
+  // An event takes the level of the scopes it's captured in, unless the capture sets its own.
+  it('sends it as an error even when a scope around it sets another level', async () => {
+    const events = await reportedDefect(
+      new HttpServerError.HttpServerError({ reason: parseError('Parse') }),
+      (report) =>
+        Sentry.withScope((scope) => {
+          scope.setLevel('warning');
+          report();
+        }),
+    );
 
     expect(events).toHaveLength(1);
     expect(events[0]?.level).toBe('error');

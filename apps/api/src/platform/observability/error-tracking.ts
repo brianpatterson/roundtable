@@ -141,7 +141,6 @@ const reporterLayer = ErrorReporter.layer(
       // `attributes` are what the error declares with ErrorReporter.attributes (e.g. the email
       // kind): our own fields, never user data.
       Sentry.captureException(original instanceof Error ? original : error, {
-        // Stryker disable next-line StringLiteral: Sentry ignores an empty level, and an exception's event is 'error' by default
         level: 'error',
         extra: attributes,
       });
