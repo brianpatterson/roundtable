@@ -8,8 +8,7 @@ mark, the code is what's true.
 
 These are the words the code, the tests and the Corporate Theme use. The Fantasy Theme shows a
 few terms under another label, noted on the term as _Fantasy:_, in its own catalogs beside the
-English ones; the term itself never changes, in the code or in an error message. Until Fantasy
-joins the Themes a user can choose, no page shows the labels; the catalogs' tests read them.
+English ones; the term itself never changes, in the code or in an error message.
 
 - **Agenda**: the user's upcoming Rounds across their open Applications (not
   rejected, withdrawn or accepted), each with its Application, Interview type and time left, and
@@ -125,7 +124,7 @@ joins the Themes a user can choose, no page shows the labels; the catalogs' test
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.
-- **Theme** _(planned)_: the app's personality: **Fantasy** (the default: the Knights of the Round
+- **Theme**: the app's personality: **Fantasy** (the default: the Knights of the Round
   Table, with heraldic colors, illustrations and a few renamed terms) or **Corporate** (plain and
   serious, every term as written here). Chosen by the user and kept with their account, so it
   follows them to every device; a new user starts in Fantasy. A Theme changes how things look
