@@ -550,6 +550,55 @@ describe('App: the Theme choice', () => {
     expect(screen.getByRole('contentinfo').contains(document.activeElement)).toBe(false);
   });
 
+  it('keeps the group disabled, showing the choice, when the menu is opened again while it’s stored', async () => {
+    const release = holdSetTheme();
+
+    await renderShell();
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    await userEvent.click(
+      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
+    );
+    await waitFor(() => expect(fake.received('me.setTheme')).toHaveLength(1));
+
+    // Closed and opened again: the items are new, the call they started isn't over.
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    const again = await themeGroup();
+
+    expect(checked(again)).toEqual(['Fantasy']);
+    await userEvent.click(within(again).getByRole('menuitemradio', { name: 'Corporate' }));
+    expect(fake.received('me.setTheme')).toHaveLength(1);
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+
+    release();
+
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('fantasy'));
+    expect(fake.received('me.setTheme')).toEqual([{ theme: 'fantasy' }]);
+  });
+
+  it('shows the error, and keeps the Theme on screen, when the session can’t be read back', async () => {
+    let stored = false;
+
+    // The server stores it; the session read that follows fails.
+    fake.on('me.setTheme', () => {
+      stored = true;
+
+      return undefined;
+    });
+    fake.on('auth.getSession', () => (stored ? serverError() : undefined));
+    await renderShell();
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    const group = await themeGroup();
+
+    await userEvent.click(within(group).getByRole('menuitemradio', { name: 'Fantasy' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    await waitFor(() => expect(checked(group)).toEqual(['Corporate']));
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+
   it('keeps the Theme, puts the choice back and shows the error when the server refuses it', async () => {
     fake.on('me.setTheme', serverError);
     await renderShell();

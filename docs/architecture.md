@@ -434,7 +434,9 @@ render, the loading state's included, so nothing changes when the session loads 
 cache. **The Theme choice** (piece 5a) is a radio group in the account menu's Appearance, beside
 the Mode's, the Themes in `THEMES` order. It is the account's, so it's applied only once the server
 stores it: identity's `useSetTheme()` calls `PUT /api/me/theme` and then refetches the session,
-the group disabled meanwhile and showing the choice; the shell then applies the refetched
+failing unless the session read back holds the Theme (Better Auth's refetch never fails itself),
+the group disabled meanwhile and showing the choice, read from the query cache by the mutation's
+key so a menu closed and reopened still sees it; the shell then applies the refetched
 session's Theme through the same effect as on sign-in, the Frame changes (the menu closes with the
 old one) and focus moves to the new Frame's account button. On a failure the Theme stays, the
 group shows it again, and the shell's snackbar shows the error. The browser tests' shared account

@@ -54,7 +54,7 @@ export function AccountMenuItems({
   const { t } = useTranslation('shell');
   const { mode, setMode } = useMode();
   const { theme } = useTheme();
-  const setTheme = useSetTheme();
+  const { setTheme, pending } = useSetTheme();
 
   return (
     <>
@@ -76,9 +76,9 @@ export function AccountMenuItems({
       </MenuRadioGroup>
       <MenuRadioGroup
         label={t('themeChoice')}
-        value={setTheme.isPending ? setTheme.variables : theme}
-        onValueChange={(next: Theme) => setTheme.mutate(next)}
-        disabled={setTheme.isPending}
+        value={pending ?? theme}
+        onValueChange={(next: Theme) => setTheme(next)}
+        disabled={pending !== null}
       >
         {THEMES.map((value) => (
           <MenuRadioItem key={value} value={value} icon={THEME_ICONS[value]}>
