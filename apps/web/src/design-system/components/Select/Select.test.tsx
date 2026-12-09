@@ -1,6 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import selectCss from './Select.module.css?raw';
+import styles from './Select.module.css';
 import { Select } from './Select';
 
 const options = [
@@ -8,7 +10,30 @@ const options = [
   { value: 'offer', label: 'Offer' },
 ] as const;
 
+// The stylesheet as the app loads it: comments dropped, class names as the CSS module names them.
+// jsdom can't resolve `var()`, so `drawn` cascades the matching rules' declared values itself.
+const sheet = document.createElement('style');
+
+sheet.textContent = selectCss
+  .replaceAll(/\/\*[\s\S]*?\*\//g, '')
+  .replaceAll(/\.([a-zA-Z][\w-]*)/g, (_, name: string) => `.${styles[name]}`);
+
+const drawn = (element: Element, property: string): string =>
+  [...(sheet.sheet?.cssRules ?? [])]
+    .flatMap((cssRule) =>
+      cssRule instanceof CSSStyleRule && element.matches(cssRule.selectorText) ? [cssRule] : [],
+    )
+    .reduce((value, cssRule) => cssRule.style.getPropertyValue(property).trim() || value, '');
+
 describe('Select', () => {
+  beforeAll(() => {
+    document.head.append(sheet);
+  });
+
+  afterAll(() => {
+    sheet.remove();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -60,6 +85,41 @@ describe('Select', () => {
     );
 
     expect(screen.getByRole('combobox', { name: 'Status for Acme' })).toBeDefined();
+  });
+
+  it('shows its label above the field unless asked to hide it', () => {
+    render(<Select label="Status" options={options} value="applied" onValueChange={vi.fn()} />);
+
+    const shown = screen.getByText('Status');
+
+    expect(drawn(shown, 'clip-path')).toBe('');
+    expect(drawn(shown, 'font')).toBe('var(--ds-type-body-small)');
+  });
+
+  it('clips a hidden label out of sight', () => {
+    render(
+      <Select label="Status" hideLabel options={options} value="applied" onValueChange={vi.fn()} />,
+    );
+
+    expect(drawn(screen.getByText('Status'), 'clip-path')).toBe('inset(50%)');
+  });
+
+  it('draws an arrow on the field, hidden from screen readers', () => {
+    render(<Select label="Status" options={options} value="applied" onValueChange={vi.fn()} />);
+
+    const arrow = screen.getByRole('combobox', { name: 'Status' }).querySelector('svg');
+
+    expect(arrow?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('lists no options when given neither options nor groups', async () => {
+    // @ts-expect-error: a Select needs options or groups; a caller without types may pass neither.
+    render(<Select label="Status" value="applied" onValueChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Status' }));
+
+    const listbox = await screen.findByRole('listbox');
+
+    expect(within(listbox).queryAllByRole('option')).toHaveLength(0);
   });
 });
 
