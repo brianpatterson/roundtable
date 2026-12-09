@@ -287,6 +287,159 @@ test('hidden: what Stryker itself ignores because of the comments, and nothing e
   );
 });
 
+/**
+ * The report of the check's Stryker run, as its instrumenter sees the file with the comments
+ * switched off: every mutant it would test, each with `status`. In the report's 1-based lines.
+ */
+async function reportOf(instrumenter, name, text, lines, status) {
+  const { mutants } = await instrumenter.instrument(
+    [{ name, content: neutralize(text, lines), mutate: true }],
+    { plugins: null, excludedMutations: [], ignorers: [] },
+  );
+
+  return {
+    files: {
+      [name]: {
+        mutants: mutants
+          .filter((m) => m.status !== 'Ignored')
+          .map((m) => ({
+            mutatorName: m.mutatorName,
+            replacement: m.replacement,
+            status,
+            location: {
+              start: { line: m.location.start.line + 1, column: m.location.start.column + 1 },
+              end: { line: m.location.end.line + 1, column: m.location.end.column + 1 },
+            },
+          })),
+      },
+    },
+  };
+}
+
+// #628: a `next-line` disable inside a `Math.max(...)` call that another one hides, so the call's
+// MethodExpression mutant holds the inner comment in its replacement, and the check's run holds it
+// switched off.
+const scene = [
+  'export function base(loaded: { state: string }[]) {',
+  '  // Stryker disable next-line MethodExpression: the base is always 0',
+  '  return Math.max(',
+  '    0,',
+  '    // Stryker disable next-line ArrowFunction,StringLiteral: finding none gives the same base of 0',
+  "    loaded.findLastIndex((layer) => layer.state === 'settled'),",
+  '  );',
+  '}',
+].join('\n');
+
+test('check: a mutant whose span holds the disable comment is found in the report (#628)', async () => {
+  const instrumenter = await loadInstrumenter(api);
+  const hides = await hidden(instrumenter, 'a.ts', scene, [2, 5]);
+  const call = hides.find((m) => m.mutatorName === 'MethodExpression');
+
+  assert.ok(call, hides.map((m) => m.mutatorName).join());
+  assert.match(call.replacement, /Stryker disable next-line ArrowFunction/);
+
+  const disables = [
+    { line: 2, mutators: ['MethodExpression'], reason: 'r' },
+    { line: 5, mutators: ['ArrowFunction', 'StringLiteral'], reason: 'r' },
+  ];
+
+  const survives = await reportOf(instrumenter, 'a.ts', scene, [2, 5], 'Survived');
+  const held = check(survives, 'a.ts', disables, hides);
+
+  assert.equal(held.passed, true, held.lines.join('\n'));
+  assert.deepEqual(held.lines, [
+    '- line 2: all 1 MethodExpression mutant(s) survive',
+    '- line 5: all 2 ArrowFunction/StringLiteral mutant(s) survive',
+  ]);
+
+  // Its status counts like any other's: killed, it fails.
+  const killed = await reportOf(instrumenter, 'a.ts', scene, [2, 5], 'Killed');
+  const failed = check(killed, 'a.ts', disables, hides);
+
+  assert.equal(failed.passed, false);
+  assert.match(
+    failed.lines.join('\n'),
+    /MethodExpression `Math\.min\(0,[^`]*` on line 3 is Killed/,
+  );
+
+  // A mutant that really is absent from the report still fails.
+  const absent = {
+    files: {
+      'a.ts': {
+        mutants: survives.files['a.ts'].mutants.filter((m) => m.mutatorName !== 'MethodExpression'),
+      },
+    },
+  };
+
+  const missing = check(absent, 'a.ts', disables, hides);
+
+  assert.equal(missing.passed, false);
+  assert.match(
+    missing.lines.join('\n'),
+    /MethodExpression `[^`]*` on line 3 is missing from the report/,
+  );
+});
+
+// #629: a `next-line` disable over a `resolve('other')` call inside an `if` block. Stryker makes the
+// call's CallExpression mutant (`;`) only when nothing else in the statement is mutated, and never
+// drops an ignored one: with the comment it's there, Ignored; with it off, the string's mutant
+// is, and the call's never exists. The check can't test it, and a test might kill it, so it fails
+// closed and the comment is the Owner's.
+const settle = [
+  'export function settle(session: unknown, resolve: (answer: string) => void) {',
+  '  if (!session) {',
+  '    // Stryker disable next-line StringLiteral,CallExpression: there is always a session',
+  "    resolve('other');",
+  '',
+  '    return;',
+  '  }',
+  '',
+  "  resolve('holds');",
+  '}',
+].join('\n');
+
+test('check: a mutant Stryker makes only with the comment on fails, with its own reason (#629)', async () => {
+  const instrumenter = await loadInstrumenter(api);
+  const hides = await hidden(instrumenter, 'a.ts', settle, [3]);
+
+  assert.deepEqual(
+    hides.map((m) => `${m.location.start.line}:${m.mutatorName}:${m.onlyWithComments}`),
+    ['4:CallExpression:true', '4:StringLiteral:false'],
+  );
+
+  const disable = { line: 3, mutators: ['StringLiteral', 'CallExpression'], reason: 'r' };
+
+  const result = check(
+    await reportOf(instrumenter, 'a.ts', settle, [3], 'Survived'),
+    'a.ts',
+    [disable],
+    hides,
+  );
+
+  assert.equal(result.passed, false);
+  assert.deepEqual(result.lines, [
+    "- line 3: CallExpression `;` on line 4 exists only with the comment on, so the check can't test it",
+  ]);
+
+  // Naming only the mutator the check can test, the comment holds.
+  const named = settle.replace('StringLiteral,CallExpression', 'StringLiteral');
+  const only = await hidden(instrumenter, 'a.ts', named, [3]);
+
+  assert.deepEqual(
+    only.map((m) => `${m.location.start.line}:${m.mutatorName}`),
+    ['4:StringLiteral'],
+  );
+
+  const held = check(
+    await reportOf(instrumenter, 'a.ts', named, [3], 'Survived'),
+    'a.ts',
+    [{ ...disable, mutators: ['StringLiteral'] }],
+    only,
+  );
+
+  assert.equal(held.passed, true, held.lines.join('\n'));
+});
+
 /** A mutant in the report's coordinates: [start line, mutator, replacement, status]. */
 function mutant([line, mutatorName, replacement, status]) {
   return {

@@ -25,7 +25,8 @@
 //     Prints Stryker's `--mutate` value for the check's runs: the lines of each hidden mutant.
 //   node disables.mjs check <mutation.json> <file> <disables JSON> <hidden.json>
 //     Passes when every hidden mutant is within its comment's lines, every comment hides at least
-//     one, and all of them survive. Exits 1 if not.
+//     one, and all of them survive. Exits 1 if not, and on a hidden mutant that exists only with
+//     the comments on, which its run can't test (#630).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -205,10 +206,15 @@ const owner = (disables, mutant) => {
 /** Whether a hidden mutant belongs to that comment. */
 const within = (disables, disable, mutant) => owner(disables, mutant) === disable;
 
+/**
+ * A mutant by its mutator, replacement and location, the same with its comments on or off: a
+ * mutant whose span holds a disable comment holds it in its replacement, and the check's run sees
+ * it switched off (#630).
+ */
 const key = (m) =>
   [
     m.mutatorName,
-    m.replacement,
+    m.replacement?.replaceAll(off, 'Stryker disable'),
     m.location.start.line,
     m.location.start.column,
     m.location.end.line,
@@ -219,23 +225,29 @@ const key = (m) =>
  * The mutants the comments on those lines hide: those Stryker's instrumenter ignores in the file as
  * it is, but not with the comments switched off. Everything else that ignores a mutant (the file's
  * other comments) applies to both, so it cancels out. Locations as Stryker's report gives them.
+ *
+ * Some exist only with the comments on: CallExpression's `;` is dropped when anything else in its
+ * statement is tested, but never when it's ignored, so a comment over `resolve('other')` makes one
+ * the check's run never has (#630). They're still hidden, and a test might kill them, so they're
+ * marked `onlyWithComments` and the check fails on them rather than leave them untested.
  * @param {{ instrument: Function }} instrumenter
  */
 export async function hidden(instrumenter, name, text, lines) {
   const options = { plugins: null, excludedMutations: [], ignorers: [] };
 
-  const ignored = async (content) =>
-    (await instrumenter.instrument([{ name, content, mutate: true }], options)).mutants.filter(
-      (m) => m.status === 'Ignored',
-    );
+  const mutants = async (content) =>
+    (await instrumenter.instrument([{ name, content, mutate: true }], options)).mutants;
 
-  const without = new Set((await ignored(neutralize(text, lines))).map(key));
+  const switchedOff = await mutants(neutralize(text, lines));
+  const tested = new Set(switchedOff.filter((m) => m.status !== 'Ignored').map(key));
+  const ignored = new Set(switchedOff.filter((m) => m.status === 'Ignored').map(key));
 
-  return (await ignored(text))
-    .filter((m) => !without.has(key(m)))
+  return (await mutants(text))
+    .filter((m) => m.status === 'Ignored' && !ignored.has(key(m)))
     .map((m) => ({
       mutatorName: m.mutatorName,
       replacement: m.replacement,
+      onlyWithComments: !tested.has(key(m)),
       // The instrumenter counts lines and columns from 0, the report from 1.
       location: {
         start: { line: m.location.start.line + 1, column: m.location.start.column + 1 },
@@ -307,6 +319,15 @@ export function check(report, file, disables, hiddenMutants) {
     let held = true;
 
     for (const m of covered) {
+      // The check's run has the comments off, so it never makes this one: fail closed (#630).
+      if (m.onlyWithComments) {
+        held = false;
+        lines.push(
+          `- ${describe(disable)}: ${m.mutatorName} \`${m.replacement ?? ''}\` on line ${m.location.start.line} exists only with the comment on, so the check can't test it`,
+        );
+        continue;
+      }
+
       const status = mutants.get(key(m))?.status ?? 'missing from the report';
 
       if (!survived.has(status)) {
