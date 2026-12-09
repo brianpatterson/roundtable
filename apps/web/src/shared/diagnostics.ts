@@ -8,8 +8,10 @@ import {
   DIAGNOSTIC_REQUESTS_MAX,
   DIAGNOSTIC_STACK_MAX,
   REPORT_PAGE_PATH_MAX,
+  Theme,
   type ReportDiagnostics,
 } from '@roundtable/contract';
+import { Schema } from 'effect';
 
 interface SeenRequest {
   readonly method: string;
@@ -142,11 +144,17 @@ const secondsBefore = (now: number, at: number) =>
 
 const dimension = (value: number) => Math.min(100_000, Math.max(0, Math.round(value)));
 
-/** Everything noted so far, as a report sends it. */
-export function collectDiagnostics(now = Date.now()): ReportDiagnostics {
-  const mode = document.documentElement.dataset['mode'];
+const isTheme = Schema.is(Theme);
 
-  return {
+/**
+ * Everything noted so far, as a report sends it. The Mode and the Theme are read from <html>,
+ * where the design system sets them: shared/ isn't a module, so no module learns the Theme. A
+ * Theme the contract doesn't know is left out.
+ */
+export function collectDiagnostics(now = Date.now()): ReportDiagnostics {
+  const { mode, theme } = document.documentElement.dataset;
+
+  const diagnostics: ReportDiagnostics = {
     viewport: { width: dimension(window.innerWidth), height: dimension(window.innerHeight) },
     mode: mode === 'light' || mode === 'dark' ? mode : 'system',
     requests: requests.map(({ at, ...request }) => ({
@@ -155,6 +163,10 @@ export function collectDiagnostics(now = Date.now()): ReportDiagnostics {
     })),
     errors: errors.map(({ at, ...error }) => ({ ...error, secondsBefore: secondsBefore(now, at) })),
   };
+
+  if (!isTheme(theme)) return diagnostics;
+
+  return { ...diagnostics, theme };
 }
 
 /** Tests: forgets everything noted. */

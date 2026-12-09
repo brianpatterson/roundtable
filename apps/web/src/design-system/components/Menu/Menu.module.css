@@ -68,6 +68,15 @@
     outline: 2px solid var(--ds-color-primary);
     outline-offset: -2px;
   }
+
+  /* A choice that can't be made right now (a radio group waiting on the server). */
+  &[data-disabled] {
+    color: color-mix(
+      in srgb,
+      var(--ds-color-on-surface) var(--ds-state-disabled-content),
+      transparent
+    );
+  }
 }
 
 /* The icon's column, kept even without one so the labels line up. */

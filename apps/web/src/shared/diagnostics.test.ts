@@ -188,4 +188,27 @@ describe('collectDiagnostics', () => {
       delete document.documentElement.dataset.mode;
     }
   });
+
+  it.each(['fantasy', 'corporate'] as const)('sends the Theme <html> has: %s', (theme) => {
+    document.documentElement.dataset.theme = theme;
+
+    try {
+      expect(collectDiagnostics().theme).toBe(theme);
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
+  });
+
+  it.each(['dark', 'gothic', undefined])(
+    'leaves out a Theme the contract doesn’t know: %j',
+    (theme) => {
+      if (theme !== undefined) document.documentElement.dataset.theme = theme;
+
+      try {
+        expect(collectDiagnostics()).not.toHaveProperty('theme');
+      } finally {
+        delete document.documentElement.dataset.theme;
+      }
+    },
+  );
 });

@@ -1,9 +1,16 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { serverError, setUpFakeApi } from '../shared/testing/fake-api';
+import { FANTASY_LANGUAGE } from './i18n';
 import { setUpApp } from './testing';
+
+declare global {
+  // React's switch for its act() warnings, which Testing Library turns on.
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
 
 // Session expiry, for every module at once: the whole shell renders against the in-memory API.
 // The session answers with a user; then the server's session expires, the way one runs out:
@@ -260,15 +267,26 @@ describe("App: the session's Theme", () => {
     expect(document.documentElement.dataset.theme).toBe('corporate');
   });
 
-  it.each([null, 'fantasy'])('forgets the cached Theme when the account has %j', async (theme) => {
-    window.localStorage.setItem('roundtable.look', 'corporate');
-    fake.seedUserTheme(theme);
+  it('applies and caches Fantasy when the account has it', async () => {
+    fake.seedUserTheme('fantasy');
     await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    await waitFor(() => expect(window.localStorage.getItem('roundtable.look')).toBeNull());
-    expect(document.documentElement.dataset.theme).toBe('corporate');
+    await waitFor(() => expect(window.localStorage.getItem('roundtable.look')).toBe('fantasy'));
+    expect(document.documentElement.dataset.theme).toBe('fantasy');
   });
+
+  it.each([null, 'gothic'])(
+    'forgets the cached Theme, and shows the default, when the account has %j',
+    async (theme) => {
+      fake.seedUserTheme(theme);
+      await renderShell();
+
+      expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+      await waitFor(() => expect(window.localStorage.getItem('roundtable.look')).toBeNull());
+      expect(document.documentElement.dataset.theme).toBe('fantasy');
+    },
+  );
 
   it('applies a Theme the account changes to while signed in', async () => {
     fake.seedUserTheme(null);
@@ -297,6 +315,377 @@ describe("App: the session's Theme", () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
     expect(window.localStorage.getItem('roundtable.look')).toBe('corporate');
     expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+});
+
+/** Fantasy's Frames sit in a Scene; Corporate's have none. */
+const scene = () => document.querySelector('[data-scene]');
+
+/** The navigation's links, as they read: Corporate's words or Fantasy's. */
+const pageLinks = () =>
+  within(screen.getByRole('navigation', { name: 'Pages' }))
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+
+describe("App: each Theme's Frame", () => {
+  it('shows Corporate’s signed-in Frame, in English, for a Corporate account', async () => {
+    fake.seedUserTheme('corporate');
+    await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    expect(scene()).toBeNull();
+    // Corporate keeps New application in its top bar: it has no dock.
+    expect(screen.queryByRole('contentinfo')).toBeNull();
+    expect(pageLinks()).toEqual(['Agenda', 'Applications', 'Personas']);
+  });
+
+  it('shows Fantasy’s signed-in Frame, in Fantasy’s words, for a Fantasy account', async () => {
+    window.localStorage.setItem('roundtable.look', 'fantasy');
+    fake.seedUserTheme('fantasy');
+    await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    expect(scene()?.getAttribute('data-scene')).toBe('map-room');
+    expect(
+      within(screen.getByRole('contentinfo')).getByRole('button', { name: 'New quest' }),
+    ).toBeDefined();
+    expect(pageLinks()).toEqual(['Adventure Log', 'Quests', 'Personas']);
+  });
+
+  it('shows Corporate’s signed-out Frame for a cached Corporate', async () => {
+    fake.endSession();
+    await renderShell('/');
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+    expect(scene()).toBeNull();
+  });
+
+  it.each([['fantasy'], [null]])(
+    'shows Fantasy’s signed-out Frame, at the round table, for a cached %j',
+    async (cached) => {
+      if (cached === null) window.localStorage.removeItem('roundtable.look');
+      else window.localStorage.setItem('roundtable.look', cached);
+
+      fake.endSession();
+      await renderShell('/');
+
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+      expect(scene()?.getAttribute('data-scene')).toBe('round-table');
+      expect(document.documentElement.dataset.theme).toBe('fantasy');
+    },
+  );
+});
+
+describe('App: the first render', () => {
+  it.each(['fantasy', 'corporate'])(
+    'is in the cached %s, loading state included, and nothing changes when the account matches',
+    async (theme) => {
+      window.localStorage.setItem('roundtable.look', theme);
+      fake.seedUserTheme(theme);
+
+      // Every write of data-theme on <html>, from the first render on.
+      const writes: (string | null)[] = [];
+
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          writes.push(document.documentElement.getAttribute(record.attributeName ?? ''));
+        }
+      });
+
+      observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+      await renderShell();
+
+      // Before the session answers: the loading state, in the cached Theme's signed-out Frame.
+      expect(screen.getByText('Loading…')).toBeDefined();
+      expect(scene() !== null).toBe(theme === 'fantasy');
+
+      expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+      expect(scene() !== null).toBe(theme === 'fantasy');
+      observer.disconnect();
+      expect(writes).toEqual([theme]);
+    },
+  );
+
+  it('changes the words with the Frame, in the one paint', async () => {
+    window.history.replaceState(null, '', '/applications');
+    vi.resetModules();
+    const { App } = await import('./App');
+    const { Providers, createQueryClient } = await import('./Providers');
+    const designSystem = await import('../design-system');
+    const { default: i18n } = await import('i18next');
+    const snackbars = designSystem.createSnackbars();
+    let setTheme: (theme: string) => void = () => {};
+
+    // The language when each Theme's passive effects run, which may be after the browser paints.
+    const languageAfterCommit: string[] = [];
+
+    // Changes the Theme as the session's would, without waiting on a request. Rendered before
+    // `App`, so its passive effect runs before any of App's.
+    function ThemeHandle() {
+      const theme = designSystem.useTheme();
+
+      setTheme = theme.setTheme;
+      useEffect(() => {
+        languageAfterCommit.push(i18n.language);
+      }, [theme.theme]);
+
+      return null;
+    }
+
+    render(
+      <Providers snackbars={snackbars} queryClient={createQueryClient(snackbars)}>
+        <ThemeHandle />
+        <App />
+      </Providers>,
+    );
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    expect(scene()).toBeNull();
+
+    // What the browser would paint: the document at the end of each task that changed it, which
+    // is when a MutationObserver hears of the change.
+    const painted: { readonly scene: boolean; readonly links: readonly (string | null)[] }[] = [];
+
+    const observer = new MutationObserver(() => {
+      painted.push({ scene: scene() !== null, links: pageLinks() });
+    });
+
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+
+    // Outside `act`, which would run every effect before anything could look: React renders the
+    // change on its own, as it does the session's.
+    const actEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
+
+    globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+
+    try {
+      setTheme('fantasy');
+      await waitFor(() => expect(pageLinks()).toEqual(['Adventure Log', 'Quests', 'Personas']));
+    } finally {
+      observer.disconnect();
+      globalThis.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+    }
+
+    // Already Fantasy's by the commit's passive effects: changed in a layout effect, before the
+    // browser could paint the new Frame. A passive effect of App's would still find English.
+    expect(languageAfterCommit).toEqual(['en', FANTASY_LANGUAGE]);
+
+    const inFantasysFrame = painted.filter((paint) => paint.scene);
+
+    expect(inFantasysFrame.length).toBeGreaterThan(0);
+    expect(inFantasysFrame.map((paint) => paint.links)).toEqual(
+      inFantasysFrame.map(() => ['Adventure Log', 'Quests', 'Personas']),
+    );
+  });
+});
+
+describe('App: the Theme choice', () => {
+  /** The account menu's Theme group. */
+  const themeGroup = async () =>
+    within(await openAccountMenu()).getByRole('group', { name: 'Theme' });
+
+  const checked = (group: HTMLElement) =>
+    within(group)
+      .getAllByRole('menuitemradio')
+      .filter((item) => item.getAttribute('aria-checked') === 'true')
+      .map((item) => item.textContent);
+
+  /** Holds `PUT /api/me/theme` until the test lets it answer. */
+  const holdSetTheme = () => {
+    let answer: () => void = () => {};
+
+    const answered = new Promise<undefined>((resolve) => {
+      answer = () => resolve(undefined);
+    });
+
+    fake.on('me.setTheme', () => answered);
+
+    return () => answer();
+  };
+
+  it('offers the Themes, Fantasy first, beside the Mode, with the account’s checked', async () => {
+    await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    const group = await themeGroup();
+
+    expect(
+      within(group)
+        .getAllByRole('menuitemradio')
+        .map((item) => item.textContent),
+    ).toEqual(['Fantasy', 'Corporate']);
+    expect(checked(group)).toEqual(['Corporate']);
+  });
+
+  it('applies a Theme only once the server stores it, then moves focus to the new Frame’s account button', async () => {
+    const release = holdSetTheme();
+    const queryClient = await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    const group = await themeGroup();
+
+    await userEvent.click(within(group).getByRole('menuitemradio', { name: 'Fantasy' }));
+
+    // Asked, not applied: the choice shows, disabled, in Corporate's Frame.
+    await waitFor(() => expect(fake.received('me.setTheme')).toEqual([{ theme: 'fantasy' }]));
+    expect(checked(group)).toEqual(['Fantasy']);
+
+    for (const item of within(group).getAllByRole('menuitemradio')) {
+      expect(item.getAttribute('aria-disabled')).toBe('true');
+    }
+
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+    expect(scene()).toBeNull();
+
+    release();
+
+    // Fantasy's Frame, from the refetched session: the menu closed with Corporate's.
+    await waitFor(() => expect(scene()).not.toBeNull());
+    expect(document.documentElement.dataset.theme).toBe('fantasy');
+    expect(window.localStorage.getItem('roundtable.look')).toBe('fantasy');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(pageLinks()).toEqual(['Adventure Log', 'Quests', 'Personas']);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account, Ada' })),
+    );
+    expect(screen.getByRole('contentinfo').contains(document.activeElement)).toBe(false);
+    // And it succeeded: no error once the change has settled.
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
+  });
+
+  it('keeps the group disabled, showing the choice, when the menu is opened again while it’s stored', async () => {
+    const release = holdSetTheme();
+
+    await renderShell();
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    await userEvent.click(
+      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
+    );
+    await waitFor(() => expect(fake.received('me.setTheme')).toHaveLength(1));
+
+    // Closed and opened again: the items are new, the call they started isn't over.
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    const again = await themeGroup();
+
+    expect(checked(again)).toEqual(['Fantasy']);
+    await userEvent.click(within(again).getByRole('menuitemradio', { name: 'Corporate' }));
+    expect(fake.received('me.setTheme')).toHaveLength(1);
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+
+    release();
+
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('fantasy'));
+    expect(fake.received('me.setTheme')).toEqual([{ theme: 'fantasy' }]);
+  });
+
+  it('shows the error, and keeps the Theme on screen, when the session can’t be read back', async () => {
+    let stored = false;
+
+    // The server stores it; the session read that follows fails.
+    fake.on('me.setTheme', () => {
+      stored = true;
+
+      return undefined;
+    });
+    fake.on('auth.getSession', () => (stored ? serverError() : undefined));
+    await renderShell();
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    const group = await themeGroup();
+
+    await userEvent.click(within(group).getByRole('menuitemradio', { name: 'Fantasy' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    await waitFor(() => expect(checked(group)).toEqual(['Corporate']));
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+
+  it('waits for a session read that cancelled its own, and shows no error', async () => {
+    let stored = false;
+    const held: (() => void)[] = [];
+
+    fake.on('me.setTheme', () => {
+      stored = true;
+
+      return undefined;
+    });
+    // Once the Theme is stored, each session read waits until the test lets it answer.
+    fake.on('auth.getSession', () =>
+      stored
+        ? new Promise<undefined>((resolve) => {
+            held.push(() => resolve(undefined));
+          })
+        : undefined,
+    );
+    const queryClient = await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    await userEvent.click(
+      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
+    );
+    await waitFor(() => expect(held).toHaveLength(1));
+
+    // The tab is shown again mid-read: Better Auth starts another read and cancels the first.
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(held.length).toBeGreaterThan(1));
+
+    // The cancelled read answers first, the session still Corporate; then the later ones.
+    held[0]?.();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+
+    for (const answer of held.slice(1)) answer();
+
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('fantasy'));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
+  });
+
+  it('shows no error over the sign-in page when the session ends just after the change', async () => {
+    let stored = false;
+
+    fake.on('me.setTheme', () => {
+      stored = true;
+
+      return undefined;
+    });
+    fake.on('auth.getSession', () => (stored ? Response.json(null) : undefined));
+    const queryClient = await renderShell();
+
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    await userEvent.click(
+      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
+  });
+
+  it('keeps the Theme, puts the choice back and shows the error when the server refuses it', async () => {
+    fake.on('me.setTheme', serverError);
+    await renderShell();
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    const group = await themeGroup();
+
+    await userEvent.click(within(group).getByRole('menuitemradio', { name: 'Fantasy' }));
+
+    // In the shell's snackbar, announced through its alert.
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(screen.queryAllByRole('alertdialog', { hidden: true })).toHaveLength(1);
+    await waitFor(() => expect(checked(group)).toEqual(['Corporate']));
+    expect(
+      within(group)
+        .getAllByRole('menuitemradio')
+        .map((item) => item.getAttribute('aria-disabled')),
+    ).not.toContain('true');
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+    expect(window.localStorage.getItem('roundtable.look')).toBe('corporate');
+    expect(scene()).toBeNull();
   });
 });
 

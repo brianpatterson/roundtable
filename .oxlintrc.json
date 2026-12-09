@@ -229,6 +229,12 @@
       }
     },
     {
+      "files": ["apps/web/public/**/*.js"],
+      "env": {
+        "browser": true
+      }
+    },
+    {
       "files": ["apps/api/**", "scripts/**", "deploy/**", "infra/factory-clock/**"],
       "env": {
         "node": true

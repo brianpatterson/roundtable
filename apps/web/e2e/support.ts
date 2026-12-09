@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import type { Theme } from '@roundtable/contract';
 import { API_LOG, SCREENSHOTS_DIR } from './paths';
 
 /**
@@ -118,4 +119,32 @@ export async function confirmationLink(email: string): Promise<string> {
 
   // A JSON string ends at the first quote or escaped newline after the URL.
   return link.replace(/(\\n|").*$/, '');
+}
+
+/**
+ * Signs up through the real form and the real confirmation email, which signs the new account in
+ * (autoSignInAfterVerification). The database is fresh each run, so `email` only needs to be new
+ * within it. A new account has no Theme of its own: the default's.
+ */
+export async function signUp(page: Page, { name, email }: { name: string; email: string }) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('browser-test-password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText(`Check ${email} for a link`)).toBeVisible();
+
+  await page.goto(await confirmationLink(email));
+  await expect(page.getByRole('button', { name: `Account, ${name}` })).toBeVisible();
+}
+
+/**
+ * Opens a signed-out page with `theme` as the cached Theme, as the last account seen in this
+ * browser left it: the signed-out pages show it, as they would that account's.
+ */
+export async function cacheTheme(page: Page, theme: Theme) {
+  await page.addInitScript((cached) => {
+    window.localStorage.setItem('roundtable.look', cached);
+  }, theme);
 }

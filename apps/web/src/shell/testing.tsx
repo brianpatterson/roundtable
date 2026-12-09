@@ -1,12 +1,18 @@
 import { render } from '@testing-library/react';
-import { afterAll, afterEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, vi } from 'vitest';
 
 /**
- * Registers the hooks every shell test file that mounts the app needs: after each test it puts
- * back what the app changes outside React (the URL, the Mode, the Theme and local storage), and
- * after the file it waits for Better Auth's session store to let go of `window`.
+ * Registers the hooks every shell test file that mounts the app needs: before each test it caches
+ * Corporate as the Theme, as the fake API's Corporate account leaves it, so the first render is
+ * already Corporate's Frame and words; after each test it puts back what the app changes outside
+ * React (the URL, the Mode, the Theme and local storage); and after the file it waits for Better
+ * Auth's session store to let go of `window`. A test of another Theme seeds the cache itself.
  */
 export function resetAppBetweenTests() {
+  beforeEach(() => {
+    window.localStorage.setItem('roundtable.look', 'corporate');
+  });
+
   afterEach(() => {
     window.history.replaceState(null, '', '/');
     window.localStorage.clear();

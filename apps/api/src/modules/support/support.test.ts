@@ -261,6 +261,7 @@ describe('reporting a problem', () => {
     const diagnostics = {
       viewport: { width: 360, height: 740 },
       mode: 'dark',
+      theme: 'fantasy',
       requests: [{ method: 'POST', path: '/api/applications', status: 0, secondsBefore: 2 }],
       errors: [
         {
@@ -279,7 +280,7 @@ describe('reporting a problem', () => {
     expect(row?.diagnostics).toEqual(diagnostics);
     // The email ends with them, laid out for reading: each list counted and set apart.
     expect(email?.text.split('What their browser saw:\n\n')[1]?.split('\n')).toEqual([
-      'Window: 360×740, mode: dark',
+      'Window: 360×740, mode: dark, theme: fantasy',
       '',
       'API requests before the report (1):',
       '  2s before: POST /api/applications → network error',
@@ -298,23 +299,12 @@ describe('reporting a problem', () => {
     const [email] = t.sentEmails.filter((sent) => sent.to === OWNER);
 
     expect(email?.text.split('What their browser saw:\n\n')[1]?.split('\n')).toEqual([
-      'Window: unknown, mode: unknown',
+      'Window: unknown, mode: unknown, theme: unknown',
       '',
       'API requests before the report (0):',
       '',
       'Errors before the report (0):',
     ]);
-  });
-
-  it('accepts a report from a build that sent the Mode as `theme`, dropping it', async () => {
-    const res = await report(t, { ...valid, diagnostics: { theme: 'dark' } });
-    const { id } = res.json<{ id: string }>();
-    const [row] = await t.db.select().from(userReports).where(eq(userReports.id, id));
-    const [email] = t.sentEmails.filter((sent) => sent.to === OWNER);
-
-    expect(res.statusCode).toBe(201);
-    expect(row?.diagnostics).toEqual({});
-    expect(email?.text).toContain('Window: unknown, mode: unknown');
   });
 
   it('says so in the email when no diagnostics were sent', async () => {

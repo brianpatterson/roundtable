@@ -59,8 +59,18 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
 
   await expect(skill).not.toBeChecked();
   await skill.focus();
+
+  // The box shows the tick at once, before the server has it: reloading before it answers would
+  // cancel the request (a 499), and nothing would be stored.
+  const stored = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      /\/api\/personas\/[^/]+\/skills$/.test(response.url()),
+  );
+
   await page.keyboard.press('Space');
   await expect(skill).toBeChecked();
+  expect((await stored).ok()).toBe(true);
   // Read again from the server: the tick stuck.
   await page.reload();
   await expect(skills.getByRole('checkbox', { name: skillName })).toBeChecked();

@@ -5,5 +5,8 @@ export { AuthGate, type SignedIn } from './AuthGate';
 
 export { sessionEnded } from './session-ended';
 
+// The account's Theme: the shell's account menu sets it, and applies it from the session.
+export { useSetTheme } from './set-theme';
+
 // Its words, which the shell assembles with every other module's (ADR-0102).
 export { en } from './en';

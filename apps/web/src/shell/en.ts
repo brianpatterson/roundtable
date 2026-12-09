@@ -1,3 +1,5 @@
+import type { Theme } from '../design-system';
+
 // The shell's English catalog, the `shell` namespace (ADR-0100, ADR-0102): the words of the layout
 // around every page. Its Fantasy variant, `en.fantasy.ts`, overrides only the keys whose text names
 // Agenda, Application, Round or Prep.
@@ -24,6 +26,12 @@ export const en = {
     light: 'Light',
     dark: 'Dark',
   },
+  // The account menu's Theme choice: its group's name, and each Theme's.
+  themeChoice: 'Theme',
+  theme: {
+    fantasy: 'Fantasy',
+    corporate: 'Corporate',
+  } satisfies Record<Theme, string>,
   notFoundPage: {
     title: 'Page not found',
     description: 'There’s no page at this address.',
