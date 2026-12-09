@@ -602,6 +602,67 @@ describe('App: the Theme choice', () => {
     expect(document.documentElement.dataset.theme).toBe('corporate');
   });
 
+  it('shows the error, and keeps the Theme on screen, when the session reads back another Theme', async () => {
+    // The server answers as if it stored the Theme, but the session still holds Corporate.
+    fake.on('me.setTheme', () => Response.json({ theme: 'fantasy' }));
+    await renderShell();
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    const group = await themeGroup();
+
+    await userEvent.click(within(group).getByRole('menuitemradio', { name: 'Fantasy' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    await waitFor(() => expect(checked(group)).toEqual(['Corporate']));
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+
+  it('shows the error when the session read that cancelled its own fails', async () => {
+    let stored = false;
+    const held: ((answer: Response | undefined) => void)[] = [];
+
+    fake.on('me.setTheme', () => {
+      stored = true;
+
+      return undefined;
+    });
+    // Once the Theme is stored, each session read waits until the test answers it.
+    fake.on('auth.getSession', () =>
+      stored
+        ? new Promise<Response | undefined>((resolve) => {
+            held.push(resolve);
+          })
+        : undefined,
+    );
+    await renderShell();
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    await userEvent.click(
+      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
+    );
+    await waitFor(() => expect(held).toHaveLength(1));
+
+    // Another tab signs in mid-read: Better Auth starts another read and cancels the first.
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'better-auth.message',
+        newValue: JSON.stringify({ event: 'session', data: { trigger: 'signin' } }),
+      }),
+    );
+    await waitFor(() => expect(held.length).toBeGreaterThan(1));
+
+    // The cancelled read answers first; the change waits for the later ones, which fail.
+    held[0]?.(undefined);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    for (const answer of held.slice(1)) answer(serverError());
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+
   it('waits for a session read that cancelled its own, and shows no error', async () => {
     let stored = false;
     const held: (() => void)[] = [];

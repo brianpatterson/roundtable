@@ -33,10 +33,12 @@ type Answer = 'reading' | 'holds' | 'signedOut' | 'other';
 
 /** The session's answer right now, from Better Auth's store, parsed. */
 function answerFor(theme: Theme): Answer {
+  // Stryker disable next-line OptionalChaining: Better Auth's client always creates the session atom
   const now = authClient.$store.atoms['session']?.get();
 
   if (refetching(now)) return 'reading';
 
+  // Stryker disable next-line StringLiteral: the caller tells this answer only from 'other' and 'reading'
   if (signedOut(now)) return 'signedOut';
 
   return holding(theme)(now) ? 'holds' : 'other';
@@ -53,7 +55,9 @@ function settledAnswer(theme: Theme): Promise<Exclude<Answer, 'reading'>> {
   return new Promise((resolve) => {
     const answer = answerFor(theme);
 
+    // Stryker disable next-line BlockStatement: Better Auth's client always creates the session atom
     if (!session) {
+      // Stryker disable next-line StringLiteral,CallExpression: Better Auth's client always creates the session atom
       resolve('other');
 
       return;
@@ -68,8 +72,10 @@ function settledAnswer(theme: Theme): Promise<Exclude<Answer, 'reading'>> {
     const stop = session.listen(() => {
       const next = answerFor(theme);
 
+      // Stryker disable next-line StringLiteral: Better Auth drops a set that changes nothing, so a read starting while one runs never notifies
       if (next === 'reading') return;
 
+      // Stryker disable next-line CallExpression: a promise resolves once, and the listener only reads the session
       stop();
       resolve(next);
     });
