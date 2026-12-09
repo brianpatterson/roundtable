@@ -89,6 +89,7 @@ export function scrubEvent<T extends Sentry.ErrorEvent>(event: T, hint?: Sentry.
     (original ? causeChain(original) : []).map((e) => [e.message, describeError(e).message]),
   );
 
+  // Stryker disable next-line ArrayDeclaration: a string in place of the empty list has no `value`, so the loop changes nothing either way
   for (const exception of event.exception?.values ?? []) {
     if (exception.value) {
       exception.value = redactRequestText(
@@ -101,6 +102,7 @@ export function scrubEvent<T extends Sentry.ErrorEvent>(event: T, hint?: Sentry.
 
   if (postgres) event.contexts = { ...event.contexts, postgres };
 
+  // Stryker disable next-line ArrayDeclaration: a string in place of the empty list has no `message` or `data`, so the loop changes nothing either way
   for (const breadcrumb of event.breadcrumbs ?? []) {
     if (breadcrumb.message) {
       breadcrumb.message = redactRequestText(redactQueryParams(breadcrumb.message));
