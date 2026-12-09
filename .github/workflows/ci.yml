@@ -89,7 +89,8 @@ jobs:
           pnpm check:migrations
 
   # Playwright against the built web app and the real API (ADR-0065): keyboard and focus, an axe
-  # scan, and screenshots at phone and desktop widths in both themes, uploaded for the reviewer.
+  # scan, and screenshots at phone and desktop widths in every Theme and Mode, uploaded for the
+  # reviewer.
   # No secrets: the API runs with test values on CI's Postgres, and emails go to its log.
   browser:
     runs-on: ubuntu-latest

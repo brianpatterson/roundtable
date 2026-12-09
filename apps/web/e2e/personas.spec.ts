@@ -32,14 +32,17 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   await expect(library).toBeHidden();
 
   // Add, in the New persona dialog.
-  await page.getByRole('button', { name: 'New persona' }).click();
-
   const dialog = page.getByRole('dialog', { name: 'New persona' });
   const field = dialog.getByRole('textbox', { name: 'Persona name' });
 
-  await expect(field).toBeFocused();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'new-persona-dialog');
+  const openDialog = async () => {
+    await page.getByRole('button', { name: 'New persona' }).click();
+    await expect(field).toBeFocused();
+  };
+
+  await openDialog();
+  await expectAccessible(page, openDialog);
+  await screenshotThemes(page, testInfo, 'new-persona-dialog', openDialog);
 
   await field.fill(personaName);
   await field.press('Enter');
@@ -109,17 +112,21 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   const archivedLink = page.getByRole('link', { name: personaName });
   const toggle = page.getByRole('button', { name: /^Archived \(\d+\)$/ });
 
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(archivedLink).toBeHidden();
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(archivedLink).toBeVisible();
+  const expand = async () => {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(archivedLink).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(archivedLink).toBeVisible();
+  };
+
+  await expand();
 
   const archived = page.getByRole('list', { name: 'Archived' });
 
   await expect(
     archived.getByRole('listitem').filter({ has: page.getByRole('link', { name: personaName }) }),
   ).toContainText('1 skill');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'personas-list');
+  await expectAccessible(page, expand);
+  await screenshotThemes(page, testInfo, 'personas-list', expand);
 });

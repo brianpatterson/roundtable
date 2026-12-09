@@ -111,7 +111,11 @@ up by `auth.setup.ts`.
   after a dialog closes); jsdom can't.
 - Every new page, dialog or state worth looking at gets `await expectAccessible(page)` and
   `await screenshotThemes(page, testInfo, '<name>')` from `e2e/support.ts`. The reviewer looks at
-  the screenshots, so name them after what they show.
+  the screenshots, so name them after what they show. Both run every Theme in both Modes, and
+  each Theme is a reload away (ADR-0112): with a menu or dialog open, or text typed, pass a
+  function that opens and fills it again as both calls' last argument. It gets the Theme showing,
+  whose words may differ (Fantasy calls an Application a Quest), so find things by a pattern that
+  matches both: `{ name: /^New (application|quest)$/ }`.
 - Data a test creates is named for its project and retry (`` `Acme ${testInfo.project.name}
 ${testInfo.retry}` ``): every test shares one user and one database per run.
 - Run them with `pnpm --filter @roundtable/web test:browser`, or one file with
