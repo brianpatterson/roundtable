@@ -11,21 +11,26 @@
 # that only use it, and the per-project cap cuts the latter (retro #582: a pull request that
 # restyled pages without changing their spec showed the reviewer none of them).
 #
-# Each `screenshotThemes(…, '<name>')` call gives `<name>-light.png` and `<name>-dark.png`. The specs
-# are the pull request's code, so only plain names come out, a Covers line only matches modules
-# named plainly, and load-screenshots.sh checks the names again. A spec with no Covers line gets a
-# warning. Never fails the review.
+# Each `screenshotThemes(page, testInfo, '<name>'[, reopen])` call gives `<name>-<theme>-<mode>.png`
+# for every Theme and Mode (ADR-0099). load-screenshots.sh's caps leave room for about two of each,
+# so every name's `<name>-fantasy-light.png` and `<name>-corporate-dark.png` come first, which show
+# both Themes and both Modes between them, and the other two of each name after every name's first
+# pair, only if there's room. The specs are the pull request's code, so only plain names come out,
+# a Covers line only matches modules named plainly, and load-screenshots.sh checks the names again.
+# A spec with no Covers line gets a warning. Never fails the review.
 set -euo pipefail
 
 pr=$1
 e2e=$pr/apps/web/e2e
 module='^[a-z0-9-]+$'
 
-# The screenshot names a spec takes. A long call wraps over lines, so the spec is read as one line.
+# The screenshot names a spec takes: each call's third argument. A long call wraps over lines, so
+# the spec is read as one line.
 names_in() {
   [ -f "$1" ] && [ ! -L "$1" ] || return 0
-  tr '\n' ' ' <"$1" | grep -oE "screenshotThemes\([^)]*'[A-Za-z0-9_-]+' *,? *\)" |
-    sed -E "s/.*'([A-Za-z0-9_-]+)' *,? *\)$/\1/" || true
+  tr '\n' ' ' <"$1" |
+    grep -oE "screenshotThemes\( *[A-Za-z0-9_]+ *, *[A-Za-z0-9_]+ *, *'[A-Za-z0-9_-]+' *[,)]" |
+    sed -E "s/.*'([A-Za-z0-9_-]+)' *[,)]$/\1/" || true
 }
 
 # The modules a spec's Covers line names, in its order, one per line.
@@ -71,7 +76,7 @@ covering() { # covering <rank>
   done
 }
 
-{
+names=$({
   while IFS= read -r path; do
     [ -z "$path" ] || names_in "$pr/$path"
   done <<<"$specs" | sort -u
@@ -79,6 +84,13 @@ covering() { # covering <rank>
     covering 1 | sort -u
     covering 2 | sort -u
   fi
-} | awk '!seen[$0]++' | while IFS= read -r name; do
-  printf '%s-light.png\n%s-dark.png\n' "$name" "$name"
-done
+} | awk '!seen[$0]++')
+[ -n "$names" ] || exit 0
+
+# Each name's first pair, then each name's other two.
+while IFS= read -r name; do
+  printf '%s-fantasy-light.png\n%s-corporate-dark.png\n' "$name" "$name"
+done <<<"$names"
+while IFS= read -r name; do
+  printf '%s-corporate-light.png\n%s-fantasy-dark.png\n' "$name" "$name"
+done <<<"$names"

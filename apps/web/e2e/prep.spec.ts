@@ -37,16 +37,24 @@ test('writes Prep notes and keeps a checklist of prep tasks on a Round', async (
 
   await expect(prep.getByRole('heading', { name: 'Prep' })).toBeVisible();
 
-  // Notes, with their line breaks.
-  await prep.getByRole('button', { name: 'Add notes for System design 1' }).click();
-
+  // Notes, with their line breaks. Fantasy calls Prep Training.
   const notesDialog = page.getByRole('alertdialog', { name: 'Prep notes for System design 1' });
 
-  await notesDialog
-    .getByRole('textbox', { name: 'Prep notes' })
-    .fill('Read their engineering blog\nAsk about on-call');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'prep-notes-dialog');
+  const writeNotes = async () => {
+    await page.getByRole('button', { name: 'Add notes for System design 1' }).click();
+
+    const opened = page.getByRole('alertdialog', {
+      name: /^(Prep|Training) notes for System design 1$/,
+    });
+
+    await opened
+      .getByRole('textbox', { name: /^(Prep|Training) notes$/ })
+      .fill('Read their engineering blog\nAsk about on-call');
+  };
+
+  await writeNotes();
+  await expectAccessible(page, writeNotes);
+  await screenshotThemes(page, testInfo, 'prep-notes-dialog', writeNotes);
   await notesDialog.getByRole('button', { name: 'Save' }).click();
   await expect(notesDialog).toBeHidden();
   await expect(prep.getByText('Read their engineering blog')).toHaveText(
@@ -80,17 +88,23 @@ test('writes Prep notes and keeps a checklist of prep tasks on a Round', async (
   await screenshotThemes(page, testInfo, 'prep-task-done');
 
   // Edit it from the keyboard: focus goes back to Edit when the dialog closes.
-  const edit = prep.getByRole('button', { name: 'Edit task Practise cache invalidation' });
-
-  await edit.focus();
-  await page.keyboard.press('Enter');
-
+  const edit = page.getByRole('button', { name: 'Edit task Practise cache invalidation' });
   const editDialog = page.getByRole('alertdialog', { name: 'Edit prep task' });
   const title = editDialog.getByRole('textbox', { name: 'Title' });
 
-  await expect(title).toHaveValue('Practise cache invalidation');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'prep-task-edit-dialog');
+  const openEdit = async () => {
+    await edit.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('alertdialog', { name: /^Edit (prep|training) task$/ }).getByRole('textbox', {
+        name: 'Title',
+      }),
+    ).toHaveValue('Practise cache invalidation');
+  };
+
+  await openEdit();
+  await expectAccessible(page, openEdit);
+  await screenshotThemes(page, testInfo, 'prep-task-edit-dialog', openEdit);
   await title.fill('Design a cache for the feed');
   await editDialog.getByRole('button', { name: 'Save' }).click();
   await expect(editDialog).toBeHidden();
@@ -139,24 +153,27 @@ test('adds a Skill in the skill library beside the picker, then picks it', async
 
   const prep = page.getByRole('region', { name: /^Coding 1 prep/ });
   const form = page.getByRole('form', { name: 'Add a prep task to Coding 1' });
-
-  await form.getByRole('textbox', { name: 'Task' }).fill('Design a token bucket');
-
-  // The library opens in place, beside the picker.
   const opener = form.getByRole('button', { name: 'Skill library' });
-
-  await opener.click();
-
   const library = page.getByRole('dialog', { name: 'Skill library' });
   const field = library.getByRole('textbox', { name: 'Skill name' });
 
-  await expect(field).toBeFocused();
+  // A task half written, then the library, opened in place beside the picker. Fantasy calls Prep
+  // Training.
+  const openLibrary = async () => {
+    const opened = page.getByRole('form', { name: /^Add a (prep|training) task to Coding 1$/ });
+
+    await opened.getByRole('textbox', { name: 'Task' }).fill('Design a token bucket');
+    await opened.getByRole('button', { name: 'Skill library' }).click();
+    await expect(field).toBeFocused();
+  };
+
+  await openLibrary();
   await field.fill(skillName);
   await field.press('Enter');
   await expect(library.getByRole('list', { name: 'Skills' }).getByText(skillName)).toBeVisible();
   await expect(field).toHaveValue('');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'prep-skill-library-dialog');
+  await expectAccessible(page, openLibrary);
+  await screenshotThemes(page, testInfo, 'prep-skill-library-dialog', openLibrary);
 
   await library.getByRole('button', { name: 'Close' }).click();
   await expect(library).toBeHidden();
@@ -233,27 +250,42 @@ test('lists the Persona’s Skills first in the prep task’s Skill picker', asy
   await page.goto(`/applications/${id}`);
   await expect(page.getByRole('combobox', { name: 'Persona' })).toHaveText(personaName);
 
-  // From the keyboard: "No skill" first, then the Persona's group, then the others.
-  const form = page.getByRole('form', { name: 'Add a prep task to Coding 1' });
+  // From the keyboard: "No skill" first, then the Persona's group, then the others. Fantasy calls
+  // Prep Training.
+  const form = page.getByRole('form', { name: /^Add a (prep|training) task to Coding 1$/ });
+  const picker = form.getByRole('combobox', { name: 'Skill' });
 
-  await form.getByRole('textbox', { name: 'Task' }).fill('Build a backfill');
-  await form.getByRole('combobox', { name: 'Skill' }).focus();
-  // axe counts the open picker as modal (so its focus guards aren't violations) only when the
-  // backdrop is under five points at 12.5%, 50% and 87.5% of the window. Base UI cuts a hole in
-  // the backdrop over the trigger, so keep the trigger off them. The page ends just below the
-  // form, so the trigger can only move down: just below the lowest row, still in the window.
-  await form
-    .getByRole('combobox', { name: 'Skill' })
-    .evaluate((trigger) =>
-      window.scrollBy(0, trigger.getBoundingClientRect().top - (window.innerHeight * 0.875 + 8)),
-    );
-  await expect(form.getByRole('combobox', { name: 'Skill' })).toBeInViewport({ ratio: 1 });
+  const openPicker = async () => {
+    await form.getByRole('textbox', { name: 'Task' }).fill('Build a backfill');
+    await picker.focus();
+    // axe counts the open picker as modal (so its focus guards aren't violations) only when the
+    // backdrop is under five points at 12.5%, 50% and 87.5% of the window. Base UI cuts a hole in
+    // the backdrop over the trigger, so keep the trigger off them. The page ends just below the
+    // form, so the trigger can only move down: just below the lowest row, still in the window.
+    // Whatever scrolls the page scrolls: the window, or a Frame's page panel.
+    await picker.evaluate((trigger) => {
+      let scroller: Element | null = trigger.parentElement;
 
-  // If the page couldn't scroll far enough, fail here rather than at axe's aria-hidden-focus:
-  // none of the five sample points (the centre and 12.5%/87.5% across and down) is on the trigger.
-  const pointsOnTrigger = await form
-    .getByRole('combobox', { name: 'Skill' })
-    .evaluate((trigger) => {
+      while (
+        scroller &&
+        !(
+          ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY) &&
+          scroller.scrollHeight > scroller.clientHeight
+        )
+      ) {
+        scroller = scroller.parentElement;
+      }
+
+      (scroller ?? document.scrollingElement)?.scrollBy(
+        0,
+        trigger.getBoundingClientRect().top - (window.innerHeight * 0.875 + 8),
+      );
+    });
+    await expect(picker).toBeInViewport({ ratio: 1 });
+
+    // If the page couldn't scroll far enough, fail here rather than at axe's aria-hidden-focus:
+    // none of the five sample points (the centre and 12.5%/87.5% across and down) is on the trigger.
+    const pointsOnTrigger = await picker.evaluate((trigger) => {
       const box = trigger.getBoundingClientRect();
       const { innerWidth: width, innerHeight: height } = window;
 
@@ -270,8 +302,12 @@ test('lists the Persona’s Skills first in the prep task’s Skill picker', asy
       ).length;
     });
 
-  expect(pointsOnTrigger).toBe(0);
-  await page.keyboard.press('ArrowDown');
+    expect(pointsOnTrigger).toBe(0);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('listbox')).toBeVisible();
+  };
+
+  await openPicker();
 
   const listbox = page.getByRole('listbox');
   const own = listbox.getByRole('group', { name: personaName });
@@ -281,13 +317,13 @@ test('lists the Persona’s Skills first in the prep task’s Skill picker', asy
   await expect(others.getByRole('option', { name: otherSkill })).toBeVisible();
   await expect(others.getByRole('option', { name: ownSkill })).toHaveCount(0);
   await expect(listbox.getByRole('option').first()).toHaveText('No skill');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'prep-skill-picker-persona-first');
+  await expectAccessible(page, openPicker);
+  await screenshotThemes(page, testInfo, 'prep-skill-picker-persona-first', openPicker);
 
   await expect(listbox.getByRole('option', { name: 'No skill' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(own.getByRole('option', { name: ownSkill })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(form.getByRole('combobox', { name: 'Skill' })).toHaveText(ownSkill);
-  await expect(form.getByRole('combobox', { name: 'Skill' })).toBeFocused();
+  await expect(picker).toHaveText(ownSkill);
+  await expect(picker).toBeFocused();
 });

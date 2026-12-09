@@ -92,13 +92,16 @@ test('edits an application’s tailored resume, compares it with its Version, an
 
   const discard = page.getByRole('button', { name: 'Discard' });
 
-  await discard.click();
-
   const dialog = page.getByRole('alertdialog', { name: 'Discard the tailored resume?' });
 
-  await expect(dialog).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'fork-discard-dialog');
+  const openDialog = async () => {
+    await discard.click();
+    await expect(dialog).toBeVisible();
+  };
+
+  await openDialog();
+  await expectAccessible(page, openDialog);
+  await screenshotThemes(page, testInfo, 'fork-discard-dialog', openDialog);
 
   // Escape keeps it, and focus returns to Discard.
   await page.keyboard.press('Escape');

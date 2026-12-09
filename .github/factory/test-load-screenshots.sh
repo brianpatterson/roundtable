@@ -8,8 +8,8 @@
 
 art="$work/artifact"
 mkdir -p "$art/screenshots/desktop" "$art/screenshots/phone/deeper" "$art/screenshots/odd project" "$art/report/data"
-printf png >"$art/screenshots/desktop/sign-in-light.png"
-printf png >"$art/screenshots/phone/sign-in-dark.png"
+printf png >"$art/screenshots/desktop/sign-in-corporate-light.png"
+printf png >"$art/screenshots/phone/sign-in-fantasy-dark.png"
 printf png >"$art/screenshots/phone/deeper/nested.png"
 printf png >"$art/screenshots/phone/has space.png"
 printf png >"$art/screenshots/phone/..png"
@@ -23,7 +23,7 @@ head -c 2000 /dev/zero >"$art/screenshots/desktop/huge.png"
 
 out=$(MAX_BYTES=1000 "$here/load-screenshots.sh" "$art" "$work/dest" 2>&1)
 got=$(cd "$work/dest" && find . -print | sort | tr '\n' ' ')
-expect "copies only plain PNGs at screenshots/<project>/" ". ./desktop ./desktop/sign-in-light.png ./phone ./phone/sign-in-dark.png " "$got"
+expect "copies only plain PNGs at screenshots/<project>/" ". ./desktop ./desktop/sign-in-corporate-light.png ./phone ./phone/sign-in-fantasy-dark.png " "$got"
 expect_in "counts what it copied" "$out" "2 screenshots."
 expect_in "warns about what it skipped" "$out" "::warning::Skipped"
 
@@ -43,21 +43,21 @@ expect_in "warns past the per-project cap" "$out" "::warning::"
 
 # The pull request's screenshots come first in every project, even when they sort last; a
 # preferred line that isn't a plain name, or names a link, is ignored.
-printf png >"$many/screenshots/desktop/z-new-light.png"
-printf png >"$many/screenshots/phone/z-new-light.png"
-printf png >"$many/screenshots/phone/z-new-dark.png"
+printf png >"$many/screenshots/desktop/z-new-fantasy-light.png"
+printf png >"$many/screenshots/phone/z-new-fantasy-light.png"
+printf png >"$many/screenshots/phone/z-new-corporate-dark.png"
 printf 'secret' >"$work/outside.png"
 ln -s "$work/outside.png" "$many/screenshots/desktop/z-link.png"
-printf 'z-new-light.png\nz-new-dark.png\n../../outside.png\nz-link.png\nbad name.png\nmissing.png' >"$work/preferred"
+printf 'z-new-fantasy-light.png\nz-new-corporate-dark.png\n../../outside.png\nz-link.png\nbad name.png\nmissing.png' >"$work/preferred"
 out=$(MAX_FILES_PER_PROJECT=2 "$here/load-screenshots.sh" "$many" "$work/preferred-dest" "$work/preferred" 2>&1)
 got=$(cd "$work/preferred-dest" && find . -type f | sort | tr '\n' ' ')
-expect "copies the preferred screenshots first, for every project" "./desktop/a-01.png ./desktop/z-new-light.png ./phone/z-new-dark.png ./phone/z-new-light.png " "$got"
+expect "copies the preferred screenshots first, for every project" "./desktop/a-01.png ./desktop/z-new-fantasy-light.png ./phone/z-new-corporate-dark.png ./phone/z-new-fantasy-light.png " "$got"
 
 # The checks still hold with a preferred names file that names the odd files.
-printf 'sign-in-light.png\nlink.png\nhuge.png\nhas space.png\n..png\nnested.png\n' >"$work/odd-preferred"
+printf 'sign-in-corporate-light.png\nlink.png\nhuge.png\nhas space.png\n..png\nnested.png\n' >"$work/odd-preferred"
 MAX_BYTES=1000 "$here/load-screenshots.sh" "$art" "$work/odd-dest" "$work/odd-preferred" >/dev/null 2>&1
 got=$(cd "$work/odd-dest" && find . -print | sort | tr '\n' ' ')
-expect "preferring odd files copies none of them" ". ./desktop ./desktop/sign-in-light.png ./phone ./phone/sign-in-dark.png " "$got"
+expect "preferring odd files copies none of them" ". ./desktop ./desktop/sign-in-corporate-light.png ./phone ./phone/sign-in-fantasy-dark.png " "$got"
 
 # preferred-screenshots.sh: names from the specs the pull request changed.
 pr="$work/pr"
@@ -70,13 +70,18 @@ cat >"$pr/apps/web/e2e/fork.spec.ts" <<'SPEC'
     'fork-wrapped-call',
   );
   await screenshotThemes(page, testInfo, 'bad name');
+  await screenshotThemes(page, testInfo, 'fork-reopened', openDialog);
+  await screenshotThemes(page, testInfo, 'fork-reopened-inline', async () => {
+    await openDialog();
+  });
 SPEC
 printf "await screenshotThemes(page, testInfo, 'unchanged');" >"$pr/apps/web/e2e/other.spec.ts"
 printf "await screenshotThemes(page, testInfo, 'not-a-spec');" >"$pr/apps/web/src/app.ts"
 ln -s "$pr/apps/web/e2e/other.spec.ts" "$pr/apps/web/e2e/link.spec.ts"
 got=$(printf 'apps/web/e2e/fork.spec.ts\napps/web/src/app.ts\napps/web/e2e/link.spec.ts\napps/web/e2e/gone.spec.ts\napps/web/e2e/../e2e/other.spec.ts' |
   "$here/preferred-screenshots.sh" "$pr" | tr '\n' ' ')
-expect "names the changed specs' screenshots, both themes" "fork-open-light.png fork-open-dark.png fork-wrapped-call-light.png fork-wrapped-call-dark.png " "$got"
+expect "names the changed specs' screenshots, each Theme and Mode, a menu reopened or not" \
+  "fork-open-fantasy-light.png fork-open-corporate-dark.png fork-reopened-fantasy-light.png fork-reopened-corporate-dark.png fork-reopened-inline-fantasy-light.png fork-reopened-inline-corporate-dark.png fork-wrapped-call-fantasy-light.png fork-wrapped-call-corporate-dark.png fork-open-corporate-light.png fork-open-fantasy-dark.png fork-reopened-corporate-light.png fork-reopened-fantasy-dark.png fork-reopened-inline-corporate-light.png fork-reopened-inline-fantasy-dark.png fork-wrapped-call-corporate-light.png fork-wrapped-call-fantasy-dark.png " "$got"
 
 mkdir -p "$work/empty"
 status=0

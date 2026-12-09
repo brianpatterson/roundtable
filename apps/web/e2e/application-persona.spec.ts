@@ -24,21 +24,27 @@ test('picks an application’s Persona when adding it, then clears and chooses i
 
   // The New application dialog offers it, None by default.
   await page.goto('/applications');
-  await page.getByRole('main').getByRole('button', { name: 'New application' }).click();
 
-  const dialog = page.getByRole('dialog', { name: 'New application' });
-
-  await dialog.getByLabel('Company').fill(company);
-  await dialog.getByLabel('Job title').fill('Platform Engineer');
-
+  const dialog = page.getByRole('dialog', { name: /^New (application|quest)$/ });
   const formPersona = dialog.getByRole('combobox', { name: 'Persona' });
 
-  await expect(formPersona).toHaveText('None');
-  await formPersona.click();
-  await page.getByRole('option', { name: personaName, exact: true }).click();
-  await expect(formPersona).toHaveText(personaName);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'new-application-persona-picked');
+  // Filled in again after each Theme's reload. Fantasy calls an Application a Quest.
+  const fillDialog = async () => {
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: /^New (application|quest)$/ })
+      .click();
+    await dialog.getByLabel('Company').fill(company);
+    await dialog.getByLabel('Job title').fill('Platform Engineer');
+    await expect(formPersona).toHaveText('None');
+    await formPersona.click();
+    await page.getByRole('option', { name: personaName, exact: true }).click();
+    await expect(formPersona).toHaveText(personaName);
+  };
+
+  await fillDialog();
+  await expectAccessible(page, fillDialog);
+  await screenshotThemes(page, testInfo, 'new-application-persona-picked', fillDialog);
   await dialog.getByRole('button', { name: 'Add as applied' }).click();
 
   // It opens the new Application's page, which shows the Persona it was added with.

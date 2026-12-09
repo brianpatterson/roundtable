@@ -11,15 +11,24 @@ test('add an application from the Applications page’s dialog, which opens its 
 
   await page.goto('/applications');
   await expect(page.getByRole('heading', { name: 'Applications', level: 2 })).toBeVisible();
+
   // The page's own button; the top bar has one by the same name.
-  await page.getByRole('main').getByRole('button', { name: 'New application' }).click();
+  // Fantasy calls an Application a Quest.
+  const openDialog = async () => {
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: /^New (application|quest)$/ })
+      .click();
+    await expect(page.getByRole('dialog', { name: /^New (application|quest)$/ })).toBeVisible();
+  };
+
+  await openDialog();
 
   const dialog = page.getByRole('dialog', { name: 'New application' });
 
-  await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('Company')).toBeFocused();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'new-application-dialog');
+  await expectAccessible(page, openDialog);
+  await screenshotThemes(page, testInfo, 'new-application-dialog', openDialog);
 
   await dialog.getByLabel('Company').fill(company);
   await dialog.getByLabel('Job title').fill('Staff Engineer');
@@ -60,14 +69,22 @@ test('add a Round from the Add round dialog beside an Application’s Rounds hea
 
   const opener = rounds.getByRole('button', { name: 'Add round' });
 
-  await opener.click();
+  // Fantasy calls a Round a Trial.
+  const openDialog = async () => {
+    await page
+      .getByRole('region', { name: /^(Rounds|Trials)$/ })
+      .getByRole('button', { name: /^Add (round|trial)$/ })
+      .click();
+    await expect(page.getByRole('dialog', { name: /^Add a (round|trial)$/ })).toBeVisible();
+  };
+
+  await openDialog();
 
   const dialog = page.getByRole('dialog', { name: 'Add a round' });
 
-  await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('combobox', { name: 'Interview type' })).toBeFocused();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'add-round-dialog');
+  await expectAccessible(page, openDialog);
+  await screenshotThemes(page, testInfo, 'add-round-dialog', openDialog);
 
   await dialog.getByRole('combobox', { name: 'Interview type' }).click();
   await page.getByRole('option', { name: 'Coding' }).click();
