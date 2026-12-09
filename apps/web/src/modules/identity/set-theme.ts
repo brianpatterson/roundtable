@@ -21,14 +21,69 @@ const holding = (theme: Theme) =>
     }),
   );
 
+/** No session any more: AuthGate shows sign-in, so there's nothing for the menu to report. */
+const signedOut = Schema.is(Schema.Struct({ data: Schema.Null }));
+
+const refetching = Schema.is(Schema.Struct({ isRefetching: Schema.Literal(true) }));
+
 const isTheme = Schema.is(Theme);
+
+/** What the session says once the Theme is stored: still reading, or one of three answers. */
+type Answer = 'reading' | 'holds' | 'signedOut' | 'other';
+
+/** The session's answer right now, from Better Auth's store, parsed. */
+function answerFor(theme: Theme): Answer {
+  const now = authClient.$store.atoms['session']?.get();
+
+  if (refetching(now)) return 'reading';
+
+  if (signedOut(now)) return 'signedOut';
+
+  return holding(theme)(now) ? 'holds' : 'other';
+}
+
+/**
+ * The session's answer once no read is running. Better Auth cancels a read when it starts another
+ * (the tab shown again, another tab's sign-in), and the cancelled one's `refetch()` resolves
+ * without writing, so the answer is the last read's, once that one lands.
+ */
+function settledAnswer(theme: Theme): Promise<Exclude<Answer, 'reading'>> {
+  const session = authClient.$store.atoms['session'];
+
+  return new Promise((resolve) => {
+    const answer = answerFor(theme);
+
+    if (!session) {
+      resolve('other');
+
+      return;
+    }
+
+    if (answer !== 'reading') {
+      resolve(answer);
+
+      return;
+    }
+
+    const stop = session.listen(() => {
+      const next = answerFor(theme);
+
+      if (next === 'reading') return;
+
+      stop();
+      resolve(next);
+    });
+  });
+}
 
 /**
  * Sets the account's Theme (`PUT /api/me/theme`, ADR-0103), then refetches the session, which
  * carries it. Identity owns the session, so the call is its own; the shell applies the Theme from
  * the refetched session, never from what it asked for, so a Theme shows only once the server has
- * stored it. Succeeds only once the session holds it: Better Auth's refetch never fails, so a
- * failed read is caught here, and shows in the shell's snackbar like a failed call.
+ * stored it. Succeeds only once the session holds it, after every read in flight has landed:
+ * Better Auth's refetch never fails, so a failed read is caught here and shows in the shell's
+ * snackbar like a failed call. A session that ended meanwhile isn't a failure: AuthGate shows
+ * sign-in.
  *
  * `pending` is the Theme being set, or null: it comes from the query cache rather than this hook,
  * so a menu closed and opened again while the call runs still sees it.
@@ -42,9 +97,9 @@ export function useSetTheme() {
       await api.setTheme({ theme });
       await refetch();
 
-      if (!holding(theme)(authClient.$store.atoms['session']?.get())) {
-        throw new ThemeNotInSession(`The session read back doesn't hold the Theme ${theme}`);
-      }
+      if ((await settledAnswer(theme)) !== 'other') return;
+
+      throw new ThemeNotInSession(`The session read back doesn't hold the Theme ${theme}`);
     },
     meta: { errorSnackbar: true },
   });

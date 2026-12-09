@@ -434,7 +434,7 @@ render, the loading state's included, so nothing changes when the session loads 
 cache. **The Theme choice** (piece 5a) is a radio group in the account menu's Appearance, beside
 the Mode's, the Themes in `THEMES` order. It is the account's, so it's applied only once the server
 stores it: identity's `useSetTheme()` calls `PUT /api/me/theme` and then refetches the session,
-failing unless the session read back holds the Theme (Better Auth's refetch never fails itself),
+failing unless the session holds the Theme once every read in flight has landed (Better Auth's refetch never fails itself, and a read it cancels resolves unwritten), and not when the session ended meanwhile, which shows sign-in,
 the group disabled meanwhile and showing the choice, read from the query cache by the mutation's
 key so a menu closed and reopened still sees it; the shell then applies the refetched
 session's Theme through the same effect as on sign-in, the Frame changes (the menu closes with the
