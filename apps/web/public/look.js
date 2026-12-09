@@ -4,7 +4,7 @@
 // as ThemeProvider and ModeProvider will, so nothing changes when they do.
 //
 // It can't import the design system, so it holds its own copies of the Theme names, the default,
-// and both storage keys; `src/design-system/theme/look.test.ts` runs it against `THEMES`,
+// and both storage keys; `src/design-system/theme/look.test.tsx` runs it against `THEMES`,
 // `DEFAULT_THEME` and the providers' own storage, so the copies can't drift. Plain script, no
 // module: a module is deferred, and would run after the first paint.
 (() => {
