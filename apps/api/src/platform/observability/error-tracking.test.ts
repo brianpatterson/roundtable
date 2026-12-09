@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
-import { Cause, Effect, ErrorReporter, Redacted } from 'effect';
+import { Cause, Data, Effect, ErrorReporter, Redacted } from 'effect';
 import { HttpServerError, HttpServerRequest } from 'effect/http';
 import type { ErrorEvent } from '@sentry/node';
 import { errorTrackingLayer, initErrorTracking, scrubEvent, Sentry } from './error-tracking.js';
@@ -530,13 +530,17 @@ describe('error reporting', () => {
 });
 
 describe("the reporter, given a request's parse failure as a defect", () => {
-  const reported = (reason: 'BodyTooLarge' | 'Parse') => {
-    const events: ErrorEvent[] = [];
-    const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/reports'));
-
-    const defect = new HttpServerError.HttpServerError({
-      reason: new HttpServerError.RequestParseError({ request, reason }),
+  const parseError = (reason: 'BodyTooLarge' | 'Parse') =>
+    new HttpServerError.RequestParseError({
+      request: HttpServerRequest.fromWeb(new Request('http://localhost/api/reports')),
+      reason,
     });
+
+  const reported = (reason: 'BodyTooLarge' | 'Parse') =>
+    reportedDefect(new HttpServerError.HttpServerError({ reason: parseError(reason) }));
+
+  const reportedDefect = (defect: Error) => {
+    const events: ErrorEvent[] = [];
 
     return Effect.runPromise(
       ErrorReporter.report(Cause.die(defect)).pipe(
@@ -563,7 +567,22 @@ describe("the reporter, given a request's parse failure as a defect", () => {
     expect(await reported('BodyTooLarge')).toEqual([]);
   });
 
-  it('sends any other one', async () => {
-    expect(await reported('Parse')).toHaveLength(1);
+  it('sends any other one, as an error', async () => {
+    const events = await reported('Parse');
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.level).toBe('error');
+  });
+
+  // Only the HTTP server's own error is the client's 413: another defect that happens to carry
+  // a body-too-large parse error as its reason is still one of ours.
+  it("sends a defect that isn't the HTTP server's, even with a body-too-large reason", async () => {
+    class Wrapped extends Data.TaggedError('Wrapped')<{
+      readonly reason: HttpServerError.RequestParseError;
+    }> {}
+
+    expect(await reportedDefect(new Wrapped({ reason: parseError('BodyTooLarge') }))).toHaveLength(
+      1,
+    );
   });
 });
