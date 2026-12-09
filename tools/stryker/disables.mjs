@@ -205,10 +205,15 @@ const owner = (disables, mutant) => {
 /** Whether a hidden mutant belongs to that comment. */
 const within = (disables, disable, mutant) => owner(disables, mutant) === disable;
 
+/**
+ * A mutant by its mutator, replacement and location, the same with its comments on or off: a
+ * mutant whose span holds a disable comment holds it in its replacement, and the check's run sees
+ * it switched off (#630).
+ */
 const key = (m) =>
   [
     m.mutatorName,
-    m.replacement,
+    m.replacement?.replaceAll(off, 'Stryker disable'),
     m.location.start.line,
     m.location.start.column,
     m.location.end.line,
@@ -217,22 +222,25 @@ const key = (m) =>
 
 /**
  * The mutants the comments on those lines hide: those Stryker's instrumenter ignores in the file as
- * it is, but not with the comments switched off. Everything else that ignores a mutant (the file's
- * other comments) applies to both, so it cancels out. Locations as Stryker's report gives them.
+ * it is, but tests with the comments switched off. Everything else that ignores a mutant (the file's
+ * other comments) applies to both, so it cancels out. A mutant Stryker makes only with the comments
+ * on isn't one they hide: CallExpression's `;` is dropped when anything else in its statement is
+ * tested, but never when it's ignored, so a comment over `resolve('other')` makes one the check's
+ * run never has (#630). Locations as Stryker's report gives them.
  * @param {{ instrument: Function }} instrumenter
  */
 export async function hidden(instrumenter, name, text, lines) {
   const options = { plugins: null, excludedMutations: [], ignorers: [] };
 
-  const ignored = async (content) =>
-    (await instrumenter.instrument([{ name, content, mutate: true }], options)).mutants.filter(
-      (m) => m.status === 'Ignored',
-    );
+  const mutants = async (content) =>
+    (await instrumenter.instrument([{ name, content, mutate: true }], options)).mutants;
 
-  const without = new Set((await ignored(neutralize(text, lines))).map(key));
+  const tested = new Set(
+    (await mutants(neutralize(text, lines))).filter((m) => m.status !== 'Ignored').map(key),
+  );
 
-  return (await ignored(text))
-    .filter((m) => !without.has(key(m)))
+  return (await mutants(text))
+    .filter((m) => m.status === 'Ignored' && tested.has(key(m)))
     .map((m) => ({
       mutatorName: m.mutatorName,
       replacement: m.replacement,
