@@ -26,7 +26,7 @@ the owner always merges.
   another rework, so mark a finding blocking only when it must be fixed before merging.
 - CI already passed: lint, format, types, Effect diagnostics, boundaries, the dependency
   register, migrations and every test, the browser tests included: keyboard and focus
-  assertions and an axe scan in both themes, at desktop and phone sizes
+  assertions and an axe scan in every Theme and Mode, at desktop and phone sizes
   ([ADR-0065](../../docs/adr/0065-browser-tests-in-ci.md)). Don't repeat those checks. You can't
   run code.
 - That includes checking how a tool behaves. When a change relies on what git, a shell command
