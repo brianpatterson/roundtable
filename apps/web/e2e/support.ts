@@ -2,38 +2,196 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import type { Theme } from '@roundtable/contract';
+import { Schema } from 'effect';
+// themes.ts itself, not the design system's index.ts: that pulls in React components and CSS,
+// which Playwright's loader can't import. The one place outside the design system that does.
+import { isAvailableTheme, THEMES, type Theme } from '../src/design-system/theme/themes';
 import { API_LOG, SCREENSHOTS_DIR } from './paths';
 
+const MODES = ['light', 'dark'] as const;
+
+type Mode = (typeof MODES)[number];
+
 /**
- * Screenshots the page in the light and the dark theme, full length, for the reviewer (ADR-0065):
- * `screenshots/<project>/<name>-<theme>.png`, in the CI artifact and attached to the report.
- * They aren't compared with anything; a person or the reviewer looks at them.
+ * Puts back what a reload took away: the menu or dialog the test had open, with anything typed in
+ * it. Called after every Theme switch with the Theme now showing, whose words may differ.
  */
-export async function screenshotThemes(page: Page, testInfo: TestInfo, name: string) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
+export type Reopen = (theme: Theme) => Promise<void>;
 
-    const file = path.join(SCREENSHOTS_DIR, testInfo.project.name, `${name}-${colorScheme}.png`);
+/** The Better Auth session read, which carries the account's Theme (ADR-0103). */
+const SESSION = '**/api/auth/get-session*';
 
-    await page.screenshot({ path: file, fullPage: true, animations: 'disabled' });
-    await testInfo.attach(`${name}-${colorScheme}`, { path: file, contentType: 'image/png' });
-  }
+/** A signed-in session read: its `user` gets the Theme. Signed out, Better Auth sends `null`. */
+const isSignedIn = Schema.is(Schema.Struct({ user: Schema.Record(Schema.String, Schema.Unknown) }));
 
-  await page.emulateMedia({ colorScheme: null });
+/** Where the shell caches the Theme, which look.js and the signed-out pages read (ADR-0099). */
+const CACHED_THEME = 'roundtable.look';
+
+/**
+ * Shows the page in `theme`, as ADR-0112 says: the session read is rewritten to hold it (signed
+ * in) and the cached Theme is seeded (signed out, and the first paint signed in), then the page
+ * reloads. Never `data-theme` alone, which can't change the layout React renders, and never a
+ * hook in the production bundle. Exported for the tests that need Fantasy itself.
+ */
+export async function showTheme(page: Page, theme: Theme) {
+  await page.unroute(SESSION);
+  await page.route(SESSION, async (route) => {
+    const response = await route.fetch();
+    const body: unknown = await response.json().catch(() => null);
+
+    if (isSignedIn(body)) {
+      await route.fulfill({ response, json: { ...body, user: { ...body.user, theme } } });
+    } else {
+      await route.fulfill({ response });
+    }
+  });
+  await reloadIn(page, theme);
+}
+
+/** Back to the account's own Theme: the session read as the server sends it. */
+async function restoreTheme(page: Page, theme: Theme) {
+  await page.unroute(SESSION);
+  await reloadIn(page, theme);
+}
+
+async function reloadIn(page: Page, theme: Theme) {
+  await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [
+    CACHED_THEME,
+    theme,
+  ] as const);
+  // Idle: the session and the page's queries have answered, so it shows what it did before.
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+}
+
+/** The Theme the page shows now, which the test started in. */
+async function currentTheme(page: Page): Promise<Theme> {
+  const theme = await page.locator('html').getAttribute('data-theme');
+
+  if (!isAvailableTheme(theme)) throw new Error(`The page shows no Theme this build has: ${theme}`);
+
+  return theme;
 }
 
 /**
- * Fails on any WCAG 2.2 A or AA violation axe finds on the page as it is now, in the light and
- * the dark theme (contrast differs between them).
+ * Runs `look` on the page in every Theme × Mode (ADR-0099), the Theme it shows now first, then
+ * puts that Theme back and reopens what was open, so the rest of the test runs as it began.
  */
-export async function expectAccessible(page: Page) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    await test.step(`axe, ${colorScheme} theme`, () => expectAccessibleNow(page));
+async function inEveryLook(
+  page: Page,
+  reopen: Reopen | undefined,
+  look: (theme: Theme, mode: Mode) => Promise<void>,
+) {
+  const start = await currentTheme(page);
+  const others = THEMES.filter((theme) => theme !== start);
+
+  for (const theme of [start, ...others]) {
+    if (theme !== start) {
+      await showTheme(page, theme);
+      await reopen?.(theme);
+    }
+
+    for (const mode of MODES) {
+      await page.emulateMedia({ colorScheme: mode });
+      await scenePainted(page);
+      await look(theme, mode);
+    }
+
+    await page.emulateMedia({ colorScheme: null });
   }
 
-  await page.emulateMedia({ colorScheme: null });
+  if (others.length > 0) {
+    await restoreTheme(page, start);
+    await reopen?.(start);
+  }
+}
+
+/**
+ * The Scene's current picture has loaded and decoded, so a screenshot or an axe run sees it. In
+ * Mode `system` the night picture is a `<source>`, fetched only once the emulated scheme turns
+ * dark, so this waits for the one the scheme picks, not just any.
+ */
+async function scenePainted(page: Page) {
+  await page.waitForFunction(() => {
+    const image = [...document.querySelectorAll<HTMLImageElement>('[data-scene] img')].at(-1);
+
+    if (!image) return true;
+
+    const source = image.parentElement?.querySelector('source');
+
+    const picked =
+      source && window.matchMedia(source.media).matches
+        ? new URL(source.srcset, document.baseURI).href
+        : image.src;
+
+    return image.currentSrc === picked && image.complete && image.naturalWidth > 0;
+  });
+  await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLImageElement>('[data-scene] img')].at(-1)?.decode(),
+  );
+}
+
+/**
+ * Screenshots the page in every Theme and Mode, full length, for the reviewer (ADR-0065):
+ * `screenshots/<project>/<name>-<theme>-<mode>.png`, in the CI artifact and attached to the
+ * report. They aren't compared with anything; a person or the reviewer looks at them. A test with
+ * a menu or dialog open passes `reopen`: each Theme is a reload away (ADR-0112).
+ */
+export async function screenshotThemes(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  reopen?: Reopen,
+) {
+  await inEveryLook(page, reopen, async (theme, mode) => {
+    const look = `${name}-${theme}-${mode}`;
+    const file = path.join(SCREENSHOTS_DIR, testInfo.project.name, `${look}.png`);
+
+    await screenshotWhole(page, file);
+    await testInfo.attach(look, { path: file, contentType: 'image/png' });
+  });
+}
+
+/**
+ * A full-page screenshot, even of a Frame whose page scrolls inside a panel (Fantasy's), which
+ * `fullPage` alone would cut at the window: the viewport grows by what the panel hides, then
+ * shrinks back (ADR-0112).
+ */
+async function screenshotWhole(page: Page, file: string) {
+  const viewport = page.viewportSize();
+
+  const hidden = await page.evaluate(() =>
+    Math.max(
+      0,
+      ...[...document.querySelectorAll('main, main *')].flatMap((element) =>
+        ['auto', 'scroll'].includes(getComputedStyle(element).overflowY) &&
+        !(element instanceof HTMLTextAreaElement)
+          ? [element.scrollHeight - element.clientHeight]
+          : [],
+      ),
+    ),
+  );
+
+  if (viewport && hidden > 0) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height + hidden });
+  }
+
+  try {
+    await page.screenshot({ path: file, fullPage: true, animations: 'disabled' });
+  } finally {
+    if (viewport && hidden > 0) await page.setViewportSize(viewport);
+  }
+}
+
+/**
+ * Fails on any WCAG 2.2 A or AA violation axe finds on the page as it is now, in every Theme and
+ * Mode (contrast and layout differ between them). A test with a menu or dialog open passes
+ * `reopen`, as for `screenshotThemes`.
+ */
+export async function expectAccessible(page: Page, reopen?: Reopen) {
+  await inEveryLook(page, reopen, (theme, mode) =>
+    test.step(`axe, ${theme} ${mode}`, () => expectAccessibleNow(page)),
+  );
 }
 
 async function expectAccessibleNow(page: Page) {
@@ -141,10 +299,14 @@ export async function signUp(page: Page, { name, email }: { name: string; email:
 
 /**
  * Opens a signed-out page with `theme` as the cached Theme, as the last account seen in this
- * browser left it: the signed-out pages show it, as they would that account's.
+ * browser left it: the signed-out pages show it, as they would that account's. Only where nothing
+ * is cached yet, so `showTheme`'s seed survives its reload.
  */
 export async function cacheTheme(page: Page, theme: Theme) {
-  await page.addInitScript((cached) => {
-    window.localStorage.setItem('roundtable.look', cached);
-  }, theme);
+  await page.addInitScript(
+    ([key, cached]) => {
+      if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, cached);
+    },
+    [CACHED_THEME, theme] as const,
+  );
 }

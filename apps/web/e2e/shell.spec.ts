@@ -14,8 +14,14 @@ test('the navigation drawer lists the pages and takes you to one', async ({ page
 
   await expect(nav.getByRole('link')).toHaveText(['Agenda', 'Applications', 'Personas']);
   await expect(nav.getByRole('link', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'shell-navigation');
+
+  // On a phone the drawer is open, and a reload closes it.
+  const reopen = async () => {
+    await openNavigation(page);
+  };
+
+  await expectAccessible(page, reopen);
+  await screenshotThemes(page, testInfo, 'shell-navigation', reopen);
 
   await nav.getByRole('link', { name: 'Applications' }).click();
   await expect(page).toHaveURL('/applications');
@@ -32,15 +38,18 @@ test('the account menu works from the keyboard: Appearance and Report a problem'
 
   const account = page.getByRole('button', { name: 'Account, Browser Test' });
 
-  await account.focus();
-  await page.keyboard.press('Enter');
-
   const menu = page.getByRole('menu');
 
-  await expect(menu).toBeVisible();
+  const openMenu = async () => {
+    await account.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+  };
+
+  await openMenu();
   await expect(menu).toContainText('Browser Test');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'shell-account-menu');
+  await expectAccessible(page, openMenu);
+  await screenshotThemes(page, testInfo, 'shell-account-menu', openMenu);
 
   // Dark, chosen in the menu, applies at once and the menu stays open to show it.
   const appearance = menu.getByRole('group', { name: 'Appearance' });

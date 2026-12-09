@@ -14,16 +14,18 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
   await page.goto('/personas');
 
   const opener = page.getByRole('button', { name: 'Skill library' });
-
-  await opener.click();
-
   const library = page.getByRole('dialog', { name: 'Skill library' });
   const field = library.getByRole('textbox', { name: 'Skill name' });
 
-  await expect(field).toBeFocused();
+  const openLibrary = async () => {
+    await opener.click();
+    await expect(field).toBeFocused();
+  };
+
+  await openLibrary();
   await expect(page).toHaveURL('/personas');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'skill-library-dialog');
+  await expectAccessible(page, openLibrary);
+  await screenshotThemes(page, testInfo, 'skill-library-dialog', openLibrary);
 
   // Add: the field clears and the dialog stays open with the new Skill listed.
   await field.fill(name);
@@ -35,26 +37,42 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
   await expect(field).toHaveValue('');
 
   // The same name again is refused, with the reason by the field and the text kept.
-  await field.fill(name);
-  await field.press('Enter');
-  await expect(library.getByText('You already have a skill with that name.')).toBeVisible();
+  const addTaken = async () => {
+    await field.fill(name);
+    await field.press('Enter');
+    await expect(library.getByText('You already have a skill with that name.')).toBeVisible();
+  };
+
+  const reopenTaken = async () => {
+    await openLibrary();
+    await addTaken();
+  };
+
+  await addTaken();
   await expect(field).toHaveValue(name);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'skill-library-name-taken');
+  await expectAccessible(page, reopenTaken);
+  await screenshotThemes(page, testInfo, 'skill-library-name-taken', reopenTaken);
   await field.fill('');
 
   // Rename, from the keyboard: its dialog opens on top and gives focus back to Rename.
   const renameButton = library.getByRole('button', { name: `Rename ${name}` });
-
-  await renameButton.focus();
-  await page.keyboard.press('Enter');
-
   const dialog = page.getByRole('alertdialog', { name: `Rename ${name}` });
   const newName = dialog.getByRole('textbox', { name: 'Name' });
 
-  await expect(newName).toHaveValue(name);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'skill-library-rename-dialog');
+  const openRename = async () => {
+    await renameButton.focus();
+    await page.keyboard.press('Enter');
+    await expect(newName).toHaveValue(name);
+  };
+
+  const reopenRename = async () => {
+    await openLibrary();
+    await openRename();
+  };
+
+  await openRename();
+  await expectAccessible(page, reopenRename);
+  await screenshotThemes(page, testInfo, 'skill-library-rename-dialog', reopenRename);
 
   await newName.fill(renamed);
   await dialog.getByRole('button', { name: 'Save' }).click();
@@ -84,15 +102,25 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
   const archived = library.getByRole('list', { name: 'Archived', includeHidden: true });
 
   await expect(toggle).toBeFocused();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(archived).toBeHidden();
-  await page.keyboard.press('Enter');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(archived).toBeVisible();
 
+  const expand = async () => {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(archived).toBeHidden();
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(archived).toBeVisible();
+  };
+
+  const reopenArchived = async () => {
+    await openLibrary();
+    await expand();
+  };
+
+  await expand();
   await expect(archived.getByRole('listitem').filter({ hasText: renamed })).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'skill-library-archived');
+  await expectAccessible(page, reopenArchived);
+  await screenshotThemes(page, testInfo, 'skill-library-archived', reopenArchived);
 
   // Restore: back in the list, with focus on the toggle, or on the field if it was the last one.
   await archived.getByRole('button', { name: `Restore ${renamed}` }).focus();

@@ -1,31 +1,14 @@
 // Covers: shell, identity
-import { expect, test, type Page } from '@playwright/test';
-import {
-  expectAccessible,
-  openNavigation,
-  closeNavigation,
-  screenshotThemes,
-  signUp,
-} from './support';
+import { expect, test } from '@playwright/test';
+import { openNavigation, closeNavigation, signUp } from './support';
 
 // The Theme choice (UX rework step 5, piece 5a). Every other test's account is Corporate
-// (`auth.setup.ts`); this one signs up an account of its own, which starts in the default,
-// Fantasy, so until every test runs each Theme (piece 5b) it is the only one that sees Fantasy.
-// Production's default Frames are axe-scanned from the release that makes them the default
-// (ADR-0100).
+// (`auth.setup.ts`), and their screenshots and axe scans show every Theme by rewriting the session
+// (piece 5b); this one signs up an account of its own, which starts in the default, Fantasy, and
+// changes it for real.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-/** The Scene's pictures have loaded, so a screenshot or an axe run sees them. */
-const scenePainted = (page: Page) =>
-  page.waitForFunction(() =>
-    [...document.querySelectorAll<HTMLImageElement>('[data-scene] img')].every(
-      (image) => image.complete && image.naturalWidth > 0,
-    ),
-  );
-
-test('a first visit is in Fantasy, and the account menu changes the Theme', async ({
-  page,
-}, testInfo) => {
+test('a first visit is in Fantasy, and the account menu changes the Theme', async ({ page }) => {
   const html = page.locator('html');
 
   // A first visit: no cached Theme, so the default's sign-in page, at the round table.
@@ -33,9 +16,6 @@ test('a first visit is in Fantasy, and the account menu changes the Theme', asyn
   await expect(page.getByRole('heading', { level: 2, name: 'Sign in' })).toBeVisible();
   await expect(html).toHaveAttribute('data-theme', 'fantasy');
   await expect(page.locator('[data-scene]')).toHaveAttribute('data-scene', 'round-table');
-  await scenePainted(page);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'sign-in-fantasy');
 
   await signUp(page, { name: 'Theme Test', email: `theme-${Date.now()}@example.com` });
 
@@ -52,9 +32,6 @@ test('a first visit is in Fantasy, and the account menu changes the Theme', asyn
     'Personas',
   ]);
   await closeNavigation(page);
-  await scenePainted(page);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'shell-fantasy');
 
   // From the keyboard, as the choice below is made.
   await account.focus();
@@ -68,8 +45,6 @@ test('a first visit is in Fantasy, and the account menu changes the Theme', asyn
     'aria-checked',
     'true',
   );
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'shell-fantasy-account-menu');
 
   // Stored, then applied: Corporate's Frame, the menu gone with Fantasy's, and focus on the new
   // Frame's account button.
