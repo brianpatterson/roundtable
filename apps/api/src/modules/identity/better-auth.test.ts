@@ -219,6 +219,11 @@ describe("Better Auth's handler, refusing NUL characters", () => {
     ['a form without a content type', 'name=a%00b', { headers: {} }],
     ['a form that also parses as JSON', '"&name=a%00b&x"', { headers: FORM }],
     [
+      'a form whose type names JSON only in a parameter',
+      'name=a%00b',
+      { headers: { 'content-type': 'text/plain; profile="application/json"' } },
+    ],
+    [
       'JSON with a JSON suffix type',
       '{"a":"\\u0000"}',
       { headers: { 'content-type': 'application/merge-patch+json' } },
@@ -234,7 +239,10 @@ describe("Better Auth's handler, refusing NUL characters", () => {
       const res = await post(body, options);
 
       expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ code: 'INVALID_TEXT', message: expect.any(String) });
+      expect(await res.json()).toEqual({
+        code: 'INVALID_TEXT',
+        message: expect.stringContaining('NUL'),
+      });
       expect(called).toBe(0);
     },
   );
