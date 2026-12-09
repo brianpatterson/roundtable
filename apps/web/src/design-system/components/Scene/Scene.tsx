@@ -42,6 +42,7 @@ function milliseconds(duration: string): number {
 
   if (!Number.isFinite(value)) return 0;
 
+  // Stryker disable next-line ArithmeticOperator,MethodExpression,StringLiteral: the only caller reads only whether the duration is zero, and a finite value is zero in seconds exactly when it is in milliseconds (short of a subnormal number no Theme's duration is)
   return duration.trim().endsWith('ms') ? value : value * 1000;
 }
 
@@ -78,6 +79,7 @@ export function Scene({ name, zoom = false }: SceneProps) {
   const scene = useRef<HTMLDivElement>(null);
 
   const [layers, setLayers] = useState<readonly Layer[]>(() => [
+    // Stryker disable next-line StringLiteral: any state but loading shows the picture and waits for no transition, and the base below is 0 with or without a settled layer
     { name, key: 0, state: 'settled' },
   ]);
 
@@ -90,15 +92,19 @@ export function Scene({ name, zoom = false }: SceneProps) {
   if (top.name !== name) {
     const loaded = layers.filter((layer) => layer.state !== 'loading');
 
+    // Stryker disable next-line MethodExpression: settling a picture drops the ones under it, so the one settled picture is always the first and findLastIndex is 0 or -1
     const base = Math.max(
       0,
+      // Stryker disable next-line ArrowFunction,StringLiteral: a settled picture is only ever the first, so finding none gives the same base of 0
       loaded.findLastIndex((layer) => layer.state === 'settled'),
     );
 
+    // Stryker disable next-line MethodExpression: base is always 0, since the one settled picture is always the first
     setLayers([...loaded.slice(base), { name, key: top.key + 1, state: 'loading' }]);
   }
 
   // Once a picture has faded in, the ones under it are hidden for good: let them go.
+  // Stryker disable StringLiteral: any state but loading shows the picture and waits for no transition, and the base a new Scene keeps is 0 with or without a settled layer
   const settle = (key: number) =>
     setLayers((current) =>
       current
@@ -106,6 +112,7 @@ export function Scene({ name, zoom = false }: SceneProps) {
         .map((layer) => (layer.key === key ? { ...layer, state: 'settled' } : layer)),
     );
 
+  // Stryker restore StringLiteral
   // With no crossfade (reduced motion, or a Theme without one) no transition runs, and no
   // transitionend would come: the picture has faded in as soon as it shows.
   const show = (key: number) => {

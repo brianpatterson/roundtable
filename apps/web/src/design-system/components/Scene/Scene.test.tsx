@@ -146,6 +146,92 @@ describe('Scene', () => {
     expect(images(container).map((image) => image.getAttribute('src'))).toEqual([
       expect.stringContaining('armory-day'),
     ]);
+    expect(layerOf(container, 'armory-day')?.className).toMatch(/shown/);
+  });
+
+  it('reads a crossfade given in seconds, and waits for it to end', () => {
+    const { container, rerender } = renderScene('light', 'round-table');
+
+    container
+      .querySelector<HTMLElement>('[data-scene]')
+      ?.style.setProperty('--ds-motion-crossfade', '0.7s');
+    rerender(showScene('armory'));
+    load(container, 'armory-day');
+
+    expect(srcs(container)).toEqual([
+      expect.stringContaining('wartable-day'),
+      expect.stringContaining('armory-day'),
+    ]);
+    expect(layerOf(container, 'armory-day')?.className).toMatch(/shown/);
+
+    fadeEnds(container, 'armory-day');
+    expect(srcs(container)).toEqual([expect.stringContaining('armory-day')]);
+  });
+
+  it('keeps a new Scene hidden when the picture under it finishes loading late', () => {
+    const { container, rerender } = renderScene('light', 'round-table');
+
+    withCrossfade(container);
+    rerender(showScene('armory'));
+    load(container, 'wartable-day');
+
+    expect(layerOf(container, 'armory-day')?.className).not.toMatch(/shown/);
+    expect(srcs(container)).toEqual([
+      expect.stringContaining('wartable-day'),
+      expect.stringContaining('armory-day'),
+    ]);
+  });
+
+  it('ignores a transition that ends before the new picture has loaded', () => {
+    const { container, rerender } = renderScene('light', 'round-table');
+
+    withCrossfade(container);
+    rerender(showScene('armory'));
+    fadeEnds(container, 'armory-day');
+
+    expect(layerOf(container, 'armory-day')?.className).not.toMatch(/shown/);
+    expect(srcs(container)).toEqual([
+      expect.stringContaining('wartable-day'),
+      expect.stringContaining('armory-day'),
+    ]);
+  });
+
+  it("ignores a transition of the picture itself, waiting for its layer's crossfade", () => {
+    const { container, rerender } = renderScene('light', 'round-table');
+
+    withCrossfade(container);
+    rerender(showScene('armory'));
+    load(container, 'armory-day');
+
+    // The picture's own zoom transition ends, and its transitionend bubbles up to the layer.
+    act(() => {
+      const image = images(container).find((each) => each.getAttribute('src')?.includes('armory'));
+
+      if (image) fireEvent.transitionEnd(image);
+    });
+    expect(srcs(container)).toEqual([
+      expect.stringContaining('wartable-day'),
+      expect.stringContaining('armory-day'),
+    ]);
+
+    fadeEnds(container, 'armory-day');
+    expect(srcs(container)).toEqual([expect.stringContaining('armory-day')]);
+  });
+
+  it('keeps a Scene asked for mid-crossfade hidden until it loads, when the one under it settles', () => {
+    const { container, rerender } = renderScene('light', 'round-table');
+
+    withCrossfade(container);
+    rerender(showScene('armory'));
+    load(container, 'armory-day');
+    rerender(showScene('map-room'));
+    fadeEnds(container, 'armory-day');
+
+    expect(srcs(container)).toEqual([
+      expect.stringContaining('armory-day'),
+      expect.stringContaining('maproom-day'),
+    ]);
+    expect(layerOf(container, 'maproom-day')?.className).not.toMatch(/shown/);
   });
 
   it('keeps every picture still fading in under a new Scene, so a change mid-crossfade never shows the bare frame', () => {
