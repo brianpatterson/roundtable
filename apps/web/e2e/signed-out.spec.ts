@@ -1,8 +1,14 @@
 // Covers: identity, support
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { cacheTheme, expectAccessible, screenshotThemes } from './support';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+// As if a Corporate account had signed out here, so these pages don't change with the default
+// Theme. `theme.spec.ts` sees the sign-in page in Fantasy, the default, which a first visit gets.
+test.beforeEach(async ({ page }) => {
+  await cacheTheme(page, 'corporate');
+});
 
 test('the sign-in page', async ({ page }, testInfo) => {
   await page.goto('/');

@@ -106,7 +106,7 @@ flowchart TB
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | applications | CRUD handlers for applications and their Rounds with their Prep, the Agenda, `applications`, `rounds` and `prep_tasks` tables                                                                                                                                                                                                                                                                                                                                            | `AgendaPage`, `ApplicationsPage` (heading, New application button and table), `useNewApplicationDialog()` (New application in a `FormDialog`, for the shell's top bar too), `ApplicationPage` (with its `Rounds` and each Round's `RoundPrep`, which names Skills from personas' `useSkills()`, lists the Persona's first in its Skill picker and opens personas' `useSkillLibraryDialog()` beside it), a Persona picker in the dialog and on the page (names from personas' `usePersonas()`), the page's `ApplicationDocuments` (the Application's Documents from `GET /api/applications/:id/documents`, named with personas' `useDocumentNames()`, with Tailor and Discard), `ForkPage` and `ForkComparisonPage` (personas' `DraftEditor` and `useForkDraft()`), `DiscardForkDialog`, query keys | `applications.ts` |
 | personas     | One `PersonasLive` layer: `/api/skills` (the skill library), `/api/personas` and a Persona's Documents (`/api/personas/:id/documents/:kind`) and their Versions (`…/versions`, `/api/versions/:id`), the `Skills` and `Personas` services other modules check ids with (`findOwned`) and the `Documents` service, provided to them as one `PersonasServices` layer, `skills`, `personas`, `persona_skills`, `documents`, `document_versions` and `document_forks` tables | `useSkillLibraryDialog()` (the skill library in a `FormDialog`: add, rename, archive, restore; for other modules too), `PersonasPage` (list, Skill library and New persona dialog), `PersonaPage` (rename, archive, restore, tick Skills with Skill library beside them, links to its Documents), `DocumentPage` (the draft in Markdown beside its `MarkdownDocument` preview, autosaved, printed to PDF, Save version and the history), `VersionPage` (a Version read-only, printed to PDF, Copy to draft), `useSkills()`, `usePersonas()`, `useVersion()`, `useDocumentNames()` (every name of a Document, a Version or a Fork), the `DraftEditor` and the Draft's `useForkDraft()` (for other modules)                                                                                          | `personas.ts`     |
-| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, the `me` group (`PUT /api/me/theme`), auth tables (`users.theme`)                                                                                                                                                                                                                                                                                       | `AuthGate` (its `SignedIn` carries the session's Theme; its `frame` prop lays out the signed-out states), `sessionEnded()`, sign-in and password-reset pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `identity.ts`     |
+| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, the `me` group (`PUT /api/me/theme`), auth tables (`users.theme`)                                                                                                                                                                                                                                                                                       | `AuthGate` (its `SignedIn` carries the session's Theme; its `frame` prop lays out the signed-out states), `sessionEnded()`, `useSetTheme()` (sets the account's Theme, then refetches the session), sign-in and password-reset pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `identity.ts`     |
 | email        | One `EmailLive` layer: `Mailer` (sending limits), `EmailTransport` (Resend or the log), `email_sends`                                                                                                                                                                                                                                                                                                                                                                    | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none              |
 | support      | One `SupportLive` layer: `POST /api/reports`, `GET /api/factory/reports/:id`, `GitHubIssues` (GitHub's REST API or skipped), `user_reports`                                                                                                                                                                                                                                                                                                                              | `ReportProblem` (link-style button + `FormDialog`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `support.ts`      |
 | (system)     | `/api/health`, in `server.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                            | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `system.ts`       |
@@ -135,8 +135,8 @@ Every signed-in page sits in the shell's frame, which the router renders (so its
 current page). A top app bar holds "Roundtable", a **New application** button (it opens
 applications' `useNewApplicationDialog()`, a `FormDialog` that closes once the Application is added
 and opens its page, whose heading takes focus) and the user's initials,
-which open the account menu: name and email, Appearance (system, light, dark), Report a problem
-and Sign out. Beside the page, a navigation drawer named "Pages" lists "Agenda", "Applications" and
+which open the account menu: name and email, Appearance (the Mode: system, light, dark; and the
+Theme: Fantasy, Corporate), Report a problem and Sign out. Beside the page, a navigation drawer named "Pages" lists "Agenda", "Applications" and
 "Personas", the one for the page you're on marked `aria-current="page"`; from 840px wide
 (`useExpandedLayout`, Material's expanded window class) it's always shown, and narrower it's a
 modal drawer opened by a menu button, closed by following a link, Escape or a swipe. The skill
@@ -155,8 +155,12 @@ starts i18next in the cached Theme's (`readTheme`), so the first render is alrea
 `App` changes the language with the Theme in a layout effect, so a new Frame and its words come in
 one paint. `<html lang>` stays `en`. `shell/i18n.test.ts` pins the fallback, checks every Fantasy
 key against English (its placeholders, `<Trans>` components and plural forms), and fails when an
-English value outside `errors` names one of the four terms without a Fantasy override. A Frame test switches the language under the Fantasy Frame and sees its words change. Fantasy
-has no entry in `LANGUAGES` until it joins `THEMES` (piece 5a), so no user sees the labels yet.
+English value outside `errors` names one of the four terms without a Fantasy override. A Frame test switches the language under the Fantasy Frame and sees its words change. Since
+step 5's piece 5a, Fantasy is in `THEMES` and `LANGUAGES`, and its words are the default's: a
+test loads `shell/i18n.ts` afresh with each cached Theme and checks the language it starts in, and
+`App.test.tsx` checks that the language has changed by the time the new Frame's commit runs its
+passive effects. The component tests start in English: `test-setup.ts` changes to `en`, the fake
+API's account is Corporate, and the shell's harness caches Corporate before each test.
 An API error carries a catalog key: `toApiError` (`client/errors.ts` in the contract) builds
 every `ApiError` from one record keyed by each error's tag, giving it a `key` in the `errors`
 namespace and `values` for its numbers (`{ max }`), with `message` kept in English for logs and
@@ -326,9 +330,20 @@ dark, or none for the system's) by setting `data-mode` on `<html>`, remembered p
 shell passes it on sign-in, cached in `roundtable.look` so the next visit starts in it.
 Corporate's tokens are the bare-`:root` base, and Fantasy overrides them under
 `:root[data-theme='fantasy']` (palette F2, its faces, frosted page Surfaces with a gilt edge,
-hairline groups, its radii and durations; reachable from UX rework step 5's piece 5a) ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md),
+hairline groups, its radii and durations) ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md),
 [ADR-0110](adr/0110-corporate-tokens-are-the-base.md)); `theme/themes.ts` lists the Themes the
-build has, and anything else is the default. Modules import only its `index.ts`, and only it
+build has, Fantasy then Corporate, and anything else is the default, Fantasy (since step 5's
+piece 5a). **The first paint:** before React runs, the page would paint from the bare `:root`
+tokens, Corporate's, so `apps/web/public/look.js`, a blocking `<script src>` in `index.html`'s
+`<head>` (the CSP allows no inline script; the file is `'self'`), sets `data-theme` from
+`roundtable.look` and `data-mode` from `roundtable.mode` first: Fantasy for no cached Theme, one
+the build doesn't know, or storage that throws, and no `data-mode` for `system`, a Mode it doesn't
+know or storage that throws. It reads only `roundtable.mode`, not `ModeProvider`'s legacy key,
+which React moves. It can't import `themes.ts`, so it keeps its own copy of the Theme names, the
+default and both storage keys; `design-system/theme/look.test.tsx` reads it with `?raw` (never
+beside it in `public/`, which the build copies as it is) and runs it against `THEMES`,
+`DEFAULT_THEME`, a throwing storage, and what `ThemeProvider` and `ModeProvider` store, so the
+copies can't drift. Caddy serves it with `no-cache`, like every file outside `/assets/`. Modules import only its `index.ts`, and only it
 imports Base UI.
 Containers are the design system's too, so a Theme restyles them in one place: `Surface` draws a
 `div`, `section`, `li` or `article` at the page level (with a short entrance, and a `fill` of
@@ -376,10 +391,11 @@ over black and white, and the canvas, against `on-surface`, `on-surface-variant`
 **Frames** ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme brings a Frame, the
 shell's layout for it, over the same components. `shell/frames/` holds them: `types.ts`'s
 `FrameProps`, the parts the shell builds once and the page, and `index.ts`'s `FRAMES`, one Frame
-per Theme, Corporate's `CorporateFrame` only so far. The parts are the navigation as data
+per Theme: Fantasy's `FantasyFrame` and Corporate's `CorporateFrame`. The parts are the navigation as data
 (`navigation.ts`'s entries: destination, label, Lucide icon, exact matching), the account (its
 display name for the avatar, the menu's items from `AccountMenu.tsx` as a node: who is signed in,
-Appearance, Report a problem, Sign out, and the props to spread on the button that opens it), and
+Appearance (the Mode and the Theme), Report a problem, Sign out, and the props to spread on the
+button that opens it), and
 New application (label, icon, and the props to spread on its button). The buttons' refs travel
 inside those props, so a Frame can't leave them off, and no Frame sees identity's `SignedIn`: a
 Frame only chooses where the parts go and in what chrome. The signed-in shell
@@ -396,9 +412,8 @@ button, unless it's in a dialog. Beside `FRAMES`, `SIGNED_OUT_FRAMES` holds each
 signed-out Frame, which `App` passes to `AuthGate`'s `frame`: Corporate's `CorporateSignedOutFrame`
 puts the wordmark (the page's `h1`) centered on the canvas, then in `<main>` one page Surface, at
 most 400px wide and a fixed distance from the top (it fills a phone's width), holding the page and
-support's `ReportProblem` at its bottom. **Fantasy's Frames** (step 5's piece 4b), built but in
-neither record until Fantasy joins `THEMES` (piece 5a), so no user reaches them yet:
-`FantasyFrame` is **At the Table**, the whole window with no page scroll, over the design system's
+support's `ReportProblem` at its bottom. **Fantasy's Frames** (step 5's piece 4b, in both records
+since piece 5a, and the default's): `FantasyFrame` is **At the Table**, the whole window with no page scroll, over the design system's
 `Scene`, a decorative `<picture>` of the route's Scene (`shell/scenes.ts`: the round table for
 `/` and any route not listed, the map room for `/applications` and, zoomed 1.35×, for everything
 under it, the armory for `/personas`, `/personas/…` and `/versions/…`). Only the Mode's version
@@ -414,7 +429,20 @@ clear below its last row and as `scroll-padding-bottom`. On a phone the top row 
 the roundel and the avatar, each on a small Surface, the wordmark visually hidden; the navigation
 opens as the modal drawer. `FantasySignedOutFrame` centers the roundel and the wordmark over the
 round table, above one frosted page panel at most 400px wide. Every account button is named
-"Account, {name}" (WCAG 2.5.3). Still to come in step 5: the Theme picker.
+"Account, {name}" (WCAG 2.5.3). The shell picks the Frame from the cached Theme on its first
+render, the loading state's included, so nothing changes when the session loads and matches the
+cache. **The Theme choice** (piece 5a) is a radio group in the account menu's Appearance, beside
+the Mode's, the Themes in `THEMES` order. It is the account's, so it's applied only once the server
+stores it: identity's `useSetTheme()` calls `PUT /api/me/theme` and then refetches the session,
+failing unless the session holds the Theme once every read in flight has landed (Better Auth's refetch never fails itself, and a read it cancels resolves unwritten), and not when the session ended meanwhile, which shows sign-in,
+the group disabled meanwhile and showing the choice, read from the query cache by the mutation's
+key so a menu closed and reopened still sees it; the shell then applies the refetched
+session's Theme through the same effect as on sign-in, the Frame changes (the menu closes with the
+old one) and focus moves to the new Frame's account button. On a failure the Theme stays, the
+group shows it again, and the shell's snackbar shows the error. The browser tests' shared account
+is set to Corporate by `e2e/auth.setup.ts` (ADR-0100), the signed-out specs cache Corporate, and
+`e2e/theme.spec.ts` signs up its own account to see Fantasy: until step 5's piece 5b it is the
+only browser test that does.
 The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast), so a module
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`
@@ -512,8 +540,9 @@ when it closes) and, when not, as a `ReportProblem` button at the bottom of the 
 card, under the sign-in and password-reset pages and the loading state (through `AuthGate`'s
 `frame`). A report also carries `diagnostics` that
 `shared/diagnostics.ts` keeps in memory: the latest 20 API requests (method, path, status; the
-typed client's and Better Auth's), the latest 5 uncaught errors, the window size and the Mode
-([ADR-0041](adr/0041-factory-reads-user-reports.md)). They're private like the description and
+typed client's and Better Auth's), the latest 5 uncaught errors, the window size, the Mode and the
+Theme (read from `<html>`'s `data-mode` and `data-theme`, the Theme only when the contract's
+`Theme` decodes it; [ADR-0041](adr/0041-factory-reads-user-reports.md)). They're private like the description and
 go in the owner's email.
 
 `GET /api/factory/reports/:id` is for the factory's implementer only

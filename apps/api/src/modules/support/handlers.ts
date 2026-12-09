@@ -126,10 +126,10 @@ export function reportIssue(report: StoredReport) {
 export function diagnosticsText(diagnostics: ReportDiagnostics | null): string[] {
   if (!diagnostics) return ['No diagnostics were sent.'];
 
-  const { viewport, mode, requests = [], errors = [] } = diagnostics;
+  const { viewport, mode, theme, requests = [], errors = [] } = diagnostics;
 
   return [
-    `Window: ${viewport ? `${viewport.width}×${viewport.height}` : 'unknown'}, mode: ${mode ?? 'unknown'}`,
+    `Window: ${viewport ? `${viewport.width}×${viewport.height}` : 'unknown'}, mode: ${mode ?? 'unknown'}, theme: ${theme ?? 'unknown'}`,
     '',
     `API requests before the report (${requests.length}):`,
     ...requests.map(

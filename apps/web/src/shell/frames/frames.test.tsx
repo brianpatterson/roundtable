@@ -10,8 +10,8 @@ import type { FrameProps } from './types';
 
 // Changing Frame keeps the page, the shell's dialogs and the page's header (ADR-0112): the page is
 // rendered once into the stable host, which the new Frame attaches; nothing remounts. Corporate's
-// Frame is replaced by a stand-in, or by Fantasy's (no Theme names it until UX rework step 5's
-// piece 5a), through the signed-in shell's test-only `frame` prop, in a harness of the shell's own
+// Frame is replaced by a stand-in, or by Fantasy's directly (`App.test.tsx` changes it through the
+// Theme), through the signed-in shell's test-only `frame` prop, in a harness of the shell's own
 // parts against the in-memory API.
 const fake = setUpFakeApi();
 

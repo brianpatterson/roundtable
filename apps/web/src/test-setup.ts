@@ -5,6 +5,10 @@ import { afterEach } from 'vitest';
 // the plain words.
 import './shell/i18n';
 
+// With no cached Theme, i18next starts in the default Theme's words, Fantasy's: tests start in
+// English, as the fake API's account is Corporate.
+await i18next.changeLanguage('en');
+
 // Testing Library only cleans up on its own when the test runner exposes a global afterEach.
 afterEach(cleanup);
 

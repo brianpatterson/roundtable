@@ -559,10 +559,12 @@ describe('what the contract accepts', () => {
       { ...report, diagnostics: { mode: 'dark', requests: [], errors: [] } },
     ],
     'diagnostics with an unknown mode': [{ ...report, diagnostics: { mode: 'pink' } }, false],
-    "an older build's theme is dropped": [
-      { ...report, diagnostics: { theme: 'dark' } },
-      { ...report, diagnostics: {} },
+    'diagnostics with a Theme': [
+      { ...report, diagnostics: { mode: 'dark', theme: 'fantasy' } },
+      { ...report, diagnostics: { mode: 'dark', theme: 'fantasy' } },
     ],
+    // What a build from before the Mode had its own name sent: refused, a 400.
+    'diagnostics with a Mode as the Theme': [{ ...report, diagnostics: { theme: 'dark' } }, false],
     'a negative status': [
       {
         ...report,

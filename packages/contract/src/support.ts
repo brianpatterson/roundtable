@@ -2,7 +2,7 @@
 // (ADR-0038). A signed-in caller's report is linked to their account through OptionalSession.
 import { ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
-import { OptionalSession, Unauthorized } from './identity.js';
+import { OptionalSession, Theme, Unauthorized } from './identity.js';
 import { isFreeOfNul } from './requests.js';
 
 export const REPORT_DESCRIPTION_MAX = 2000;
@@ -83,8 +83,14 @@ export const DIAGNOSTIC_STACK_MAX = 4000;
  */
 export const ReportDiagnostics = Schema.Struct({
   viewport: Schema.optional(Schema.Struct({ width: Count(100_000), height: Count(100_000) })),
-  /** The Mode (ADR-0099). A build before it sent `theme`, which decoding drops as an extra key. */
+  /** The Mode (ADR-0099). */
   mode: Schema.optional(Schema.Literals(['light', 'dark', 'system'])),
+  /**
+   * The Theme (ADR-0099). A build from before step 4 of the UX rework sent its Mode under this
+   * name, which is now refused with a 400; the owner accepted that (2026-12-02): no such tab or
+   * report was expected.
+   */
+  theme: Schema.optional(Theme),
   /** The latest API requests, oldest first: path without its query, and 0 for a network failure. */
   requests: Schema.optional(
     Schema.Array(

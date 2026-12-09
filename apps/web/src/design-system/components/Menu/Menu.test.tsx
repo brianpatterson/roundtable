@@ -7,8 +7,21 @@ import { Menu, MenuHeader, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparato
 
 type Mode = 'light' | 'dark';
 
-function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
-  const [mode, setMode] = useState<Mode>('light');
+function AccountMenu({
+  onSignOut,
+  onModeChange = () => {},
+  disabled,
+}: {
+  onSignOut: () => void;
+  onModeChange?: (mode: Mode) => void;
+  disabled?: boolean;
+}) {
+  const [mode, setModeState] = useState<Mode>('light');
+
+  const setMode = (next: Mode) => {
+    setModeState(next);
+    onModeChange(next);
+  };
 
   return (
     <Menu
@@ -20,7 +33,7 @@ function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
     >
       <MenuHeader>ada@example.com</MenuHeader>
       <MenuSeparator />
-      <MenuRadioGroup label="Appearance" value={mode} onValueChange={setMode}>
+      <MenuRadioGroup label="Appearance" value={mode} onValueChange={setMode} disabled={disabled}>
         <MenuRadioItem value="light">Light</MenuRadioItem>
         <MenuRadioItem value="dark">Dark</MenuRadioItem>
       </MenuRadioGroup>
@@ -79,6 +92,22 @@ describe('Menu', () => {
     expect(dark.getAttribute('aria-checked')).toBe('true');
     expect(light.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByRole('menu')).toBeDefined();
+  });
+
+  it('ignores choices in a disabled radio group, and says so', async () => {
+    const onModeChange = vi.fn();
+
+    render(<AccountMenu onSignOut={() => {}} onModeChange={onModeChange} disabled />);
+    await openMenu();
+
+    const dark = screen.getByRole('menuitemradio', { name: 'Dark' });
+
+    expect(dark.getAttribute('aria-disabled')).toBe('true');
+
+    await userEvent.click(dark);
+
+    expect(onModeChange).not.toHaveBeenCalled();
+    expect(dark.getAttribute('aria-checked')).toBe('false');
   });
 
   it('closes on Escape', async () => {

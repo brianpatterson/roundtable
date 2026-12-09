@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_THEME, isAvailableTheme, toTheme } from './themes';
+import { DEFAULT_THEME, THEMES, isAvailableTheme, toTheme } from './themes';
 
 describe('themes', () => {
-  it('knows Corporate', () => {
-    expect(isAvailableTheme('corporate')).toBe(true);
-    expect(toTheme('corporate')).toBe('corporate');
+  it('has Fantasy and Corporate, in that order', () => {
+    expect(THEMES).toEqual(['fantasy', 'corporate']);
   });
 
-  it.each([null, undefined, 'fantasy', 'dark', ''])('gives the default Theme for %j', (value) => {
+  it.each(['fantasy', 'corporate'])('knows %s', (theme) => {
+    expect(isAvailableTheme(theme)).toBe(true);
+    expect(toTheme(theme)).toBe(theme);
+  });
+
+  it.each([null, undefined, 'dark', 'Fantasy', ''])('gives the default Theme for %j', (value) => {
     expect(isAvailableTheme(value)).toBe(false);
-    expect(toTheme(value)).toBe('corporate');
+    expect(toTheme(value)).toBe('fantasy');
   });
 
-  it('defaults to Corporate', () => {
-    expect(DEFAULT_THEME).toBe('corporate');
+  it('defaults to Fantasy', () => {
+    expect(DEFAULT_THEME).toBe('fantasy');
   });
 });

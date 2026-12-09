@@ -133,13 +133,14 @@ describe('the fake API', () => {
   it('answers the session with the Theme a test seeds', async () => {
     const before = await fake.fetch('http://localhost/api/auth/get-session');
 
-    expect((await before.json()).user.theme).toBeNull();
+    // Corporate unless a test seeds another, so the component tests keep Corporate's Frame.
+    expect((await before.json()).user.theme).toBe('corporate');
 
-    fake.seedUserTheme('corporate');
+    fake.seedUserTheme(null);
 
     const after = await fake.fetch('http://localhost/api/auth/get-session');
 
-    expect((await after.json()).user.theme).toBe('corporate');
+    expect((await after.json()).user.theme).toBeNull();
   });
 
   it('stores the Theme me.setTheme is sent, and answers it', async () => {

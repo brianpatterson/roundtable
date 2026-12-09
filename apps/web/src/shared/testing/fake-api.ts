@@ -150,7 +150,14 @@ export interface FakeUser {
   readonly theme: string | null;
 }
 
-const ADA: FakeUser = { id: 'user-1', name: 'Ada', email: 'ada@example.com', theme: null };
+// Corporate, not the default: the component tests keep asking for Corporate's Frame and words,
+// as the browser tests' shared account does. A test of another Theme seeds it (`seedUserTheme`).
+const ADA: FakeUser = {
+  id: 'user-1',
+  name: 'Ada',
+  email: 'ada@example.com',
+  theme: 'corporate',
+};
 
 type Params = { readonly id: string };
 
