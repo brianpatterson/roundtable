@@ -383,7 +383,8 @@ test('check: a mutant whose span holds the disable comment is found in the repor
 // #629: a `next-line` disable over a `resolve('other')` call inside an `if` block. Stryker makes the
 // call's CallExpression mutant (`;`) only when nothing else in the statement is mutated, and never
 // drops an ignored one: with the comment it's there, Ignored; with it off, the string's mutant
-// is, and the call's never exists.
+// is, and the call's never exists. The check can't test it, and a test might kill it, so it fails
+// closed and the comment is the Owner's.
 const settle = [
   'export function settle(session: unknown, resolve: (answer: string) => void) {',
   '  if (!session) {',
@@ -397,13 +398,13 @@ const settle = [
   '}',
 ].join('\n');
 
-test('check: a mutant Stryker makes only with the comment on is not one it hides (#629)', async () => {
+test('check: a mutant Stryker makes only with the comment on fails, with its own reason (#629)', async () => {
   const instrumenter = await loadInstrumenter(api);
   const hides = await hidden(instrumenter, 'a.ts', settle, [3]);
 
   assert.deepEqual(
-    hides.map((m) => `${m.location.start.line}:${m.mutatorName}`),
-    ['4:StringLiteral'],
+    hides.map((m) => `${m.location.start.line}:${m.mutatorName}:${m.onlyWithComments}`),
+    ['4:CallExpression:true', '4:StringLiteral:false'],
   );
 
   const disable = { line: 3, mutators: ['StringLiteral', 'CallExpression'], reason: 'r' };
@@ -415,10 +416,28 @@ test('check: a mutant Stryker makes only with the comment on is not one it hides
     hides,
   );
 
-  assert.equal(result.passed, true, result.lines.join('\n'));
+  assert.equal(result.passed, false);
   assert.deepEqual(result.lines, [
-    '- line 3: all 1 StringLiteral/CallExpression mutant(s) survive',
+    "- line 3: CallExpression `;` on line 4 exists only with the comment on, so the check can't test it",
   ]);
+
+  // Naming only the mutator the check can test, the comment holds.
+  const named = settle.replace('StringLiteral,CallExpression', 'StringLiteral');
+  const only = await hidden(instrumenter, 'a.ts', named, [3]);
+
+  assert.deepEqual(
+    only.map((m) => `${m.location.start.line}:${m.mutatorName}`),
+    ['4:StringLiteral'],
+  );
+
+  const held = check(
+    await reportOf(instrumenter, 'a.ts', named, [3], 'Survived'),
+    'a.ts',
+    [{ ...disable, mutators: ['StringLiteral'] }],
+    only,
+  );
+
+  assert.equal(held.passed, true, held.lines.join('\n'));
 });
 
 /** A mutant in the report's coordinates: [start line, mutator, replacement, status]. */
