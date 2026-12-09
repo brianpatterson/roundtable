@@ -106,13 +106,16 @@ test('saves Versions of a resume, opens the first and copies it back to the draf
   await screenshotThemes(page, testInfo, 'version');
 
   // Copy to draft asks first.
-  await page.getByRole('button', { name: 'Copy to draft' }).click();
-
   const dialog = page.getByRole('alertdialog', { name: 'Copy v1 to the draft?' });
 
-  await expect(dialog).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'version-copy-dialog');
+  const openDialog = async () => {
+    await page.getByRole('button', { name: 'Copy to draft' }).click();
+    await expect(dialog).toBeVisible();
+  };
+
+  await openDialog();
+  await expectAccessible(page, openDialog);
+  await screenshotThemes(page, testInfo, 'version-copy-dialog', openDialog);
   await dialog.getByRole('button', { name: 'Copy to draft' }).click();
 
   // Back on the Document, with the first Version's text in the editor.
