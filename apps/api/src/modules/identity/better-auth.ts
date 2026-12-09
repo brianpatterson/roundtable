@@ -173,10 +173,12 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
         if (Option.isNone(body) || (Option.isNone(answeredId) && !lostRace)) return;
 
         const found = await ctx.context.internalAdapter.findUserByEmail(
+          // Stryker disable next-line MethodExpression: findUserByEmail lowercases the email itself, so an uppercased one finds the same user
           body.value.email.toLowerCase(),
           { includeAccounts: true },
         );
 
+        // Stryker disable next-line ArrayDeclaration: the fallback is used only when no user was found, and then the line below returns before reading it
         const signIns = found?.accounts.map((account) => account.providerId) ?? [];
 
         if (!found || !isContested(found.user, signIns, answeredId, lostRace)) return;

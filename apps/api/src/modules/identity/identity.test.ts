@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Application } from '@roundtable/contract';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Option } from 'effect';
 import { env, linkPath, setupTestApp, signUp, signUpUnverified, takeEmail } from '#test/helpers';
 import { isContested } from './better-auth.js';
@@ -405,6 +405,80 @@ describe('email verification', () => {
 
       expect((await signIn(email, 'first horse battery')).statusCode).toBe(401);
       expect((await signIn(email, 'second horse battery')).statusCode).toBe(401);
+    });
+  });
+
+  // Sign-ups Better Auth doesn't complete: the `after` hook must leave them as Better Auth answered.
+  describe('a sign-up Better Auth does not complete', () => {
+    const signUpAs = (payload: Record<string, string>) =>
+      t.inject({
+        method: 'POST',
+        url: '/api/auth/sign-up/email',
+        headers: { origin: env.BETTER_AUTH_URL },
+        payload,
+      });
+
+    /** Runs `use` while Postgres refuses every insert into `table`, as a failing database would. */
+    async function refusingInserts(table: 'users' | 'accounts', use: () => Promise<void>) {
+      await t.db.execute(
+        sql`create or replace function refuse_insert() returns trigger language plpgsql as $$ begin raise exception 'insert refused'; end $$`,
+      );
+      await t.db.execute(
+        sql`create trigger refuse_insert before insert on ${sql.identifier(table)} for each row execute function refuse_insert()`,
+      );
+
+      try {
+        await use();
+      } finally {
+        await t.db.execute(sql`drop trigger refuse_insert on ${sql.identifier(table)}`);
+        await t.db.execute(sql`drop function refuse_insert()`);
+      }
+    }
+
+    it('answers one without an email with a 400', async () => {
+      const res = await signUpAs({ password: 'correct horse battery', name: 'Someone' });
+
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('answers one whose user cannot be stored with a 422, and sends nothing', async () => {
+      const email = `user-${crypto.randomUUID()}@example.com`;
+
+      await refusingInserts('users', async () => {
+        const res = await signUpAs({ email, password: 'correct horse battery', name: 'Someone' });
+
+        expect(res.statusCode).toBe(422);
+        expect(res.json<{ code: string }>().code).toBe('FAILED_TO_CREATE_USER');
+      });
+
+      await t.settled();
+      expect(t.sentEmails.filter((e) => e.to === email)).toEqual([]);
+    });
+
+    it('leaves no account behind when its password cannot be stored', async () => {
+      const email = `user-${crypto.randomUUID()}@example.com`;
+
+      await refusingInserts('accounts', async () => {
+        const res = await signUpAs({ email, password: 'first horse battery', name: 'Someone' });
+
+        expect(res.statusCode).toBe(500);
+      });
+
+      // The next sign-up for the email is a new one: it creates the account, with its password.
+      await signUpUnverified(t, email, 'second horse battery');
+      await t.inject({
+        method: 'GET',
+        url: linkPath(await takeEmail(t, email, 'Confirm your email')),
+      });
+
+      const signIn = await t.inject({
+        method: 'POST',
+        url: '/api/auth/sign-in/email',
+        headers: { origin: env.BETTER_AUTH_URL },
+        payload: { email, password: 'second horse battery' },
+      });
+
+      expect(signIn.statusCode).toBe(200);
     });
   });
 
