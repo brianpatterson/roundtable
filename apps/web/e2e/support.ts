@@ -24,6 +24,9 @@ const SESSION = '**/api/auth/get-session*';
 /** A signed-in session read: its `user` gets the Theme. Signed out, Better Auth sends `null`. */
 const isSignedIn = Schema.is(Schema.Struct({ user: Schema.Record(Schema.String, Schema.Unknown) }));
 
+/** The Theme `showTheme` last made each page's session read hold, until it's put back. */
+const shown = new WeakMap<Page, Theme>();
+
 /** Where the shell caches the Theme, which look.js and the signed-out pages read (ADR-0099). */
 const CACHED_THEME = 'roundtable.look';
 
@@ -45,12 +48,23 @@ export async function showTheme(page: Page, theme: Theme) {
       await route.fulfill({ response });
     }
   });
+  shown.set(page, theme);
   await reloadIn(page, theme);
 }
 
-/** Back to the account's own Theme: the session read as the server sends it. */
-async function restoreTheme(page: Page, theme: Theme) {
+/**
+ * Back to the Theme the test was in: the account's own, the session read as the server sends it,
+ * or the one an earlier `showTheme` gave it, which the server doesn't hold.
+ */
+async function restoreTheme(page: Page, shownBefore: Theme | undefined, theme: Theme) {
+  if (shownBefore !== undefined) {
+    await showTheme(page, shownBefore);
+
+    return;
+  }
+
   await page.unroute(SESSION);
+  shown.delete(page);
   await reloadIn(page, theme);
 }
 
@@ -83,6 +97,7 @@ async function inEveryLook(
   look: (theme: Theme, mode: Mode) => Promise<void>,
 ) {
   const start = await currentTheme(page);
+  const shownBefore = shown.get(page);
   const others = THEMES.filter((theme) => theme !== start);
 
   for (const theme of [start, ...others]) {
@@ -101,7 +116,7 @@ async function inEveryLook(
   }
 
   if (others.length > 0) {
-    await restoreTheme(page, start);
+    await restoreTheme(page, shownBefore, start);
     await reopen?.(start);
   }
 }

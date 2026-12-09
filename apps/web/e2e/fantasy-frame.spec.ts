@@ -1,6 +1,6 @@
 // Covers: shell
 import { expect, test, type Page } from '@playwright/test';
-import { openNavigation, showTheme } from './support';
+import { expectAccessible, openNavigation, showTheme } from './support';
 
 // Fantasy's Frame (ADR-0112) where it moves and where it floats: the Scenes under reduced motion,
 // and the dock over the page panel's bottom edge. The shared account is Corporate, so each test
@@ -152,4 +152,18 @@ test('a control tabbed to at the page panel’s bottom edge scrolls clear of the
   // The panel had to scroll, so the last controls were at its bottom edge, under the dock.
   expect(scrolled).toBe(true);
   await expect(dock.getByRole('button', { name: 'New quest' })).toBeFocused();
+});
+
+test('after a scan in every Theme, a page shown in Fantasy is back in Fantasy', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await showTheme(page, 'fantasy');
+  await expectAccessible(page);
+
+  // Put back from the rewritten session read, not the account's own Corporate.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'fantasy');
+  await expect(
+    page.getByRole('contentinfo').getByRole('button', { name: 'New quest' }),
+  ).toBeVisible();
 });
