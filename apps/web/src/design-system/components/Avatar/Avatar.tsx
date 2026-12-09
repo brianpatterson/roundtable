@@ -7,6 +7,7 @@ export interface AvatarProps {
 
 /** The first letter of the first and the last word: "Ada King Lovelace" is "AL", "Ada" is "A". */
 export function initials(name: string): string {
+  // Stryker disable next-line MethodExpression: trim and filter(Boolean) each drop the empty words the other would, so removing either one changes nothing
   const words = name.trim().split(/\s+/).filter(Boolean);
   const first = words.at(0);
   const last = words.length > 1 ? words.at(-1) : undefined;
