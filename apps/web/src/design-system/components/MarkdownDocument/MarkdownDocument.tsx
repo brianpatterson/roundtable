@@ -18,9 +18,11 @@ markdown.renderer.rules.link_open = () => '';
 markdown.renderer.rules.link_close = () => '';
 
 markdown.renderer.rules.image = (tokens, idx, options, env, renderer) =>
+  // Stryker disable next-line ArrayDeclaration,OptionalChaining: markdown-it calls a rule only with the token at idx, and its image rule always gives that token a children array, so neither fallback is reached
   renderer.renderInline(tokens[idx]?.children ?? [], options, env);
 
 markdown.renderer.rules.fence = (tokens, idx) =>
+  // Stryker disable next-line OptionalChaining: markdown-it calls a rule only with the token at idx, so it is never undefined
   `<pre><code>${markdown.utils.escapeHtml(tokens[idx]?.content ?? '')}</code></pre>\n`;
 
 export interface MarkdownDocumentProps {
