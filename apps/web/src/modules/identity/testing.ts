@@ -2,7 +2,6 @@ import type { Account, SessionSource, SessionState } from './session';
 
 // Stand-ins for identity's own tests: a session source the test drives, in place of Better Auth's.
 
-// Stryker disable ObjectLiteral,StringLiteral: identity's tests read only an account's theme, and an unset one holds no Theme just as null does
 export const ada: Account = {
   sessionId: 'session-1',
   name: 'Ada',
@@ -10,12 +9,9 @@ export const ada: Account = {
   theme: null,
 };
 
-// Stryker restore ObjectLiteral,StringLiteral
 export const signedIn: SessionState = {
   account: ada,
-  // Stryker disable next-line BooleanLiteral: no test of a fake source reads pending: refetchUntil ignores it and useSetTheme never reads it
   pending: false,
-  // Stryker disable next-line BooleanLiteral: a fake source is only read through refetchUntil, whose refetch marks a read running first either way
   reading: false,
   failed: false,
 };
