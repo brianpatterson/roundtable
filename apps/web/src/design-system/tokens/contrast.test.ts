@@ -8,6 +8,8 @@ describe('contrastRatio', () => {
     ['#ffffff', '#000000', 21],
     ['#777', '#777777', 1],
     ['#767676', '#ffffff', 4.54],
+    // A channel of 10 or less is in sRGB's linear segment, divided by 12.92.
+    ['#0a0a0a', '#000000', 1.06],
   ])('of %s on %s is %d', (foreground, background, ratio) => {
     expect(contrastRatio(foreground, background)).toBeCloseTo(ratio, 2);
   });
@@ -15,6 +17,10 @@ describe('contrastRatio', () => {
   it('refuses a color that is not opaque hex', () => {
     expect(() => contrastRatio('rgb(0 0 0)', '#fff')).toThrow('Not an opaque hex color');
     expect(() => contrastRatio('#00000080', '#fff')).toThrow('Not an opaque hex color');
+  });
+
+  it('refuses a hex color with anything before it', () => {
+    expect(() => contrastRatio('color: #000000', '#fff')).toThrow('Not an opaque hex color');
   });
 });
 
