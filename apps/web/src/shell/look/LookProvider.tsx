@@ -38,10 +38,10 @@ function InTheLooksLanguage({ children }: { readonly children: ReactNode }) {
   const [ready, setReady] = useState(() => i18next.language === language);
 
   useLayoutEffect(() => {
-    // The catalogs are bundled, so i18next switches before this returns.
-    if (i18next.language !== language) void i18next.changeLanguage(language);
+    if (i18next.language === language) return;
 
-    setReady(true);
+    // The catalogs are bundled, so i18next has switched, and calls back, before this returns.
+    void i18next.changeLanguage(language, () => setReady(true));
   }, [language]);
 
   return ready ? children : null;

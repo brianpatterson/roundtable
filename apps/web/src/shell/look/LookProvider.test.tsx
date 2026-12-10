@@ -230,7 +230,9 @@ describe('the session’s Theme', () => {
     function Session() {
       const [session, set] = useState(initial);
 
-      setSession = set;
+      useEffect(() => {
+        setSession = set;
+      }, []);
 
       return (
         <div data-session={String(session)}>
@@ -338,7 +340,9 @@ describe('a change of Theme', () => {
     function ThemeHandle() {
       const theme = useTheme();
 
-      setTheme = theme.setTheme;
+      useEffect(() => {
+        setTheme = theme.setTheme;
+      }, [theme.setTheme]);
       useEffect(() => {
         languageAfterCommit.push(i18next.language);
       }, [theme.theme]);
