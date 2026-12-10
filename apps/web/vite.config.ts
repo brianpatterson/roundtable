@@ -21,7 +21,16 @@ export default defineConfig({
   server: {
     port: 5173,
     // `vite preview` uses the same proxy. The browser tests point it at their own API (ADR-0065).
-    proxy: { '/api': process.env.API_URL ?? 'http://localhost:3001' },
+    proxy: {
+      '/api': process.env.API_URL ?? 'http://localhost:3001',
+      // SPIKE (connector): the MCP endpoint and the OAuth discovery documents, as the Caddyfile
+      // routes them.
+      '/mcp': process.env.API_URL ?? 'http://localhost:3001',
+      '/.well-known/oauth-': process.env.API_URL ?? 'http://localhost:3001',
+    },
+    // SPIKE (connector): Vite refuses requests for a Host it doesn't know; a cloudflared quick
+    // tunnel's is <random>.trycloudflare.com.
+    allowedHosts: ['.trycloudflare.com'],
   },
   test: {
     environment: 'jsdom',

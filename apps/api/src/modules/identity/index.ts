@@ -4,3 +4,6 @@
 export { IdentityLive } from './identity.js';
 
 export { accounts, sessions, users, verifications } from './schema.js';
+
+// SPIKE: the CIMD transport's type, which tests replace through the App's options.
+export type { MetadataFetch } from './connector.js';

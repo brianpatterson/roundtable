@@ -8,6 +8,8 @@ import { Database } from '../../platform/database/effect.js';
 import type { Log } from '../../platform/observability/logging.js';
 import { AuthorizationLive, OptionalSessionLive } from './authorization.js';
 import { BetterAuth, configuredProviders } from './better-auth.js';
+import type { MetadataFetch } from './connector.js';
+import { ConnectorLive } from './connector-routes.js';
 import { users } from './schema.js';
 
 /** The identity group of the contract: which sign-in providers this deployment offers. */
@@ -74,7 +76,10 @@ const BetterAuthRoute = Layer.unwrap(
 export const IdentityLive = (
   env: Env,
   log: Log,
-  options: { readonly onBackgroundSend?: (sent: Promise<void>) => void } = {},
+  options: {
+    readonly onBackgroundSend?: (sent: Promise<void>) => void;
+    readonly metadataFetch?: MetadataFetch;
+  } = {},
 ) =>
   Layer.mergeAll(
     IdentityApiLive(env),
@@ -83,4 +88,6 @@ export const IdentityLive = (
     AuthorizationLive,
     OptionalSessionLive,
     BetterAuthRoute,
+    // SPIKE: the connector's discovery documents and /mcp.
+    ConnectorLive(env),
   ).pipe(Layer.provide(BetterAuth.layer(env, log, options)));

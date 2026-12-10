@@ -67,6 +67,11 @@ const EnvSchema = Schema.Struct({
    * /api/factory/reports/:id (ADR-0041). Generate with `openssl rand -hex 32`; the same value is
    * the `factory` environment's secret in GitHub. Blank: that endpoint answers 401 to everyone.
    */
+  /**
+   * SPIKE (chore/connector-spike): extra CIMD client id URLs the connector accepts, comma
+   * separated, on top of identity's allowlist (CONNECTOR_CLIENT_IDS in connector.ts).
+   */
+  CONNECTOR_EXTRA_CLIENT_IDS: Schema.optional(Schema.String),
   FACTORY_REPORTS_TOKEN: Schema.optional(
     Schema.RedactedFromValue(Schema.String.check(Schema.isMinLength(32))),
   ),

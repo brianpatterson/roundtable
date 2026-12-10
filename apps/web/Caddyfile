@@ -1,11 +1,16 @@
 # Production edge: TLS (automatic Let's Encrypt), static SPA, and /api reverse proxy.
 # DOMAIN comes from the environment (see compose.prod.yml).
+#
+# SPIKE (connector): SITE_SCHEME is empty in production, so each site address is a bare host and
+# Caddy gets its certificate from Let's Encrypt. Behind a tunnel that ends TLS (cloudflared),
+# compose.tunnel.yml sets it to `http://`: both sites then serve plain HTTP on :80, and Caddy
+# requests no certificate (no ACME) for either. Caddy substitutes {$…} before parsing.
 
-www.{$DOMAIN} {
+{$SITE_SCHEME}www.{$DOMAIN} {
 	redir https://{$DOMAIN}{uri} permanent
 }
 
-{$DOMAIN} {
+{$SITE_SCHEME}{$DOMAIN} {
 	encode zstd gzip
 
 	header {
@@ -21,6 +26,16 @@ www.{$DOMAIN} {
 	handle /api/* {
 		# The API's own limit (MAX_REQUEST_BODY_BYTES in apps/api/src/platform/http/body-limit.ts),
 		# applied here first so a larger body never reaches it: 413.
+		request_body {
+			max_size 256KiB
+		}
+		reverse_proxy api:3001
+	}
+
+	# SPIKE (connector): the MCP endpoint and the OAuth discovery documents are the API's, at the
+	# root where MCP clients look for them (ADR-0097).
+	@connector path /mcp /.well-known/oauth-*
+	handle @connector {
 		request_body {
 			max_size 256KiB
 		}

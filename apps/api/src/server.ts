@@ -13,7 +13,7 @@ import { RoundtableApi } from '@roundtable/contract';
 import { createServer } from 'node:http';
 import { AgendaLive, ApplicationsLive } from './modules/applications/index.js';
 import { EmailLive, type EmailTransport } from './modules/email/index.js';
-import { IdentityLive } from './modules/identity/index.js';
+import { IdentityLive, type MetadataFetch } from './modules/identity/index.js';
 import { PersonasLive, PersonasServices } from './modules/personas/index.js';
 import { GitHubIssues, SupportLive } from './modules/support/index.js';
 import type { Env } from './platform/config/env.js';
@@ -48,6 +48,8 @@ export interface AppOptions {
    * link), settled once it was sent, dropped or failed, so a test can wait for it.
    */
   readonly onBackgroundSend?: (sent: Promise<void>) => void;
+  /** SPIKE, tests: replaces the CIMD transport (which refuses every non-public host). */
+  readonly metadataFetch?: MetadataFetch;
 }
 
 /** The API's own endpoints, outside any module: the health check deploys and monitors use. */
@@ -99,7 +101,14 @@ const LimitBodySize = HttpRouter.middleware(
 );
 
 /** Every route, with the modules and the resources they need. */
-function routesLayer({ env, log, emailTransport, githubIssues, onBackgroundSend }: AppOptions) {
+function routesLayer({
+  env,
+  log,
+  emailTransport,
+  githubIssues,
+  onBackgroundSend,
+  metadataFetch,
+}: AppOptions) {
   const api = HttpApiBuilder.layer(RoundtableApi).pipe(
     Layer.provide([
       SystemLive,
@@ -112,7 +121,7 @@ function routesLayer({ env, log, emailTransport, githubIssues, onBackgroundSend 
     ]),
     // Identity's endpoints, the Authorization and OptionalSession middleware the groups above
     // rely on, and Better Auth's own routes, all in one.
-    Layer.provide(IdentityLive(env, log, { onBackgroundSend })),
+    Layer.provide(IdentityLive(env, log, { onBackgroundSend, metadataFetch })),
     // Name the invalid values in 400s: clients, and agents reading a failure, see what was wrong.
     Layer.provide(HttpApiMiddleware.layerProblemDetails({ includeDetails: true })),
   );

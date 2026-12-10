@@ -5,7 +5,20 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, sendVerificationEmailFn } from 'better-auth/api';
 import { and, eq } from 'drizzle-orm';
 import { PromiseDatabase, type Db } from '../../platform/database/promise.js';
-import { accounts, sessions, users, verifications } from './schema.js';
+import {
+  accounts,
+  oauthAccessTokens,
+  oauthClientAssertions,
+  oauthClientResources,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  oauthResources,
+  sessions,
+  users,
+  verifications,
+} from './schema.js';
+import { connectorPlugins, type MetadataFetch } from './connector.js';
 import { Mailer, type Email, type SendEmail } from '../email/index.js';
 import type { Env } from '../../platform/config/env.js';
 import { limitingBodySize } from '../../platform/http/body-limit.js';
@@ -105,7 +118,14 @@ export async function dropPassword(db: Db, userId: string): Promise<void> {
   });
 }
 
-export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
+export function createAuth(
+  db: Db,
+  env: Env,
+  sendEmail: SendEmail,
+  log: Log,
+  // SPIKE: tests replace the CIMD transport, which refuses every non-public host.
+  metadataFetch?: MetadataFetch,
+) {
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: Redacted.value(env.BETTER_AUTH_SECRET),
@@ -115,7 +135,20 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
       // A sign-up's user and its password are written together, so a sign-up that loses the race
       // to create the same user sees both once it fails (the `after` hook relies on it).
       transaction: true,
-      schema: { user: users, session: sessions, account: accounts, verification: verifications },
+      schema: {
+        user: users,
+        session: sessions,
+        account: accounts,
+        verification: verifications,
+        // SPIKE: mcp()'s tables (@better-auth/oauth-provider).
+        oauthClient: oauthClients,
+        oauthResource: oauthResources,
+        oauthClientResource: oauthClientResources,
+        oauthRefreshToken: oauthRefreshTokens,
+        oauthAccessToken: oauthAccessTokens,
+        oauthConsent: oauthConsents,
+        oauthClientAssertion: oauthClientAssertions,
+      },
     }),
     // The Theme column (ADR-0103) comes back with the session's user (null until set). `input:
     // false`: sign-up and update-user refuse it, so only PUT /api/me/theme sets it.
@@ -217,6 +250,8 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
     // Through our logger (and its redaction), not straight to the console.
     logger: betterAuthLogger(log),
     telemetry: { enabled: false },
+    // SPIKE: the connector's authorization server (ADR-0097).
+    plugins: connectorPlugins(env, metadataFetch),
   });
 }
 
@@ -311,7 +346,13 @@ export class BetterAuth extends Context.Service<BetterAuth, Auth>()('roundtable/
   static readonly layer = (
     env: Env,
     log: Log,
-    { onBackgroundSend }: { readonly onBackgroundSend?: (sent: Promise<void>) => void } = {},
+    {
+      onBackgroundSend,
+      metadataFetch,
+    }: {
+      readonly onBackgroundSend?: (sent: Promise<void>) => void;
+      readonly metadataFetch?: MetadataFetch;
+    } = {},
   ) =>
     Layer.effect(
       BetterAuth,
@@ -358,7 +399,13 @@ export class BetterAuth extends Context.Service<BetterAuth, Auth>()('roundtable/
           );
         };
 
-        const auth = createAuth(db, env, async (email) => sendInBackground(email), log);
+        const auth = createAuth(
+          db,
+          env,
+          async (email) => sendInBackground(email),
+          log,
+          metadataFetch,
+        );
 
         // Its route gets the body as a Web Request, past Effect's MaxBodySize: limited here.
         return {

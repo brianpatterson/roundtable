@@ -10,3 +10,6 @@ export { useSetTheme } from './set-theme';
 
 // Its words, which the shell assembles with every other module's (ADR-0102).
 export { en } from './en';
+
+// SPIKE (connector): the OAuth login and consent page.
+export { ConnectPage } from './ConnectPage';

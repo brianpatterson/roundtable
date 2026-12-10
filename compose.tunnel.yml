@@ -1,0 +1,17 @@
+# SPIKE (connector): run the production stack locally behind a tunnel that ends TLS, such as a
+# cloudflared quick tunnel (SPIKE.md). Use with compose.prod.yml:
+#   DOMAIN=<tunnel host> docker compose -f compose.prod.yml -f compose.tunnel.yml up --build
+# Caddy serves plain HTTP (no ACME, no certificate) on host port 8080, which the tunnel points at.
+services:
+  web:
+    environment:
+      SITE_SCHEME: 'http://'
+    ports: !override
+      - '8080:80'
+  api:
+    environment:
+      # Emails (the sign-up link) go to the API's log instead of Resend: production refuses to
+      # start without RESEND_API_KEY. Read them with `docker compose ... logs api`.
+      NODE_ENV: development
+      # Add an id here if claude.ai sends a client_id that isn't on the allowlist.
+      CONNECTOR_EXTRA_CLIENT_IDS: ${CONNECTOR_EXTRA_CLIENT_IDS:-}

@@ -1,3 +1,4 @@
+import { oauthProviderClient } from '@better-auth/oauth-provider/client';
 import { inferAdditionalFields } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 import { recordingFetch } from '../../shared/diagnostics';
@@ -12,5 +13,9 @@ export const authClient = createAuthClient({
   fetchOptions: { customFetchImpl: recordingFetch(fetch) },
   plugins: [
     inferAdditionalFields({ user: { theme: { type: 'string', required: false, input: false } } }),
+    // SPIKE (connector): on /connect, every POST carries the page's signed query as
+    // `oauth_query`, so a sign-in there continues the authorization, and the consent call knows
+    // which request it answers.
+    oauthProviderClient(),
   ],
 });

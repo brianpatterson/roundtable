@@ -1,4 +1,4 @@
-import { AuthGate } from '../modules/identity';
+import { AuthGate, ConnectPage } from '../modules/identity';
 import { useLook } from './look';
 import { Routes } from './router';
 import { SignedInShell } from './SignedInShell';
@@ -13,7 +13,16 @@ export function App() {
 
   return (
     <AuthGate frame={(content) => <SignedOutFrame>{content}</SignedOutFrame>}>
-      {(account) => <Routes shell={(page) => <SignedInShell account={account} page={page} />} />}
+      {(account) =>
+        // SPIKE (connector): consent shows in the signed-out Frame, outside the router.
+        window.location.pathname === '/connect' ? (
+          <SignedOutFrame>
+            <ConnectPage />
+          </SignedOutFrame>
+        ) : (
+          <Routes shell={(page) => <SignedInShell account={account} page={page} />} />
+        )
+      }
     </AuthGate>
   );
 }

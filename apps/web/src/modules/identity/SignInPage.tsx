@@ -62,8 +62,12 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
   useEffect(
     () => {
       // Drop ?error=… from the address bar so a reload doesn't show it again.
+      // SPIKE (connector): not on /connect, whose query is the signed authorization request
+      // that sign-in sends back as `oauth_query`.
       // Stryker disable next-line StringLiteral: browsers ignore replaceState's title argument
-      if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+      if (window.location.search && window.location.pathname !== '/connect') {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
     },
     // Stryker disable next-line ArrayDeclaration: any constant dependency list runs the effect once
     [],
@@ -129,7 +133,8 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
                   // A failure lands on /?error=…, which this page explains.
                   authClient.signIn.social({
                     provider,
-                    callbackURL: window.location.pathname,
+                    // SPIKE (connector): the query too, so /connect keeps its signed request.
+                    callbackURL: window.location.pathname + window.location.search,
                     errorCallbackURL: '/',
                   })
                 }
