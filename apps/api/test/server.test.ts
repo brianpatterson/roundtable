@@ -7,6 +7,7 @@ import { Cause, Effect, Exit, Fiber, Layer, Redacted, Schema } from 'effect';
 import { generateKeyPairSync } from 'node:crypto';
 import { request } from 'node:http';
 import { connect, createServer } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { serveApp } from '../src/server.js';
 import { Sentry } from '../src/platform/observability/error-tracking.js';
 import { createLogger } from '../src/platform/observability/logging.js';
@@ -362,9 +363,26 @@ const accepts = (host: string, port: number) =>
     socket.once('timeout', () => settle(false));
   });
 
+/**
+ * An IPv4 address of this machine other than 127.0.0.1, which a server listening on every IPv4
+ * address accepts and one listening only on 127.0.0.1 doesn't. Linux routes all of 127.0.0.0/8
+ * to the loopback interface, so there 127.0.0.2 does, with no network needed; macOS routes only
+ * 127.0.0.1, so there it is one of the machine's own non-loopback addresses.
+ */
+const otherIPv4 = () => {
+  if (process.platform === 'linux') return '127.0.0.2';
+
+  const address = Object.values(networkInterfaces())
+    .flat()
+    .find((info) => info?.family === 'IPv4' && !info.internal)?.address;
+
+  if (address === undefined) throw new Error('No non-loopback IPv4 address to probe');
+
+  return address;
+};
+
 // The container publishes the API's port, so by default it listens on every IPv4 address; given a
-// host, only on that one. (Linux routes all of 127.0.0.0/8 to the loopback interface, so
-// 127.0.0.2 reaches a server listening on every IPv4 address.)
+// host, only on that one.
 describe('the address the production server listens on', () => {
   const listening = async <A>(host: string | undefined, probe: (port: number) => Promise<A>) => {
     const port = await freePort();
@@ -380,7 +398,7 @@ describe('the address the production server listens on', () => {
 
   it('is every IPv4 address when no host is given, and no IPv6 one', async () => {
     const reached = await listening(undefined, async (port) => ({
-      ipv4: await accepts('127.0.0.2', port),
+      ipv4: await accepts(otherIPv4(), port),
       ipv6: await accepts('::1', port),
     }));
 
@@ -390,7 +408,7 @@ describe('the address the production server listens on', () => {
   it('is only the host it is given', async () => {
     const reached = await listening('127.0.0.1', async (port) => ({
       given: await accepts('127.0.0.1', port),
-      other: await accepts('127.0.0.2', port),
+      other: await accepts(otherIPv4(), port),
     }));
 
     expect(reached).toEqual({ given: true, other: false });
