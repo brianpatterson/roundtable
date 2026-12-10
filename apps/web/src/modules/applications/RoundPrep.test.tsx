@@ -1149,6 +1149,25 @@ describe('the Skill picker, with the application’s Persona', () => {
     expect(optionsIn(persona)).toEqual(['Algorithms', 'Behavioral', 'SQL', 'System design']);
   });
 
+  it('is one flat list in the edit form when the Persona’s only Skill there is the task’s archived one', async () => {
+    givePersona([GRAPHS]);
+    seedRound([task(1, { skillId: GRAPHS })]);
+    await renderPage();
+    await personaShown();
+
+    const listbox = await openPicker(await editDialog('Task 1'));
+
+    expect(within(listbox).queryAllByRole('group')).toEqual([]);
+    expect(optionsIn(listbox)).toEqual([
+      'No skill',
+      'Algorithms',
+      'Behavioral',
+      'Graphs (archived)',
+      'SQL',
+      'System design',
+    ]);
+  });
+
   it('still groups the Skills of an archived Persona first', async () => {
     givePersona([SQL], new Date('2026-11-01T00:00:00Z'));
     seedRound();
@@ -1220,6 +1239,26 @@ describe('the Agenda, when Prep changes', () => {
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Prep notes' }), 'Notes');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(agendaRequests()).toBe(5));
+  });
+
+  it('asks again for only the Rounds and the Agenda after a task is ticked', async () => {
+    seedRound([task(1)]);
+    await renderPage('agenda');
+    await waitFor(() => expect(agendaRequests()).toBe(1));
+
+    const before = fake.calls().length;
+
+    await userEvent.click(checkbox('Task 1'));
+    await waitFor(() => expect(agendaRequests()).toBe(2));
+    await waitFor(() => expect(ticked('Task 1')).toBe(true));
+
+    expect(
+      fake
+        .calls()
+        .slice(before)
+        .map((call) => call.endpoint)
+        .toSorted(),
+    ).toEqual(['agenda.list', 'applications.listRounds', 'applications.updatePrepTask']);
   });
 
   it('shows the new Prep progress after a task is ticked', async () => {

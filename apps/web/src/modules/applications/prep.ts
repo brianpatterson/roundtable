@@ -9,6 +9,7 @@ import { agendaQueryKey, roundsQueryKey } from './queries';
 // applications' `t` last: its words are in `en.ts`.
 
 /** The Skill picker's value for a task that names no Skill: never a Skill's id, which is a UUID. */
+// Stryker disable next-line StringLiteral: any string that isn't a UUID works, and "" isn't one either
 export const NO_SKILL = 'none';
 
 /** A Skill's name as a prep task shows it, marked when it's archived. */
@@ -41,6 +42,7 @@ export function skillGroups(
   const listed = skills.filter((skill) => skill.archivedAt === null || skill.id === keep);
   const ownIds = new Set(persona?.skillIds);
 
+  // Stryker disable next-line ArrayDeclaration: the fallback is used only without a Persona, which returns the flat list before `own` is read
   const own = (persona?.skillIds ?? []).flatMap((id) => listed.filter((skill) => skill.id === id));
 
   if (!persona || !own.some((skill) => skill.archivedAt === null)) {
