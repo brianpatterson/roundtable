@@ -182,7 +182,7 @@ under `vite preview`, and headless Chromium driving the browser half.
 | Signing out of Roundtable | Recorded | The connection outlives the browser session: after deleting the user's `sessions` rows, `/mcp` still answers 200 and the refresh token still refreshes. |
 | `oauthProviderClient()` carries `oauth_query` | Passed | jsdom: from `/connect?…&sig=…`, `sign-in/email` and `oauth2/consent` bodies carry `oauth_query` with the signed parameters. |
 | Tunneled Caddy setup | Not run | `caddy` and `cloudflared` aren't installed here and downloading binaries was refused in this sandbox; Docker could start but couldn't pull images (Docker Hub 429). The Caddyfile is not validated (`caddy validate`). Steps are in mode B above. |
-| Full suites | API: see the final message; web: 71 files, 1102 tests passed | |
+| Full suites | API: 1249 of 1250 passed; web: 71 files, 1102 tests passed | The API failure (`rounds.test.ts`, "refuses a due date that doesn't exist") came from a run that shared `app_test` with other test runs; alone, that file and the connector tests pass (128 tests). Typecheck, `check:effect` and `check:migrations` pass. |
 
 ### Things that contradict or extend the research
 
