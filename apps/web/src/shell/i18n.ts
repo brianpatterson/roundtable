@@ -1,6 +1,5 @@
 import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import { readTheme, type Theme } from '../design-system';
 import { en as applications, enFantasy as applicationsFantasy } from '../modules/applications';
 import { en as identity } from '../modules/identity';
 import { en as personas, enFantasy as personasFantasy } from '../modules/personas';
@@ -31,12 +30,6 @@ export const resources = {
 
 export type Language = keyof typeof resources;
 
-/** The language each Theme's words are in. */
-export const LANGUAGES: Record<Theme, Language> = {
-  fantasy: FANTASY_LANGUAGE,
-  corporate: 'en',
-};
-
 // Every `t` names its namespace (`useTranslation('personas')`): there is no default one, and no
 // `ns:key` prefix, so a `t` reads only the namespace it was made for. Which namespace a module may
 // name (its own, and `errors` through `errorText`) is CLAUDE.md's rule 12, checked in review. Keys
@@ -50,13 +43,12 @@ declare module 'i18next' {
 }
 
 // Importing this sets i18next up once, synchronously: the catalogs are bundled, so `t` works on the
-// first render and no component waits for them. `main.tsx` (through App) and `test-setup.ts` import
-// it, so component tests render the same English catalog. The first render is already in the
-// cached Theme's words: an effect would be too late, since children's layout effects run before the
-// shell's and react-i18next listens for a change only in a passive effect, so English would paint
-// first. After that, `App` changes the language with the Theme.
+// first render and no component waits for them. `main.tsx` (through Providers) and `test-setup.ts`
+// import it, so component tests render the same English catalog. It starts in English; which
+// language a Theme's words are in, and when they change, is the Look's (`shell/look/`), which
+// switches before anything below it first renders.
 void i18next.use(initReactI18next).init({
-  lng: LANGUAGES[readTheme()],
+  lng: 'en',
   fallbackLng: { [FANTASY_LANGUAGE]: ['en'], default: ['en'] },
   ns: Object.keys(resources.en),
   defaultNS: false,

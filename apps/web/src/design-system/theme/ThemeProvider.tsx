@@ -16,9 +16,9 @@ const STORAGE_KEY = 'roundtable.look';
 
 /**
  * The cached Theme, or the default when there is none, this build doesn't have it, or storage
- * can't be read. Exported for the shell, which picks the first render's words with it (ADR-0100).
+ * can't be read.
  */
-export function readTheme(): Theme {
+function readTheme(): Theme {
   try {
     return toTheme(window.localStorage.getItem(STORAGE_KEY));
   } catch {
