@@ -79,7 +79,9 @@ export function AuthGate({
 
   // Once per expired session, however many requests failed: Better Auth then forgets it too.
   useEffect(() => {
-    if (ended?.expired) void refetch();
+    // A read that fails shows as signed in still; the API's next 401 ends the session again. It
+    // rejects only for a session store of a shape identity doesn't know (session.ts).
+    if (ended?.expired) refetch().catch(() => {});
   }, [ended, refetch]);
 
   if (!pending && !loadedOnce) setLoadedOnce(true);

@@ -56,7 +56,10 @@ export type Settled = 'holds' | 'signedOut' | 'failed';
 export interface Session {
   readonly current: () => SessionState;
   readonly subscribe: (listener: () => void) => () => void;
-  /** Reads the session again (the API stopped accepting it, say); resolves once that read is over. */
+  /**
+   * Reads the session again (the API stopped accepting it, say); resolves once that read is over.
+   * Rejects only when Better Auth's store has a shape identity doesn't know.
+   */
   readonly refetch: () => Promise<void>;
   /**
    * Reads the session again and answers how it settled, once every read in flight has landed: a

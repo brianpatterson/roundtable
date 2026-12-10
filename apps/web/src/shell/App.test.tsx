@@ -565,6 +565,23 @@ describe('App: the Theme choice', () => {
     expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
   });
 
+  it('shows the error, and keeps the Theme on screen, when the session reads back another Theme', async () => {
+    // The server answers as if it stored the Theme, but the session still holds Corporate: the
+    // shell applies the Theme only from the session read back, never from the PUT's answer.
+    fake.on('me.setTheme', () => Response.json({ theme: 'fantasy' }));
+    await renderShell();
+    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
+    const group = await themeGroup();
+
+    await userEvent.click(within(group).getByRole('menuitemradio', { name: 'Fantasy' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Something went wrong. Please try again.',
+    );
+    await waitFor(() => expect(checked(group)).toEqual(['Corporate']));
+    expect(document.documentElement.dataset.theme).toBe('corporate');
+  });
+
   it('keeps the Theme, puts the choice back and shows the error when the server refuses it', async () => {
     fake.on('me.setTheme', serverError);
     await renderShell();
