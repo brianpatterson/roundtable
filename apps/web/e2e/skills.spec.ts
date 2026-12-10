@@ -1,6 +1,6 @@
 // Covers: personas
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { checkLooks } from './support';
 
 test('adds, renames, archives and restores a Skill in the skill library dialog', async ({
   page,
@@ -24,8 +24,7 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
 
   await openLibrary();
   await expect(page).toHaveURL('/personas');
-  await expectAccessible(page, openLibrary);
-  await screenshotThemes(page, testInfo, 'skill-library-dialog', openLibrary);
+  await checkLooks(page, testInfo, 'skill-library-dialog', openLibrary);
 
   // Add: the field clears and the dialog stays open with the new Skill listed.
   await field.fill(name);
@@ -50,8 +49,7 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
 
   await addTaken();
   await expect(field).toHaveValue(name);
-  await expectAccessible(page, reopenTaken);
-  await screenshotThemes(page, testInfo, 'skill-library-name-taken', reopenTaken);
+  await checkLooks(page, testInfo, 'skill-library-name-taken', reopenTaken);
   await field.fill('');
 
   // Rename, from the keyboard: its dialog opens on top and gives focus back to Rename.
@@ -71,8 +69,7 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
   };
 
   await openRename();
-  await expectAccessible(page, reopenRename);
-  await screenshotThemes(page, testInfo, 'skill-library-rename-dialog', reopenRename);
+  await checkLooks(page, testInfo, 'skill-library-rename-dialog', reopenRename);
 
   await newName.fill(renamed);
   await dialog.getByRole('button', { name: 'Save' }).click();
@@ -119,8 +116,7 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
 
   await expand();
   await expect(archived.getByRole('listitem').filter({ hasText: renamed })).toBeVisible();
-  await expectAccessible(page, reopenArchived);
-  await screenshotThemes(page, testInfo, 'skill-library-archived', reopenArchived);
+  await checkLooks(page, testInfo, 'skill-library-archived', reopenArchived);
 
   // Restore: back in the list, with focus on the toggle, or on the field if it was the last one.
   await archived.getByRole('button', { name: `Restore ${renamed}` }).focus();

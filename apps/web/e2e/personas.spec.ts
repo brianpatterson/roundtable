@@ -1,6 +1,6 @@
 // Covers: personas
 import { expect, test } from '@playwright/test';
-import { closeNavigation, expectAccessible, openNavigation, screenshotThemes } from './support';
+import { checkLooks, closeNavigation, openNavigation } from './support';
 
 test('adds a Persona, ticks a Skill on its page and archives it', async ({ page }, testInfo) => {
   // Each project and each retry adds its own, so no attempt finds another's (the database is
@@ -41,8 +41,7 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   };
 
   await openDialog();
-  await expectAccessible(page, openDialog);
-  await screenshotThemes(page, testInfo, 'new-persona-dialog', openDialog);
+  await checkLooks(page, testInfo, 'new-persona-dialog', openDialog);
 
   await field.fill(personaName);
   await field.press('Enter');
@@ -77,8 +76,7 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   // Read again from the server: the tick stuck.
   await page.reload();
   await expect(skills.getByRole('checkbox', { name: skillName })).toBeChecked();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'persona-page-skill-ticked');
+  await checkLooks(page, testInfo, 'persona-page-skill-ticked');
 
   // Rename opens a dialog, and Escape closes it with focus back on Rename.
   const rename = page.getByRole('button', { name: 'Rename' });
@@ -96,8 +94,7 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   await expect(page.getByText(`Archived ${personaName}.`)).toBeVisible();
   await expect(page.getByText(/This persona is archived/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Restore' })).toBeFocused();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'persona-page-archived');
+  await checkLooks(page, testInfo, 'persona-page-archived');
 
   // Back on the list, it's in the Archived section, with its Skill counted.
   await page.getByRole('link', { name: 'Back to my personas' }).click();
@@ -127,6 +124,5 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   await expect(
     archived.getByRole('listitem').filter({ has: page.getByRole('link', { name: personaName }) }),
   ).toContainText('1 skill');
-  await expectAccessible(page, expand);
-  await screenshotThemes(page, testInfo, 'personas-list', expand);
+  await checkLooks(page, testInfo, 'personas-list', expand);
 });

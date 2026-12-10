@@ -14,8 +14,9 @@ const MODES = ['light', 'dark'] as const;
  * What each Theme in a pass of `inEveryLook` adds to the test's timeout. A pass reloads the page
  * for each Theme but the first and once more to put it back, so a test with many passes outgrew
  * Playwright's 30 seconds on CI's slower runners (#633, #642): each pass brings its own time
- * instead, and a test that adds one never needs `test.slow()`. A pass takes about 3 seconds on
- * the phone in CI today, so this is more than twice that, and a hang still fails.
+ * instead, and a test that adds one never needs `test.slow()`. A pass that scans and screenshots
+ * (`checkLooks`), the slower kind, takes at most about 5 seconds on CI's phone: Personas, with
+ * four, took 20 seconds in all. Two Themes give 8, and a hang still fails.
  */
 const TIME_PER_THEME_MS = 4_000;
 
@@ -172,13 +173,39 @@ export async function screenshotThemes(
   name: string,
   reopen?: Reopen,
 ) {
-  await inEveryLook(page, reopen, async (theme, mode) => {
-    const look = `${name}-${theme}-${mode}`;
-    const file = path.join(SCREENSHOTS_DIR, testInfo.project.name, `${look}.png`);
+  await inEveryLook(page, reopen, (theme, mode) =>
+    screenshotLook(page, testInfo, name, theme, mode),
+  );
+}
 
-    await screenshotWhole(page, file);
-    await testInfo.attach(look, { path: file, contentType: 'image/png' });
+/**
+ * `screenshotThemes` and `expectAccessible` in one pass: each Theme is one reload instead of two,
+ * and a pass is most of a browser test's time. Each look is screenshotted before axe runs, so a
+ * look that fails axe is still in the artifact. Use it whenever a test does both on one state.
+ */
+export async function checkLooks(page: Page, testInfo: TestInfo, name: string, reopen?: Reopen) {
+  await inEveryLook(page, reopen, async (theme, mode) => {
+    await screenshotLook(page, testInfo, name, theme, mode);
+    await test.step(`axe, ${theme} ${mode}`, () => expectAccessibleNow(page));
   });
+}
+
+/**
+ * One look's screenshot, `screenshots/<project>/<name>-<theme>-<mode>.png`, attached to the
+ * report. preferred-screenshots.sh and load-screenshots.sh rely on that path.
+ */
+async function screenshotLook(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  theme: Theme,
+  mode: Mode,
+) {
+  const look = `${name}-${theme}-${mode}`;
+  const file = path.join(SCREENSHOTS_DIR, testInfo.project.name, `${look}.png`);
+
+  await screenshotWhole(page, file);
+  await testInfo.attach(look, { path: file, contentType: 'image/png' });
 }
 
 /**

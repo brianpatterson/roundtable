@@ -1,6 +1,6 @@
 // Covers: applications
 import { expect, test } from '@playwright/test';
-import { closeNavigation, expectAccessible, openNavigation, screenshotThemes } from './support';
+import { checkLooks, closeNavigation, openNavigation } from './support';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -44,8 +44,7 @@ test('the Agenda shows an upcoming Round and leads to its application and back',
 
   await expect(link).toBeVisible();
   await expect(page.getByRole('listitem').filter({ has: link })).toContainText('System design');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'agenda');
+  await checkLooks(page, testInfo, 'agenda');
 
   await link.click();
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
@@ -130,8 +129,7 @@ test('the Agenda shows each Round’s Prep progress, kept current from the appli
   await expect(codingRow).toContainText('Prep 1 of 2 done');
   await expect(behavioralRow).toBeVisible();
   await expect(behavioralRow).not.toContainText('Prep');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'agenda-prep-progress');
+  await checkLooks(page, testInfo, 'agenda-prep-progress');
 
   // Tick the other task on the application page, then come back to the Agenda.
   await codingRow.getByRole('link').click();
@@ -149,6 +147,5 @@ test('the Agenda shows each Round’s Prep progress, kept current from the appli
   await expect(page).toHaveURL('/');
   await expect(codingRow).toContainText('Prep done');
   await expect(codingRow).not.toContainText('of 2');
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'agenda-prep-done');
+  await checkLooks(page, testInfo, 'agenda-prep-done');
 });

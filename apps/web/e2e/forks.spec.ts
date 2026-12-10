@@ -1,6 +1,6 @@
 // Covers: applications, personas
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { checkLooks } from './support';
 
 /**
  * A saved Application at `company`, made as a new Persona whose resume is written, with its resume
@@ -72,8 +72,7 @@ test('edits an application’s tailored resume, compares it with its Version, an
     expect(previewBox.x).toBeGreaterThan(editorBox.x);
   }
 
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'fork-editor');
+  await checkLooks(page, testInfo, 'fork-editor');
 
   // An edit, then Compare: it's saved first, so the Comparison shows it.
   await editor.fill('# Ada Lovelace\n\nEngineer of engines.\n\n- Notes on the Difference Engine');
@@ -82,8 +81,7 @@ test('edits an application’s tailored resume, compares it with its Version, an
   await expect(page.getByRole('heading', { name: 'Resume v1 → tailored' })).toBeVisible();
   await expect(page.getByRole('deletion')).toHaveText(['Analyst', 'Analytical']);
   await expect(page.getByRole('insertion')).toHaveText(['Engineer', 'Difference']);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'fork-comparison');
+  await checkLooks(page, testInfo, 'fork-comparison');
 
   // Back to the Fork, from the keyboard, then Discard: it asks first.
   await page.getByRole('link', { name: 'Back to Resume, tailored from v1' }).focus();
@@ -100,8 +98,7 @@ test('edits an application’s tailored resume, compares it with its Version, an
   };
 
   await openDialog();
-  await expectAccessible(page, openDialog);
-  await screenshotThemes(page, testInfo, 'fork-discard-dialog', openDialog);
+  await checkLooks(page, testInfo, 'fork-discard-dialog', openDialog);
 
   // Escape keeps it, and focus returns to Discard.
   await page.keyboard.press('Escape');

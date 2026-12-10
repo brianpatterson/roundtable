@@ -1,6 +1,6 @@
 // Covers: applications, personas
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { checkLooks } from './support';
 
 test('picks an application’s Persona when adding it, then clears and chooses it on its page', async ({
   page,
@@ -43,8 +43,7 @@ test('picks an application’s Persona when adding it, then clears and chooses i
   };
 
   await fillDialog();
-  await expectAccessible(page, fillDialog);
-  await screenshotThemes(page, testInfo, 'new-application-persona-picked', fillDialog);
+  await checkLooks(page, testInfo, 'new-application-persona-picked', fillDialog);
   await dialog.getByRole('button', { name: 'Add as applied' }).click();
 
   // It opens the new Application's page, which shows the Persona it was added with.
@@ -66,8 +65,7 @@ test('picks an application’s Persona when adding it, then clears and chooses i
   await page.getByRole('option', { name: personaName, exact: true }).click();
   await expect(page.getByText(`Persona set to ${personaName}.`)).toBeVisible();
   await expect(persona).toHaveText(personaName);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'application-persona-chosen');
+  await checkLooks(page, testInfo, 'application-persona-chosen');
 
   await page.reload();
   await expect(persona).toHaveText(personaName);

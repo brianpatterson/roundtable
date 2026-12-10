@@ -94,11 +94,18 @@ jobs:
   # No secrets: the API runs with test values on CI's Postgres, and emails go to its log.
   # Skipped on a Mutation pull request in scope (`mutation-target`'s `scoped`, ADR-0123): a module's
   # test files and disable comments change nothing the browser runs. A skipped check passes.
+  # One job per Playwright project, side by side: run one after the other in one job they took
+  # 12 minutes. Each also runs `setup`, the sign-up every test's session comes from.
   browser:
     needs: mutation-target
     if: ${{ !cancelled() && needs.mutation-target.outputs.scoped != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # Both report, so a failure on the phone still shows whether desktop passed.
+      fail-fast: false
+      matrix:
+        project: [desktop, phone]
     services:
       postgres:
         image: postgres:17
@@ -141,18 +148,35 @@ jobs:
         if: steps.browsers.outputs.cache-hit == 'true'
         run: pnpm --filter @roundtable/web exec playwright install-deps chromium
       - name: Browser tests
-        run: pnpm --filter @roundtable/web test:browser
+        env:
+          BROWSER_PROJECT: ${{ matrix.project }}
+        run: pnpm --filter @roundtable/web test:browser --project "$BROWSER_PROJECT"
       # Screenshots and the HTML report (with traces of failures), pass or fail. Not the rest of
       # test-results/: artifacts are public here, and it holds the test user's session cookie
       # (auth.json) and the test API's log (ADR-0066).
+      # This project's part; `browser-artifact` merges both into `browser-tests`.
       - name: Upload screenshots and report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: browser-tests
+          name: browser-tests-${{ matrix.project }}
           path: |
             apps/web/test-results/screenshots/
             apps/web/test-results/report/
+          retention-days: 14
+
+  # The projects' artifacts as the one `browser-tests` the reviewer downloads (review.yml, run from
+  # main): `screenshots/<project>/` and `report/<project>/` from each, so nothing collides.
+  browser-artifact:
+    needs: browser
+    if: ${{ !cancelled() && needs.browser.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/upload-artifact/merge@v7
+        with:
+          name: browser-tests
+          pattern: browser-tests-*
           retention-days: 14
 
   # Stryker on a mutation ticket's one file (ADR-0051), on the factory's pull request for it, so

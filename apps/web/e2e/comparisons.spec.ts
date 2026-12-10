@@ -1,6 +1,6 @@
 // Covers: personas
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { checkLooks } from './support';
 
 /** Where the line removed and the line added sit: beside each other, or one above the other. */
 async function expectLayout(page: Page) {
@@ -69,8 +69,7 @@ test('compares two Versions of a resume, then a Version with the draft', async (
   // The Markdown as written, not rendered.
   await expect(page.getByText('# Ada Lovelace').first()).toBeVisible();
   await expectLayout(page);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'comparison-versions');
+  await checkLooks(page, testInfo, 'comparison-versions');
 
   // Back on the Document, a new edit, then Compare with v2: the edit is saved first.
   await page.getByRole('link', { name: 'Back to Resume' }).click();
@@ -81,8 +80,7 @@ test('compares two Versions of a resume, then a Version with the draft', async (
   await expect(page.getByRole('deletion')).toHaveText(['Analytical']);
   await expect(page.getByRole('insertion')).toHaveText(['Difference']);
   await expectLayout(page);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'comparison-draft');
+  await checkLooks(page, testInfo, 'comparison-draft');
 
   // The Version it compared, from the keyboard.
   await page.getByRole('link', { name: 'Resume v2', exact: true }).focus();
