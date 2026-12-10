@@ -630,7 +630,7 @@ describe('two lanes (ADR-0080)', () => {
     assert.equal(mutationWaits && outcome(mutationWaits), 'waiting: nothing');
     assert.match(
       mutationWaits?.reason ?? '',
-      /starts one only while its Executor runs in the last 60 minutes \(12\) leave 4 for it within 15/,
+      /runs in the last 60 minutes \(12, counting 4 for each Mutation build started in them\) leave 4 for it within 15/,
     );
     assert.equal(ownersStarts && outcome(ownersStarts), 'building: start build');
   });
@@ -668,6 +668,70 @@ describe('two lanes (ADR-0080)', () => {
     ]).at(0);
 
     assert.match(waits?.reason ?? '', /4 for each of #52, #53, #54 starting now/);
+
+    // A pass later, the three it started have made only their build runs (3 of the hour), but each
+    // still takes 4 of the room, so no more start until it frees (ADR-0123).
+    const inFlight = (number: number, build: 'active' | 'finished') =>
+      item({
+        number,
+        ticket: known(
+          building({
+            number,
+            labels: ['ready', 'mutation', 'building'],
+            ready: mutationApproval,
+            nightlyRun: true,
+          }),
+        ),
+        runs: known(
+          runs({
+            active: build === 'active' ? [active('build')] : [],
+            finished:
+              build === 'finished'
+                ? [{ name: `build #${number} -`, kind: 'build', sha: null, createdAt: ago(20) }]
+                : [],
+            started: { item: 0, hour: 3, day: 0, repeat: null },
+          }),
+        ),
+        // A finished build opened its pull request, which CI is checking.
+        pullRequest:
+          build === 'finished'
+            ? known(
+                pullRequest({
+                  checks: known([
+                    passed({ status: 'in_progress', conclusion: null, completedAt: null }),
+                  ]),
+                  review: known(null),
+                }),
+              )
+            : known(null),
+      });
+
+    const startedBeside = (states: WorkItemState[]) =>
+      all(states)
+        .filter((decision) => outcome(decision) === 'building: start build')
+        .map((decision) => decision.number);
+
+    assert.deepEqual(
+      startedBeside([
+        inFlight(52, 'active'),
+        inFlight(53, 'finished'),
+        inFlight(54, 'active'),
+        queued(51, 100, 3),
+        queued(55, 50, 3),
+      ]),
+      [],
+    );
+
+    // Two in the hour leave room for one more: 8 and 4 make 12, and a second would make 16.
+    assert.deepEqual(
+      startedBeside([
+        inFlight(52, 'active'),
+        inFlight(53, 'finished'),
+        queued(51, 100, 2),
+        queued(55, 50, 2),
+      ]),
+      [51],
+    );
   });
 
   test("a Mutation ticket the Owner labeled `ready` is in the Owner's lane", () => {

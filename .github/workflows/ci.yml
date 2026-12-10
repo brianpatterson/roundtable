@@ -183,6 +183,7 @@ jobs:
     permissions:
       issues: read # the ticket's label and title
       pull-requests: read # the pull request's files, for `scoped`
+      contents: read # main's mutation-scope.sh
     outputs:
       app: ${{ steps.target.outputs.app }}
       file: ${{ steps.target.outputs.file }}
@@ -228,8 +229,9 @@ jobs:
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
             --jq '.[] | {filename, status, patch}' | jq -sc .) || { echo "::warning::Couldn't read #$PR's files."; exit 0; }
           outside=$(mutation_outside "$files" "$SOURCE")
-          if [ -n "$outside" ] || [ "$(jq length <<<"$files")" -eq 0 ]; then
-            echo "Out of scope: ${outside:-no files}. The browser tests and images run."
+          flagged=$(mutation_flagged "$files" "$SOURCE")
+          if [ -n "$outside" ] || [ -n "$flagged" ] || [ "$(jq length <<<"$files")" -eq 0 ]; then
+            echo "The browser tests and images run. Out of scope: ${outside:-none}. Flagged: ${flagged:-none}."
             exit 0
           fi
           echo "Only a module's test files and disable comments: no browser tests or images (ADR-0123)."

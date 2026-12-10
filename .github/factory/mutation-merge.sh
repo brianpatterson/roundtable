@@ -107,7 +107,7 @@ The factory won't merge this Mutation pull request itself: $reason. It's yours t
 }
 
 decide() {
-  local number=$1 pr sha branch ticket state labels files outside flagged removes behind checks failed status review mergeable runs reports kept title source disables verified
+  local number=$1 pr sha branch ticket state labels files changed gained outside flagged removes behind checks failed status review mergeable runs reports kept title source disables verified
 
   pr=$("$GH" api "repos/$repo/pulls/$number")
   sha=$(jq -r .head.sha <<<"$pr")
@@ -156,18 +156,21 @@ decide() {
     to_owner "$number" "$sha" "an added line skips or focuses a test, touches a Stryker comment or names Stryker's reports, reaches outside its process (a child process, the filesystem, the network, the environment, or code loaded at run time: ADR-0123), or GitHub showed no diff, in $flagged"
     return 0
   fi
+  # Every file it changes, the ticket's own included: main gaining any of them means an update.
+  changed=$files
   files=$(mutation_tests "$files" "$source")
   # Removed tests or assertions: decided by the killed-set check, once CI has run.
   removes=$(jq -r --arg bad "$removed" '[.[] | select([.patch | split("\n")[]
       | select(startswith("-") and test($bad))] | length > 0) | "`\(.filename)`"] | join(", ")' <<<"$files")
 
   # Tested against what it merges into: a pull request behind main gets main merged in first,
-  # unless all main gained since is other Mutation merges' tests and Stryker comments, which change
-  # no code its tests run against (ADR-0123). GitHub lists at most 300 files: that many updates.
+  # unless all main gained since is other Mutation merges' tests and Stryker comments in files it
+  # doesn't change itself, which change nothing its tests run (ADR-0123). GitHub lists at most 300
+  # files: that many updates.
   behind=$("$GH" api "repos/$repo/compare/main...$sha" --jq .behind_by)
   if [ "$behind" -gt 0 ]; then
     gained=$("$GH" api "repos/$repo/compare/$sha...main" --jq '[.files[] | {filename, status, patch}]')
-    if [ "$(jq length <<<"$gained")" -lt 300 ] && [ -z "$(mutation_inert "$gained")" ]; then
+    if [ "$(jq length <<<"$gained")" -lt 300 ] && [ -z "$(mutation_inert "$gained" "$changed")" ]; then
       say "$number" "current ($behind commit(s) behind main, all of them tests and Stryker comments: no update, ADR-0123)"
       behind=0
     fi
@@ -226,9 +229,9 @@ decide() {
       fi
       return 0
     fi
-    # A failed check is the review's to act on first (ADR-0121): a disabled mutant Stryker shows
-    # killed is a blocking finding, and Rework takes it. Only a review that passes it anyway (the
-    # check gave no verdict) leaves it to the Owner.
+    # A failed check is the review's to act on first: a disabled mutant Stryker shows killed, or one
+    # it can't decide, is a blocking finding, and Rework takes it (ADR-0121, ADR-0123). Only a review
+    # that passes it anyway leaves it to the Owner.
     if [ "$verified" != success ]; then
       ready=0
       reviewed_ready "$number" "$sha" || ready=$?

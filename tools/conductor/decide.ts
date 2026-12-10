@@ -1426,6 +1426,31 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
     !item.state.ticket.known || !item.state.pullRequest.known ? [item.state.number] : [],
   );
 
+  // The hour's runs a Mutation build already started in it takes: `perBuild`, though only its build
+  // run has started yet, so a later pass doesn't spend the room again (ADR-0123).
+  const hourAgo = (state: WorkItemState) => Date.parse(state.at) - 60 * 60 * 1000;
+
+  const mutationBuilds = pending.reduce(
+    (count, item) =>
+      item.state.ticket.known &&
+      item.state.ticket.value?.nightlyRun === true &&
+      item.state.runs.known
+        ? count +
+          item.state.runs.value.active.filter((run) => run.kind === 'build').length +
+          item.state.runs.value.finished.filter(
+            (run) => run.kind === 'build' && Date.parse(run.createdAt) > hourAgo(item.state),
+          ).length
+        : count,
+    0,
+  );
+
+  // The hour's runs as the nightly lane counts them: those started, or `perBuild` for each Mutation
+  // build started in it, whichever is more.
+  const used = (state: WorkItemState): number =>
+    state.runs.known
+      ? Math.max(state.runs.value.started.hour, policy.mutations.perBuild * mutationBuilds)
+      : Infinity;
+
   const lane = (isNightly: boolean) => {
     const inFlight = pending.flatMap((item) =>
       item.wantsSlot === null &&
@@ -1468,9 +1493,8 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
 
     if (unreadable.length === 0 && isNightly && waiting.length < PARKED_LIMIT) {
       for (const [index, item] of queue.entries()) {
-        const hour = item.state.runs.known ? item.state.runs.value.started.hour : Infinity;
-
-        if (hour + policy.mutations.perBuild * (index + 1) > policy.mutations.hour) break;
+        if (used(item.state) + policy.mutations.perBuild * (index + 1) > policy.mutations.hour)
+          break;
 
         started.push(item.state.number);
       }
@@ -1547,12 +1571,12 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
     }
 
     if (item.wantsSlot.nightly) {
-      const hour = item.state.runs.known ? item.state.runs.value.started.hour : null;
+      const hour = used(item.state);
 
       return wait(
         item.state.number,
         'waiting',
-        `The factory builds every Mutation ticket at once, but starts one only while its Executor runs in the last 60 minutes (${hour ?? 'unknown'}${started.length > 0 ? `, and ${policy.mutations.perBuild} for each of ${refs(started)} starting now` : ''}) leave ${policy.mutations.perBuild} for it within ${policy.mutations.hour}, so the Owner's Tickets keep the rest of the hour (ADR-0123).`,
+        `The factory builds every Mutation ticket at once, but starts one only while its Executor runs in the last 60 minutes (${Number.isFinite(hour) ? hour : 'unknown'}, counting ${policy.mutations.perBuild} for each Mutation build started in them${started.length > 0 ? `, and ${policy.mutations.perBuild} for each of ${refs(started)} starting now` : ''}) leave ${policy.mutations.perBuild} for it within ${policy.mutations.hour}, so the Owner's Tickets keep the rest of the hour (ADR-0123).`,
       );
     }
 

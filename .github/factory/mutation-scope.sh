@@ -9,9 +9,11 @@
 #                                        empty when every one is in scope
 #   mutation_flagged <files> <source>    the in-scope files with an added line that $mutation_forbidden
 #                                        matches, or no diff at all, as "`<file>`"; empty for none
-#   mutation_inert <files>               the files of a change to main that could change what code a
-#                                        pull request's tests run against: anything but a module's test
-#                                        file, or Stryker comments and blank lines; empty for none
+#   mutation_inert <files> <pr files>    the files of a change to main that could change what a pull
+#                                        request's tests run: anything but a module's test file, or
+#                                        Stryker comments and blank lines, and any file the pull
+#                                        request changes too (two tests in one file are only tested
+#                                        together once main is merged in); empty for none
 #
 # <files> is GitHub's list of a pull request's (or a comparison's) files, as a JSON array of
 # {filename, status, patch}. Needs jq.
@@ -26,11 +28,21 @@ mutation_scope='^apps/(web|api)/src/.+\.test\.tsx?$'
 # reaches outside its process: a child process, the filesystem, the network, the environment, or
 # code it builds or loads at run time.
 mutation_forbidden='\.(skip|todo|only)\b|\b(skipIf|runIf)\b|Stryker|reports/mutation|mutation\.json|killed-set'
-mutation_forbidden+='|child_process|['"'"'"](node:)?(fs|fs/promises|net|http|https|http2|dgram|dns|tls|os|vm|worker_threads|cluster|inspector|module|process)['"'"'"]'
-mutation_forbidden+='|\bprocess\.(env|binding|dlopen|kill|chdir)\b|\b(spawn|exec|execFile|fork)(Sync)?\('
-mutation_forbidden+='|\b(writeFile|appendFile|createWriteStream|rm|rmdir|unlink|rename|copyFile|symlink|chmod)(Sync)?\('
-mutation_forbidden+='|\bfetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon'
-mutation_forbidden+='|\beval\(|\bnew Function\(|\brequire\(|\bimport\('
+# A module that reaches out, imported, required or mocked: Node's own, and the network and
+# filesystem clients the apps depend on. Named where it's loaded, so `{ category: 'http' }` isn't.
+mutation_forbidden+='|\b(from|import|require|mock|importActual|importMock)\s*\(?\s*['"'"'"](node:)?(child_process|fs|fs/promises|net|http|https|http2|dgram|dns|tls|os|vm|worker_threads|cluster|inspector|module|process|undici|ws|pg|postgres|node-fetch|axios|@effect/platform-node|effect/unstable/(http|process|socket)|better-auth/client)(/[^'"'"'"]*)?['"'"'"]|child_process'
+# The environment, however it's reached: `process.env`, `process['env']`, `const { env } = process`,
+# and Vite's `import.meta.env`, which Vitest fills from it. Not `process.stdout`, which a test
+# quiets or reads.
+mutation_forbidden+='|\bprocess\s*(\.(?!std(out|err)\b)|\[|\))|=\s*process\b|\(\s*process\b|import\.meta\.env'
+# The network, called as a function (not `fake.fetch(`), or taken from `globalThis` (not as a type,
+# `typeof globalThis.fetch`, which a fake is written to).
+mutation_forbidden+='|(^|[^.\w$])fetch\s*\(|(?<!typeof )\bglobalThis\s*(\.|\[)\s*['"'"'"]?(fetch|process|require|eval|Function)\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon'
+# Files written outside a module's own test.
+mutation_forbidden+='|\b(writeFile|appendFile|createWriteStream)\s*\(|\b(writeFile|appendFile|rm|rmdir|unlink|rename|copyFile|symlink|chmod|mkdir)Sync\s*\('
+# Code built or loaded at run time. `import('./App')` or `import('i18next')` after `vi.mock` loads
+# one named module, as a static import would; a computed one, or a `node:` or `data:` URL, isn't.
+mutation_forbidden+='|\beval\b|\bFunction\s*\(|\brequire\s*\(|\bimport\s*\(\s*(?!['"'"'"][@\w./-]+['"'"'"]\s*\))'
 
 # The only change a Mutation pull request may make to the ticket's file without the Owner: added
 # disable comments naming their mutators (never `all`), which the disable check tests: a `next-line`
@@ -79,9 +91,10 @@ mutation_flagged() {
 }
 
 mutation_inert() {
-  jq -r --arg scope "$mutation_scope" --arg ok "$mutation_comment" '[.[] | select(
-      ((.filename | test($scope)) and (.status == "added" or .status == "modified" or .status == "removed")) |
-      not) | select(.patch == null or ([.patch | split("\n")[]
-        | select((startswith("+") or startswith("-")) and (test($ok) | not))] | length > 0))
+  jq -r --arg scope "$mutation_scope" --arg ok "$mutation_comment" --argjson mine "$2" '
+      [$mine[].filename] as $own | [.[] | select(.filename as $f | ($own | index($f)) != null or
+      ((((.filename | test($scope)) and (.status == "added" or .status == "modified" or .status == "removed")) |
+      not) and (.patch == null or ([.patch | split("\n")[]
+        | select((startswith("+") or startswith("-")) and (test($ok) | not))] | length > 0))))
       | "`\(.filename)`"] | join(", ")' <<<"$1"
 }

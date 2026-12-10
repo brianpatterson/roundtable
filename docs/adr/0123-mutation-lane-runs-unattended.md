@@ -52,12 +52,18 @@ beyond the review.
 Option 3, in six parts.
 
 1. **A Mutation test may not reach outside its process.** `mutation-merge.sh` hands over (as for a
-   skipped test) any added line in a test file that names a child process, the filesystem, the
-   network, the environment or dynamic code: Node's `child_process`, `fs`, `net`, `http(s)`, `os`,
-   `vm` and the like, `process.env`, `fetch`, sockets, `eval`, `new Function`, `require` and dynamic
-   `import()`. Existing Mutation tests never needed one. This catches the plain forms only; the
-   reviewer treats any indirect way to the same (a computed property of `globalThis` or `process`, a
-   string built to dodge the check) as **blocking**.
+   skipped test) any added line in a test file that reaches a child process, the filesystem, the
+   network, the environment or code loaded at run time: loading Node's `child_process`, `fs`,
+   `net`, `http(s)`, `os`, `vm` and the like, or the clients the apps use for them (`pg`,
+   `@effect/platform-node`, Effect's HTTP client, Better Auth's client); `process.env` and the other
+   ways to `process`, and `import.meta.env`, which Vitest fills from it; `fetch` called or taken
+   from `globalThis`, and sockets; file writes; `eval`, `Function`, `require`, and an `import()` of
+   anything but one named module. Methods of other objects (`fake.fetch(`, a RegExp's `exec`),
+   types (`typeof globalThis.fetch`) and words in strings don't count: across the 105 test files in
+   scope today, the pattern flags only the database tests that run migrations and four lines that
+   really do reach out. It catches the plain forms; the reviewer treats any other way to the same
+   (a computed property of `globalThis` or `process`, a string built to dodge the check) as
+   **blocking**.
 2. **The browser tests and image builds don't run on an in-scope Mutation pull request.** A module's
    test file never ships, and a disable comment changes no code. CI's `mutation-target` job reads
    the pull request's files with the same rules as `mutation-merge.sh`
@@ -72,8 +78,10 @@ Option 3, in six parts.
    change, with its two Attempts, as for a disproved one.
 4. **The nightly lane builds every Mutation ticket at once, within room in the hour.** A Mutation
    ticket holds no slot. The Conductor starts each that's Approved, oldest first, while the
-   factory's Executor runs in the last 60 minutes, plus 4 for each Mutation build starting in the
-   same pass (this one included), stay at or under 15 (`policy.mutations`), of the 25 the guard
+   factory's Executor runs in the last 60 minutes (or 4 for each Mutation build started in them, if
+   that's more, since a build that has just started has made only its first run), plus 4 for each
+   Mutation build starting in the same pass (this one included), stay at or under 15
+   (`policy.mutations`), of the 25 the guard
    allows before it stops the factory (ADR-0093). Four runs is about what a Mutation ticket's first
    hour takes (build, review, a fix or a rework), and the 10 left are the Owner's. ADR-0093 counted
    on one Mutation ticket at a time to keep the lane to a few runs an hour; this does it instead,
@@ -86,9 +94,10 @@ Option 3, in six parts.
 6. **A Mutation pull request behind `main` only by other Mutation merges isn't updated.** With
    several open at once, every merge would make the rest stale, and each update costs a CI run and a
    review. `mutation-merge.sh` reads what `main` gained since the pull request's base. When every
-   file there is a module's test file, or changes only Stryker comments and blank lines, the code
-   the pull request was tested against is the code it merges into, so it merges as it is. Any other
-   change to `main` updates it as before.
+   file there is a module's test file, or changes only Stryker comments and blank lines, and none
+   is a file the pull request changes too, the code the pull request was tested against is the
+   code it merges into, so it merges as it is. Any other change to `main` updates it as before: two
+   pull requests' tests in one file are tested together only once `main` is merged in.
 
 ## Consequences
 

@@ -126,14 +126,33 @@ import os from 'node:os';
   await fetch('https://example.com', { method: 'POST', body });
   const ws = new WebSocket('wss://example.com');
   writeFileSync('/tmp/x', 'y');
-  const mod = await import('./x');
   const f = new Function('return this')();
   eval(code);
   const cp = require('child_process');
+  const token = import.meta.env.GITHUB_TOKEN;
+  const { env } = process;
+  Function('return this')();
+  const f = globalThis.fetch;
+  const y = await import(name);
+  const z = await import('node:fs');
+  import { Client } from 'pg';
 LINES
-good "$n"
-edit "files-$n.json" '.[0].patch = "@@ -1 +1,2 @@\n+  it(\"fetches the os list from the process\", () => expect(screen.getByText(\"env\")).toBeVisible());"'
-expect_in "words alone aren't reaching out" "$(run "$n")" "#$n: merge"
+# Test code that only looks like it: words, methods of other objects, types, a named import().
+while IFS= read -r line; do
+  good "$n"
+  edit "files-$n.json" --arg l "$line" '.[0].patch = "@@ -1 +1,2 @@\n+" + $l'
+  expect_in "not reaching out: $line" "$(run "$n")" "#$n: merge"
+  n=$((n + 1))
+done <<'LINES'
+  it('fetches the os list from the process', () => expect(screen.getByText('env')).toBeVisible());
+  const backdrop = /\.backdrop \{/.exec(dialogCss);
+  await fake.fork(1);
+  const res = await fake.fetch('/api/x');
+  report({ category: 'http' });
+  const send: typeof globalThis.fetch = async () => new Response();
+  const { default: App } = await import('./App');
+  const { default: i18n } = await import('i18next');
+LINES
 
 # A removed test or assertion merges only with CI's killed-set verdict (ADR-0083).
 good 16
@@ -316,6 +335,8 @@ jq -n '{files:[range(300) | {filename:"apps/web/src/modules/b/B\(.).test.tsx",st
 expect_in "300 files, as many as GitHub lists: update" "$(run 28)" "#28: update"
 printf '%s\n' '{"files":[{"filename":"apps/web/src/test-setup.ts","status":"modified","patch":"@@ -1 +1 @@\n+  // Stryker disable next-line StringLiteral: x"}]}' >"$work/gained-s28.json"
 expect_in "a Stryker comment changes no code wherever it is: no update" "$(run 28)" "#28: current"
+printf '%s\n' '{"files":[{"filename":"apps/web/src/modules/a/A.test.tsx","status":"modified","patch":"@@ -9 +9,2 @@\n+  it(\"b\", () => {});"}]}' >"$work/gained-s28.json"
+expect_in "main gained a test in a file this one changes too: update, so they're tested together" "$(run 28)" "#28: update"
 
 # Waits: checks, status, Review, mergeability.
 good 9
