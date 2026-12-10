@@ -10,6 +10,15 @@ import { API_LOG, SCREENSHOTS_DIR } from './paths';
 
 const MODES = ['light', 'dark'] as const;
 
+/**
+ * What each Theme in a pass of `inEveryLook` adds to the test's timeout. A pass reloads the page
+ * for each Theme but the first and once more to put it back, so a test with many passes outgrew
+ * Playwright's 30 seconds on CI's slower runners (#633, #642): each pass brings its own time
+ * instead, and a test that adds one never needs `test.slow()`. A pass takes about 3 seconds on
+ * the phone in CI today, so this is more than twice that, and a hang still fails.
+ */
+const TIME_PER_THEME_MS = 4_000;
+
 type Mode = (typeof MODES)[number];
 
 /**
@@ -96,6 +105,11 @@ async function inEveryLook(
   reopen: Reopen | undefined,
   look: (theme: Theme, mode: Mode) => Promise<void>,
 ) {
+  const info = test.info();
+
+  // 0 is no timeout at all (`--timeout 0`, or `--debug`): leave it that way.
+  if (info.timeout > 0) info.setTimeout(info.timeout + TIME_PER_THEME_MS * THEMES.length);
+
   const start = await currentTheme(page);
   const shownBefore = shown.get(page);
   const others = THEMES.filter((theme) => theme !== start);

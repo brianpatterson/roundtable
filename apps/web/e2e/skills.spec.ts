@@ -5,10 +5,6 @@ import { expectAccessible, screenshotThemes } from './support';
 test('adds, renames, archives and restores a Skill in the skill library dialog', async ({
   page,
 }, testInfo) => {
-  // Four states in every Theme × Mode, and each Theme is a reload that reopens the dialog: past
-  // Playwright's 30 seconds on the phone about half the time in CI. Slow triples that.
-  test.slow();
-
   // Each project and each retry adds its own, so no attempt finds another's row (the database
   // is reset per run, not per attempt, and every test shares one user).
   const name = `Systems ${testInfo.project.name} ${testInfo.retry}`;
