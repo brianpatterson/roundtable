@@ -52,6 +52,24 @@ describe('Session.refetchUntil', () => {
     expect(fake.listeners.size).toBe(0);
   });
 
+  it('keeps waiting through a change that comes while a read still runs', async () => {
+    const fake = fakeSource();
+    const answer = track(createSession(fake.source).refetchUntil(holdsFantasy));
+
+    void fake.source.refetch();
+    fake.reads[0]?.();
+    await flush();
+
+    // It listens now; yet another read starts, and the session changes with no read landed.
+    void fake.source.refetch();
+    await flush();
+    expect(answer.settled).toBe(false);
+
+    fake.land({ account: { ...ada, theme: 'fantasy' } });
+    await flush();
+    expect(answer).toEqual({ settled: true, value: 'holds' });
+  });
+
   it('answers failed when the read that cancelled its own fails', async () => {
     const fake = fakeSource();
     const answer = track(createSession(fake.source).refetchUntil(holdsFantasy));
@@ -211,6 +229,70 @@ describe('betterAuthSource: Better Auth’s client as the session’s source', (
       failed: true,
     });
     await expect(source.refetch()).rejects.toThrow('shape');
+  });
+
+  it('refuses a client with no session store', () => {
+    expect(() => betterAuthSource({ $store: { atoms: {} } })).toThrow(
+      "Better Auth's client has no session store",
+    );
+  });
+
+  it('reads a store of a shape it doesn’t know from the start as a failed read, with no account', () => {
+    // What a Better Auth upgrade might store instead: parsed, so typed `any` as the store is.
+    const changed = JSON.parse('{"session":null}');
+
+    const source = betterAuthSource({
+      $store: { atoms: { session: { get: () => changed, listen: () => () => {} } } },
+    });
+
+    expect(source.current()).toEqual({
+      account: null,
+      pending: false,
+      reading: false,
+      failed: true,
+    });
+  });
+
+  it('reads a store holding nothing yet as a failed read, with no account', () => {
+    // A store with no value at all: parsed, so typed `any` as the store is.
+    const nothing = JSON.parse('[]')[0];
+
+    const source = betterAuthSource({
+      $store: { atoms: { session: { get: () => nothing, listen: () => () => {} } } },
+    });
+
+    expect(source.current()).toEqual({
+      account: null,
+      pending: false,
+      reading: false,
+      failed: true,
+    });
+  });
+
+  it('reads a store with no error as a read that worked', () => {
+    const source = betterAuthSource({
+      $store: {
+        atoms: {
+          session: {
+            get: () => ({
+              data: null,
+              error: undefined,
+              isPending: false,
+              isRefetching: false,
+              refetch: async () => {},
+            }),
+            listen: () => () => {},
+          },
+        },
+      },
+    });
+
+    expect(source.current()).toEqual({
+      account: null,
+      pending: false,
+      reading: false,
+      failed: false,
+    });
   });
 
   it('reads no account, nothing pending, when no one is signed in', async () => {
