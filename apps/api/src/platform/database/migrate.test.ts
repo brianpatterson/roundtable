@@ -35,10 +35,18 @@ const fixtureRoot = mkdtempSync(join(tmpdir(), 'roundtable-migrate-test-'));
 
 beforeAll(() => admin.connect());
 
-afterAll(async () => {
-  for (const name of created)
+// Each test's databases go as it ends, not all in afterAll. A DROP DATABASE forces a checkpoint,
+// which writes out everything the server has changed since the last one, and each CREATE DATABASE
+// copies the template through the WAL: the first drop of 25 at the end took 3.5 of its 4 seconds
+// flushing the whole file's databases at once (and whatever other test files had written), and
+// on a busy CI runner that passed the hook's 10 seconds (main's CI at 45c230d). Dropped here,
+// each checkpoint flushes one test's database.
+afterEach(async () => {
+  for (const name of created.splice(0))
     await admin.query(`drop database if exists ${admin.escapeIdentifier(name)}`);
+});
 
+afterAll(async () => {
   await admin.end();
   rmSync(fixtureRoot, { recursive: true, force: true });
 });
@@ -66,7 +74,7 @@ async function schemaTables(): Promise<string[]> {
   return names.sort();
 }
 
-/** A new empty database, dropped after the file's tests. */
+/** A new empty database, dropped when the test ends. */
 async function emptyDatabase(label: string) {
   const name = `${testDatabase.pathname.slice(1)}_${label}_${process.pid}`;
   const url = new URL(testDatabase);
