@@ -19,7 +19,8 @@ current state as a whole.
   ([ADR-0041](../adr/0041-factory-reads-user-reports.md)).
 - `.github/factory/dispatch.sh` (the Factory workflow's gate and `.github/workflows/dispatcher.yml`)
   builds `ready` tickets one at a time, each once the issues blocking it are merged and deployed
-  ([ADR-0047](../adr/0047-factory-dispatcher.md)).
+  ([ADR-0047](../adr/0047-factory-dispatcher.md)), and Mutation tickets all at once
+  ([ADR-0123](../adr/0123-mutation-lane-runs-unattended.md)).
 - After a build, `.github/factory/merge-main.sh` merges in a main that changed only `.github/`,
   `.claude/` or `CLAUDE.md`, which the agent's sandbox can't write, and pushes with a fresh App
   token ([ADR-0072](../adr/0072-factory-merges-main-after-the-build.md)). When such a main
@@ -173,12 +174,17 @@ current state as a whole.
   `.github/factory/file-mutation-issue.sh`, labeled `ready` by the workflow, which the dispatcher
   accepts on that kind of ticket only ([ADR-0051](../adr/0051-nightly-mutation-tickets.md),
   [ADR-0052](../adr/0052-more-mutation-tickets-behind-the-owners.md)).
-- They build in their own lane, beside the owner's tickets, and
+- They build in their own lane, beside the owner's tickets, all at once while the hour's runs
+  leave room (`policy.mutations`), and
   `.github/workflows/mutation-merge.yml` (no agent, `.github/factory/mutation-merge.sh`) merges a
   pull request for one that changes only a module's test files, once it's up to date, green and
   reviewed ✅; anything else stays the owner's
-  ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)). One that
-  waits on the owner is Parked and lets the next build; two Parked hold the lane
+  ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)). What it may
+  change, and what a test in it may not reach (a child process, the filesystem, the network, the
+  environment), is `.github/factory/mutation-scope.sh`, which CI also reads to skip the browser
+  tests and image builds on one in scope; one behind `main` only by other Mutation merges counts as
+  up to date ([ADR-0123](../adr/0123-mutation-lane-runs-unattended.md)). One that waits on the
+  owner is Parked; two Parked stop new ones
   ([ADR-0115](../adr/0115-a-parked-mutation-ticket-frees-its-lane.md)).
 - One that removes a test or an assertion merges only when CI's killed-set check
   (`tools/stryker/killed-set.mjs`) shows its tests still detect every mutant the base's did

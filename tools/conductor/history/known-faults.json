@@ -64,10 +64,66 @@
   },
   {
     "item": 222,
-    "at": "2026-11-25T23:05:21.000Z",
-    "kind": "record",
-    "fault": "The dispatcher said #221 was in flight; #222's build started when #221 was Deployed, which this fixture doesn't hold, so the recorder took the start as the answer to this comment. It still differs with gather keeping a merged Ticket in view until Deployed (#302): a fixture records one Work item, so the replay has only the dispatcher's word that #221 was in flight, never its deploy.",
-    "action": { "type": "nothing" }
+    "at": "2026-11-25T14:07:58.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T17:20:02.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T18:04:23.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T18:40:31.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T20:54:43.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T21:29:25.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T22:00:39.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T22:14:43.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
+  },
+  {
+    "item": 222,
+    "at": "2026-11-25T22:44:33.000Z",
+    "kind": "workflow",
+    "fault": "A Mutation ticket waited while the dispatcher said another Ticket was in flight: one slot then served every Ticket (ADR-0047). A Mutation ticket now holds no slot and starts beside any other (ADR-0123), so decide starts it.",
+    "action": { "type": "start", "executor": "build", "item": 222, "head": null, "attempt": 1, "minor": false }
   },
   {
     "item": 255,

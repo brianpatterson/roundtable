@@ -381,7 +381,7 @@ describe("a Ticket before its pull request: dispatch.sh's cases", () => {
     );
   });
 
-  test('one at a time in each lane, oldest Approval first, and the lanes start together (ADR-0080)', () => {
+  test("the Owner's Tickets one at a time, every Mutation ticket at once, and the lanes start together (ADR-0080, ADR-0123)", () => {
     const nightly = (number: number, minutes: number) =>
       item({
         number,
@@ -405,13 +405,12 @@ describe("a Ticket before its pull request: dispatch.sh's cases", () => {
     assert.deepEqual(
       decisions.map((decision) => [decision.number, outcome(decision)]),
       [
-        [47, 'waiting: nothing'],
+        [47, 'building: start build'],
         [21, 'waiting: nothing'],
         [20, 'building: start build'],
         [48, 'building: start build'],
       ],
     );
-    assert.match(decisions[0]?.reason ?? '', /one Mutation ticket at a time and starts #48 first/);
     assert.match(
       decisions[1]?.reason ?? '',
       /one of the Owner's Tickets at a time and starts #20 first/,
@@ -466,10 +465,9 @@ describe('two lanes (ADR-0080)', () => {
       runs: known(runs({ active: [active('build')] })),
     });
 
-    const [, mutationWaits, ownersStarts] = all([mutationBuilding, queuedMutation, queuedOwners]);
+    const [, mutationStarts, ownersStarts] = all([mutationBuilding, queuedMutation, queuedOwners]);
 
-    assert.equal(mutationWaits && outcome(mutationWaits), 'waiting: nothing');
-    assert.match(mutationWaits?.reason ?? '', /#41 is in flight until it is merged/);
+    assert.equal(mutationStarts && outcome(mutationStarts), 'building: start build');
     assert.equal(ownersStarts && outcome(ownersStarts), 'building: start build');
   });
 
@@ -539,11 +537,23 @@ describe('two lanes (ADR-0080)', () => {
     }
   });
 
-  test("a reviewed one mutation-merge hasn't left to the Owner is about to merge, so it still holds the lane", () => {
-    const waits = all([mutationOnPr(41), queuedMutation]).at(-1);
+  test('a Mutation ticket in flight holds no slot: the next starts beside it, whatever its state (ADR-0123)', () => {
+    const checking = mutationOnPr(45, {
+      checks: known([passed({ status: 'in_progress', conclusion: null, completedAt: null })]),
+      review: known(null),
+    });
 
-    assert.equal(waits && outcome(waits), 'waiting: nothing');
-    assert.match(waits?.reason ?? '', /#41 is in flight until it is merged/);
+    const markedEarly = mutationOnPr(46, {
+      checks: known([passed({ status: 'in_progress', conclusion: null, completedAt: null })]),
+      review: known(null),
+      statuses: marked,
+    });
+
+    for (const states of [[mutationOnPr(41)], [checking], [checking, reviewed], [markedEarly]]) {
+      const next = all([...states, queuedMutation]).at(-1);
+
+      assert.equal(next && outcome(next), 'building: start build');
+    }
   });
 
   test('a Mutation ticket answered and labeled `ready` again is not Parked: it builds', () => {
@@ -609,45 +619,55 @@ describe('two lanes (ADR-0080)', () => {
     assert.equal(next && outcome(next), 'building: start build');
   });
 
-  test('a Mutation ticket still being checked holds the lane, Parked one beside it or not', () => {
-    const checking = mutationOnPr(45, {
-      checks: known([passed({ status: 'in_progress', conclusion: null, completedAt: null })]),
-      review: known(null),
-    });
+  test("past the lane's room in the hour, a Mutation ticket waits and the Owner's still starts (ADR-0123)", () => {
+    const busy = known(runs({ started: { item: 0, hour: 12, day: 140, repeat: null } }));
 
-    for (const states of [[checking], [checking, reviewed]]) {
-      const waits = all([...states, queuedMutation]).at(-1);
-
-      assert.equal(waits && outcome(waits), 'waiting: nothing');
-      assert.match(waits?.reason ?? '', /#45 is in flight until it is merged/);
-    }
-  });
-
-  test('a Mutation pull request mutation-merge marked before CI and the Review finished still holds the lane', () => {
-    const markedEarly = mutationOnPr(45, {
-      checks: known([passed({ status: 'in_progress', conclusion: null, completedAt: null })]),
-      review: known(null),
-      statuses: marked,
-    });
-
-    for (const states of [[markedEarly], [markedEarly, handedOver]]) {
-      const waits = all([...states, queuedMutation]).at(-1);
-
-      assert.equal(waits && outcome(waits), 'waiting: nothing');
-      assert.match(waits?.reason ?? '', /#45 is in flight until it is merged/);
-    }
-  });
-
-  test('however many runs the factory has made, Mutation tickets still start: no share holds them back (ADR-0093)', () => {
-    const busy = known(runs({ started: { item: 0, hour: 20, day: 140, repeat: null } }));
-
-    const [mutationStarts, ownersStarts] = all([
+    const [mutationWaits, ownersStarts] = all([
       item({ number: 40, ticket: known(mutation()), runs: busy }),
       item({ number: 12, ticket: known(ticket({ number: 12 })), runs: busy }),
     ]);
 
-    assert.equal(mutationStarts && outcome(mutationStarts), 'building: start build');
+    assert.equal(mutationWaits && outcome(mutationWaits), 'waiting: nothing');
+    assert.match(
+      mutationWaits?.reason ?? '',
+      /starts one only while its Executor runs in the last 60 minutes \(12\) leave 4 for it within 15/,
+    );
     assert.equal(ownersStarts && outcome(ownersStarts), 'building: start build');
+  });
+
+  test('every Mutation ticket starts at once, oldest first, as many as the hour has room for (ADR-0123)', () => {
+    const queued = (number: number, minutes: number, hour: number) =>
+      item({
+        number,
+        ticket: known(mutation({ number, ready: { ...mutationApproval, at: ago(minutes) } })),
+        runs: known(runs({ started: { item: 0, hour, day: 0, repeat: null } })),
+      });
+
+    const started = (hour: number) =>
+      all([
+        queued(51, 100, hour),
+        queued(52, 400, hour),
+        queued(53, 300, hour),
+        queued(54, 200, hour),
+        queued(55, 50, hour),
+      ])
+        .filter((decision) => outcome(decision) === 'building: start build')
+        .map((decision) => decision.number);
+
+    // 4, 8 and 12 of the 15; a fourth would make 16.
+    assert.deepEqual(started(0), [52, 53, 54]);
+    assert.deepEqual(started(7), [52, 53]);
+    assert.deepEqual(started(8), [52]);
+    assert.deepEqual(started(12), []);
+
+    const waits = all([
+      queued(51, 100, 0),
+      queued(52, 400, 0),
+      queued(53, 300, 0),
+      queued(54, 200, 0),
+    ]).at(0);
+
+    assert.match(waits?.reason ?? '', /4 for each of #52, #53, #54 starting now/);
   });
 
   test("a Mutation ticket the Owner labeled `ready` is in the Owner's lane", () => {
