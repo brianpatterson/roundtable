@@ -119,6 +119,17 @@ describe('Session.refetchUntil', () => {
     expect(answer).toEqual({ settled: true, value: 'failed' });
   });
 
+  it('answers failed when the read lands the same account, still without it', async () => {
+    const fake = fakeSource();
+    const answer = track(createSession(fake.source).refetchUntil(holdsFantasy));
+
+    fake.land({});
+    fake.reads[0]?.();
+    await flush();
+
+    expect(answer).toEqual({ settled: true, value: 'failed' });
+  });
+
   it('answers signedOut when the session ended meanwhile', async () => {
     const fake = fakeSource();
     const answer = track(createSession(fake.source).refetchUntil(holdsFantasy));
