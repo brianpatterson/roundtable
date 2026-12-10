@@ -538,6 +538,16 @@ describe('App: the Theme choice', () => {
     expect(document.documentElement.dataset.theme).toBe('corporate');
     expect(scene()).toBeNull();
 
+    // Closed and opened again: the items are new, the call they started isn't over, so a second
+    // choice sends nothing.
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    const again = await themeGroup();
+
+    expect(checked(again)).toEqual(['Fantasy']);
+    await userEvent.click(within(again).getByRole('menuitemradio', { name: 'Corporate' }));
+    expect(fake.received('me.setTheme')).toHaveLength(1);
+
     release();
 
     // Fantasy's Frame, from the refetched session: the menu closed with Corporate's.

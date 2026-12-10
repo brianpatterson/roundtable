@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import { Schema } from 'effect';
+import { Option, Schema } from 'effect';
 import { authClient } from './auth-client';
 
 // The session, the one way identity reads it. Better Auth keeps it in a store whose shape it
@@ -23,11 +23,14 @@ export interface Account {
 export interface SessionState {
   /** Who is signed in; null when no one is, or no read has answered yet. */
   readonly account: Account | null;
-  /** No one is signed in yet and a read is running: what it answers isn't known. */
+  /** Nothing is known yet: no one is signed in, and the first read (or the next) hasn't answered. */
   readonly pending: boolean;
   /** A read is running. One that a newer read cancelled counts until the newer one lands. */
   readonly reading: boolean;
-  /** The last read failed (not a sign-out): `account` is still the one from before it. */
+  /**
+   * The last read failed. With an account, it's still the one from before the read; a read the
+   * server refused (401) leaves none, which counts as signed out.
+   */
   readonly failed: boolean;
 }
 
@@ -53,7 +56,7 @@ export type Settled = 'holds' | 'signedOut' | 'failed';
 export interface Session {
   readonly current: () => SessionState;
   readonly subscribe: (listener: () => void) => () => void;
-  /** Reads the session again (the API stopped accepting it, say), without waiting for an answer. */
+  /** Reads the session again (the API stopped accepting it, say); resolves once that read is over. */
   readonly refetch: () => Promise<void>;
   /**
    * Reads the session again and answers how it settled, once every read in flight has landed: a
@@ -127,11 +130,12 @@ const BetterAuthState = Schema.Struct({
   refetch: Refetch,
 });
 
-const decodeBetterAuthState = Schema.decodeSync(BetterAuthState);
+const decodeBetterAuthState = Schema.decodeOption(BetterAuthState);
 
 /**
  * The store the client keeps its session in: a nanostore, typed `any` by Better Auth. Its value
- * is declared as the shape identity expects, and decoded on every change to check it.
+ * is declared as the shape identity expects (the lint rules refuse `unknown` here), and decoded
+ * on every change to check it.
  */
 interface Store {
   get(): typeof BetterAuthState.Encoded;
@@ -159,9 +163,21 @@ export function betterAuthSource(client: {
 
       if (state !== undefined && now === raw) return state;
 
-      const { data, error, isPending, isRefetching } = decodeBetterAuthState(now);
+      const decoded = decodeBetterAuthState(now);
 
       raw = now;
+
+      // A shape this adapter doesn't know (a Better Auth upgrade): a failed read, keeping the
+      // account there was, rather than a render error that blanks the app. session.test.ts runs
+      // the adapter against the real client, so an upgrade that does this fails there first.
+      if (Option.isNone(decoded)) {
+        state = { account: state?.account ?? null, pending: false, reading: false, failed: true };
+
+        return state;
+      }
+
+      const { data, error, isPending, isRefetching } = decoded.value;
+
       state = {
         account: data && {
           sessionId: data.session.id,
@@ -177,7 +193,14 @@ export function betterAuthSource(client: {
       return state;
     },
     subscribe: (listener) => store.listen(listener),
-    refetch: () => decodeBetterAuthState(store.get()).refetch(),
+    refetch: () =>
+      Option.match(decodeBetterAuthState(store.get()), {
+        onNone: () =>
+          Promise.reject(
+            new Error("Better Auth's session store has a shape identity doesn't know"),
+          ),
+        onSome: ({ refetch }) => refetch(),
+      }),
   };
 }
 

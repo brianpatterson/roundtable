@@ -185,6 +185,34 @@ describe('betterAuthSource: Better Auth’s client as the session’s source', (
     expect(session.current()).toBe(session.current());
   });
 
+  it('reads a store of a shape it doesn’t know as a failed read, keeping the account', async () => {
+    const known = {
+      data: { session: { id: 'session-1' }, user: { name: 'Ada', email: 'ada@example.com' } },
+      error: null,
+      isPending: false,
+      isRefetching: false,
+      refetch: async () => {},
+    };
+
+    // What a Better Auth upgrade might store instead: parsed, so typed `any` as the store is.
+    const changed = JSON.parse('{"session":null}');
+    let value = known;
+
+    const source = betterAuthSource({
+      $store: { atoms: { session: { get: () => value, listen: () => () => {} } } },
+    });
+
+    expect(source.current().account?.name).toBe('Ada');
+    value = changed;
+    expect(source.current()).toEqual({
+      account: { sessionId: 'session-1', name: 'Ada', email: 'ada@example.com', theme: null },
+      pending: false,
+      reading: false,
+      failed: true,
+    });
+    await expect(source.refetch()).rejects.toThrow('shape');
+  });
+
   it('reads no account, nothing pending, when no one is signed in', async () => {
     const { session } = await client(null);
 
