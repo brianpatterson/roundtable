@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ModeProvider, SnackbarProvider, ThemeProvider, type Snackbars } from '../design-system';
+import { ModeProvider, SnackbarProvider, type Snackbars } from '../design-system';
 import { sessionEnded } from '../modules/identity';
 import { isUnauthorized } from '../shared/api-errors';
 import { errorText } from '../shared/i18n';
 import './i18n';
+import { LookProvider } from './look';
 
 // What a module can say about its mutation, checked wherever `useMutation` takes `meta`.
 declare module '@tanstack/react-query' {
@@ -50,7 +51,8 @@ export function createQueryClient(snackbars: Snackbars) {
 }
 
 /**
- * App-wide providers every module relies on: the Mode, the Theme, snackbars and server-state cache.
+ * App-wide providers every module relies on: the Mode, the Look (the Theme and its words),
+ * snackbars and server-state cache.
  * The caller creates `snackbars` (`createSnackbars`) and `queryClient` (`createQueryClient`) once:
  * main.tsx for the app, `shell/testing.tsx` for each whole-shell test, which looks inside the cache.
  */
@@ -63,15 +65,30 @@ export function Providers({
   readonly queryClient: QueryClient;
   readonly children: ReactNode;
 }) {
+  return (
+    <ModeProvider>
+      <LookProvider>
+        <SnackbarsInTheLooksWords snackbars={snackbars}>
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        </SnackbarsInTheLooksWords>
+      </LookProvider>
+    </ModeProvider>
+  );
+}
+
+/** Below the Look, so its label is in the Theme's words from the first render. */
+function SnackbarsInTheLooksWords({
+  snackbars,
+  children,
+}: {
+  readonly snackbars: Snackbars;
+  readonly children: ReactNode;
+}) {
   const { t } = useTranslation('shell');
 
   return (
-    <ModeProvider>
-      <ThemeProvider>
-        <SnackbarProvider snackbars={snackbars} dismissLabel={t('dismiss')}>
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        </SnackbarProvider>
-      </ThemeProvider>
-    </ModeProvider>
+    <SnackbarProvider snackbars={snackbars} dismissLabel={t('dismiss')}>
+      {children}
+    </SnackbarProvider>
   );
 }

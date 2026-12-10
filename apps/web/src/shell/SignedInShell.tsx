@@ -1,39 +1,33 @@
-import { useEffect, useLayoutEffect, useRef, type ComponentType } from 'react';
+import { useLayoutEffect, useRef, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
-import { Alert, PageHeaderSlotProvider, useTheme } from '../design-system';
+import { Alert, PageHeaderSlotProvider } from '../design-system';
 import { useNewApplicationDialog } from '../modules/applications';
 import type { SignedIn } from '../modules/identity';
 import { useReportProblem } from '../modules/support';
-import { AccountMenuItems, FRAMES, useNavigation, type FrameProps } from './frames';
+import { AccountMenuItems, useNavigation, type FrameProps } from './frames';
+import { useSessionLook } from './look';
 import type { PageHost } from './router';
 
 export interface SignedInShellProps {
   readonly account: SignedIn;
   /** The router's stable page host: the Frame places its anchor, the shell renders its portal. */
   readonly page: PageHost;
-  /** Test only: a Frame in place of the current Theme's. `App` never passes it. */
+  /** Test only: a Frame in place of the session's Look's. `App` never passes it. */
   readonly frame?: ComponentType<FrameProps>;
 }
 
 /**
- * The signed-in app around the page (ADR-0112): the current Theme's Frame, given the parts every
+ * The signed-in app around the page (ADR-0112): the session's Look's Frame, given the parts every
  * Frame shows (the navigation, the account menu, New application and the sign-out notice), and
  * what must outlive a change of Frame, outside it: the page (through the stable host), the shell's
- * dialogs, the page header's slots and the session's Theme. A Frame only arranges the parts; it
- * holds nothing to lose.
+ * dialogs and the page header's slots. A Frame only arranges the parts; it holds nothing to lose.
  */
 export function SignedInShell({ account, page, frame }: SignedInShellProps) {
   const { t } = useTranslation('shell');
-  const { theme, setTheme } = useTheme();
-  const Frame = frame ?? FRAMES[theme];
+  const look = useSessionLook(account.theme);
+  const Frame = frame ?? look.Frame;
   const navigation = useNavigation();
-
-  // The session's Theme applies, and is cached for the next visit's first paint, on sign-in and
-  // whenever it changes. Signing out leaves the cache as it is.
-  useEffect(() => {
-    setTheme(account.theme);
-  }, [account.theme, setTheme]);
 
   // Both travel inside their parts, spread on the Frame's buttons, so no Frame can leave one off.
   const accountButtonRef = useRef<HTMLButtonElement>(null);

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Briefcase, Castle, Flag, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { Flag, LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import {
   MenuHeader,
   MenuItem,
@@ -14,17 +14,13 @@ import {
   type Theme,
 } from '../../design-system';
 import { useSetTheme } from '../../modules/identity';
+import { LOOKS } from '../look/looks';
 import styles from './AccountMenu.module.css';
 
 const MODE_ICONS: Record<Mode, ReactNode> = {
   system: <Monitor size={20} />,
   light: <Sun size={20} />,
   dark: <Moon size={20} />,
-};
-
-const THEME_ICONS: Record<Theme, ReactNode> = {
-  fantasy: <Castle size={20} />,
-  corporate: <Briefcase size={20} />,
 };
 
 export interface AccountMenuItemsProps {
@@ -80,11 +76,15 @@ export function AccountMenuItems({
         onValueChange={(next: Theme) => setTheme(next)}
         disabled={pending !== null}
       >
-        {THEMES.map((value) => (
-          <MenuRadioItem key={value} value={value} icon={THEME_ICONS[value]}>
-            {t(`theme.${value}`)}
-          </MenuRadioItem>
-        ))}
+        {THEMES.map((value) => {
+          const Icon = LOOKS[value].icon;
+
+          return (
+            <MenuRadioItem key={value} value={value} icon={<Icon size={20} />}>
+              {t(`theme.${value}`)}
+            </MenuRadioItem>
+          );
+        })}
       </MenuRadioGroup>
       <MenuSeparator />
       <MenuItem icon={<Flag size={20} />} onClick={onReportProblem}>

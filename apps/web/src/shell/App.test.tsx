@@ -2,9 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
 import { serverError, setUpFakeApi } from '../shared/testing/fake-api';
-import { FANTASY_LANGUAGE } from './i18n';
 import { setUpApp } from './testing';
 
 declare global {
@@ -327,154 +325,25 @@ const pageLinks = () =>
     .getAllByRole('link')
     .map((link) => link.textContent);
 
-describe("App: each Theme's Frame", () => {
-  it('shows Corporate’s signed-in Frame, in English, for a Corporate account', async () => {
-    fake.seedUserTheme('corporate');
-    await renderShell();
-
-    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    expect(scene()).toBeNull();
-    // Corporate keeps New application in its top bar: it has no dock.
-    expect(screen.queryByRole('contentinfo')).toBeNull();
-    expect(pageLinks()).toEqual(['Agenda', 'Applications', 'Personas']);
-  });
-
-  it('shows Fantasy’s signed-in Frame, in Fantasy’s words, for a Fantasy account', async () => {
-    window.localStorage.setItem('roundtable.look', 'fantasy');
+// The Look's own tests (`look/LookProvider.test.tsx`) cover each Theme's Frames and words, the
+// first render and the paint a Theme changes in. This is the one case through the whole app: the
+// session's Theme reaches the Look.
+describe("App: the session's Look", () => {
+  it('shows a Fantasy account in Fantasy’s Frame, tokens and words, though Corporate was cached', async () => {
     fake.seedUserTheme('fantasy');
     await renderShell();
 
+    // Loading, before the session answers: the cached Corporate's signed-out Frame.
+    expect(screen.getByText('Loading…')).toBeDefined();
+    expect(scene()).toBeNull();
+
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
     expect(scene()?.getAttribute('data-scene')).toBe('map-room');
+    expect(document.documentElement.dataset.theme).toBe('fantasy');
     expect(
       within(screen.getByRole('contentinfo')).getByRole('button', { name: 'New quest' }),
     ).toBeDefined();
     expect(pageLinks()).toEqual(['Adventure Log', 'Quests', 'Personas']);
-  });
-
-  it('shows Corporate’s signed-out Frame for a cached Corporate', async () => {
-    fake.endSession();
-    await renderShell('/');
-
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
-    expect(scene()).toBeNull();
-  });
-
-  it.each([['fantasy'], [null]])(
-    'shows Fantasy’s signed-out Frame, at the round table, for a cached %j',
-    async (cached) => {
-      if (cached === null) window.localStorage.removeItem('roundtable.look');
-      else window.localStorage.setItem('roundtable.look', cached);
-
-      fake.endSession();
-      await renderShell('/');
-
-      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
-      expect(scene()?.getAttribute('data-scene')).toBe('round-table');
-      expect(document.documentElement.dataset.theme).toBe('fantasy');
-    },
-  );
-});
-
-describe('App: the first render', () => {
-  it.each(['fantasy', 'corporate'])(
-    'is in the cached %s, loading state included, and nothing changes when the account matches',
-    async (theme) => {
-      window.localStorage.setItem('roundtable.look', theme);
-      fake.seedUserTheme(theme);
-
-      // Every write of data-theme on <html>, from the first render on.
-      const writes: (string | null)[] = [];
-
-      const observer = new MutationObserver((records) => {
-        for (const record of records) {
-          writes.push(document.documentElement.getAttribute(record.attributeName ?? ''));
-        }
-      });
-
-      observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
-      await renderShell();
-
-      // Before the session answers: the loading state, in the cached Theme's signed-out Frame.
-      expect(screen.getByText('Loading…')).toBeDefined();
-      expect(scene() !== null).toBe(theme === 'fantasy');
-
-      expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-      expect(scene() !== null).toBe(theme === 'fantasy');
-      observer.disconnect();
-      expect(writes).toEqual([theme]);
-    },
-  );
-
-  it('changes the words with the Frame, in the one paint', async () => {
-    window.history.replaceState(null, '', '/applications');
-    vi.resetModules();
-    const { App } = await import('./App');
-    const { Providers, createQueryClient } = await import('./Providers');
-    const designSystem = await import('../design-system');
-    const { default: i18n } = await import('i18next');
-    const snackbars = designSystem.createSnackbars();
-    let setTheme: (theme: string) => void = () => {};
-
-    // The language when each Theme's passive effects run, which may be after the browser paints.
-    const languageAfterCommit: string[] = [];
-
-    // Changes the Theme as the session's would, without waiting on a request. Rendered before
-    // `App`, so its passive effect runs before any of App's.
-    function ThemeHandle() {
-      const theme = designSystem.useTheme();
-
-      setTheme = theme.setTheme;
-      useEffect(() => {
-        languageAfterCommit.push(i18n.language);
-      }, [theme.theme]);
-
-      return null;
-    }
-
-    render(
-      <Providers snackbars={snackbars} queryClient={createQueryClient(snackbars)}>
-        <ThemeHandle />
-        <App />
-      </Providers>,
-    );
-    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    expect(scene()).toBeNull();
-
-    // What the browser would paint: the document at the end of each task that changed it, which
-    // is when a MutationObserver hears of the change.
-    const painted: { readonly scene: boolean; readonly links: readonly (string | null)[] }[] = [];
-
-    const observer = new MutationObserver(() => {
-      painted.push({ scene: scene() !== null, links: pageLinks() });
-    });
-
-    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
-
-    // Outside `act`, which would run every effect before anything could look: React renders the
-    // change on its own, as it does the session's.
-    const actEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
-
-    globalThis.IS_REACT_ACT_ENVIRONMENT = false;
-
-    try {
-      setTheme('fantasy');
-      await waitFor(() => expect(pageLinks()).toEqual(['Adventure Log', 'Quests', 'Personas']));
-    } finally {
-      observer.disconnect();
-      globalThis.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
-    }
-
-    // Already Fantasy's by the commit's passive effects: changed in a layout effect, before the
-    // browser could paint the new Frame. A passive effect of App's would still find English.
-    expect(languageAfterCommit).toEqual(['en', FANTASY_LANGUAGE]);
-
-    const inFantasysFrame = painted.filter((paint) => paint.scene);
-
-    expect(inFantasysFrame.length).toBeGreaterThan(0);
-    expect(inFantasysFrame.map((paint) => paint.links)).toEqual(
-      inFantasysFrame.map(() => ['Adventure Log', 'Quests', 'Personas']),
-    );
   });
 });
 

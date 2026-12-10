@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-08_
+_Last updated: 2026-12-09_
 
 ## 1. What the system does
 
@@ -150,17 +150,15 @@ their keys, with no default namespace ([ADR-0102](adr/0102-each-module-owns-its-
 shell and each module whose text names an Agenda, an Application, a Round or Prep has an
 `en.fantasy.ts` beside its `en.ts`, a `CatalogVariant` (a deep partial) of it holding only those
 keys, in Fantasy's words (`GLOSSARY.md`), and every other key and plural falls back to `en`. The
-`errors` namespace has none. `shell/i18n.ts` maps each Theme to its language (`LANGUAGES`) and
-starts i18next in the cached Theme's (`readTheme`), so the first render is already in its words;
-`App` changes the language with the Theme in a layout effect, so a new Frame and its words come in
-one paint. `<html lang>` stays `en`. `shell/i18n.test.ts` pins the fallback, checks every Fantasy
+`errors` namespace has none. `shell/i18n.ts` starts i18next in English and knows no Theme: which
+language each Theme's words are in, and when they change, is the shell's **Look**'s (below), so
+the first render is already in the cached Theme's words and a new Frame and its words come in one
+paint. `<html lang>` stays `en`. `shell/i18n.test.ts` pins the fallback, checks every Fantasy
 key against English (its placeholders, `<Trans>` components and plural forms), and fails when an
 English value outside `errors` names one of the four terms without a Fantasy override. A Frame test switches the language under the Fantasy Frame and sees its words change. Since
-step 5's piece 5a, Fantasy is in `THEMES` and `LANGUAGES`, and its words are the default's: a
-test loads `shell/i18n.ts` afresh with each cached Theme and checks the language it starts in, and
-`App.test.tsx` checks that the language has changed by the time the new Frame's commit runs its
-passive effects. The component tests start in English: `test-setup.ts` changes to `en`, the fake
-API's account is Corporate, and the shell's harness caches Corporate before each test.
+step 5's piece 5a, Fantasy is in `THEMES` and has a Look, and its words are the default's. The
+component tests start in English, as `shell/i18n.ts` does: the fake API's account is Corporate,
+and the shell's harness caches Corporate before each test.
 An API error carries a catalog key: `toApiError` (`client/errors.ts` in the contract) builds
 every `ApiError` from one record keyed by each error's tag, giving it a `key` in the `errors`
 namespace and `values` for its numbers (`{ max }`), with `message` kept in English for logs and
@@ -251,8 +249,8 @@ task on its application's page invalidates the Agenda, so it's current on the wa
 The router is created inside `AuthGate`, so a page opened while signed out shows sign-in first
 and then that page at the same URL (social sign-in passes the path as its `callbackURL`). Before
 there's a session, `AuthGate` renders the sign-in and password-reset pages and its loading state
-inside its `frame` prop, which the shell's `App` fills with the current Theme's signed-out Frame
-(`SIGNED_OUT_FRAMES`, below): the Frame owns the page's `main` and its `h1`, the pages only their
+inside its `frame` prop, which the shell's `App` fills with the current Look's signed-out Frame
+(below): the Frame owns the page's `main` and its `h1`, the pages only their
 form and its `h2`. Modules
 link through the design system's `Link` (the router's `createLink`), type-checked against the
 shell's routes; only `shell/`, `design-system/` and `shared/` import the router. Pages load their
@@ -327,7 +325,7 @@ never inlines a font file, since the CSP (no `font-src`) would refuse a `data:` 
 each color defined once with `light-dark()`, so the `ModeProvider` switches the Mode (light,
 dark, or none for the system's) by setting `data-mode` on `<html>`, remembered per browser in
 `roundtable.mode`. The `ThemeProvider` sets `data-theme` to the Theme: the session's, which the
-shell passes it on sign-in, cached in `roundtable.look` so the next visit starts in it.
+shell's Look passes it on sign-in, cached in `roundtable.look` so the next visit starts in it.
 Corporate's tokens are the bare-`:root` base, and Fantasy overrides them under
 `:root[data-theme='fantasy']` (palette F2, its faces, frosted page Surfaces with a gilt edge,
 hairline groups, its radii and durations) ([ADR-0099](adr/0099-theme-and-mode-are-separate-axes.md),
@@ -390,8 +388,8 @@ over black and white, and the canvas, against `on-surface`, `on-surface-variant`
 `error` at 4.5:1 and `outline` at 3:1, and the icon on the seal at 3:1, in every Theme and Mode.
 **Frames** ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)): each Theme brings a Frame, the
 shell's layout for it, over the same components. `shell/frames/` holds them: `types.ts`'s
-`FrameProps`, the parts the shell builds once and the page, and `index.ts`'s `FRAMES`, one Frame
-per Theme: Fantasy's `FantasyFrame` and Corporate's `CorporateFrame`. The parts are the navigation as data
+`FrameProps`, the parts the shell builds once and the page, and each Theme's signed-in and
+signed-out Frame: Fantasy's `FantasyFrame` and Corporate's `CorporateFrame`. The parts are the navigation as data
 (`navigation.ts`'s entries: destination, label, Lucide icon, exact matching), the account (its
 display name for the avatar, the menu's items from `AccountMenu.tsx` as a node: who is signed in,
 Appearance (the Mode and the Theme), Report a problem, Sign out, and the props to spread on the
@@ -399,8 +397,8 @@ button that opens it), and
 New application (label, icon, and the props to spread on its button). The buttons' refs travel
 inside those props, so a Frame can't leave them off, and no Frame sees identity's `SignedIn`: a
 Frame only chooses where the parts go and in what chrome. The signed-in shell
-(`shell/SignedInShell.tsx`) renders `FRAMES[theme]` for the current Theme, and keeps outside it
-whatever must outlive a change of Frame: the `PageHeaderSlotProvider`, the session's Theme effect,
+(`shell/SignedInShell.tsx`) renders the Frame of the session's Look, and keeps outside it
+whatever must outlive a change of Frame: the `PageHeaderSlotProvider`
 and the New application and Report a problem dialogs, which return focus through the refs to
 whichever Frame is showing. It puts the sign-out error above the page's anchor in `page`, so every
 Frame shows it on the page Surface. The **stable
@@ -408,11 +406,11 @@ page host**: the router's root `Layout` renders the page (`<Outlet />`) once, th
 one detached element made once per signed-in session, and the Frame places the host's anchor where
 the page goes, which attaches that element there. Changing Frame moves the element and never
 remounts the page, so nothing typed in it is lost; focus then moves to the new Frame's account
-button, unless it's in a dialog. Beside `FRAMES`, `SIGNED_OUT_FRAMES` holds each Theme's
-signed-out Frame, which `App` passes to `AuthGate`'s `frame`: Corporate's `CorporateSignedOutFrame`
+button, unless it's in a dialog. `App` passes the current Look's signed-out Frame to `AuthGate`'s
+`frame`: Corporate's `CorporateSignedOutFrame`
 puts the wordmark (the page's `h1`) centered on the canvas, then in `<main>` one page Surface, at
 most 400px wide and a fixed distance from the top (it fills a phone's width), holding the page and
-support's `ReportProblem` at its bottom. **Fantasy's Frames** (step 5's piece 4b, in both records
+support's `ReportProblem` at its bottom. **Fantasy's Frames** (step 5's piece 4b, in its Look
 since piece 5a, and the default's): `FantasyFrame` is **At the Table**, the whole window with no page scroll, over the design system's
 `Scene`, a decorative `<picture>` of the route's Scene (`shell/scenes.ts`: the round table for
 `/` and any route not listed, the map room for `/applications` and, zoomed 1.35×, for everything
@@ -429,15 +427,32 @@ clear below its last row and as `scroll-padding-bottom`. On a phone the top row 
 the roundel and the avatar, each on a small Surface, the wordmark visually hidden; the navigation
 opens as the modal drawer. `FantasySignedOutFrame` centers the roundel and the wordmark over the
 round table, above one frosted page panel at most 400px wide. Every account button is named
-"Account, {name}" (WCAG 2.5.3). The shell picks the Frame from the cached Theme on its first
-render, the loading state's included, so nothing changes when the session loads and matches the
-cache. **The Theme choice** (piece 5a) is a radio group in the account menu's Appearance, beside
+"Account, {name}" (WCAG 2.5.3). **The Look** (`shell/look/`) is everything a Theme is in the
+shell, in one place: `looks.ts`'s `LOOKS`, one record per Theme (its signed-in Frame, its
+signed-out Frame, the catalog language its words are in and its icon in the account menu; its
+tokens and art stay the design system's and its name the shell catalog's `theme.*`), and
+`LookProvider`, which `Providers` renders around the design system's `ThemeProvider`. Callers
+read the Look to render: `App` the signed-out Frame from `useLook()`, and the signed-in shell the
+Frame from `useSessionLook(account.theme)`, which applies and caches the session's Theme in a
+layout effect, so the first paint after the session answers or changes is already in its Theme;
+signing out leaves it as it is. Every part follows the one Theme the `ThemeProvider` holds: the
+tokens and the Frame change in the commit that changes it, and the provider switches i18next's
+language in that commit's layout effect, before the browser paints (react-i18next's
+`useSyncExternalStore` re-renders the words synchronously). On the first render it renders
+nothing until i18next is in the cached Theme's language, then its layout effect renders the
+children, so no child ever renders in another Theme's words. The Frame is chosen from the cached
+Theme on the first render, the loading state's included, so nothing changes when the session
+loads and matches the cache. `look/LookProvider.test.tsx` checks each Theme's record, the first
+render for each cached Theme, the session's Theme, and that every paint during a change shows one
+Theme's tokens, Frame and words, without signing in; `App.test.tsx` keeps one case of the session's
+Theme reaching the Look. Adding a Theme is its name in `THEMES` (and `look.js`'s copy), its tokens and art, a Look, a catalog variant in
+`shell/i18n.ts` and its `theme.*` label. **The Theme choice** (piece 5a) is a radio group in the account menu's Appearance, beside
 the Mode's, the Themes in `THEMES` order. It is the account's, so it's applied only once the server
 stores it: identity's `useSetTheme()` calls `PUT /api/me/theme` and then refetches the session,
 failing unless the session holds the Theme once every read in flight has landed (Better Auth's refetch never fails itself, and a read it cancels resolves unwritten), and not when the session ended meanwhile, which shows sign-in,
 the group disabled meanwhile and showing the choice, read from the query cache by the mutation's
 key so a menu closed and reopened still sees it; the shell then applies the refetched
-session's Theme through the same effect as on sign-in, the Frame changes (the menu closes with the
+session's Theme through the Look, as on sign-in, the Frame changes (the menu closes with the
 old one) and focus moves to the new Frame's account button. On a failure the Theme stays, the
 group shows it again, and the shell's snackbar shows the error. The browser tests' shared account
 is set to Corporate by `e2e/auth.setup.ts` (ADR-0100), the signed-out specs cache Corporate, and
