@@ -92,7 +92,11 @@ jobs:
   # scan, and screenshots at phone and desktop widths in every Theme and Mode, uploaded for the
   # reviewer.
   # No secrets: the API runs with test values on CI's Postgres, and emails go to its log.
+  # Skipped on a Mutation pull request in scope (`mutation-target`'s `scoped`, ADR-0123): a module's
+  # test files and disable comments change nothing the browser runs. A skipped check passes.
   browser:
+    needs: mutation-target
+    if: ${{ !cancelled() && needs.mutation-target.outputs.scoped != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -169,16 +173,23 @@ jobs:
   #
   # The factory names its branch after the ticket (claude/issue-<n>-…). Only a `mutation` ticket
   # whose title names a plain source file in one of the apps gets a run.
+  # `scoped` says the pull request changes only what mutation-merge.sh merges without the Owner
+  # (main's mutation-scope.sh, never the branch's): `browser` and `images` skip then (ADR-0123).
+  # Anything it can't read leaves `scoped` empty, so they run: the two steps may fail without
+  # failing the job, whose other outputs the `mutation` job still needs.
   mutation-target:
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/issue-')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: read # the ticket's label and title
+      pull-requests: read # the pull request's files, for `scoped`
+      contents: read # main's mutation-scope.sh
     outputs:
       app: ${{ steps.target.outputs.app }}
       file: ${{ steps.target.outputs.file }}
       ticket: ${{ steps.target.outputs.ticket }}
+      scoped: ${{ steps.scope.outputs.scoped }}
     steps:
       - name: Find the ticket's file
         id: target
@@ -200,6 +211,34 @@ jobs:
             echo "file=${BASH_REMATCH[2]}"
             echo "ticket=$n"
           } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.target.outputs.file != ''
+        continue-on-error: true
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/factory/mutation-scope.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Is the pull request in scope?
+        id: scope
+        if: steps.target.outputs.file != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SOURCE: apps/${{ steps.target.outputs.app }}/${{ steps.target.outputs.file }}
+        run: |
+          . .github/factory/mutation-scope.sh
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
+            --jq '.[] | {filename, status, patch}' | jq -sc .) || { echo "::warning::Couldn't read #$PR's files."; exit 0; }
+          outside=$(mutation_outside "$files" "$SOURCE")
+          flagged=$(mutation_flagged "$files" "$SOURCE")
+          if [ -n "$outside" ] || [ -n "$flagged" ] || [ "$(jq length <<<"$files")" -eq 0 ]; then
+            echo "The browser tests and images run. Out of scope: ${outside:-none}. Flagged: ${flagged:-none}."
+            exit 0
+          fi
+          echo "Only a module's test files and disable comments: no browser tests or images (ADR-0123)."
+          echo "scoped=true" >> "$GITHUB_OUTPUT"
 
   # The report on the ticket's file that the reviewer reads and mutation-merge.sh requires. On its
   # own runner, so the killed-set check's two runs can't hold it up or leave it a busy database.
@@ -461,7 +500,10 @@ jobs:
           retention-days: 14
 
   # The production images must build. They're not pushed here; the deploy pipeline does that.
+  # Skipped on a Mutation pull request in scope, as `browser` is (ADR-0123): it ships nothing.
   images:
+    needs: mutation-target
+    if: ${{ !cancelled() && needs.mutation-target.outputs.scoped != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

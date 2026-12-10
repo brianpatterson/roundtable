@@ -132,6 +132,8 @@ issue 25 CLOSED '["building"]' "[$(labeled $t building github-actions),$(jq -c '
 # a stranger edited it; #49 is another workflow issue the workflow labeled, without `mutation`; #50
 # is labeled `mutation` and `ready` by the workflow, but someone else opened it.
 issue 47 OPEN '["mutation","ready"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions)]" '[]' '[]' github-actions
+# #46: another like #47, for the nightly lane building several at once (ADR-0123).
+issue 46 OPEN '["mutation","ready"]' "[$(labeled $t mutation github-actions),$(labeled $t ready github-actions)]" '[]' '[]' github-actions
 issue 48 OPEN '["mutation","ready"]' "[$(labeled $t ready github-actions)]" '[]' "$(jq -c '.[0].editedAt = "2026-11-20T11:00:00Z"' <<<"$stranger_edit")" github-actions
 issue 49 OPEN '["architecture","ready"]' "[$(labeled $t ready github-actions)]" '[]' '[]' github-actions
 issue 50 OPEN '["mutation","ready"]' "[$(labeled $t ready github-actions)]" '[]' '[]' stranger
@@ -365,8 +367,8 @@ expect_in "and ignores the other workflow-labeled issue" "$(DRY_RUN=true run)" "
 # label is from 10:00, #20's from 12:00.
 expect_in "a mutation ticket is marked nightly" "$(run --state 47 | jq -c .ready.nightly)" true
 expect_in "an owner's ticket isn't" "$(run --state 20 | jq -c .ready.nightly)" false
-# Two lanes (ADR-0080): the owner's and the nightly run's each build one ticket at a time, and
-# neither waits for the other.
+# Two lanes (ADR-0080): the owner's builds one ticket at a time, the nightly run's every one at once
+# (ADR-0123), and neither waits for the other.
 echo '[{"number":47},{"number":20}]' >"$work/ready.json"
 output=$(DRY_RUN=true run)
 expect_in "the owner's ticket starts" "$output" "#20: start"
@@ -379,8 +381,13 @@ expect_in "and not the nightly lane" "$output" "#47: start"
 echo '[{"number":51}]' >"$work/building.json"
 echo '[{"number":47},{"number":20}]' >"$work/ready.json"
 output=$(DRY_RUN=true run)
-expect_in "a mutation ticket in flight holds the nightly lane" "$output" "#47: queue"
-expect_in "and not the owner's" "$output" "#20: start"
+expect_in "a mutation ticket in flight holds nothing: the next starts beside it" "$output" "#47: start"
+expect_in "nor the owner's lane" "$output" "#20: start"
+echo '[]' >"$work/building.json"
+echo '[{"number":47},{"number":46},{"number":20}]' >"$work/ready.json"
+output=$(DRY_RUN=true run)
+expect_in "every mutation ticket starts at once" "$output" "#47: start"
+expect_in "both of them" "$output" "#46: start"
 echo '[{"number":52}]' >"$work/building.json"
 echo '[{"number":47}]' >"$work/ready.json"
 output=$(DRY_RUN=true run)

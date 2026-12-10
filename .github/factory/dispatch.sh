@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The factory's dispatcher (ADR-0047): decides which `ready` ticket the implementer builds, and
 # when. A ticket waits until every issue blocking it (GitHub's issue dependencies) is merged and
-# deployed, and the factory builds one ticket at a time in each of two lanes (ADR-0080): the owner's,
-# where a ticket labeled `building` is in flight until what closed it is deployed, and the nightly
-# mutation run's, where one is in flight only until it's merged, or until it's parked: waiting on
-# the owner (handed over, waiting for answers, or its pull request left to them by
-# mutation-merge.sh). One parked ticket frees the nightly lane; two hold it (ADR-0115). Only a `ready` label the owner
+# deployed, and the factory builds tickets in two lanes (ADR-0080): the owner's, one at a time, where
+# a ticket labeled `building` is in flight until what closed it is deployed, and the nightly mutation
+# run's, where every ticket builds at once (ADR-0123; the Conductor keeps them within the hour's
+# runs, which this doesn't count). A mutation ticket is parked while it waits on the owner (handed
+# over, waiting for answers, or its pull request left to them by mutation-merge.sh), and two parked
+# stop new ones (ADR-0115). Only a `ready` label the owner
 # added counts, and a ticket whose description someone else edited after that label goes back to
 # the owner. The one exception is a `mutation` ticket the nightly mutation run opened and labeled
 # itself: it asks only for tests (ADR-0051).
@@ -321,9 +322,11 @@ fi
 # wait on the owner.
 in_flight='[]'
 parked='[]'
-# The numbers of the tickets in flight in STATE's lane, but STATE's own.
+# The numbers of the tickets in flight that hold STATE back, but STATE's own: in the owner's lane,
+# the owner's in flight; in the nightly lane, none, since every Mutation ticket builds at once
+# (ADR-0123). One that couldn't be read holds both.
 others='(.ready.nightly // false) as $lane
-  | [$f[] | select(.number != $n and (.nightly == null or .nightly == $lane)) | .number]'
+  | [$f[] | select(.number != $n and (.nightly == null or (.nightly == $lane and ($lane | not)))) | .number]'
 # The parked nightly tickets, but STATE's own.
 mine='[$p[] | select(. != $n)]'
 failed=0
@@ -410,8 +413,8 @@ if [ "${1:-}" = --gate ]; then
 fi
 
 # Every ready ticket: the owner's first, then the nightly mutation run's (ADR-0052), each oldest
-# `ready` label first. In each lane (ADR-0080), the first that may start is started, and the rest
-# queue behind it.
+# `ready` label first. In the owner's lane (ADR-0080), the first that may start is started, and the
+# rest queue behind it; in the nightly lane, every one that may start is (ADR-0123).
 states=()
 while read -r number; do
   [ -n "$number" ] || continue

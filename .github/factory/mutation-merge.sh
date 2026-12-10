@@ -12,12 +12,13 @@
 #     not a draft, closing Ticket <n>; and Ticket <n> is open, in the nightly lane (the workflow's
 #     own `ready` on a `mutation` ticket it opened), with nothing voiding that Approval
 #     (`dispatch.sh --state`), and neither is labeled `needs-human`;
-#   - scope: every file is added or modified, and is a module's test file (`$scope`), and no added
-#     line skips a test, touches a Stryker comment or names Stryker's reports (`$forbidden`);
+#   - scope (mutation-scope.sh, which CI reads too): every file is added or modified, and is a
+#     module's test file (`$mutation_scope`), and no added line skips a test, touches a Stryker
+#     comment, names Stryker's reports or reaches outside its process (`$mutation_forbidden`, ADR-0123);
 #     otherwise it's the Owner's. The one exception is the ticket's own file, when all it does is
-#     add disable comments the disable check tests (`$disable`);
-#   - it contains main's head; if not, main is merged in (update-branch) and the pull request waits
-#     for CI and Review on the new head;
+#     add disable comments the disable check tests (`$mutation_disable`);
+#   - it contains main's head, or main gained only tests and Stryker comments since (ADR-0123); if
+#     not, main is merged in (update-branch) and the pull request waits for CI and Review on the new head;
 #   - every check run on the head completed and passed, CI's `check` and `mutation` among them, and
 #     `mutation` succeeded (not skipped);
 #   - CI's run on the head left Stryker's report on the ticket's file (`mutation-check`): the
@@ -47,22 +48,13 @@ DISPATCH_SH=${DISPATCH_SH:-$here/dispatch.sh}
 . "$here/claude-app-token.sh"
 # shellcheck source=.github/factory/merge-gates.sh
 . "$here/merge-gates.sh"
+# shellcheck source=.github/factory/mutation-scope.sh
+. "$here/mutation-scope.sh"
 repo=${GITHUB_REPOSITORY:?}
 marker='<!-- mutation-merge -->'
-# The files a Mutation pull request may change without the Owner: a module's own test files. Not
-# helpers, setup, configs, apps/api/test/ or e2e/, which every test (or CI) runs.
-scope='^apps/(web|api)/src/.+\.test\.tsx?$'
-# Added lines that skip or focus a test, or touch a Stryker comment (a disable is the Owner's) or
-# Stryker's reports, which the killed-set check reads (a test that writes one could fake it).
-forbidden='\.(skip|todo|only)\b|\b(skipIf|runIf)\b|Stryker|reports/mutation|mutation\.json|killed-set'
 # Removed lines that held a test or an assertion: fine only if the killed-set check shows they
 # detected nothing the remaining tests don't (ADR-0083).
 removed='\b(it|test|describe)(\.each)?\(|\bexpect\('
-# The only change a Mutation pull request may make to the ticket's file without the Owner: added
-# disable comments naming their mutators (never `all`), which the disable check tests: a `next-line`
-# one or a block `disable`, each with a reason, and a `restore`. This reads lines one at a time; the
-# check decides whether each block `disable` has its `restore` (ADR-0084, ADR-0087). And blank lines.
-disable='^\+\s*$|^\+\s*// Stryker (disable (next-line )?(?!(?i:all)\b)[A-Za-z]+(,(?!(?i:all)\b)[A-Za-z]+)*: \S|restore (?!(?i:all)\b)[A-Za-z]+(,(?!(?i:all)\b)[A-Za-z]+)*$)'
 
 trap revoke_claude_app_token EXIT
 
@@ -115,7 +107,7 @@ The factory won't merge this Mutation pull request itself: $reason. It's yours t
 }
 
 decide() {
-  local number=$1 pr sha branch ticket state labels files outside flagged removes behind checks failed status review mergeable runs reports kept title source disables verified
+  local number=$1 pr sha branch ticket state labels files changed gained outside flagged removes behind checks failed status review mergeable runs reports kept title source disables verified
 
   pr=$("$GH" api "repos/$repo/pulls/$number")
   sha=$(jq -r .head.sha <<<"$pr")
@@ -152,40 +144,37 @@ decide() {
   # ...and the ticket's own file, when all it gains is disable comments: decided by the disable
   # check, once Review has run. Which file comes from the Ticket's title, as CI and Review read it.
   title=$("$GH" issue view "$ticket" -R "$repo" --json title --jq .title)
-  source=
-  # The same pattern as CI's `mutation-target` job and Review's `select` (test-mutation-merge.sh checks).
-  if [[ "$title" =~ ^Mutation:\ test\ \`apps/(web|api)/(src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ "$title" != *..* ]]; then
-    source=apps/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}
-  fi
-  disables=$(jq -r --arg src "$source" --arg ok "$disable" '[.[] | select(.filename == $src and .status == "modified"
-      and .patch != null and ([.patch | split("\n")[] | select(startswith("+"))] | length > 0)
-      and ([.patch | split("\n")[] | select(startswith("-") or (startswith("+") and (test($ok) | not)))] | length == 0))]
-      | length' <<<"$files")
-  if [ "$disables" -gt 0 ]; then
-    files=$(jq -c --arg src "$source" 'map(select(.filename != $src))' <<<"$files")
-  fi
-  # A `*.verify.test.*` file is the disable verifier's name (ADR-0084); one of the pull request's own
-  # could stand in for its tests.
-  outside=$(jq -r --arg scope "$scope" '[.[] | select((.status == "added" or .status == "modified")
-      and (.filename | test($scope)) and (.filename | test("\\.verify\\.test\\.") | not) | not)
-      | "`\(.filename)` (\(.status))"] | join(", ")' <<<"$files")
+  source=$(mutation_source "$title")
+  disables=$(mutation_disables "$files" "$source")
+  outside=$(mutation_outside "$files" "$source")
   if [ -n "$outside" ]; then
     to_owner "$number" "$sha" "it changes more than a module's test files: $outside"
     return 0
   fi
-  flagged=$(jq -r --arg bad "$forbidden" '[.[] | select(.patch == null or
-      ([.patch | split("\n")[] | select(startswith("+") and test($bad))] | length > 0)) | "`\(.filename)`"]
-      | join(", ")' <<<"$files")
+  flagged=$(mutation_flagged "$files" "$source")
   if [ -n "$flagged" ]; then
-    to_owner "$number" "$sha" "an added line skips or focuses a test, touches a Stryker comment or names Stryker's reports, or GitHub showed no diff, in $flagged"
+    to_owner "$number" "$sha" "an added line skips or focuses a test, touches a Stryker comment or names Stryker's reports, reaches outside its process (a child process, the filesystem, the network, the environment, or code loaded at run time: ADR-0123), or GitHub showed no diff, in $flagged"
     return 0
   fi
+  # Every file it changes, the ticket's own included: main gaining any of them means an update.
+  changed=$files
+  files=$(mutation_tests "$files" "$source")
   # Removed tests or assertions: decided by the killed-set check, once CI has run.
   removes=$(jq -r --arg bad "$removed" '[.[] | select([.patch | split("\n")[]
       | select(startswith("-") and test($bad))] | length > 0) | "`\(.filename)`"] | join(", ")' <<<"$files")
 
-  # Tested against what it merges into: a pull request behind main gets main merged in first.
+  # Tested against what it merges into: a pull request behind main gets main merged in first,
+  # unless all main gained since is other Mutation merges' tests and Stryker comments in files it
+  # doesn't change itself, which change nothing its tests run (ADR-0123). GitHub lists at most 300
+  # files: that many updates.
   behind=$("$GH" api "repos/$repo/compare/main...$sha" --jq .behind_by)
+  if [ "$behind" -gt 0 ]; then
+    gained=$("$GH" api "repos/$repo/compare/$sha...main" --jq '[.files[] | {filename, status, patch}]')
+    if [ "$(jq length <<<"$gained")" -lt 300 ] && [ -z "$(mutation_inert "$gained" "$changed")" ]; then
+      say "$number" "current ($behind commit(s) behind main, all of them tests and Stryker comments: no update, ADR-0123)"
+      behind=0
+    fi
+  fi
   if [ "$behind" -gt 0 ]; then
     say "$number" "update (it's $behind commit(s) behind main: merging main in, then CI and Review run again)"
     [ "${DRY_RUN:-}" = true ] ||
@@ -240,9 +229,9 @@ decide() {
       fi
       return 0
     fi
-    # A failed check is the review's to act on first (ADR-0121): a disabled mutant Stryker shows
-    # killed is a blocking finding, and Rework takes it. Only a review that passes it anyway (the
-    # check gave no verdict) leaves it to the Owner.
+    # A failed check is the review's to act on first: a disabled mutant Stryker shows killed, or one
+    # it can't decide, is a blocking finding, and Rework takes it (ADR-0121, ADR-0123). Only a review
+    # that passes it anyway leaves it to the Owner.
     if [ "$verified" != success ]; then
       ready=0
       reviewed_ready "$number" "$sha" || ready=$?

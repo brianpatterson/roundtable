@@ -48,6 +48,17 @@ export interface Policy {
     readonly day: number;
   };
   /**
+   * The nightly lane's room in the hour (ADR-0123): it builds every Mutation ticket at once, but
+   * starts one only while the factory's Executor runs in the last 60 minutes, plus `perBuild` for
+   * each Mutation build starting in the same pass (this one included), stay at or under `hour`. So
+   * Mutation work leaves the rest of `limits.hour` to the Owner's Tickets and never stops the
+   * factory itself.
+   */
+  readonly mutations: {
+    readonly hour: number;
+    readonly perBuild: number;
+  };
+  /**
    * The `FACTORY_BATCHES` switch (ADR-0082), the one setting that isn't a number: on, a Spec's first
    * build opens its Batch branch. `main.ts` reads it from the environment; off, a Batch branch that
    * already exists still collects its Spec's Tickets.
@@ -65,5 +76,8 @@ export const policy: Policy = {
   stale: { ciStart: 30, ciRun: 90, ciFix: 120, review: 90, rework: 120, batchMerge: 30 },
   reruns: 1,
   limits: { repeat: 2, item: 20, hour: 25, day: 150 },
+  // About what a Mutation ticket's first hour takes: its build, Review, and a CI fix or Rework
+  // (ADR-0123). 15 of the hour's 25 leaves 10 for the Owner's Tickets and the follow-ups.
+  mutations: { hour: 15, perBuild: 4 },
   batches: false,
 };

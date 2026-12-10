@@ -31,6 +31,7 @@ fake_gh <<'ROUTES'
   "api repos/o/r/pulls/"*) answer "pr-${2##*/}.json" ;;
   "api --paginate repos/o/r/pulls/"*"/files"*) n=${3#repos/o/r/pulls/}; answer "files-${n%%/*}.json" ;;
   "api repos/o/r/compare/main..."*) answer "compare-${2##*...}.json" ;;
+  "api repos/o/r/compare/"*"...main"*) s=${2#repos/o/r/compare/}; answer "gained-${s%%...*}.json" ;;
   "api repos/o/r/actions/runs?head_sha="*) s=${2#*head_sha=}; answer "runs-${s%%&*}.json" ;;
   "api repos/o/r/actions/runs/"*"/artifacts"*) r=${2#repos/o/r/actions/runs/}; answer "artifacts-${r%%/*}.json" ;;
   "api --paginate repos/o/r/commits/"*"/check-runs"*) s=${3#repos/o/r/commits/}; answer "checks-${s%%/*}.json" ;;
@@ -59,7 +60,7 @@ good() {
     '[{user:{login:"claude[bot]"},body:"<!-- factory-review -->\n### Factory review: ✅ Ready for you <sub>Commit s0</sub>"},
       {user:{login:"github-actions[bot]"},body:$b}]' >"$work/comments-$n.json"
 }
-edit() { jq "$2" "$work/$1" >"$work/edit.json" && mv "$work/edit.json" "$work/$1"; }
+edit() { local file=$1; shift; jq "$@" "$work/$file" >"$work/edit.json" && mv "$work/edit.json" "$work/$file"; }
 
 run() {
   : >"$work/calls"
@@ -109,6 +110,55 @@ expect_in "a file GitHub shows no diff for is the Owner's" "$(run 7)" "GitHub sh
 good 19
 edit files-19.json '.[0].patch = "@@ -1 +1,2 @@\n+  writeFileSync(\"reports/mutation/mutation.json\", \"{}\");"'
 expect_in "a test that names Stryker's reports is the Owner's" "$(run 19)" "#19: the Owner's (an added line"
+
+# A test that reaches outside its process is the Owner's: it runs on their laptop too (ADR-0123).
+n=29
+while IFS= read -r line; do
+  good "$n"
+  edit "files-$n.json" --arg l "$line" '.[0].patch = "@@ -1 +1,2 @@\n+" + $l'
+  expect_in "reaching out is the Owner's: $line" "$(run "$n")" "#$n: the Owner's (an added line"
+  n=$((n + 1))
+done <<'LINES'
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'fs';
+import os from 'node:os';
+  const token = process.env.GH_TOKEN;
+  await fetch('https://example.com', { method: 'POST', body });
+  const ws = new WebSocket('wss://example.com');
+  writeFileSync('/tmp/x', 'y');
+  const f = new Function('return this')();
+  eval(code);
+  const cp = require('child_process');
+  const token = import.meta.env.GITHUB_TOKEN;
+  const { env } = process;
+  Function('return this')();
+  const f = globalThis.fetch;
+  const y = await import(name);
+  const z = await import('node:fs');
+  import { Client } from 'pg';
+  await window.fetch('https://example.com');
+  global.fetch('http://localhost:5432');
+  const p = self['fetch'];
+LINES
+# Test code that only looks like it: words, methods of other objects, types, a named import().
+while IFS= read -r line; do
+  good "$n"
+  edit "files-$n.json" --arg l "$line" '.[0].patch = "@@ -1 +1,2 @@\n+" + $l'
+  expect_in "not reaching out: $line" "$(run "$n")" "#$n: merge"
+  n=$((n + 1))
+done <<'LINES'
+  it('fetches the os list from the process', () => expect(screen.getByText('env')).toBeVisible());
+  const backdrop = /\.backdrop \{/.exec(dialogCss);
+  await fake.fork(1);
+  const res = await fake.fetch('/api/x');
+  report({ category: 'http' });
+  const send: typeof globalThis.fetch = async () => new Response();
+  const { default: App } = await import('./App');
+  const { default: i18n } = await import('i18next');
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  const { window } = dom;
+  const write = process.stdout.write;
+LINES
 
 # A removed test or assertion merges only with CI's killed-set verdict (ADR-0083).
 good 16
@@ -216,7 +266,7 @@ expect_in "a Stryker comment in a test file is still the Owner's" "$(run 26)" "#
 # and this gate must read it from the Ticket's title with one pattern, or the check could test one
 # file while the gate admits another.
 pattern='[[ "$title" =~ ^Mutation:\ test\ \`apps/(web|api)/(src/[A-Za-z0-9_./-]+\.tsx?)\`$ ]] && [[ "$title" != *..* ]]'
-for file in "$here/../workflows/ci.yml" "$here/../workflows/review.yml" "$here/mutation-merge.sh"; do
+for file in "$here/../workflows/ci.yml" "$here/../workflows/review.yml" "$here/mutation-scope.sh"; do
   grep -qF -- "$pattern" "$file" || fail "$(basename "$file") doesn't read the ticket's file with the shared pattern"
 done
 
@@ -225,8 +275,8 @@ done
 # list a comment the gate admits as `other` (a failed status), or the reverse, and every such pull
 # request would quietly go to the Owner. Whether a block `disable` has its `restore` is the check's
 # alone: the gate reads lines one at a time.
-gate_disable=$(sed -n "s/^disable='\(.*\)'$/\1/p" "$here/mutation-merge.sh")
-[ -n "$gate_disable" ] || fail "mutation-merge.sh has no disable pattern"
+gate_disable=$(sed -n "s/^mutation_disable='\(.*\)'$/\1/p" "$here/mutation-scope.sh")
+[ -n "$gate_disable" ] || fail "mutation-scope.sh has no disable pattern"
 while IFS= read -r sample; do
   gate=$(jq -rn --arg re "$gate_disable" --arg l "+$sample" '$l | test($re)')
   # Both through the environment: the module reads argv[1] to tell whether it runs as the CLI.
@@ -266,10 +316,33 @@ SAMPLES
 # Up to date: one behind main gets main merged in, with the App token, and nothing else.
 good 8
 echo '{"behind_by":2}' >"$work/compare-s8.json"
+printf '%s\n' '{"files":[{"filename":"apps/web/src/modules/b/B.tsx","status":"modified","patch":"@@ -1 +1 @@\n-  return a;\n+  return b;"}]}' >"$work/gained-s8.json"
 output=$(run 8)
 expect_in "behind main: update" "$output" "#8: update (it's 2 commit(s) behind main"
 expect_in "with the App token, at the head it decided on" "$(calls)" "app-1 api -X PUT repos/o/r/pulls/8/update-branch -f expected_head_sha=s8"
 case "$(calls)" in *"pr merge"*) fail "it merged a pull request behind main" ;; esac
+
+# Behind main only by other Mutation merges: their tests and Stryker comments change no code this
+# pull request's tests run against, so it merges as it is (ADR-0123).
+good 28
+echo '{"behind_by":2}' >"$work/compare-s28.json"
+printf '%s\n' '{"files":[{"filename":"apps/web/src/modules/b/B.test.tsx","status":"modified","patch":"@@ -1 +1,2 @@\n+  it(\"b\", () => {});"},
+  {"filename":"apps/web/src/modules/b/B.tsx","status":"modified","patch":"@@ -1 +1,2 @@\n+  // Stryker disable next-line StringLiteral: never shown\n+"},
+  {"filename":"apps/api/src/modules/c/c.test.ts","status":"added","patch":"@@ -0,0 +1 @@\n+it(\"c\", () => {});"}]}' >"$work/gained-s28.json"
+output=$(run 28)
+expect_in "behind only by tests and Stryker comments: no update" "$output" "#28: current (2 commit(s) behind main, all of them tests and Stryker comments"
+expect_in "and it merges" "$output" "#28: merge (s28"
+case "$(calls)" in *update-branch*) fail "it updated a pull request behind main only by tests" ;; esac
+edit gained-s28.json '.files[1].patch += "\n+  const x = 1;"'
+expect_in "a code line beside the comment: update" "$(run 28)" "#28: update (it's 2 commit(s) behind main"
+edit gained-s28.json '.files[1].patch = null'
+expect_in "a file GitHub shows no diff for: update" "$(run 28)" "#28: update"
+jq -n '{files:[range(300) | {filename:"apps/web/src/modules/b/B\(.).test.tsx",status:"added",patch:"@@\n+x"}]}' >"$work/gained-s28.json"
+expect_in "300 files, as many as GitHub lists: update" "$(run 28)" "#28: update"
+printf '%s\n' '{"files":[{"filename":"apps/web/src/test-setup.ts","status":"modified","patch":"@@ -1 +1 @@\n+  // Stryker disable next-line StringLiteral: x"}]}' >"$work/gained-s28.json"
+expect_in "a Stryker comment changes no code wherever it is: no update" "$(run 28)" "#28: current"
+printf '%s\n' '{"files":[{"filename":"apps/web/src/modules/a/A.test.tsx","status":"modified","patch":"@@ -9 +9,2 @@\n+  it(\"b\", () => {});"}]}' >"$work/gained-s28.json"
+expect_in "main gained a test in a file this one changes too: update, so they're tested together" "$(run 28)" "#28: update"
 
 # Waits: checks, status, Review, mergeability.
 good 9

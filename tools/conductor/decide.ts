@@ -98,9 +98,8 @@ const intoBatch = (pr: PullRequestState): boolean => pr.base.startsWith('batch/'
 const EVER = new Date(0).toISOString();
 
 /**
- * The states in which a Ticket holds its lane's build slot (ADR-0047, ADR-0080): from its build until
- * it's Deployed. A Mutation ticket's holds it only until it's merged, and not while it's Parked
- * (`IN_FLIGHT_NIGHTLY`, ADR-0115).
+ * The states in which one of the Owner's Tickets holds their lane's build slot (ADR-0047, ADR-0080):
+ * from its build until it's Deployed. A Mutation ticket holds no slot (ADR-0123).
  */
 const IN_FLIGHT: readonly StateName[] = [
   'building',
@@ -121,8 +120,6 @@ const LEFT_TO_OWNER = 'mutation-merge';
 
 /** How many Parked Mutation tickets hold the nightly lane: two suggest the factory, not a Ticket. */
 const PARKED_LIMIT = 2;
-
-const IN_FLIGHT_NIGHTLY = IN_FLIGHT.filter((state) => state !== 'merged');
 
 const NOTHING: Action = { type: 'nothing' };
 
@@ -1384,8 +1381,7 @@ const nightly = (state: WorkItemState): boolean =>
 /**
  * Whether an open Mutation ticket is Parked (ADR-0115): it waits on the Owner, handed over, waiting
  * for answers, or reviewed and left to them by `mutation-merge.sh`. A reviewed one it is about to
- * merge, or to update with `main` first, is still in flight. One Parked frees its lane's slot; two
- * hold it.
+ * merge, or to update with `main` first, is still in flight. Two Parked stop new Mutation builds.
  */
 function parked(state: WorkItemState, decision: Decision): boolean {
   // Not `nightly`: `needs-info` takes the `ready` label off, and with it the Approval it reads.
@@ -1414,12 +1410,12 @@ function guarded(state: WorkItemState, decided: Decision): Decision {
 }
 
 /**
- * Every open Work item's state, next step and reason. Tickets are built one at a time in each of two
- * lanes (ADR-0047, ADR-0080): the Owner's, and the nightly mutation run's. A Ticket in flight holds
- * its lane's slot (the Owner's until it's Deployed, a Mutation ticket's until it's merged), and a
- * free slot goes to that lane's oldest Approval. A Work item handed over or waiting for answers
- * holds nothing (ADR-0075). A Mutation ticket waiting on the Owner is Parked and holds nothing
- * either, but two Parked hold the nightly lane (ADR-0115).
+ * Every open Work item's state, next step and reason. Tickets are built in two lanes (ADR-0047,
+ * ADR-0080): the Owner's, one at a time, where a Ticket in flight holds the slot until it's Deployed
+ * and a free slot goes to the oldest Approval; and the nightly mutation run's, where every Mutation
+ * ticket starts at once, oldest first, while the hour's runs leave room (ADR-0123). A Work item
+ * handed over or waiting for answers holds nothing (ADR-0075). A Mutation ticket waiting on the
+ * Owner is Parked, and two Parked stop new Mutation builds (ADR-0115).
  */
 export function decide(states: readonly WorkItemState[], policy: Policy): Decision[] {
   const pending = states.map((state) => ({ state, ...decideItem(state, policy) }));
@@ -1430,6 +1426,31 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
     !item.state.ticket.known || !item.state.pullRequest.known ? [item.state.number] : [],
   );
 
+  // The hour's runs a Mutation build already started in it takes: `perBuild`, though only its build
+  // run has started yet, so a later pass doesn't spend the room again (ADR-0123).
+  const hourAgo = (state: WorkItemState) => Date.parse(state.at) - 60 * 60 * 1000;
+
+  const mutationBuilds = pending.reduce(
+    (count, item) =>
+      item.state.ticket.known &&
+      item.state.ticket.value?.nightlyRun === true &&
+      item.state.runs.known
+        ? count +
+          item.state.runs.value.active.filter((run) => run.kind === 'build').length +
+          item.state.runs.value.finished.filter(
+            (run) => run.kind === 'build' && Date.parse(run.createdAt) > hourAgo(item.state),
+          ).length
+        : count,
+    0,
+  );
+
+  // The hour's runs as the nightly lane counts them: those started, or `perBuild` for each Mutation
+  // build started in it, whichever is more.
+  const used = (state: WorkItemState): number =>
+    state.runs.known
+      ? Math.max(state.runs.value.started.hour, policy.mutations.perBuild * mutationBuilds)
+      : Infinity;
+
   const lane = (isNightly: boolean) => {
     const inFlight = pending.flatMap((item) =>
       item.wantsSlot === null &&
@@ -1437,7 +1458,7 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       nightly(item.state) === isNightly &&
       item.state.ticket.known &&
       item.state.ticket.value !== null &&
-      (isNightly ? IN_FLIGHT_NIGHTLY : IN_FLIGHT).includes(item.decision.state) &&
+      IN_FLIGHT.includes(item.decision.state) &&
       !parked(item.state, item.decision)
         ? [item.state.number]
         : [],
@@ -1462,10 +1483,22 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
           a.state.number - b.state.number,
       );
 
-    const started =
-      inFlight.length === 0 && unreadable.length === 0 && waiting.length < PARKED_LIMIT
-        ? queue[0]?.state.number
-        : undefined;
+    // The Owner's lane starts its oldest once nothing is in flight. The nightly lane starts every
+    // one at once (ADR-0123), oldest first, while the hour's runs leave it room, and none while two
+    // are Parked (ADR-0115).
+    const started: number[] = [];
+
+    if (unreadable.length === 0 && !isNightly && inFlight.length === 0 && queue[0] !== undefined)
+      started.push(queue[0].state.number);
+
+    if (unreadable.length === 0 && isNightly && waiting.length < PARKED_LIMIT) {
+      for (const [index, item] of queue.entries()) {
+        if (used(item.state) + policy.mutations.perBuild * (index + 1) > policy.mutations.hour)
+          break;
+
+        started.push(item.state.number);
+      }
+    }
 
     return { inFlight, parked: waiting, started };
   };
@@ -1477,7 +1510,7 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
   // (ADR-0082), and the Batch takes its decision for that.
   const opening = new Set<number>();
 
-  for (const started of [owners.started, mutations.started]) {
+  for (const started of [...owners.started, ...mutations.started]) {
     const item = pending.find((candidate) => candidate.state.number === started);
     const batch = item?.state.ticket.known ? item.state.ticket.value?.batch : null;
 
@@ -1502,9 +1535,8 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
     if (refused !== null) return wait(item.state.number, 'waiting', refused);
 
     const { inFlight, parked, started } = item.wantsSlot.nightly ? mutations : owners;
-    const one = item.wantsSlot.nightly ? 'one Mutation ticket' : "one of the Owner's Tickets";
 
-    if (item.state.number === started) {
+    if (started.includes(item.state.number)) {
       const batch = item.state.ticket.known ? item.state.ticket.value?.batch : null;
 
       if (batch !== null && batch !== undefined && opening.has(batch.spec)) {
@@ -1518,36 +1550,44 @@ export function decide(states: readonly WorkItemState[], policy: Policy): Decisi
       return item.decision;
     }
 
-    if (
-      started === undefined &&
-      inFlight.length === 0 &&
-      unreadable.length === 0 &&
-      parked.length >= PARKED_LIMIT
-    ) {
+    if (unreadable.length > 0) {
+      const one = item.wantsSlot.nightly
+        ? 'Mutation tickets'
+        : "one of the Owner's Tickets at a time";
+
       return wait(
         item.state.number,
         'waiting',
-        `The factory builds ${one} at a time and lets one wait on the Owner while the next builds, but ${refs(parked)} all wait on the Owner, which points at the factory rather than one Ticket: no Mutation ticket starts until the Owner settles one of them (ADR-0115).`,
+        `The factory builds ${one}, and ${refs(unreadable)} couldn't be read, so it may be in flight: the factory starts no build until it can read it again.`,
       );
     }
 
-    if (started === undefined && inFlight.length === 0) {
+    if (item.wantsSlot.nightly && parked.length >= PARKED_LIMIT) {
       return wait(
         item.state.number,
         'waiting',
-        `The factory builds ${one} at a time, and ${refs(unreadable)} couldn't be read, so it may be in flight: the factory starts no build until it can read it again.`,
+        `The factory builds Mutation tickets while they wait on the Owner, but ${refs(parked)} all wait on the Owner, which points at the factory rather than one Ticket: no Mutation ticket starts until the Owner settles one of them (ADR-0115).`,
       );
     }
 
-    const ahead = started === undefined ? inFlight : [started];
-    const until = item.wantsSlot.nightly ? 'merged' : 'Deployed';
+    if (item.wantsSlot.nightly) {
+      const hour = used(item.state);
+
+      return wait(
+        item.state.number,
+        'waiting',
+        `The factory builds every Mutation ticket at once, but starts one only while its Executor runs in the last 60 minutes (${Number.isFinite(hour) ? hour : 'unknown'}, counting ${policy.mutations.perBuild} for each Mutation build started in them${started.length > 0 ? `, and ${policy.mutations.perBuild} for each of ${refs(started)} starting now` : ''}) leave ${policy.mutations.perBuild} for it within ${policy.mutations.hour}, so the Owner's Tickets keep the rest of the hour (ADR-0123).`,
+      );
+    }
+
+    const ahead = started.length === 0 ? inFlight : started;
 
     return wait(
       item.state.number,
       'waiting',
-      started === undefined
-        ? `The factory builds ${one} at a time, and ${refs(ahead)} is in flight until it is ${until}.`
-        : `The factory builds ${one} at a time and starts ${refs(ahead)} first, so this one waits behind it.`,
+      started.length === 0
+        ? `The factory builds one of the Owner's Tickets at a time, and ${refs(ahead)} is in flight until it is Deployed.`
+        : `The factory builds one of the Owner's Tickets at a time and starts ${refs(ahead)} first, so this one waits behind it.`,
     );
   });
 }
