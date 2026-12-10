@@ -136,6 +136,9 @@ import os from 'node:os';
   const y = await import(name);
   const z = await import('node:fs');
   import { Client } from 'pg';
+  await window.fetch('https://example.com');
+  global.fetch('http://localhost:5432');
+  const p = self['fetch'];
 LINES
 # Test code that only looks like it: words, methods of other objects, types, a named import().
 while IFS= read -r line; do
@@ -152,6 +155,9 @@ done <<'LINES'
   const send: typeof globalThis.fetch = async () => new Response();
   const { default: App } = await import('./App');
   const { default: i18n } = await import('i18next');
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  const { window } = dom;
+  const write = process.stdout.write;
 LINES
 
 # A removed test or assertion merges only with CI's killed-set verdict (ADR-0083).

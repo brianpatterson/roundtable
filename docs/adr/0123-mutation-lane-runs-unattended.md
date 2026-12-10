@@ -60,7 +60,7 @@ Option 3, in six parts.
    from `globalThis`, and sockets; file writes; `eval`, `Function`, `require`, and an `import()` of
    anything but one named module. Methods of other objects (`fake.fetch(`, a RegExp's `exec`),
    types (`typeof globalThis.fetch`) and words in strings don't count: across the 105 test files in
-   scope today, the pattern flags only the database tests that run migrations and four lines that
+   scope today, the pattern flags only the database tests that run migrations and three lines that
    really do reach out. It catches the plain forms; the reviewer treats any other way to the same
    (a computed property of `globalThis` or `process`, a string built to dodge the check) as
    **blocking**.

@@ -33,11 +33,12 @@ mutation_forbidden='\.(skip|todo|only)\b|\b(skipIf|runIf)\b|Stryker|reports/muta
 mutation_forbidden+='|\b(from|import|require|mock|importActual|importMock)\s*\(?\s*['"'"'"](node:)?(child_process|fs|fs/promises|net|http|https|http2|dgram|dns|tls|os|vm|worker_threads|cluster|inspector|module|process|undici|ws|pg|postgres|node-fetch|axios|@effect/platform-node|effect/unstable/(http|process|socket)|better-auth/client)(/[^'"'"'"]*)?['"'"'"]|child_process'
 # The environment, however it's reached: `process.env`, `process['env']`, `const { env } = process`,
 # and Vite's `import.meta.env`, which Vitest fills from it. Not `process.stdout`, which a test
-# quiets or reads.
-mutation_forbidden+='|\bprocess\s*(\.(?!std(out|err)\b)|\[|\))|=\s*process\b|\(\s*process\b|import\.meta\.env'
-# The network, called as a function (not `fake.fetch(`), or taken from `globalThis` (not as a type,
+# quiets or reads, `vi.spyOn(process.stdout, 'write')` included.
+mutation_forbidden+='|\bprocess\s*(\.(?!std(out|err)\b)|\[|\))|=\s*process\b(?!\s*\.std(out|err)\b)|\(\s*process\b(?!\s*\.std(out|err)\b)|import\.meta\.env'
+# The network, called as a function (not `fake.fetch(`), or taken from a global object (`globalThis`,
+# `global`, `window`, `self`; not as a type,
 # `typeof globalThis.fetch`, which a fake is written to).
-mutation_forbidden+='|(^|[^.\w$])fetch\s*\(|(?<!typeof )\bglobalThis\s*(\.|\[)\s*['"'"'"]?(fetch|process|require|eval|Function)\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon'
+mutation_forbidden+='|(^|[^.\w$])fetch\s*\(|(?<!typeof )\b(globalThis|global|window|self)\s*(\.|\[)\s*['"'"'"]?(fetch|process|require|eval|Function)\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon'
 # Files written outside a module's own test.
 mutation_forbidden+='|\b(writeFile|appendFile|createWriteStream)\s*\(|\b(writeFile|appendFile|rm|rmdir|unlink|rename|copyFile|symlink|chmod|mkdir)Sync\s*\('
 # Code built or loaded at run time. `import('./App')` or `import('i18next')` after `vi.mock` loads
