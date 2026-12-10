@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# The tickets the other lane built while this build ran (ADR-0080): each lane builds one ticket at a
-# time and doesn't wait for the other, so another lane's pull request can open during this run. The
-# build job's check of what its agent published names their branches as the other lane's rather
-# than its own agent's. A ticket counts only when both hold:
+# The tickets built beside this one while it ran, whose pull requests aren't this agent's: the other
+# lane's (ADR-0080), since each lane goes its own way, and in the nightly lane every other Mutation
+# ticket, since that lane builds them all at once (ADR-0123). The build job's check of what its
+# agent published names their branches as theirs rather than its own agent's. A ticket counts only
+# when both hold:
 #
 # - a build run for it (named `build #<n> …` by the Conductor, tools/conductor/run-name.ts) was
 #   still running at SINCE or after it, so it overlapped this run; an agent can't start one;
-# - it's in the other lane: `ready.nightly` from `dispatch.sh --state` differs from ISSUE's.
+# - it's in the other lane, or both are in the nightly lane: `ready.nightly` from
+#   `dispatch.sh --state`.
 #
-# One in this lane is never another lane's, since a lane builds one ticket at a time; one that
-# can't be read isn't listed, so its branch is checked as foreign (nothing fails open).
+# One in the owner's lane beside one of the owner's is never listed, since that lane builds one
+# ticket at a time; one that can't be read isn't listed, so its branch is checked as foreign
+# (nothing fails open). #647 and #648, built at once, each handed the other's pull request over.
 #
 #   other-lane-builds.sh <issue> <since> [<run id>]
 #       prints the ticket numbers, one per line. <since> is this run's start (ISO 8601); <run id>,
@@ -40,5 +43,6 @@ mine=$(lane "$issue") || exit 0
   sort -un | while read -r number; do
   [ "$number" != "$issue" ] || continue
   theirs=$(lane "$number" 2>/dev/null) || continue
-  [ "$theirs" = "$mine" ] || echo "$number"
+  # The other lane's, or another Mutation ticket in the nightly lane, which builds them all at once.
+  if [ "$theirs" != "$mine" ] || [ "$mine" = true ]; then echo "$number"; fi
 done
