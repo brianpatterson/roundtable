@@ -29,8 +29,9 @@ current state as a whole.
   ([ADR-0122](../adr/0122-requeue-a-build-main-outran.md)).
 - Then it hands the ticket to the owner if the agent published a branch other than the ticket's
   own, or changed the factory's rules ([ADR-0047](../adr/0047-factory-dispatcher.md)).
-  `.github/factory/other-lane-builds.sh` names the other lane's ticket building at the same time,
-  whose pull request isn't this agent's, and `classify-head.sh` sorts each branch into the ticket's
+  `.github/factory/other-lane-builds.sh` names the tickets building at the same time whose pull
+  requests aren't this agent's (the other lane's, and every other Mutation ticket, which the nightly
+  lane builds at once, [ADR-0123](../adr/0123-mutation-lane-runs-unattended.md)), and `classify-head.sh` sorts each branch into the ticket's
   own, that ticket's (checked against the base it was built on) or foreign
   ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
 - `.github/workflows/resolve-conflicts.yml` merges main into a factory PR that conflicts with it,
