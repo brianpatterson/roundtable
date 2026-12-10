@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { API_LOG, AUTH_STATE, OUTPUT_DIR } from './e2e/paths';
 
@@ -19,6 +20,10 @@ databaseUrl.pathname = '/app_browser';
 
 const ci = Boolean(process.env.CI);
 
+// CI runs each project in a job of its own and merges their artifacts into one (ci.yml), so each
+// job's report goes in a folder of its own, `report/<project>`. Locally it's `report/`.
+const reportDir = path.join(OUTPUT_DIR, 'report', process.env.BROWSER_PROJECT ?? '');
+
 export default defineConfig({
   testDir: 'e2e',
   outputDir: `${OUTPUT_DIR}/results`,
@@ -28,8 +33,8 @@ export default defineConfig({
   forbidOnly: ci,
   retries: ci ? 1 : 0,
   reporter: ci
-    ? [['github'], ['html', { open: 'never', outputFolder: `${OUTPUT_DIR}/report` }]]
-    : [['list'], ['html', { open: 'never', outputFolder: `${OUTPUT_DIR}/report` }]],
+    ? [['github'], ['html', { open: 'never', outputFolder: reportDir }]]
+    : [['list'], ['html', { open: 'never', outputFolder: reportDir }]],
   use: {
     baseURL: webUrl,
     trace: 'retain-on-failure',
