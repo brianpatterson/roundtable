@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Checks which tickets other-lane-builds.sh names as the other lane's (ADR-0080): only one whose
-# build run overlapped this run and whose lane differs, so the build job's check stops taking that
-# lane's pull request for its own agent's (#486 and #492 flagged each other). Run from anywhere:
+# Checks which tickets other-lane-builds.sh names as built beside this one: only one whose build run
+# overlapped this run and that is in the other lane (ADR-0080), or, in the nightly lane, any other
+# Mutation ticket (ADR-0123), so the build job's check stops taking their pull requests for its own
+# agent's (#486 and #492 flagged each other, then #647 and #648). Run from anywhere:
 # .github/factory/test-other-lane-builds.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
@@ -43,7 +44,13 @@ runs "[$(run 99 'build #492 -' completed 2026-12-04T05:00:00Z)]"
 expect "one that finished before this run started didn't" "" "$(others 486)"
 
 runs "[$(run 99 'build #490 -' in_progress "$since")]"
-expect "a build in this lane is never the other lane's" "" "$(others 486)"
+expect "a build in the owner's lane is never listed beside the owner's" "" "$(others 486)"
+
+echo 494 >>"$work/nightly"
+runs "[$(run 100 'build #492 -' in_progress "$since"), $(run 99 'build #494 -' in_progress 2026-12-04T05:30:00Z)]"
+expect "a Mutation build sees another Mutation build beside it" 494 "$(others 492)"
+runs "[$(run 100 'build #494 -' in_progress "$since"), $(run 99 'build #492 -' in_progress 2026-12-04T05:30:00Z), $(run 98 'build #486 -' in_progress "$since")]"
+expect "and the owner's beside both" "486 492" "$(others 494)"
 
 echo 493 >>"$work/nightly"
 echo 493 >"$work/unreadable"
@@ -62,4 +69,4 @@ expect "only build runs count" "" "$(others 486)"
 runs "[$(run 100 'build #492 -' in_progress "$since")]"
 expect "this run itself is left out" "" "$(others 486)"
 
-finish "Only the other lane's overlapping builds are named"
+finish "Only overlapping builds that aren't this lane's one at a time are named"

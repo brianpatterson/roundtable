@@ -528,12 +528,14 @@ jobs:
       # back to the owner instead of holding the queue. Not for a ticket the load step refused.
       # What the agent published, found without trusting what it says: every pull request the
       # Claude App opened since this run started, every branch for this ticket, and the branch it
-      # names. The checks and takedowns below cover all of them. Deliberately strict: each lane
-      # builds one ticket at a time and `@claude` works on existing pull requests, so another
+      # names. The checks and takedowns below cover all of them. Deliberately strict: the owner's
+      # lane builds one ticket at a time and `@claude` works on existing pull requests, so another
       # pull request opened in this window is suspicious, even from another ticket's branch name,
-      # which a misled agent could borrow. The one exception is the other lane's ticket building
-      # at the same time (ADR-0080, `others`): its branches are still checked for changes to the
-      # factory's rules and taken down like the rest, but not called foreign (#486 and #492 were).
+      # which a misled agent could borrow. The exceptions are the tickets built at the same time
+      # (`others`): the other lane's (ADR-0080), and in the nightly lane every other Mutation
+      # ticket, which it builds at once (ADR-0123). Their branches are still checked for changes
+      # to the factory's rules and taken down like the rest, but not called foreign (#486 and #492
+      # were, then #647 and #648).
       - name: Find what the agent published
         id: published
         if: always() && steps.ticket.outputs.refused != 'true'
