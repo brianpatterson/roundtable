@@ -38,6 +38,8 @@ each module is what a future service or microfrontend would become.
     role and label, the way a user finds things, never by class name.
   - `e2e/`: Playwright browser tests against the built app and the real API, at desktop and phone
     sizes; use `expectAccessible` and `screenshotThemes` from `e2e/support.ts` ([ADR-0065](docs/adr/0065-browser-tests-in-ci.md)).
+    Each of their passes adds its own time to the test's timeout, so don't reach for `test.slow()`
+    when a test takes more of them.
     Each spec's first line is `// Covers: <module>[, <module>…]`, the folders it exercises under
     `modules/` (or `shell`), its own first: the review then sees its screenshots when they change.
 - `packages/contract` (`@roundtable/contract`): the API contract, consumed as TS source, one file
