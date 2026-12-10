@@ -14,7 +14,7 @@ import {
   type Theme,
 } from '../../design-system';
 import { useSetTheme } from '../../modules/identity';
-import { LOOKS } from '../look/looks';
+import { LOOKS } from '../look';
 import styles from './AccountMenu.module.css';
 
 const MODE_ICONS: Record<Mode, ReactNode> = {

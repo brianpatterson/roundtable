@@ -3,7 +3,7 @@ import i18next from 'i18next';
 import { useEffect, useState, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { THEMES, useTheme, type Theme } from '../../design-system';
+import { THEMES, type Theme } from '../../design-system';
 import { CorporateFrame } from '../frames/CorporateFrame';
 import { CorporateSignedOutFrame } from '../frames/CorporateSignedOutFrame';
 import { FantasyFrame } from '../frames/FantasyFrame';
@@ -55,12 +55,28 @@ interface Shown {
   readonly words: string;
 }
 
-/** What a Frame would show: which Theme's Frames, and in which words. Records every render. */
-function Probe({ look, renders }: { readonly look: CurrentLook; readonly renders?: Shown[] }) {
+/**
+ * What a Frame would show: which Theme's Frames, and in which words. Records every render, and
+ * every mount: keyed by the Theme, it remounts as a real Frame does when the Theme changes.
+ */
+function Probe({
+  look,
+  renders,
+  mounts,
+}: {
+  readonly look: CurrentLook;
+  readonly renders?: Shown[];
+  readonly mounts?: (Theme | null)[];
+}) {
   const { t } = useTranslation('shell');
   const shown = { frames: framesOf(look), words: t('nav.applications') };
+  const frames = shown.frames;
 
   renders?.push(shown);
+  // Keyed by the Theme, so `frames` is the same for the whole of a mount: this runs once per mount.
+  useEffect(() => {
+    mounts?.push(frames);
+  }, [mounts, frames]);
 
   return (
     <p data-testid="probe" data-frames={shown.frames ?? ''}>
@@ -73,8 +89,15 @@ function SignedOut({ renders }: { readonly renders?: Shown[] }) {
   return <Probe look={useLook()} renders={renders} />;
 }
 
-function SignedIn({ session }: { readonly session: string | null }) {
-  return <Probe look={useSessionLook(session)} />;
+interface Recorded {
+  readonly renders?: Shown[];
+  readonly mounts?: (Theme | null)[];
+}
+
+function SignedIn({ session, ...recorded }: { readonly session: string | null } & Recorded) {
+  const look = useSessionLook(session);
+
+  return <Probe key={look.theme} look={look} {...recorded} />;
 }
 
 interface Painted {
@@ -224,7 +247,7 @@ describe('the first render', () => {
 
 describe('the session’s Theme', () => {
   /** Signed in with a session whose Theme the test can change, as a refetch would. */
-  const renderSignedIn = (initial: string | null) => {
+  const renderSignedIn = (initial: string | null, recorded: Recorded = {}) => {
     let setSession: (theme: string | null) => void = () => {};
 
     function Session() {
@@ -236,7 +259,7 @@ describe('the session’s Theme', () => {
 
       return (
         <div data-session={String(session)}>
-          <SignedIn session={session} />
+          <SignedIn session={session} {...recorded} />
         </div>
       );
     }
@@ -276,16 +299,34 @@ describe('the session’s Theme', () => {
     window.localStorage.setItem(CACHE, 'corporate');
 
     const writes = watchThemeWrites();
+    const renders: Shown[] = [];
+    const mounts: (Theme | null)[] = [];
 
-    renderSignedIn('corporate');
+    renderSignedIn('corporate', { renders, mounts });
 
     expect(writes()).toEqual(['corporate']);
+    expect(renders).toEqual(renders.map(() => ({ frames: 'corporate', words: 'Applications' })));
+    expect(mounts).toEqual(['corporate']);
+  });
+
+  it('renders the session’s Frame from the first render, never the cached Theme’s', () => {
+    window.localStorage.setItem(CACHE, 'corporate');
+
+    const renders: Shown[] = [];
+    const mounts: (Theme | null)[] = [];
+
+    renderSignedIn('fantasy', { renders, mounts });
+
+    expect(renders.map((shown) => shown.frames)).toEqual(renders.map(() => 'fantasy'));
+    expect(mounts).toEqual(['fantasy']);
+    expect(screen.getByTestId('probe').textContent).toBe('Quests');
   });
 
   it('paints the session’s new Theme in the paint that shows the new session, in one Theme', async () => {
     window.localStorage.setItem(CACHE, 'corporate');
 
-    const setSession = renderSignedIn('corporate');
+    const mounts: (Theme | null)[] = [];
+    const setSession = renderSignedIn('corporate', { mounts });
     const { painted, stop } = watchPaints();
 
     try {
@@ -303,6 +344,8 @@ describe('the session’s Theme', () => {
       painted.filter((paint) => paint.session === 'fantasy' && paint.tokens !== 'fantasy'),
     ).toEqual([]);
     expect(window.localStorage.getItem(CACHE)).toBe('fantasy');
+    // The new Frame mounted, as a real one does, and still painted only in its own words.
+    expect(mounts).toEqual(['corporate', 'fantasy']);
   });
 
   it('keeps the Theme as it is once nothing gives a session', () => {
@@ -324,54 +367,5 @@ describe('the session’s Theme', () => {
     expect(document.documentElement.dataset.theme).toBe('corporate');
     expect(window.localStorage.getItem(CACHE)).toBe('corporate');
     expect(screen.getByTestId('probe').dataset.frames).toBe('corporate');
-  });
-});
-
-describe('a change of Theme', () => {
-  it('changes the tokens, the Frame and the words in the one paint', async () => {
-    window.localStorage.setItem(CACHE, 'corporate');
-
-    let setTheme: (theme: string) => void = () => {};
-
-    // The language when each Theme's passive effects run, which may be after the browser paints.
-    const languageAfterCommit: string[] = [];
-
-    // Rendered before the probe, so its passive effect runs before any of the probe's.
-    function ThemeHandle() {
-      const theme = useTheme();
-
-      useEffect(() => {
-        setTheme = theme.setTheme;
-      }, [theme.setTheme]);
-      useEffect(() => {
-        languageAfterCommit.push(i18next.language);
-      }, [theme.theme]);
-
-      return null;
-    }
-
-    render(
-      <LookProvider>
-        <ThemeHandle />
-        <SignedOut />
-      </LookProvider>,
-    );
-
-    const { painted, stop } = watchPaints();
-
-    try {
-      await outsideAct(
-        () => setTheme('fantasy'),
-        () => expect(screen.getByTestId('probe').textContent).toBe('Quests'),
-      );
-    } finally {
-      stop();
-    }
-
-    // Already Fantasy's by the commit's passive effects: changed in a layout effect, before the
-    // browser could paint the new Frame.
-    expect(languageAfterCommit).toEqual(['en', FANTASY_LANGUAGE]);
-    expect(painted.length).toBeGreaterThan(0);
-    expectOneThemePerPaint(painted);
   });
 });

@@ -1,6 +1,6 @@
 import i18next from 'i18next';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
-import { ThemeProvider, useTheme, type Theme } from '../../design-system';
+import { ThemeProvider, toTheme, useTheme, type Theme } from '../../design-system';
 import { LOOKS, type Look } from './looks';
 
 /** The Look on screen, and the Theme it is. */
@@ -14,13 +14,17 @@ export interface CurrentLook extends Look {
  * which change in the same paint. Callers read the Frame to render from `useLook()`. Until a
  * session gives its Theme (`useSessionLook`), that is the cached Theme, or the default.
  *
- * Every part of the Look follows the one Theme the `ThemeProvider` holds, so no paint shows one
- * Theme's tokens with another's words or Frame:
+ * Every part of the Look follows one Theme, so no paint shows one Theme's tokens with another's
+ * words or Frame:
  *
- * - The tokens and the Frame change in the commit that changes the Theme.
- * - The words change in a layout effect of that commit, before the browser paints. The components
- *   that read them subscribe through react-i18next's `useSyncExternalStore`, so the language change
- *   re-renders them synchronously, the new Frame's included.
+ * - The Theme changes only through `useSessionLook`, whose layout effect sets it. An update made
+ *   in a layout effect is synchronous: React renders it, runs its effects, and flushes the passive
+ *   ones too, before the browser paints.
+ * - The tokens (`data-theme`) and the words change in that update's layout effects. Components that
+ *   read words subscribe to i18next in a passive effect (react-i18next's `useSyncExternalStore`),
+ *   so a Frame mounted in that update finds the new language when it subscribes, and re-renders
+ *   in it, still before the paint. A `setTheme` from an event or a passive effect would let the
+ *   browser paint before that flush: don't call the design system's `setTheme` anywhere else.
  * - The first render waits for the words: until i18next is in the Theme's language, nothing below
  *   renders, and the layout effect that switches it renders the children before the first paint.
  *   So `shell/i18n.ts` needn't know the Theme, and no child paints in the wrong words first.
@@ -55,17 +59,20 @@ export function useLook(): CurrentLook {
 }
 
 /**
- * The signed-in app's Look: applies the session's Theme, as the session holds it (`null`, or one
- * this build doesn't have, is the default), and caches it for the next visit's first paint. It
- * applies on sign-in and whenever the session's Theme changes, in a layout effect, so the first
- * paint after the session changes is already in its Theme. Signing out leaves the Theme as it is.
+ * The signed-in app's Look: the session's Theme's, as the session holds it (`null`, or one this
+ * build doesn't have, is the default). It applies that Theme and caches it for the next visit's
+ * first paint, on sign-in and whenever the session's Theme changes, in a layout effect, so the
+ * first paint after the session changes is already in its tokens and words. Its Frame is the
+ * session's from the first render, so a cached Theme that differs never mounts its Frame. Signing
+ * out leaves the Theme as it is.
  */
 export function useSessionLook(sessionTheme: string | null): CurrentLook {
   const { setTheme } = useTheme();
+  const theme = toTheme(sessionTheme);
 
   useLayoutEffect(() => {
     setTheme(sessionTheme);
   }, [sessionTheme, setTheme]);
 
-  return useLook();
+  return { theme, ...LOOKS[theme] };
 }

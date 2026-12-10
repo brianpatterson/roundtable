@@ -433,18 +433,20 @@ signed-out Frame, the catalog language its words are in and its icon in the acco
 tokens and art stay the design system's and its name the shell catalog's `theme.*`), and
 `LookProvider`, which `Providers` renders around the design system's `ThemeProvider`. Callers
 read the Look to render: `App` the signed-out Frame from `useLook()`, and the signed-in shell the
-Frame from `useSessionLook(account.theme)`, which applies and caches the session's Theme in a
-layout effect, so the first paint after the session answers or changes is already in its Theme;
-signing out leaves it as it is. Every part follows the one Theme the `ThemeProvider` holds: the
-tokens and the Frame change in the commit that changes it, and the provider switches i18next's
-language in that commit's layout effect, before the browser paints (react-i18next's
-`useSyncExternalStore` re-renders the words synchronously). On the first render it renders
+Frame from `useSessionLook(account.theme)`, which renders the session's Frame from its first
+render and applies and caches the session's Theme in a layout effect, so the first paint after the
+session answers or changes is already in its Theme, and a cached Theme that differs never mounts
+its Frame (nor moves focus); signing out leaves it as it is. That layout effect is the only place
+the Theme changes. An update made in a layout effect is synchronous, so the tokens and i18next's
+language change in its layout effects, and the new Frame's components, which subscribe to the
+language in a passive effect, flush and re-render in its words, all before the browser paints. On the first render it renders
 nothing until i18next is in the cached Theme's language, then its layout effect renders the
 children, so no child ever renders in another Theme's words. The Frame is chosen from the cached
 Theme on the first render, the loading state's included, so nothing changes when the session
 loads and matches the cache. `look/LookProvider.test.tsx` checks each Theme's record, the first
-render for each cached Theme, the session's Theme, and that every paint during a change shows one
-Theme's tokens, Frame and words, without signing in; `App.test.tsx` keeps one case of the session's
+render for each cached Theme, the session's Theme, and that every paint while the session's Theme
+changes shows one Theme's tokens, Frame and words, with a stand-in Frame that remounts as a real
+one does, without signing in; `App.test.tsx` keeps one case of the session's
 Theme reaching the Look. Adding a Theme is its name in `THEMES` (and `look.js`'s copy), its tokens and art, a Look, a catalog variant in
 `shell/i18n.ts` and its `theme.*` label. **The Theme choice** (piece 5a) is a radio group in the account menu's Appearance, beside
 the Mode's, the Themes in `THEMES` order. It is the account's, so it's applied only once the server
