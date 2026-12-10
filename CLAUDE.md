@@ -37,9 +37,11 @@ each module is what a future service or microfrontend would become.
   - Component tests: Vitest + jsdom + Testing Library, colocated (`Button.test.tsx`). Query by
     role and label, the way a user finds things, never by class name.
   - `e2e/`: Playwright browser tests against the built app and the real API, at desktop and phone
-    sizes; use `expectAccessible` and `screenshotThemes` from `e2e/support.ts` ([ADR-0065](docs/adr/0065-browser-tests-in-ci.md)).
-    Each of their passes adds its own time to the test's timeout, so don't reach for `test.slow()`
-    when a test takes more of them.
+    sizes; use `checkLooks` from `e2e/support.ts` ([ADR-0065](docs/adr/0065-browser-tests-in-ci.md)), the axe scan
+    and screenshots in one pass through every Theme and Mode (`expectAccessible` or
+    `screenshotThemes` alone when a state needs only one). Each pass adds its own time to the
+    test's timeout, so don't reach for `test.slow()` when a test takes more of them. CI runs
+    each project (desktop, phone) in a job of its own.
     Each spec's first line is `// Covers: <module>[, <module>…]`, the folders it exercises under
     `modules/` (or `shell`), its own first: the review then sees its screenshots when they change.
 - `packages/contract` (`@roundtable/contract`): the API contract, consumed as TS source, one file

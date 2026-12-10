@@ -182,6 +182,22 @@ export async function screenshotThemes(
 }
 
 /**
+ * `screenshotThemes` and `expectAccessible` in one pass: each Theme is one reload instead of two,
+ * and a pass is most of a browser test's time. Each look is screenshotted before axe runs, so a
+ * look that fails axe is still in the artifact. Use it whenever a test does both on one state.
+ */
+export async function checkLooks(page: Page, testInfo: TestInfo, name: string, reopen?: Reopen) {
+  await inEveryLook(page, reopen, async (theme, mode) => {
+    const look = `${name}-${theme}-${mode}`;
+    const file = path.join(SCREENSHOTS_DIR, testInfo.project.name, `${look}.png`);
+
+    await screenshotWhole(page, file);
+    await testInfo.attach(look, { path: file, contentType: 'image/png' });
+    await test.step(`axe, ${theme} ${mode}`, () => expectAccessibleNow(page));
+  });
+}
+
+/**
  * A full-page screenshot, even of a Frame whose page scrolls inside a panel (Fantasy's), which
  * `fullPage` alone would cut at the window: the viewport grows by what the panel hides, then
  * shrinks back (ADR-0112).

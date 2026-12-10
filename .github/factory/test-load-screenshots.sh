@@ -64,6 +64,7 @@ pr="$work/pr"
 mkdir -p "$pr/apps/web/e2e" "$pr/apps/web/src"
 cat >"$pr/apps/web/e2e/fork.spec.ts" <<'SPEC'
   await screenshotThemes(page, testInfo, 'fork-open');
+  await checkLooks(page, testInfo, 'fork-checked', openDialog);
   await screenshotThemes(
     page,
     testInfo,
@@ -81,7 +82,7 @@ ln -s "$pr/apps/web/e2e/other.spec.ts" "$pr/apps/web/e2e/link.spec.ts"
 got=$(printf 'apps/web/e2e/fork.spec.ts\napps/web/src/app.ts\napps/web/e2e/link.spec.ts\napps/web/e2e/gone.spec.ts\napps/web/e2e/../e2e/other.spec.ts' |
   "$here/preferred-screenshots.sh" "$pr" | tr '\n' ' ')
 expect "names the changed specs' screenshots, each Theme and Mode, a menu reopened or not" \
-  "fork-open-fantasy-light.png fork-open-corporate-dark.png fork-reopened-fantasy-light.png fork-reopened-corporate-dark.png fork-reopened-inline-fantasy-light.png fork-reopened-inline-corporate-dark.png fork-wrapped-call-fantasy-light.png fork-wrapped-call-corporate-dark.png fork-open-corporate-light.png fork-open-fantasy-dark.png fork-reopened-corporate-light.png fork-reopened-fantasy-dark.png fork-reopened-inline-corporate-light.png fork-reopened-inline-fantasy-dark.png fork-wrapped-call-corporate-light.png fork-wrapped-call-fantasy-dark.png " "$got"
+  "fork-checked-fantasy-light.png fork-checked-corporate-dark.png fork-open-fantasy-light.png fork-open-corporate-dark.png fork-reopened-fantasy-light.png fork-reopened-corporate-dark.png fork-reopened-inline-fantasy-light.png fork-reopened-inline-corporate-dark.png fork-wrapped-call-fantasy-light.png fork-wrapped-call-corporate-dark.png fork-checked-corporate-light.png fork-checked-fantasy-dark.png fork-open-corporate-light.png fork-open-fantasy-dark.png fork-reopened-corporate-light.png fork-reopened-fantasy-dark.png fork-reopened-inline-corporate-light.png fork-reopened-inline-fantasy-dark.png fork-wrapped-call-corporate-light.png fork-wrapped-call-fantasy-dark.png " "$got"
 
 mkdir -p "$work/empty"
 status=0

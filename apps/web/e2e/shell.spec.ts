@@ -1,6 +1,6 @@
 // Covers: shell
 import { expect, test } from '@playwright/test';
-import { expectAccessible, openNavigation, screenshotThemes } from './support';
+import { checkLooks, openNavigation } from './support';
 
 // The frame around every signed-in page (UX rework step 1): the top app bar, the navigation
 // drawer (beside the page on a wide screen, modal from the menu button on a phone) and the
@@ -20,8 +20,7 @@ test('the navigation drawer lists the pages and takes you to one', async ({ page
     await openNavigation(page);
   };
 
-  await expectAccessible(page, reopen);
-  await screenshotThemes(page, testInfo, 'shell-navigation', reopen);
+  await checkLooks(page, testInfo, 'shell-navigation', reopen);
 
   await nav.getByRole('link', { name: 'Applications' }).click();
   await expect(page).toHaveURL('/applications');
@@ -48,8 +47,7 @@ test('the account menu works from the keyboard: Appearance and Report a problem'
 
   await openMenu();
   await expect(menu).toContainText('Browser Test');
-  await expectAccessible(page, openMenu);
-  await screenshotThemes(page, testInfo, 'shell-account-menu', openMenu);
+  await checkLooks(page, testInfo, 'shell-account-menu', openMenu);
 
   // Dark, chosen in the menu, applies at once and the menu stays open to show it.
   const appearance = menu.getByRole('group', { name: 'Appearance' });
@@ -111,8 +109,7 @@ test("Corporate's Frame puts the page and its header on a card, and New applicat
 
   // The header sits in the card's slot at the top of main, before the page it names.
   await expect(main.getByRole('heading', { name: 'Applications', level: 2 })).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'shell-soft-cards');
+  await checkLooks(page, testInfo, 'shell-soft-cards');
 
   const opener = page.getByRole('banner').getByRole('button', { name: 'New application' });
 
@@ -176,6 +173,5 @@ test('an unknown address shows the not-found page in the frame', async ({ page }
   await page.goto('/no-such-page');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   await expect(page.getByRole('banner')).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'not-found');
+  await checkLooks(page, testInfo, 'not-found');
 });

@@ -11,8 +11,8 @@
 # that only use it, and the per-project cap cuts the latter (retro #582: a pull request that
 # restyled pages without changing their spec showed the reviewer none of them).
 #
-# Each `screenshotThemes(page, testInfo, '<name>'[, reopen])` call gives `<name>-<theme>-<mode>.png`
-# for every Theme and Mode (ADR-0099). load-screenshots.sh's caps leave room for about two of each,
+# Each `screenshotThemes(page, testInfo, '<name>'[, reopen])` or `checkLooks(…)` call gives
+# `<name>-<theme>-<mode>.png` for every Theme and Mode (ADR-0099). load-screenshots.sh's caps leave room for about two of each,
 # so every name's `<name>-fantasy-light.png` and `<name>-corporate-dark.png` come first, which show
 # both Themes and both Modes between them, and the other two of each name after every name's first
 # pair, only if there's room. The specs are the pull request's code, so only plain names come out,
@@ -29,7 +29,7 @@ module='^[a-z0-9-]+$'
 names_in() {
   [ -f "$1" ] && [ ! -L "$1" ] || return 0
   tr '\n' ' ' <"$1" |
-    grep -oE "screenshotThemes\( *[A-Za-z0-9_]+ *, *[A-Za-z0-9_]+ *, *'[A-Za-z0-9_-]+' *[,)]" |
+    grep -oE "(screenshotThemes|checkLooks)\( *[A-Za-z0-9_]+ *, *[A-Za-z0-9_]+ *, *'[A-Za-z0-9_-]+' *[,)]" |
     sed -E "s/.*'([A-Za-z0-9_-]+)' *[,)]$/\1/" || true
 }
 

@@ -1,6 +1,6 @@
 // Covers: applications
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { checkLooks } from './support';
 
 test('add an application from the Applications page’s dialog, which opens its page', async ({
   page,
@@ -27,8 +27,7 @@ test('add an application from the Applications page’s dialog, which opens its 
   const dialog = page.getByRole('dialog', { name: 'New application' });
 
   await expect(dialog.getByLabel('Company')).toBeFocused();
-  await expectAccessible(page, openDialog);
-  await screenshotThemes(page, testInfo, 'new-application-dialog', openDialog);
+  await checkLooks(page, testInfo, 'new-application-dialog', openDialog);
 
   await dialog.getByLabel('Company').fill(company);
   await dialog.getByLabel('Job title').fill('Staff Engineer');
@@ -37,13 +36,11 @@ test('add an application from the Applications page’s dialog, which opens its 
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('heading', { name: company })).toBeFocused();
   await expect(page).toHaveURL(/\/applications\/[0-9a-f-]{36}$/);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'application');
+  await checkLooks(page, testInfo, 'application');
 
   await page.getByRole('link', { name: 'Back to my applications' }).click();
   await expect(page.getByRole('link', { name: company })).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'applications');
+  await checkLooks(page, testInfo, 'applications');
 });
 
 test('add a Round from the Add round dialog beside an Application’s Rounds heading', async ({
@@ -83,8 +80,7 @@ test('add a Round from the Add round dialog beside an Application’s Rounds hea
   const dialog = page.getByRole('dialog', { name: 'Add a round' });
 
   await expect(dialog.getByRole('combobox', { name: 'Interview type' })).toBeFocused();
-  await expectAccessible(page, openDialog);
-  await screenshotThemes(page, testInfo, 'add-round-dialog', openDialog);
+  await checkLooks(page, testInfo, 'add-round-dialog', openDialog);
 
   await dialog.getByRole('combobox', { name: 'Interview type' }).click();
   await page.getByRole('option', { name: 'Coding' }).click();

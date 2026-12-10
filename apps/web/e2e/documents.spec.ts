@@ -1,6 +1,6 @@
 // Covers: personas
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { checkLooks } from './support';
 
 test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as text', async ({
   page,
@@ -27,8 +27,7 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
 
   // An empty draft shows a placeholder.
   await expect(preview.getByText(/^Nothing here yet\./)).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'document-empty');
+  await checkLooks(page, testInfo, 'document-empty');
 
   // Typing: the preview follows, and the draft is saved once typing stops.
   await editor.fill(
@@ -38,8 +37,7 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
   await expect(preview.getByText('<b>not bold</b>')).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
   await expect(page.getByText('In the print dialog, choose “Save as PDF”.')).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'document-written');
+  await checkLooks(page, testInfo, 'document-written');
 
   // Read again from the server: the draft stuck.
   await page.reload();
@@ -89,8 +87,7 @@ test('saves Versions of a resume, opens the first and copies it back to the draf
   await saveVersion.click();
   await expect(page.getByText('Saved as v2')).toBeVisible();
   await expect(history.getByRole('link')).toHaveText([/^v2 · [^·]+$/, /^v1 · Sent to Acme · /]);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'document-versions');
+  await checkLooks(page, testInfo, 'document-versions');
 
   // The first, read-only.
   await history.getByRole('link', { name: /^v1 · / }).click();
@@ -102,8 +99,7 @@ test('saves Versions of a resume, opens the first and copies it back to the draf
 
   await expect(text.getByText('The wording that worked.')).toBeVisible();
   await expect(page.getByText('In the print dialog, choose “Save as PDF”.')).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'version');
+  await checkLooks(page, testInfo, 'version');
 
   // Copy to draft asks first.
   const dialog = page.getByRole('alertdialog', { name: 'Copy v1 to the draft?' });
@@ -114,8 +110,7 @@ test('saves Versions of a resume, opens the first and copies it back to the draf
   };
 
   await openDialog();
-  await expectAccessible(page, openDialog);
-  await screenshotThemes(page, testInfo, 'version-copy-dialog', openDialog);
+  await checkLooks(page, testInfo, 'version-copy-dialog', openDialog);
   await dialog.getByRole('button', { name: 'Copy to draft' }).click();
 
   // Back on the Document, with the first Version's text in the editor.

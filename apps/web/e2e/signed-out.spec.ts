@@ -1,6 +1,6 @@
 // Covers: identity, support
 import { expect, test } from '@playwright/test';
-import { cacheTheme, expectAccessible, screenshotThemes } from './support';
+import { cacheTheme, checkLooks } from './support';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -24,8 +24,7 @@ test('the sign-in page', async ({ page }, testInfo) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Roundtable');
 
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'sign-in');
+  await checkLooks(page, testInfo, 'sign-in');
 });
 
 test('the problem report dialog works from the keyboard and returns focus', async ({
@@ -45,8 +44,7 @@ test('the problem report dialog works from the keyboard and returns focus', asyn
 
   await openDialog();
   await expect(dialog.getByLabel(/what went wrong/i)).toBeFocused();
-  await expectAccessible(page, openDialog);
-  await screenshotThemes(page, testInfo, 'report-problem', openDialog);
+  await checkLooks(page, testInfo, 'report-problem', openDialog);
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();

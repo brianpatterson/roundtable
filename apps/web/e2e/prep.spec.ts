@@ -1,6 +1,6 @@
 // Covers: applications, personas
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { checkLooks } from './support';
 
 test('writes Prep notes and keeps a checklist of prep tasks on a Round', async ({
   page,
@@ -53,8 +53,7 @@ test('writes Prep notes and keeps a checklist of prep tasks on a Round', async (
   };
 
   await writeNotes();
-  await expectAccessible(page, writeNotes);
-  await screenshotThemes(page, testInfo, 'prep-notes-dialog', writeNotes);
+  await checkLooks(page, testInfo, 'prep-notes-dialog', writeNotes);
   await notesDialog.getByRole('button', { name: 'Save' }).click();
   await expect(notesDialog).toBeHidden();
   await expect(prep.getByText('Read their engineering blog')).toHaveText(
@@ -84,8 +83,7 @@ test('writes Prep notes and keeps a checklist of prep tasks on a Round', async (
   await expect(
     page.getByRole('region', { name: 'System design 1 prep, 1 of 1 done' }),
   ).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'prep-task-done');
+  await checkLooks(page, testInfo, 'prep-task-done');
 
   // Edit it from the keyboard: focus goes back to Edit when the dialog closes.
   const edit = page.getByRole('button', { name: 'Edit task Practise cache invalidation' });
@@ -103,8 +101,7 @@ test('writes Prep notes and keeps a checklist of prep tasks on a Round', async (
   };
 
   await openEdit();
-  await expectAccessible(page, openEdit);
-  await screenshotThemes(page, testInfo, 'prep-task-edit-dialog', openEdit);
+  await checkLooks(page, testInfo, 'prep-task-edit-dialog', openEdit);
   await title.fill('Design a cache for the feed');
   await editDialog.getByRole('button', { name: 'Save' }).click();
   await expect(editDialog).toBeHidden();
@@ -172,8 +169,7 @@ test('adds a Skill in the skill library beside the picker, then picks it', async
   await field.press('Enter');
   await expect(library.getByRole('list', { name: 'Skills' }).getByText(skillName)).toBeVisible();
   await expect(field).toHaveValue('');
-  await expectAccessible(page, openLibrary);
-  await screenshotThemes(page, testInfo, 'prep-skill-library-dialog', openLibrary);
+  await checkLooks(page, testInfo, 'prep-skill-library-dialog', openLibrary);
 
   await library.getByRole('button', { name: 'Close' }).click();
   await expect(library).toBeHidden();
@@ -317,8 +313,7 @@ test('lists the Persona’s Skills first in the prep task’s Skill picker', asy
   await expect(others.getByRole('option', { name: otherSkill })).toBeVisible();
   await expect(others.getByRole('option', { name: ownSkill })).toHaveCount(0);
   await expect(listbox.getByRole('option').first()).toHaveText('No skill');
-  await expectAccessible(page, openPicker);
-  await screenshotThemes(page, testInfo, 'prep-skill-picker-persona-first', openPicker);
+  await checkLooks(page, testInfo, 'prep-skill-picker-persona-first', openPicker);
 
   await expect(listbox.getByRole('option', { name: 'No skill' })).toBeFocused();
   await page.keyboard.press('ArrowDown');

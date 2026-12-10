@@ -1,6 +1,6 @@
 // Covers: applications, personas
 import { expect, test } from '@playwright/test';
-import { expectAccessible, screenshotThemes } from './support';
+import { checkLooks } from './support';
 
 test('sends an application with a Persona’s resume and opens it from the application’s page', async ({
   page,
@@ -42,8 +42,7 @@ test('sends an application with a Persona’s resume and opens it from the appli
   const sent = page.getByRole('region', { name: 'Sent documents' });
 
   await expect(sent.getByRole('listitem')).toHaveText([`Resume v1 · ${personaName}`]);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'application-sent-documents');
+  await checkLooks(page, testInfo, 'application-sent-documents');
 
   // It opens where it reads and prints.
   await sent.getByRole('link', { name: `Resume v1 · ${personaName}` }).click();
@@ -94,8 +93,7 @@ test('tailors a resume from the application’s page, and sees it sent', async (
     `Resume: ${personaName}'s current draft, sent as v1Tailor`,
     'No cover letter written. Write the cover letter',
   ]);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'application-will-send-draft');
+  await checkLooks(page, testInfo, 'application-will-send-draft');
 
   // Tailor opens the Fork's page.
   await willSend.getByRole('button', { name: 'Tailor resume' }).click();
@@ -109,8 +107,7 @@ test('tailors a resume from the application’s page, and sees it sent', async (
     'Resume, tailored from v1Discard',
   );
   await expect(willSend.getByRole('link', { name: 'Resume, tailored from v1' })).toBeVisible();
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'application-will-send-fork');
+  await checkLooks(page, testInfo, 'application-will-send-fork');
 
   // Sent: the Fork is what went out.
   await page.goto('/applications');
@@ -123,8 +120,7 @@ test('tailors a resume from the application’s page, and sees it sent', async (
 
   await expect(sent.getByRole('listitem')).toHaveText(['Resume, tailored from v1']);
   await expect(sent.getByRole('button')).toHaveCount(0);
-  await expectAccessible(page);
-  await screenshotThemes(page, testInfo, 'application-sent-fork');
+  await checkLooks(page, testInfo, 'application-sent-fork');
 
   await sent.getByRole('link', { name: 'Resume, tailored from v1' }).click();
   await expect(
