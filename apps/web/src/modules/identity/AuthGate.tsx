@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { authClient } from './auth-client';
 import { ResetPasswordPage } from './ResetPasswordPage';
+import { useSession, useSessionState } from './session';
 import { onSessionEnded } from './session-ended';
 import { SignInPage } from './SignInPage';
 
@@ -47,8 +48,8 @@ export function AuthGate({
 }) {
   const { t } = useTranslation('identity');
   const queryClient = useQueryClient();
-  const session = authClient.useSession();
-  const { refetch } = session;
+  const { refetch } = useSession();
+  const { account, pending } = useSessionState();
   // The client re-checks the session after sign-in/sign-up calls. Showing "Loading…" for those
   // re-checks would unmount the sign-in page and lose its state (like "check your email").
   const [loadedOnce, setLoadedOnce] = useState(false);
@@ -57,7 +58,7 @@ export function AuthGate({
   // re-subscribes the listener for) before any request's answer can call `sessionEnded()`.
   const [signingOut, setSigningOut] = useState<string>();
   const [signOutFailed, setSignOutFailed] = useState(false);
-  const sessionId = session.data?.session.id;
+  const sessionId = account?.sessionId;
 
   useEffect(
     () =>
@@ -78,23 +79,25 @@ export function AuthGate({
 
   // Once per expired session, however many requests failed: Better Auth then forgets it too.
   useEffect(() => {
-    if (ended?.expired) void refetch();
+    // A read that fails shows as signed in still; the API's next 401 ends the session again. It
+    // rejects only for a session store of a shape identity doesn't know (session.ts).
+    if (ended?.expired) refetch().catch(() => {});
   }, [ended, refetch]);
 
-  if (!session.isPending && !loadedOnce) setLoadedOnce(true);
+  if (!pending && !loadedOnce) setLoadedOnce(true);
 
   // Signed in again: the old session, and the notice about it, no longer apply.
   if (ended && sessionId !== undefined && sessionId !== ended.id) setEnded(undefined);
 
   if (window.location.pathname === '/reset-password') return frame(<ResetPasswordPage />);
 
-  if (session.isPending && !loadedOnce) return frame(<p>{t('authGate.loading')}</p>);
+  if (pending && !loadedOnce) return frame(<p>{t('authGate.loading')}</p>);
 
-  if (!session.data || session.data.session.id === ended?.id) {
+  if (!account || account.sessionId === ended?.id) {
     return frame(<SignInPage sessionEnded={ended?.expired ?? false} />);
   }
 
-  const signedInId = session.data.session.id;
+  const signedInId = account.sessionId;
 
   async function signOut() {
     // Before the request goes out: a query that answers 401 meanwhile isn't an expiry.
@@ -120,9 +123,9 @@ export function AuthGate({
   }
 
   return children({
-    userName: session.data.user.name,
-    userEmail: session.data.user.email,
-    theme: session.data.user.theme ?? null,
+    userName: account.name,
+    userEmail: account.email,
+    theme: account.theme,
     signOut,
     // Built here from identity's catalog: the shell renders it as it is.
     signOutError: signOutFailed ? t('authGate.signOutFailed') : null,

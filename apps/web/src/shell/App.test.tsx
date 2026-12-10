@@ -347,6 +347,8 @@ describe("App: the session's Look", () => {
   });
 });
 
+// End to end, once each way: how the session settles after the change is identity's, tested
+// against its session module (modules/identity/session.test.ts, set-theme.test.tsx).
 describe('App: the Theme choice', () => {
   /** The account menu's Theme group. */
   const themeGroup = async () =>
@@ -405,6 +407,16 @@ describe('App: the Theme choice', () => {
     expect(document.documentElement.dataset.theme).toBe('corporate');
     expect(scene()).toBeNull();
 
+    // Closed and opened again: the items are new, the call they started isn't over, so a second
+    // choice sends nothing.
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    const again = await themeGroup();
+
+    expect(checked(again)).toEqual(['Fantasy']);
+    await userEvent.click(within(again).getByRole('menuitemradio', { name: 'Corporate' }));
+    expect(fake.received('me.setTheme')).toHaveLength(1);
+
     release();
 
     // Fantasy's Frame, from the refetched session: the menu closed with Corporate's.
@@ -422,57 +434,9 @@ describe('App: the Theme choice', () => {
     expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
   });
 
-  it('keeps the group disabled, showing the choice, when the menu is opened again while it’s stored', async () => {
-    const release = holdSetTheme();
-
-    await renderShell();
-    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    await userEvent.click(
-      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
-    );
-    await waitFor(() => expect(fake.received('me.setTheme')).toHaveLength(1));
-
-    // Closed and opened again: the items are new, the call they started isn't over.
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    const again = await themeGroup();
-
-    expect(checked(again)).toEqual(['Fantasy']);
-    await userEvent.click(within(again).getByRole('menuitemradio', { name: 'Corporate' }));
-    expect(fake.received('me.setTheme')).toHaveLength(1);
-    expect(document.documentElement.dataset.theme).toBe('corporate');
-
-    release();
-
-    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('fantasy'));
-    expect(fake.received('me.setTheme')).toEqual([{ theme: 'fantasy' }]);
-  });
-
-  it('shows the error, and keeps the Theme on screen, when the session can’t be read back', async () => {
-    let stored = false;
-
-    // The server stores it; the session read that follows fails.
-    fake.on('me.setTheme', () => {
-      stored = true;
-
-      return undefined;
-    });
-    fake.on('auth.getSession', () => (stored ? serverError() : undefined));
-    await renderShell();
-    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    const group = await themeGroup();
-
-    await userEvent.click(within(group).getByRole('menuitemradio', { name: 'Fantasy' }));
-
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Something went wrong. Please try again.',
-    );
-    await waitFor(() => expect(checked(group)).toEqual(['Corporate']));
-    expect(document.documentElement.dataset.theme).toBe('corporate');
-  });
-
   it('shows the error, and keeps the Theme on screen, when the session reads back another Theme', async () => {
-    // The server answers as if it stored the Theme, but the session still holds Corporate.
+    // The server answers as if it stored the Theme, but the session still holds Corporate: the
+    // shell applies the Theme only from the session read back, never from the PUT's answer.
     fake.on('me.setTheme', () => Response.json({ theme: 'fantasy' }));
     await renderShell();
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
@@ -485,113 +449,6 @@ describe('App: the Theme choice', () => {
     );
     await waitFor(() => expect(checked(group)).toEqual(['Corporate']));
     expect(document.documentElement.dataset.theme).toBe('corporate');
-  });
-
-  it('shows the error when the session read that cancelled its own fails', async () => {
-    let stored = false;
-    const held: ((answer: Response | undefined) => void)[] = [];
-
-    fake.on('me.setTheme', () => {
-      stored = true;
-
-      return undefined;
-    });
-    // Once the Theme is stored, each session read waits until the test answers it.
-    fake.on('auth.getSession', () =>
-      stored
-        ? new Promise<Response | undefined>((resolve) => {
-            held.push(resolve);
-          })
-        : undefined,
-    );
-    await renderShell();
-    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    await userEvent.click(
-      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
-    );
-    await waitFor(() => expect(held).toHaveLength(1));
-
-    // Another tab signs in mid-read: Better Auth starts another read and cancels the first.
-    window.dispatchEvent(
-      new StorageEvent('storage', {
-        key: 'better-auth.message',
-        newValue: JSON.stringify({ event: 'session', data: { trigger: 'signin' } }),
-      }),
-    );
-    await waitFor(() => expect(held.length).toBeGreaterThan(1));
-
-    // The cancelled read answers first; the change waits for the later ones, which fail.
-    held[0]?.(undefined);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    for (const answer of held.slice(1)) answer(serverError());
-
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Something went wrong. Please try again.',
-    );
-    expect(document.documentElement.dataset.theme).toBe('corporate');
-  });
-
-  it('waits for a session read that cancelled its own, and shows no error', async () => {
-    let stored = false;
-    const held: (() => void)[] = [];
-
-    fake.on('me.setTheme', () => {
-      stored = true;
-
-      return undefined;
-    });
-    // Once the Theme is stored, each session read waits until the test lets it answer.
-    fake.on('auth.getSession', () =>
-      stored
-        ? new Promise<undefined>((resolve) => {
-            held.push(() => resolve(undefined));
-          })
-        : undefined,
-    );
-    const queryClient = await renderShell();
-
-    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    await userEvent.click(
-      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
-    );
-    await waitFor(() => expect(held).toHaveLength(1));
-
-    // The tab is shown again mid-read: Better Auth starts another read and cancels the first.
-    document.dispatchEvent(new Event('visibilitychange'));
-    await waitFor(() => expect(held.length).toBeGreaterThan(1));
-
-    // The cancelled read answers first, the session still Corporate; then the later ones.
-    held[0]?.();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(document.documentElement.dataset.theme).toBe('corporate');
-
-    for (const answer of held.slice(1)) answer();
-
-    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('fantasy'));
-    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-    expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
-  });
-
-  it('shows no error over the sign-in page when the session ends just after the change', async () => {
-    let stored = false;
-
-    fake.on('me.setTheme', () => {
-      stored = true;
-
-      return undefined;
-    });
-    fake.on('auth.getSession', () => (stored ? Response.json(null) : undefined));
-    const queryClient = await renderShell();
-
-    expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
-    await userEvent.click(
-      within(await themeGroup()).getByRole('menuitemradio', { name: 'Fantasy' }),
-    );
-
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
-    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-    expect(screen.queryAllByRole('alertdialog', { hidden: true })).toEqual([]);
   });
 
   it('keeps the Theme, puts the choice back and shows the error when the server refuses it', async () => {
