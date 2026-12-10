@@ -44,6 +44,10 @@ every time you start it, and `BETTER_AUTH_URL` must match it, so start the tunne
    cloudflared tunnel --url http://localhost:5173
    ```
 
+   If it fails with `429 … Tunnelstore request failed`, Cloudflare is rate-limiting quick tunnels:
+   retry in a few minutes, or use a named tunnel on your own Cloudflare account (see "A named
+   tunnel" below).
+
 4. In `.env`, set:
 
    ```bash
@@ -77,6 +81,33 @@ every time you start it, and `BETTER_AUTH_URL` must match it, so start the tunne
 
 The dev server runs Vite's inline scripts, which the production CSP would block, so this mode
 says nothing about the CSP. Mode B does.
+
+### A named tunnel (when quick tunnels are rate-limited)
+
+On a domain whose DNS is on your Cloudflare account. Once, to log in and create the tunnel and
+its hostname:
+
+```bash
+cloudflared tunnel login
+```
+
+```bash
+cloudflared tunnel create roundtable-spike
+```
+
+```bash
+cloudflared tunnel route dns roundtable-spike spike.<your-domain>
+```
+
+Then each time, in place of the quick tunnel (port 5173 for mode A, 8080 for mode B):
+
+```bash
+cloudflared tunnel run --url http://localhost:5173 roundtable-spike
+```
+
+Use `https://spike.<your-domain>` wherever these steps say `https://<random>.trycloudflare.com`.
+In mode A, start the app with `SPIKE_HOST=spike.<your-domain> pnpm dev`, so Vite accepts the
+host. Afterwards, `cloudflared tunnel delete roundtable-spike` and remove the DNS record.
 
 ### B. With `compose.prod.yml` and the real Caddyfile
 
@@ -121,23 +152,23 @@ says nothing about the CSP. Mode B does.
 
 ## Checklist for the owner (fill in while clicking through)
 
-| ADR-0097 question | Answer |
-| --- | --- |
-| Does claude.ai connect end to end (sign-in, consent, one tool call)? | |
-| Which `client_id` did claude.ai send? (expected `https://claude.ai/oauth/mcp-oauth-client-metadata`) | |
-| Which scopes did it ask for? (expected `connector offline_access`) | |
-| Which `resource` did it send? (expected `https://<host>/mcp`) | |
-| Does claude.ai show the tool `whoami`? | |
-| Does it show the prompt `weekly-review` (e.g. in the + menu)? | |
-| Does it show the skill `job-search`, or only its file as a resource? | |
-| Mode B: did consent complete in Chromium through the real Caddyfile's CSP (no `form-action` error in the console)? | |
-| Mode B: did discovery reach the API (both `/.well-known/…` documents and the 401 on `/mcp`)? | |
-| Sign-in mid-flow with email and password: did it go straight on to consent? | |
-| Sign-up mid-flow with email: after clicking the confirmation link, did the flow resume, or land on `/`? | |
-| Sign-in mid-flow with GitHub (and Google, if configured): did it come back to consent? | |
-| After a refresh (an hour later, or after deleting the access token row), does `whoami` still work? | |
-| Disconnect (delete your `oauth_consents`, `oauth_access_tokens` and `oauth_refresh_tokens` rows): does claude.ai ask to reconnect? | |
-| Anything claude.ai showed as an error, verbatim: | |
+| ADR-0097 question                                                                                                                  | Answer |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Does claude.ai connect end to end (sign-in, consent, one tool call)?                                                               |        |
+| Which `client_id` did claude.ai send? (expected `https://claude.ai/oauth/mcp-oauth-client-metadata`)                               |        |
+| Which scopes did it ask for? (expected `connector offline_access`)                                                                 |        |
+| Which `resource` did it send? (expected `https://<host>/mcp`)                                                                      |        |
+| Does claude.ai show the tool `whoami`?                                                                                             |        |
+| Does it show the prompt `weekly-review` (e.g. in the + menu)?                                                                      |        |
+| Does it show the skill `job-search`, or only its file as a resource?                                                               |        |
+| Mode B: did consent complete in Chromium through the real Caddyfile's CSP (no `form-action` error in the console)?                 |        |
+| Mode B: did discovery reach the API (both `/.well-known/…` documents and the 401 on `/mcp`)?                                       |        |
+| Sign-in mid-flow with email and password: did it go straight on to consent?                                                        |        |
+| Sign-up mid-flow with email: after clicking the confirmation link, did the flow resume, or land on `/`?                            |        |
+| Sign-in mid-flow with GitHub (and Google, if configured): did it come back to consent?                                             |        |
+| After a refresh (an hour later, or after deleting the access token row), does `whoami` still work?                                 |        |
+| Disconnect (delete your `oauth_consents`, `oauth_access_tokens` and `oauth_refresh_tokens` rows): does claude.ai ask to reconnect? |        |
+| Anything claude.ai showed as an error, verbatim:                                                                                   |        |
 
 ## Findings (from this sandbox, without claude.ai)
 
@@ -165,24 +196,24 @@ under `vite preview`, and headless Chromium driving the browser half.
 
 ### Checks
 
-| Check | Result | Evidence |
-| --- | --- | --- |
-| Discovery: `/.well-known/oauth-authorization-server/api/auth` and the plain root path | Passed | `issuer` `<origin>/api/auth`, `client_id_metadata_document_supported: true`, `token_endpoint_auth_methods_supported: ["none"]`, `code_challenge_methods_supported: ["S256"]`, `scopes_supported: ["connector","offline_access"]`, `grant_types_supported: ["authorization_code","refresh_token"]`, no `registration_endpoint`. Also live through Vite. |
-| Discovery: `/.well-known/oauth-protected-resource/mcp` and the plain path | Passed | `{"resource":"<origin>/mcp","authorization_servers":["<origin>/api/auth"],"bearer_methods_supported":["header"],"scopes_supported":["connector"],…}` |
-| `/mcp` without a token | Passed | `401`, `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="connector"`; an unknown token adds `error="invalid_token"`. Every method, `initialize` included, needs a token. |
-| `/authorize` signed out → `/connect` with the signed query | Passed | `302 /connect?response_type=…&client_id=…&exp=…&ba_iat=…&ba_param=…&sig=…` |
-| `client_id` `http://169.254.169.254/` makes no request | Passed | Not a CIMD candidate (not https), so it's looked up as a stored client: `302 /api/auth/error?error=invalid_client&error_description=client+not+found`. Node's `http.client.request.start` and `undici:request:create` diagnostics channels saw no request, and the transport was never called, even with the id on the allowlist. A control test shows the channels do see the transport's requests. |
-| `client_id` `https://169.254.169.254/` makes no request | Passed | `400 {"error":"invalid_client","error_description":"client_id URL must not target a private or reserved address"}`, before any fetch, even allowlisted. The Node transport also refuses it on its own (`metadata hostname must resolve only to public-routable addresses`). |
-| Non-allowlisted https `client_id` refused before any fetch | Passed | `400 {"error":"invalid_client","error_description":"client_id URL is not permitted by the server's fetch policy"}`; the transport was never called. |
-| claude.ai's real CIMD document accepted | Passed | The live dev API fetched `https://claude.ai/oauth/mcp-oauth-client-metadata` through the real Node transport from this sandbox and stored the client (`name` Claude, redirect `https://claude.ai/api/mcp/auth_callback`, `token_endpoint_auth_method` none, `client_discovery_id` cimd), linked to the `/mcp` resource. The `mcp-2026-07-28` profile accepted its extra `jwt-bearer` grant type. |
-| Round trip authorize → consent → token → `/mcp` `whoami` | Passed | In tests, with a test client whose document a fake transport serves (the real transport refuses every non-public host, so a local metadata server can't be used; the allowlist override admits the test id). By hand, with claude.ai's real `client_id`: headless Chromium signed in at `/connect`, saw "Connect Claude to Roundtable?", clicked Allow, and was sent to `https://claude.ai/api/mcp/auth_callback?code=…&state=…&iss=<origin>/api/auth` (intercepted); the code exchanged at `/oauth2/token` (form body, PKCE, no secret) and `whoami` answered `{"name":"Spike User","applications":3}`. |
-| Deny | Passed | Consent with `accept: false` sends the client to its redirect URI with `error=access_denied`, no code, and stores no consent. |
-| Consent through the production CSP in Chromium | Passed, emulated | The built app (`vite preview`) with the Caddyfile's exact CSP added to every response: no CSP violations, and the navigation to claude.ai happened. `form-action 'self'` doesn't apply: Allow is a `fetch` (JSON `{redirect, url}`) followed by a script navigation, not a form submission. Not yet through Caddy itself (below). |
-| Disconnect | Passed: at once | Deleting the user's consent alone leaves the token working (`/mcp` 200), as the research said. Deleting their access and refresh token rows ends `/mcp` at once (401), and the refresh token then gets `400 invalid_grant` ("session not found", a misleading description). Opaque tokens make this immediate; a JWT would have lived until expiry. |
-| Signing out of Roundtable | Recorded | The connection outlives the browser session: after deleting the user's `sessions` rows, `/mcp` still answers 200 and the refresh token still refreshes. |
-| `oauthProviderClient()` carries `oauth_query` | Passed | jsdom: from `/connect?…&sig=…`, `sign-in/email` and `oauth2/consent` bodies carry `oauth_query` with the signed parameters. |
-| Tunneled Caddy setup | Not run | `caddy` and `cloudflared` aren't installed here and downloading binaries was refused in this sandbox; Docker could start but couldn't pull images (Docker Hub 429). The Caddyfile is not validated (`caddy validate`). Steps are in mode B above. |
-| Full suites | API: 1249 of 1250 passed; web: 71 files, 1102 tests passed | The API failure (`rounds.test.ts`, "refuses a due date that doesn't exist") came from a run that shared `app_test` with other test runs; alone, that file and the connector tests pass (128 tests). Typecheck, `check:effect` and `check:migrations` pass. |
+| Check                                                                                 | Result                                                     | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery: `/.well-known/oauth-authorization-server/api/auth` and the plain root path | Passed                                                     | `issuer` `<origin>/api/auth`, `client_id_metadata_document_supported: true`, `token_endpoint_auth_methods_supported: ["none"]`, `code_challenge_methods_supported: ["S256"]`, `scopes_supported: ["connector","offline_access"]`, `grant_types_supported: ["authorization_code","refresh_token"]`, no `registration_endpoint`. Also live through Vite.                                                                                                                                                                                                                                                   |
+| Discovery: `/.well-known/oauth-protected-resource/mcp` and the plain path             | Passed                                                     | `{"resource":"<origin>/mcp","authorization_servers":["<origin>/api/auth"],"bearer_methods_supported":["header"],"scopes_supported":["connector"],…}`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `/mcp` without a token                                                                | Passed                                                     | `401`, `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="connector"`; an unknown token adds `error="invalid_token"`. Every method, `initialize` included, needs a token.                                                                                                                                                                                                                                                                                                                                                                           |
+| `/authorize` signed out → `/connect` with the signed query                            | Passed                                                     | `302 /connect?response_type=…&client_id=…&exp=…&ba_iat=…&ba_param=…&sig=…`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `client_id` `http://169.254.169.254/` makes no request                                | Passed                                                     | Not a CIMD candidate (not https), so it's looked up as a stored client: `302 /api/auth/error?error=invalid_client&error_description=client+not+found`. Node's `http.client.request.start` and `undici:request:create` diagnostics channels saw no request, and the transport was never called, even with the id on the allowlist. A control test shows the channels do see the transport's requests.                                                                                                                                                                                                     |
+| `client_id` `https://169.254.169.254/` makes no request                               | Passed                                                     | `400 {"error":"invalid_client","error_description":"client_id URL must not target a private or reserved address"}`, before any fetch, even allowlisted. The Node transport also refuses it on its own (`metadata hostname must resolve only to public-routable addresses`).                                                                                                                                                                                                                                                                                                                              |
+| Non-allowlisted https `client_id` refused before any fetch                            | Passed                                                     | `400 {"error":"invalid_client","error_description":"client_id URL is not permitted by the server's fetch policy"}`; the transport was never called.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| claude.ai's real CIMD document accepted                                               | Passed                                                     | The live dev API fetched `https://claude.ai/oauth/mcp-oauth-client-metadata` through the real Node transport from this sandbox and stored the client (`name` Claude, redirect `https://claude.ai/api/mcp/auth_callback`, `token_endpoint_auth_method` none, `client_discovery_id` cimd), linked to the `/mcp` resource. The `mcp-2026-07-28` profile accepted its extra `jwt-bearer` grant type.                                                                                                                                                                                                         |
+| Round trip authorize → consent → token → `/mcp` `whoami`                              | Passed                                                     | In tests, with a test client whose document a fake transport serves (the real transport refuses every non-public host, so a local metadata server can't be used; the allowlist override admits the test id). By hand, with claude.ai's real `client_id`: headless Chromium signed in at `/connect`, saw "Connect Claude to Roundtable?", clicked Allow, and was sent to `https://claude.ai/api/mcp/auth_callback?code=…&state=…&iss=<origin>/api/auth` (intercepted); the code exchanged at `/oauth2/token` (form body, PKCE, no secret) and `whoami` answered `{"name":"Spike User","applications":3}`. |
+| Deny                                                                                  | Passed                                                     | Consent with `accept: false` sends the client to its redirect URI with `error=access_denied`, no code, and stores no consent.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Consent through the production CSP in Chromium                                        | Passed, emulated                                           | The built app (`vite preview`) with the Caddyfile's exact CSP added to every response: no CSP violations, and the navigation to claude.ai happened. `form-action 'self'` doesn't apply: Allow is a `fetch` (JSON `{redirect, url}`) followed by a script navigation, not a form submission. Not yet through Caddy itself (below).                                                                                                                                                                                                                                                                        |
+| Disconnect                                                                            | Passed: at once                                            | Deleting the user's consent alone leaves the token working (`/mcp` 200), as the research said. Deleting their access and refresh token rows ends `/mcp` at once (401), and the refresh token then gets `400 invalid_grant` ("session not found", a misleading description). Opaque tokens make this immediate; a JWT would have lived until expiry.                                                                                                                                                                                                                                                      |
+| Signing out of Roundtable                                                             | Recorded                                                   | The connection outlives the browser session: after deleting the user's `sessions` rows, `/mcp` still answers 200 and the refresh token still refreshes.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `oauthProviderClient()` carries `oauth_query`                                         | Passed                                                     | jsdom: from `/connect?…&sig=…`, `sign-in/email` and `oauth2/consent` bodies carry `oauth_query` with the signed parameters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Tunneled Caddy setup                                                                  | Not run                                                    | `caddy` and `cloudflared` aren't installed here and downloading binaries was refused in this sandbox; Docker could start but couldn't pull images (Docker Hub 429). The Caddyfile is not validated (`caddy validate`). Steps are in mode B above.                                                                                                                                                                                                                                                                                                                                                        |
+| Full suites                                                                           | API: 1249 of 1250 passed; web: 71 files, 1102 tests passed | The API failure (`rounds.test.ts`, "refuses a due date that doesn't exist") came from a run that shared `app_test` with other test runs; alone, that file and the connector tests pass (128 tests). Typecheck, `check:effect` and `check:migrations` pass.                                                                                                                                                                                                                                                                                                                                               |
 
 ### Things that contradict or extend the research
 

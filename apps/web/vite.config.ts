@@ -29,8 +29,11 @@ export default defineConfig({
       '/.well-known/oauth-': process.env.API_URL ?? 'http://localhost:3001',
     },
     // SPIKE (connector): Vite refuses requests for a Host it doesn't know; a cloudflared quick
-    // tunnel's is <random>.trycloudflare.com.
-    allowedHosts: ['.trycloudflare.com'],
+    // tunnel's is <random>.trycloudflare.com, and SPIKE_HOST names any other (a named tunnel's).
+    allowedHosts: [
+      '.trycloudflare.com',
+      ...(process.env.SPIKE_HOST ? [process.env.SPIKE_HOST] : []),
+    ],
   },
   test: {
     environment: 'jsdom',
