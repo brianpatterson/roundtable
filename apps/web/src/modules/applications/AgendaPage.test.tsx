@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import type { InterviewType } from '@roundtable/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
@@ -42,7 +42,7 @@ const agendaRequests = () => fake.received('agenda.list');
 const renderPage = () => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-  render(
+  return render(
     <QueryClientProvider client={queryClient}>
       <TestRouterProvider router={createTestRouter(<AgendaPage />)} />
     </QueryClientProvider>,
@@ -157,6 +157,17 @@ describe('AgendaPage', () => {
     expect(agendaRequests()).toHaveLength(1);
   });
 
+  it('stops counting down once the page closes', async () => {
+    seedRound('Acme', 'coding', { startsAt: '2026-12-01T10:02:00-08:00' });
+    const { unmount } = renderPage();
+
+    await screen.findByText('in 2 min');
+    unmount();
+
+    // No minute timer is left running behind the closed page.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('says when nothing is coming up, with a link to the applications', async () => {
     renderPage();
 
@@ -169,15 +180,16 @@ describe('AgendaPage', () => {
       '/applications',
     );
     expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('shows a failure as an error', async () => {
     fake.on('agenda.list', serverError);
     renderPage();
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Something went wrong. Please try again.',
-    );
+    await screen.findByText('Loading…');
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Please try again.');
     expect(screen.queryByText(/Nothing coming up/)).toBeNull();
   });
 
@@ -185,6 +197,7 @@ describe('AgendaPage', () => {
     renderPage();
 
     expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
     await screen.findByText(/Nothing coming up/);
     expect(screen.queryByText('Loading…')).toBeNull();
   });
