@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDiagnostics, recordError } from '../../shared/diagnostics';
@@ -129,6 +129,24 @@ describe('ReportProblem', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' })),
     );
     expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it('sends nothing more if its form is submitted again once sent', async () => {
+    renderReport();
+    await openForm();
+    await userEvent.type(screen.getByLabelText('What went wrong?'), 'Broken');
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    await screen.findByRole('status');
+
+    // No button submits it any more, but the form is still there: a stray submit sends nothing.
+    const form = screen.getByRole('button', { name: 'Close' }).closest('form');
+
+    expect(form).not.toBeNull();
+    fireEvent.submit(form ?? document.body);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(received).toHaveLength(1);
+    expect(screen.getByRole('status').textContent).toContain(REPORT_ID);
   });
 
   it("can't be closed while the report is sending, and disables both buttons", async () => {
