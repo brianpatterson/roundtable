@@ -1,7 +1,7 @@
 import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { en as applications, enFantasy as applicationsFantasy } from '../modules/applications';
-import { en as identity } from '../modules/identity';
+import { en as identity, enFantasy as identityFantasy } from '../modules/identity';
 import { en as personas, enFantasy as personasFantasy } from '../modules/personas';
 import { en as support } from '../modules/support';
 import { en as errors } from '../shared/i18n';
@@ -23,6 +23,7 @@ export const resources = {
   en: { applications, errors, identity, personas, shell, support },
   [FANTASY_LANGUAGE]: {
     applications: applicationsFantasy,
+    identity: identityFantasy,
     personas: personasFantasy,
     shell: shellFantasy,
   },

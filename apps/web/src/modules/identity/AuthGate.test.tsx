@@ -252,6 +252,37 @@ describe('AuthGate: what it shows', () => {
     }
   });
 
+  it("shows the Connector's consent page inside the frame at /connect, signed in", async () => {
+    window.history.replaceState(null, '', '/connect?client_id=https%3A%2F%2Fclient.example&sig=s');
+
+    try {
+      await renderGate();
+
+      const heading = await screen.findByRole('heading', {
+        name: 'Connect client.example to Roundtable?',
+      });
+
+      expect(testFrame()?.contains(heading)).toBe(true);
+      expect(screen.queryByText('Signed in as Ada')).toBeNull();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('shows sign-in at /connect, signed out, keeping the signed request in the address', async () => {
+    firstSession = null;
+    window.history.replaceState(null, '', '/connect?client_id=c&sig=s');
+
+    try {
+      await renderGate();
+
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+      expect(window.location.search).toBe('?client_id=c&sig=s');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('shows the loading state inside the frame, with no main of its own, until the session answers', async () => {
     holdFirstCheck();
     await renderGate();

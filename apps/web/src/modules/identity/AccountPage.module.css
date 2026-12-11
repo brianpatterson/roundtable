@@ -1,0 +1,36 @@
+/* Connected apps' heading and list, inside their Surface. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.apps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The app's name, its dates, then Disconnect at the end; on a phone they wrap. */
+.app {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-4);
+  align-items: center;
+}
+
+.name {
+  font: var(--ds-type-title-medium);
+  overflow-wrap: anywhere;
+}
+
+.dates {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-3);
+  color: var(--ds-color-on-surface-variant);
+}

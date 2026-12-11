@@ -5,7 +5,7 @@ import { Schema } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchClientMetadataResource } from '@better-auth/cimd/node';
 import { oauthAccessTokens, oauthConsents, oauthRefreshTokens, sessions } from './schema.js';
-import { env, setupTestApp, signUp, type TestApp } from '#test/helpers';
+import { env, linkPath, setupTestApp, signUp, takeEmail, type TestApp } from '#test/helpers';
 
 // The Connector's OAuth server (ADR-0097), end to end through the App: discovery, the allowlist
 // checked before any fetch, consent, opaque tokens, and Connected apps with Disconnect.
@@ -310,6 +310,56 @@ describe("the Connector's OAuth server", () => {
       expect(
         await t.db.select().from(oauthConsents).where(eq(oauthConsents.userId, user.id)),
       ).toEqual([]);
+    });
+  });
+
+  describe('signing up in the middle of connecting', () => {
+    it('brings the new account back to the request through its confirmation link, to consent', async () => {
+      const { verifier, challenge } = pkce();
+
+      const authorize = await t.inject({ method: 'GET', url: authorizeAs(TEST_CLIENT, challenge) });
+      const page = new URL(authorize.headers['location'] ?? '', ORIGIN);
+      const email = `user-${crypto.randomUUID()}@example.com`;
+
+      // As /connect's sign-up form sends it: the request's own address as where to come back to.
+      const signUpRes = await t.inject({
+        method: 'POST',
+        url: '/api/auth/sign-up/email',
+        headers: { origin: ORIGIN },
+        payload: {
+          email,
+          password: 'correct horse battery',
+          name: 'Test User',
+          callbackURL: `${page.pathname}${page.search}`,
+        },
+      });
+
+      expect(signUpRes.statusCode).toBe(200);
+
+      const verify = await t.inject({
+        method: 'GET',
+        url: linkPath(await takeEmail(t, email, 'Confirm your email')),
+      });
+
+      expect(verify.statusCode).toBe(302);
+      expect(verify.headers['location']).toBe(`${page.pathname}${page.search}`);
+
+      const cookie = verify.cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+      const back = await consent(t, cookie, page, true);
+      const code = back.searchParams.get('code');
+
+      expect(code).toBeTruthy();
+
+      const res = await tokenRequest(t, {
+        grant_type: 'authorization_code',
+        code: code ?? '',
+        redirect_uri: TEST_CLIENT.redirect_uris[0] ?? '',
+        client_id: TEST_CLIENT.client_id,
+        code_verifier: verifier,
+        resource: RESOURCE,
+      });
+
+      expect(res.status).toBe(200);
     });
   });
 

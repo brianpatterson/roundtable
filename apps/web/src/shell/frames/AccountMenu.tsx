@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flag, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { Flag, LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react';
 import {
   MenuHeader,
   MenuItem,
@@ -26,13 +26,15 @@ const MODE_ICONS: Record<Mode, ReactNode> = {
 export interface AccountMenuItemsProps {
   readonly name: string;
   readonly email: string;
+  /** Opens the account page. */
+  readonly onAccount: () => void;
   readonly onReportProblem: () => void;
   readonly onSignOut: () => void;
 }
 
 /**
  * The account menu's items, the same in every Frame: who is signed in, the Mode and the Theme,
- * Report a problem and Sign out. The signed-in shell builds them; a Frame puts them in a `Menu`
+ * the account page, Report a problem and Sign out. The signed-in shell builds them; a Frame puts them in a `Menu`
  * under its own trigger.
  *
  * The Theme is the account's, so choosing one asks the server (identity's `useSetTheme`) and is
@@ -44,6 +46,7 @@ export interface AccountMenuItemsProps {
 export function AccountMenuItems({
   name,
   email,
+  onAccount,
   onReportProblem,
   onSignOut,
 }: AccountMenuItemsProps) {
@@ -87,6 +90,9 @@ export function AccountMenuItems({
         })}
       </MenuRadioGroup>
       <MenuSeparator />
+      <MenuItem icon={<UserRound size={20} />} onClick={onAccount}>
+        {t('accountPage')}
+      </MenuItem>
       <MenuItem icon={<Flag size={20} />} onClick={onReportProblem}>
         {t('reportProblem')}
       </MenuItem>

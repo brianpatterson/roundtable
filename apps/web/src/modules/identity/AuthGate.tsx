@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { authClient } from './auth-client';
+import { ConnectPage } from './ConnectPage';
 import { ResetPasswordPage } from './ResetPasswordPage';
 import { useSession, useSessionState } from './session';
 import { onSessionEnded } from './session-ended';
@@ -33,7 +34,7 @@ interface EndedSession {
 
 /**
  * Shows the sign-in and password-reset pages until there's a session, then renders `children`
- * with the signed-in user. The shell decides what that is, so identity never imports the shell.
+ * with the signed-in user, or, at /connect, the Connector's consent page. The shell decides what that is, so identity never imports the shell.
  * When the API stops accepting the session (`sessionEnded()`), it goes back to sign-in.
  * `frame` lays out what's shown before there's a session (the sign-in and password-reset pages,
  * and the loading state): the shell passes the Theme's signed-out Frame (ADR-0112), so identity
@@ -96,6 +97,9 @@ export function AuthGate({
   if (!account || account.sessionId === ended?.id) {
     return frame(<SignInPage sessionEnded={ended?.expired ?? false} />);
   }
+
+  // The Connector's consent page (ADR-0097): an app's request, answered outside the app's pages.
+  if (window.location.pathname === '/connect') return frame(<ConnectPage />);
 
   const signedInId = account.sessionId;
 

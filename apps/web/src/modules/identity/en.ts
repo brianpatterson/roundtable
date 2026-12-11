@@ -1,4 +1,5 @@
 import type { AuthError } from './auth-errors';
+import type { ConnectorScope } from './clients';
 
 // The identity module's English catalog, the `identity` namespace (ADR-0100, ADR-0102): every word the
 // module shows, read with `useTranslation('identity')`. Conventions are in CLAUDE.md's rule 12. The
@@ -63,6 +64,38 @@ export const en = {
     done: 'Password updated. <signIn>Sign in</signIn>',
     newPassword: 'New password',
     submit: 'Update password',
+  },
+  // The Connector's consent page (ADR-0097), at /connect. `{{client}}` is the app's name (Claude).
+  connectPage: {
+    title: 'Connect {{client}} to Roundtable?',
+    canDo: '{{client}} will be able to:',
+    // What each scope lets the app do, keyed by the scope as the API names it.
+    scope: {
+      connector:
+        'Read your saved applications and their documents, and suggest edits that you accept or dismiss in Roundtable',
+      offline_access: 'Stay connected until you disconnect it from your account page',
+    } satisfies Record<ConnectorScope, string>,
+    // `<privacy>` is the link to the privacy page.
+    privacy: 'Read <privacy>how Roundtable handles your data</privacy> before you allow it.',
+    returnTo: "You'll go back to {{host}}.",
+    allow: 'Allow',
+    deny: 'Deny',
+    // Opened without the signed request an app's authorization adds.
+    noRequest:
+      'This page opens when an app asks to connect to Roundtable. Start again from the app.',
+  },
+  accountPage: {
+    title: 'Account',
+    connectedApps: 'Connected apps',
+    // How to connect, when nothing is.
+    noApps:
+      "No apps are connected. To use Roundtable from Claude, add it as a connector in Claude's settings.",
+    connectedAt: 'Connected {{date}}',
+    lastUsedAt: 'Last used {{date}}',
+    // The button's accessible name names the app.
+    disconnect: 'Disconnect',
+    disconnectApp: 'Disconnect {{client}}',
+    loading: 'Loading…',
   },
   authGate: {
     loading: 'Loading…',

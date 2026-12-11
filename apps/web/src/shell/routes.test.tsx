@@ -561,3 +561,37 @@ describe('App: an unknown path', () => {
     await findAgenda();
   });
 });
+
+describe('App: the account page', () => {
+  it('opens from the account menu, and lists the connected apps', async () => {
+    fake.seedConnectedApp();
+    await openApp('/');
+    await findAgenda();
+    await userEvent.click(screen.getByRole('button', { name: 'Account, Ada' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Account' }));
+
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeDefined();
+    expect(window.location.pathname).toBe('/account');
+    expect(await screen.findByRole('button', { name: 'Disconnect Claude' })).toBeDefined();
+  });
+});
+
+describe('App: the privacy page', () => {
+  it('shows signed in, outside the app’s pages', async () => {
+    await openApp('/privacy');
+
+    expect(await screen.findByRole('heading', { name: 'Privacy' })).toBeDefined();
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+  });
+
+  it('shows signed out, without asking to sign in', async () => {
+    fake.endSession();
+    await openApp('/privacy');
+
+    expect(await screen.findByRole('heading', { name: 'Privacy' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'your account page' }).getAttribute('href')).toBe(
+      '/account',
+    );
+  });
+});

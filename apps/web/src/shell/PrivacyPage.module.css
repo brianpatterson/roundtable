@@ -1,0 +1,7 @@
+/* The title, the intro and each section, a reading column apart. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  max-width: 40rem;
+}

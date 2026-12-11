@@ -24,6 +24,7 @@ import {
   ApplicationNotFound,
   ApplicationSent,
   Authorization,
+  ConnectedAppNotFound,
   CurrentUser,
   DOCUMENT_KINDS,
   DocumentEmpty,
@@ -55,6 +56,7 @@ import {
   type ApplicationDocument,
   type ApplicationStatus,
   type AuthProvider,
+  type ConnectedApp,
   type CreateApplication,
   type CreatePersona,
   type CreatePrepTask,
@@ -177,6 +179,8 @@ export interface Received {
   'system.health': object;
   'identity.authConfig': object;
   'me.setTheme': ThemeChoice;
+  'me.listConnectedApps': object;
+  'me.disconnectApp': Params;
   'applications.list': object;
   'applications.get': Params;
   'applications.create': CreateApplication;
@@ -256,6 +260,7 @@ export function createFakeApi() {
   let documents: Document[] = [];
   let versions: Version[] = [];
   let forks: Fork[] = [];
+  let connectedApps: ConnectedApp[] = [];
   /** Ada's account, kept across sign-out and sign-in: what `user` is while she's signed in. */
   let account: FakeUser = ADA;
   let user: FakeUser | null = account;
@@ -444,18 +449,41 @@ export function createFakeApi() {
 
   const MeFake = HttpApiBuilder.group(RoundtableApi, 'me', (handlers) =>
     Effect.succeed(
-      handlers.handle('setTheme', ({ payload }) =>
-        answer(
-          'me.setTheme',
-          payload,
-          Effect.sync(() => {
-            account = { ...account, theme: payload.theme };
-            user = account;
+      handlers
+        .handle('setTheme', ({ payload }) =>
+          answer(
+            'me.setTheme',
+            payload,
+            Effect.sync(() => {
+              account = { ...account, theme: payload.theme };
+              user = account;
 
-            return { theme: payload.theme };
-          }),
+              return { theme: payload.theme };
+            }),
+          ),
+        )
+        .handle('listConnectedApps', () =>
+          answer(
+            'me.listConnectedApps',
+            {},
+            Effect.sync(() => connectedApps),
+          ),
+        )
+        .handle('disconnectApp', ({ params }) =>
+          answer(
+            'me.disconnectApp',
+            params,
+            Effect.suspend(() => {
+              if (!connectedApps.some((app) => app.id === params.id)) {
+                return Effect.fail(new ConnectedAppNotFound());
+              }
+
+              connectedApps = connectedApps.filter((app) => app.id !== params.id);
+
+              return Effect.void;
+            }),
+          ),
         ),
-      ),
     ),
   );
 
@@ -1413,6 +1441,22 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /** Connects an app, Claude unless told otherwise, and returns it. */
+    seedConnectedApp(fields: Partial<ConnectedApp> = {}) {
+      const seeded: ConnectedApp = {
+        id: `client-${connectedApps.length + 1}`,
+        clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
+        name: 'Claude',
+        connectedAt: new Date('2026-12-01T12:00:00Z'),
+        lastUsedAt: new Date('2026-12-10T12:00:00Z'),
+        ...fields,
+      };
+
+      connectedApps = [...connectedApps, seeded];
+
+      return seeded;
+    },
+
     /** Adds a Skill, every field defaulted, and returns it. */
     seedSkill(fields: Partial<Skill> = {}) {
       const seeded = skill(fields);
@@ -1608,6 +1652,7 @@ export function createFakeApi() {
       documents = [];
       versions = [];
       forks = [];
+      connectedApps = [];
       account = ADA;
       user = account;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
