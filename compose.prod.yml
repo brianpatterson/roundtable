@@ -55,6 +55,10 @@ services:
       REPORT_LIMIT_PER_DAY: ${REPORT_LIMIT_PER_DAY:-}
       # Lets the factory read a report's text by id (ADR-0041). Blank: that endpoint is a 401.
       FACTORY_REPORTS_TOKEN: ${FACTORY_REPORTS_TOKEN:-}
+      # The Connector (ADR-0097). Optional: client ids beyond claude.ai's, and the one account
+      # whose Suggestions keep their text for evals (ADR-0096). Blank: none.
+      CONNECTOR_EXTRA_CLIENT_IDS: ${CONNECTOR_EXTRA_CLIENT_IDS:-}
+      EVAL_RECORDS_USER_ID: ${EVAL_RECORDS_USER_ID:-}
     depends_on:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }

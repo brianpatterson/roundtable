@@ -21,7 +21,12 @@ export default defineConfig({
   server: {
     port: 5173,
     // `vite preview` uses the same proxy. The browser tests point it at their own API (ADR-0065).
-    proxy: { '/api': process.env.API_URL ?? 'http://localhost:3001' },
+    // The Connector's paths are the API's too, at the root (ADR-0097), as the Caddyfile routes them.
+    proxy: {
+      '/api': process.env.API_URL ?? 'http://localhost:3001',
+      '/mcp': process.env.API_URL ?? 'http://localhost:3001',
+      '/.well-known/oauth-': process.env.API_URL ?? 'http://localhost:3001',
+    },
   },
   test: {
     environment: 'jsdom',

@@ -1,4 +1,5 @@
-# Production edge: TLS (automatic Let's Encrypt), static SPA, and /api reverse proxy.
+# Production edge: TLS (automatic Let's Encrypt), static SPA, and the API's reverse proxy: /api,
+# and the Connector's paths at the root.
 # DOMAIN comes from the environment (see compose.prod.yml).
 
 www.{$DOMAIN} {
@@ -21,6 +22,17 @@ www.{$DOMAIN} {
 	handle /api/* {
 		# The API's own limit (MAX_REQUEST_BODY_BYTES in apps/api/src/platform/http/body-limit.ts),
 		# applied here first so a larger body never reaches it: 413.
+		request_body {
+			max_size 256KiB
+		}
+		reverse_proxy api:3001
+	}
+
+	# The Connector (ADR-0097): the MCP endpoint and the OAuth discovery documents are the API's, at
+	# the root where MCP clients look for them. The CSP above needs no change: consent posts to /api
+	# and the API's redirect to the app is followed by navigation, not a form.
+	@connector path /mcp /.well-known/oauth-*
+	handle @connector {
 		request_body {
 			max_size 256KiB
 		}
