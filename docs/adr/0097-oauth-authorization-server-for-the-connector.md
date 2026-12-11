@@ -1,6 +1,6 @@
 # 0097. Make Roundtable an OAuth authorization server for the Connector, with Better Auth's `mcp()` plugin
 
-- **Status:** Proposed (accepted once the spike below connects claude.ai end to end)
+- **Status:** Accepted (2026-12-11: the spike connected claude.ai end to end; [findings](../research/2026-12-connector-spike.md))
 - **Date:** 2026-12-02
 
 ## Context
