@@ -246,6 +246,31 @@ under `vite preview`, and headless Chromium driving the browser half.
   2025-03-26 (sessions). The skill is advertised under the `io.modelcontextprotocol/skills`
   extension and its `SKILL.md` is listed by `resources/list`.
 
+## Ideas for later: "Open in Claude" from Roundtable
+
+Not part of the connector PR; for the roadmap step that decides what the product does with the
+connector (plan it with `/plan-step`). The owner wants people to stay in Roundtable and go to
+their AI only for the AI work, then come back.
+
+- **A button with a menu,** wherever a task suits an AI (prepare for an interview, review the
+  week): "Open in Claude" opens a new chat with the prompt typed in, and "Copy prompt" works with
+  any AI tool. Show "Open in Claude" only to someone who has connected (their `oauth_consents`
+  row exists).
+- **The links.** `https://claude.ai/new?q=<text>` prefills without sending: checked by hand on
+  2026-12-11, though it isn't documented for the web. `claude://claude.ai/new?q=<text>` is
+  documented for Claude Desktop and cuts the text at about 14,000 characters. ChatGPT's
+  `https://chatgpt.com/?q=<text>` is undocumented and has been reported to send on its own, so
+  "Copy prompt" covers it and every other tool.
+- **The link carries instructions and ids, never the user's data:** "Using Roundtable, help me
+  prepare for the interview in application 8f3c…", and Claude fetches the rest through the
+  connector. The data then stays behind the token's checks, is never stale, and stays out of
+  browser history, logs and the length limit.
+- **Claude's answers link back.** Tool results include the URL of each record's page in
+  Roundtable, so Claude's answer leads back to the right screen.
+- **One text for both.** The prompt behind the button and the MCP prompt the server offers come
+  from the same catalog entry, so they can't drift. Give MCP prompts short `name`s: Claude Code
+  shows them as `/mcp__<connector name>__<name>` and ignores `title`.
+
 ## Rules this spike bends
 
 - No `docs/dependencies.md` entries for the four Better Auth packages (`pnpm check:deps` fails).
