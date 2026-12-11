@@ -38,6 +38,7 @@ export function setUpApp() {
    * query client, so the test can look inside the cache.
    */
   return async (path: string) => {
+    // Stryker disable next-line StringLiteral: replaceState's title is ignored by browsers and jsdom
     window.history.replaceState(null, '', path);
     // Better Auth keeps the session in a store created with the client, which outlives a test
     // (it stays subscribed for a second after unmount). Fresh modules give each test a new one.
