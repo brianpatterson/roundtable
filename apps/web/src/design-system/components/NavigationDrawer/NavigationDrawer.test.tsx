@@ -77,6 +77,21 @@ describe('NavigationDrawer, standard', () => {
       within(nav).getByRole('link', { name: 'Agenda' }).getAttribute('aria-current'),
     ).toBeNull();
   });
+
+  // Vitest stubs the stylesheet, so the layout shows only as the rule the drawer takes: `.standard`
+  // sticks under the top app bar (pinned in "in a panel" below), `.inPanel` doesn't.
+  it('sticks under the top app bar unless it is told it is in a panel', () => {
+    render(
+      <NavigationDrawer label="Pages" modal={false} open={false} onOpenChange={() => {}}>
+        <li>Agenda</li>
+      </NavigationDrawer>,
+    );
+
+    const nav = screen.getByRole('navigation', { name: 'Pages' });
+
+    expect(nav.className).toMatch(/standard/);
+    expect(nav.className).not.toMatch(/inPanel/);
+  });
 });
 
 describe('NavigationDrawer, in a panel', () => {
@@ -90,6 +105,8 @@ describe('NavigationDrawer, in a panel', () => {
     const nav = screen.getByRole('navigation', { name: 'Pages' });
 
     expect(within(nav).getAllByRole('listitem')).toHaveLength(1);
+    expect(nav.className).toMatch(/inPanel/);
+    expect(nav.className).not.toMatch(/standard/);
     expect(rule('.standard')).toContain('position: sticky;');
     expect(rule('.inPanel')).not.toMatch(/position|width|height|padding/);
     expect(rule('.inPanel')).toContain('background: var(--ds-navigation-drawer-fill);');
@@ -138,6 +155,27 @@ describe('NavigationDrawer, modal', () => {
 
     expect(router.state.location.pathname).toBe('/personas');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('stays open when something in it other than a link is clicked', async () => {
+    function WithHeading() {
+      const [open, setOpen] = useState(true);
+
+      return (
+        <NavigationDrawer label="Pages" modal open={open} onOpenChange={setOpen}>
+          <li>Your pages</li>
+        </NavigationDrawer>
+      );
+    }
+
+    render(<WithHeading />);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Pages' });
+
+    await userEvent.click(within(dialog).getByText('Your pages'));
+    await userEvent.click(within(dialog).getByRole('navigation', { name: 'Pages' }));
+
+    expect(screen.getByRole('dialog', { name: 'Pages' })).toBeDefined();
   });
 
   it('closes on Escape', async () => {
