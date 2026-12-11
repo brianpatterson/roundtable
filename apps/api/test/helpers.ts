@@ -7,6 +7,7 @@ import { appWebHandler } from '../src/server.js';
 import { createDb } from '../src/platform/database/promise.js';
 import { runMigrations } from '../src/platform/database/migrate.js';
 import { EmailTransport, type Email, type SendEmail } from '../src/modules/email/index.js';
+import type { MetadataFetch } from '../src/modules/identity/index.js';
 import { GitHubIssues, type NewIssue, type OpenedIssue } from '../src/modules/support/index.js';
 import { loadEnv, type Env } from '../src/platform/config/env.js';
 import { scrubEvent } from '../src/platform/observability/error-tracking.js';
@@ -72,6 +73,8 @@ export interface TestAppOptions {
    * the first closes, so close it when its test finishes, failed or not).
    */
   errorEvents?: ErrorEvent[];
+  /** Serves the Connector's clients' metadata documents, in place of the Node transport. */
+  metadataFetch?: MetadataFetch;
 }
 
 /**
@@ -123,6 +126,7 @@ export function setupTestApp(options: TestAppOptions = {}) {
     githubIssues:
       options.githubIssues ?? (options.openIssue && GitHubIssues.fromPromise(options.openIssue)),
     onBackgroundSend: (sent) => void backgroundSends.push(sent),
+    metadataFetch: options.metadataFetch,
     errorTracking: errorEvents && {
       // Capture instead of sending anywhere.
       beforeSend: (event, hint) => {
@@ -174,8 +178,12 @@ export function setupTestApp(options: TestAppOptions = {}) {
       while (backgroundSends.length > 0) await Promise.allSettled(backgroundSends.splice(0));
       sentEmails.length = 0;
 
+      // Every table but oauth_resources: the OAuth server writes its one row, the /mcp resource
+      // (ADR-0097), once per instance and never again, so emptying it would leave every later
+      // /authorize answering invalid_target. It's configuration, the same in every test.
       const { rows } = await admin.pool.query<{ name: string }>(
-        `select quote_ident(tablename) as name from pg_tables where schemaname = 'public'`,
+        `select quote_ident(tablename) as name from pg_tables
+         where schemaname = 'public' and tablename <> 'oauth_resources'`,
       );
 
       if (rows.length > 0) {

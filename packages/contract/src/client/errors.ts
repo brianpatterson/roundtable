@@ -40,6 +40,7 @@ import {
   TooManyVersions,
   VersionNotFound,
 } from '../personas.js';
+import { ConnectedAppNotFound } from '../identity.js';
 import { ReportNotFound, ReportRateLimited } from '../support.js';
 
 /** The numbers a key's text shows, by placeholder name (`{ max: 10 }`). */
@@ -235,6 +236,12 @@ const errors = {
     Schema.is(ReportRateLimited),
     'reportRateLimited',
     "We've received a lot of reports in the last hour. Please try again later.",
+  ),
+  // Identity
+  ConnectedAppNotFound: single(
+    Schema.is(ConnectedAppNotFound),
+    'connectedAppNotFound',
+    'That app is no longer connected.',
   ),
   // Only the factory reads reports back (ADR-0041); no page shows this.
   ReportNotFound: single(

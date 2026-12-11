@@ -1,0 +1,499 @@
+import { createHash, randomBytes } from 'node:crypto';
+import diagnostics from 'node:diagnostics_channel';
+import { eq } from 'drizzle-orm';
+import { Schema } from 'effect';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchClientMetadataResource } from '@better-auth/cimd/node';
+import { oauthAccessTokens, oauthConsents, oauthRefreshTokens, sessions } from './schema.js';
+import { env, setupTestApp, signUp, type TestApp } from '#test/helpers';
+
+// The Connector's OAuth server (ADR-0097), end to end through the App: discovery, the allowlist
+// checked before any fetch, consent, opaque tokens, and Connected apps with Disconnect.
+
+const ORIGIN = new URL(env.BETTER_AUTH_URL).origin;
+const ISSUER = `${ORIGIN}/api/auth`;
+const RESOURCE = `${ORIGIN}/mcp`;
+
+interface ClientDocument {
+  readonly client_id: string;
+  readonly client_name: string;
+  readonly client_uri: string;
+  readonly redirect_uris: ReadonlyArray<string>;
+  readonly grant_types: ReadonlyArray<string>;
+  readonly response_types: ReadonlyArray<string>;
+  readonly token_endpoint_auth_method: string;
+}
+
+/** A test client, allowlisted through CONNECTOR_EXTRA_CLIENT_IDS; only the fake serves it. */
+const TEST_CLIENT: ClientDocument = {
+  client_id: 'https://client.example/oauth/metadata.json',
+  client_name: 'Test Client',
+  client_uri: 'https://client.example',
+  redirect_uris: ['https://client.example/callback'],
+  grant_types: ['authorization_code', 'refresh_token'],
+  response_types: ['code'],
+  token_endpoint_auth_method: 'none',
+};
+
+/** claude.ai's document as Anthropic served it on 2026-12-10. */
+const CLAUDE: ClientDocument = {
+  client_id: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
+  client_name: 'Claude',
+  client_uri: 'https://claude.ai',
+  redirect_uris: ['https://claude.ai/api/mcp/auth_callback'],
+  grant_types: [
+    'authorization_code',
+    'refresh_token',
+    'urn:ietf:params:oauth:grant-type:jwt-bearer',
+  ],
+  response_types: ['code'],
+  token_endpoint_auth_method: 'none',
+};
+
+const documents = new Map([TEST_CLIENT, CLAUDE].map((doc) => [doc.client_id, doc]));
+
+/** Serves the documents above from memory, in place of the Node transport. */
+const fakeTransport = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const document = documents.get(new Request(input, init).url);
+
+  return document
+    ? Response.json(document, { headers: { 'cache-control': 'max-age=60' } })
+    : new Response('not found', { status: 404 });
+});
+
+const TokenAnswer = Schema.Struct({
+  access_token: Schema.String,
+  refresh_token: Schema.String,
+  scope: Schema.String,
+  token_type: Schema.String,
+  expires_in: Schema.Finite,
+});
+
+const readTokenAnswer = Schema.decodeUnknownSync(TokenAnswer);
+const readConsentAnswer = Schema.decodeUnknownSync(Schema.Struct({ url: Schema.String }));
+
+const ConnectedAppAnswer = Schema.Struct({
+  id: Schema.String,
+  clientId: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  connectedAt: Schema.String,
+  lastUsedAt: Schema.NullOr(Schema.String),
+});
+
+const readConnectedApps = Schema.decodeUnknownSync(Schema.Array(ConnectedAppAnswer));
+
+function pkce() {
+  const verifier = randomBytes(32).toString('base64url');
+
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
+}
+
+function authorizePath(clientId: string, redirectUri: string, challenge: string) {
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    scope: 'connector offline_access',
+    state: 'state-123',
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    resource: RESOURCE,
+  });
+
+  return `/api/auth/oauth2/authorize?${params}`;
+}
+
+/** An authorize request from one of the documents above. */
+const authorizeAs = (client: ClientDocument, challenge: string) =>
+  authorizePath(client.client_id, client.redirect_uris[0] ?? '', challenge);
+
+/** The consent page an authorize request sends the browser to, with its signed query. */
+async function consentPage(t: TestApp, cookie: string, client: ClientDocument, challenge: string) {
+  const authorize = await t.inject({
+    method: 'GET',
+    url: authorizeAs(client, challenge),
+    headers: { cookie },
+  });
+
+  expect(authorize.statusCode, authorize.body).toBe(302);
+
+  return new URL(authorize.headers['location'] ?? '', ORIGIN);
+}
+
+/** Allow or Deny on the consent page: the client's redirect URL the browser is sent to. */
+async function consent(t: TestApp, cookie: string, page: URL, accept: boolean) {
+  const res = await t.inject({
+    method: 'POST',
+    url: '/api/auth/oauth2/consent',
+    headers: { cookie, origin: ORIGIN },
+    payload: { accept, oauth_query: page.search.slice(1) },
+  });
+
+  expect(res.statusCode, res.body).toBe(200);
+
+  return new URL(readConsentAnswer(res.json()).url);
+}
+
+function tokenRequest(t: TestApp, body: Record<string, string>) {
+  return t.fetchAs()(`${ISSUER}/oauth2/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body),
+  });
+}
+
+/** The whole flow a client runs, signed in: authorize, Allow, and the code for tokens. */
+async function connect(t: TestApp, cookie: string, client: ClientDocument = TEST_CLIENT) {
+  const { verifier, challenge } = pkce();
+  const back = await consent(t, cookie, await consentPage(t, cookie, client, challenge), true);
+
+  expect(`${back.origin}${back.pathname}`).toBe(client.redirect_uris[0]);
+  expect(back.searchParams.get('state')).toBe('state-123');
+
+  const res = await tokenRequest(t, {
+    grant_type: 'authorization_code',
+    code: back.searchParams.get('code') ?? '',
+    redirect_uri: client.redirect_uris[0] ?? '',
+    client_id: client.client_id,
+    code_verifier: verifier,
+    resource: RESOURCE,
+  });
+
+  expect(res.status).toBe(200);
+
+  return readTokenAnswer(await res.json());
+}
+
+function refresh(t: TestApp, refreshToken: string, client: ClientDocument = TEST_CLIENT) {
+  return tokenRequest(t, {
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    client_id: client.client_id,
+    resource: RESOURCE,
+  });
+}
+
+async function connectedApps(t: TestApp, cookie: string) {
+  const res = await t.inject({ method: 'GET', url: '/api/me/connected-apps', headers: { cookie } });
+
+  expect(res.statusCode).toBe(200);
+
+  return readConnectedApps(res.json());
+}
+
+function disconnect(t: TestApp, cookie: string, id: string) {
+  return t.inject({
+    method: 'DELETE',
+    url: `/api/me/connected-apps/${id}`,
+    headers: { cookie, origin: ORIGIN },
+  });
+}
+
+// Every HTTP request Node starts, through node:http(s) or fetch, passes one of these.
+const REQUEST_CHANNELS = ['http.client.request.start', 'undici:request:create'];
+
+/** How many outgoing HTTP requests started while `run` ran. */
+async function requestsStartedDuring(run: () => Promise<void>) {
+  let started = 0;
+  const onStart = () => void started++;
+
+  for (const name of REQUEST_CHANNELS) diagnostics.subscribe(name, onStart);
+
+  try {
+    await run();
+  } finally {
+    for (const name of REQUEST_CHANNELS) diagnostics.unsubscribe(name, onStart);
+  }
+
+  return started;
+}
+
+describe("the Connector's OAuth server", () => {
+  const t = setupTestApp({
+    env: { CONNECTOR_EXTRA_CLIENT_IDS: TEST_CLIENT.client_id },
+    metadataFetch: fakeTransport,
+  });
+
+  beforeAll(() => t.migrate());
+  beforeEach(async () => {
+    await t.reset();
+    fakeTransport.mockClear();
+  });
+  afterAll(() => t.close());
+
+  describe('discovery, at the root', () => {
+    it.each([
+      '/.well-known/oauth-authorization-server/api/auth',
+      '/.well-known/oauth-authorization-server',
+    ])('serves the authorization server metadata at %s', async (url) => {
+      const res = await t.inject({ method: 'GET', url });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({
+        issuer: ISSUER,
+        authorization_endpoint: `${ISSUER}/oauth2/authorize`,
+        token_endpoint: `${ISSUER}/oauth2/token`,
+        client_id_metadata_document_supported: true,
+        code_challenge_methods_supported: ['S256'],
+        scopes_supported: ['connector', 'offline_access'],
+        grant_types_supported: ['authorization_code', 'refresh_token'],
+        // Public clients only, so Claude presents its public document.
+        token_endpoint_auth_methods_supported: ['none'],
+      });
+      // No Dynamic Client Registration.
+      expect(res.json()).not.toHaveProperty('registration_endpoint');
+    });
+
+    it.each(['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-protected-resource'])(
+      'serves the protected resource metadata for /mcp at %s',
+      async (url) => {
+        const res = await t.inject({ method: 'GET', url });
+
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toMatchObject({
+          resource: RESOURCE,
+          authorization_servers: [ISSUER],
+          bearer_methods_supported: ['header'],
+          scopes_supported: ['connector'],
+        });
+      },
+    );
+  });
+
+  describe('authorize', () => {
+    it('sends a signed-out browser to /connect with the signed query', async () => {
+      const res = await t.inject({
+        method: 'GET',
+        url: authorizeAs(TEST_CLIENT, pkce().challenge),
+      });
+
+      expect(res.statusCode).toBe(302);
+
+      const page = new URL(res.headers['location'] ?? '', ORIGIN);
+
+      expect(page.pathname).toBe('/connect');
+      expect(page.searchParams.get('client_id')).toBe(TEST_CLIENT.client_id);
+      expect(page.searchParams.get('sig')).toBeTruthy();
+    });
+
+    it("accepts claude.ai's metadata document", async () => {
+      const res = await t.inject({ method: 'GET', url: authorizeAs(CLAUDE, pkce().challenge) });
+
+      expect(res.statusCode, res.body).toBe(302);
+      expect(new URL(res.headers['location'] ?? '', ORIGIN).pathname).toBe('/connect');
+      expect(fakeTransport).toHaveBeenCalledWith(CLAUDE.client_id, expect.anything());
+    });
+
+    it('refuses a client id that is not on the allowlist, without fetching it', async () => {
+      const res = await t.inject({
+        method: 'GET',
+        url: authorizePath(
+          'https://evil.example/client.json',
+          'https://evil.example/callback',
+          pkce().challenge,
+        ),
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: 'invalid_client' });
+      expect(fakeTransport).not.toHaveBeenCalled();
+    });
+
+    it('Deny sends the browser back with access_denied, and stores no consent', async () => {
+      const { cookie, user } = await signUp(t);
+      const page = await consentPage(t, cookie, TEST_CLIENT, pkce().challenge);
+      const back = await consent(t, cookie, page, false);
+
+      expect(`${back.origin}${back.pathname}`).toBe(TEST_CLIENT.redirect_uris[0]);
+      expect(back.searchParams.get('error')).toBe('access_denied');
+      expect(back.searchParams.get('code')).toBeNull();
+      expect(
+        await t.db.select().from(oauthConsents).where(eq(oauthConsents.userId, user.id)),
+      ).toEqual([]);
+    });
+  });
+
+  describe('tokens', () => {
+    it('are opaque, scoped to the Connector, with a refresh token that replaces itself', async () => {
+      const { cookie } = await signUp(t);
+      const tokens = await connect(t, cookie);
+
+      // Opaque: no JWT's three dot-separated parts, so nothing outside our database vouches for it.
+      expect(tokens.access_token.split('.')).toHaveLength(1);
+      expect(tokens.token_type.toLowerCase()).toBe('bearer');
+      expect(tokens.scope.split(' ').sort()).toEqual(['connector', 'offline_access']);
+      expect(tokens.expires_in).toBe(3600);
+
+      const res = await refresh(t, tokens.refresh_token);
+
+      expect(res.status).toBe(200);
+
+      const refreshed = readTokenAnswer(await res.json());
+
+      expect(refreshed.refresh_token).not.toBe(tokens.refresh_token);
+
+      // For 30 seconds (mcp()'s default), a client retrying the refresh gets the same answer
+      // again, not new tokens: its first answer may have been lost on the way.
+      const retried = await refresh(t, tokens.refresh_token);
+
+      expect(retried.status).toBe(200);
+      expect(readTokenAnswer(await retried.json())).toEqual(refreshed);
+
+      // After that, the replaced one no longer works.
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 });
+
+      try {
+        expect((await refresh(t, tokens.refresh_token)).status).toBe(400);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('stores only a hash of each token', async () => {
+      const { cookie, user } = await signUp(t);
+      const tokens = await connect(t, cookie);
+
+      const stored = await t.db
+        .select({ token: oauthAccessTokens.token })
+        .from(oauthAccessTokens)
+        .where(eq(oauthAccessTokens.userId, user.id));
+
+      expect(stored).toHaveLength(1);
+      expect(stored[0]?.token).not.toBe(tokens.access_token);
+      expect(stored[0]?.token).not.toContain(tokens.access_token);
+    });
+
+    it('outlive the browser session: signing out of Roundtable leaves the connection', async () => {
+      const { cookie, user } = await signUp(t);
+      const tokens = await connect(t, cookie);
+
+      await t.db.delete(sessions).where(eq(sessions.userId, user.id));
+
+      expect((await refresh(t, tokens.refresh_token)).status).toBe(200);
+    });
+  });
+
+  describe('Connected apps', () => {
+    it('lists a connected client with its name and when it connected', async () => {
+      const { cookie } = await signUp(t);
+
+      expect(await connectedApps(t, cookie)).toEqual([]);
+
+      const before = Date.now();
+
+      await connect(t, cookie);
+
+      const [app, ...others] = await connectedApps(t, cookie);
+
+      expect(others).toEqual([]);
+      expect(app).toMatchObject({ clientId: TEST_CLIENT.client_id, name: 'Test Client' });
+      expect(Date.parse(app?.connectedAt ?? '')).toBeGreaterThanOrEqual(before - 1000);
+      expect(app?.lastUsedAt).not.toBeNull();
+    });
+
+    it('Disconnect deletes the consent and every token, so the refresh token stops working', async () => {
+      const { cookie, user } = await signUp(t);
+      const tokens = await connect(t, cookie);
+      const [app] = await connectedApps(t, cookie);
+
+      const res = await disconnect(t, cookie, app?.id ?? '');
+
+      expect(res.statusCode).toBe(204);
+      expect(await connectedApps(t, cookie)).toEqual([]);
+
+      for (const table of [oauthAccessTokens, oauthRefreshTokens, oauthConsents]) {
+        expect(await t.db.select().from(table).where(eq(table.userId, user.id))).toEqual([]);
+      }
+
+      expect((await refresh(t, tokens.refresh_token)).status).toBe(400);
+      // Already disconnected.
+      expect((await disconnect(t, cookie, app?.id ?? '')).statusCode).toBe(404);
+    });
+
+    it('lists a client that still holds a working token after its consent is gone', async () => {
+      const { cookie, user } = await signUp(t);
+
+      await connect(t, cookie);
+      await t.db.delete(oauthConsents).where(eq(oauthConsents.userId, user.id));
+
+      expect((await connectedApps(t, cookie)).map((app) => app.clientId)).toEqual([
+        TEST_CLIENT.client_id,
+      ]);
+    });
+
+    it("never lists, or disconnects, another user's connection", async () => {
+      const owner = await signUp(t);
+      const other = await signUp(t);
+
+      await connect(t, owner.cookie);
+
+      const [app] = await connectedApps(t, owner.cookie);
+
+      expect(await connectedApps(t, other.cookie)).toEqual([]);
+      expect((await disconnect(t, other.cookie, app?.id ?? '')).statusCode).toBe(404);
+      expect(await connectedApps(t, owner.cookie)).toHaveLength(1);
+    });
+
+    it('answers 404 for a client no one has, and 400 for an id that cannot be one', async () => {
+      const { cookie } = await signUp(t);
+
+      expect((await disconnect(t, cookie, 'no-such-client')).statusCode).toBe(404);
+      expect((await disconnect(t, cookie, 'has%20a%20space')).statusCode).toBe(400);
+    });
+
+    it('needs a session', async () => {
+      const res = await t.inject({ method: 'GET', url: '/api/me/connected-apps' });
+
+      expect(res.statusCode).toBe(401);
+    });
+  });
+});
+
+describe('client ids at the cloud metadata address', () => {
+  // Allowlisted on purpose, so what refuses them is the plugin and the transport, not the list.
+  const metadataIds = ['http://169.254.169.254/', 'https://169.254.169.254/'];
+  const transport = vi.fn(fetchClientMetadataResource);
+
+  const t = setupTestApp({
+    env: { CONNECTOR_EXTRA_CLIENT_IDS: metadataIds.join(',') },
+    metadataFetch: transport,
+  });
+
+  beforeAll(() => t.migrate());
+  afterAll(() => t.close());
+
+  it.each(metadataIds)('makes no request for %s, even allowlisted', async (clientId) => {
+    const location: string[] = [];
+
+    const started = await requestsStartedDuring(async () => {
+      const res = await t.inject({
+        method: 'GET',
+        url: authorizePath(clientId, 'https://client.example/callback', pkce().challenge),
+      });
+
+      // Refused: an error, or a redirect to Better Auth's own error page, never to the client.
+      expect(res.statusCode === 302 || res.statusCode === 400).toBe(true);
+      location.push(res.headers['location'] ?? '');
+    });
+
+    expect(location[0] ?? '').not.toContain('client.example');
+    expect(transport).not.toHaveBeenCalled();
+    expect(started).toBe(0);
+  });
+
+  it('would see a request the transport makes', async () => {
+    const started = await requestsStartedDuring(async () => {
+      await Promise.resolve(
+        fetchClientMetadataResource('https://1.1.1.1/', { signal: AbortSignal.timeout(3000) }),
+      ).catch(() => undefined);
+    });
+
+    expect(started).toBeGreaterThan(0);
+  });
+
+  it('refuses the metadata address in the Node transport too', async () => {
+    await expect(fetchClientMetadataResource('https://169.254.169.254/')).rejects.toThrow(
+      /public-routable/,
+    );
+  });
+});
