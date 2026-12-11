@@ -57,10 +57,12 @@ function ReportForm({
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: Close is rendered, so the ref is set, whenever sent is true
     if (sent) closeRef.current?.focus();
   }, [sent]);
 
   function onSubmit(e: FormEvent) {
+    // Stryker disable next-line CallExpression: FormDialog's form prevents the default before calling onSubmit
     e.preventDefault();
 
     // Once sent there's no submit button: nothing more to send.
