@@ -122,7 +122,7 @@ English ones; the term itself never changes, in the code or in an error message.
   say yet, as long as it's plausible from what's there; it's then marked a **new claim**, for the
   user to check is true. A Fork can have several, which the user accepts or dismisses one at a
   time, or accepts all at once: **Accept all** takes them oldest first and leaves pending the new
-  claims (unless the user includes them) and any that no longer fit by their turn. Accepting
+  claims (unless the user includes them), any that no longer fit by their turn, and any that would make the Fork too long. Accepting
   replaces the quoted passage in the Fork; a Suggestion whose passage is no longer in the Fork
   exactly once **no longer fits** and can only be dismissed. The user's own edits to the Fork
   never remove one, only make it no longer fit. It never changes the Fork by itself. Suggestions
