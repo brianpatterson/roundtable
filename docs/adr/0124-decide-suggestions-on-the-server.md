@@ -72,8 +72,8 @@ queue rather than deadlock, and an expiry closes exactly the records of the Sugg
 deleted. Several Forks are locked in
 `DOCUMENT_KINDS` order. The one write that skips the Fork's lock is the cap's delete of a user's
 oldest decided records, which no decision or expiry touches again; two such deletes for one user
-on different Forks select their rows `for update skip locked`, so they share the rows out rather
-than deadlock.
+on different Forks select the rows past the newest 20,000 `for update skip locked`, so the second
+finds the first's rows locked and deletes nothing, rather than deadlock or delete inside the cap.
 
 Whether a Suggestion fits (its passage occurs exactly once in the text) is one function in
 `packages/contract`, `fitsOnce`, which the panel calls against the editor's live text and personas

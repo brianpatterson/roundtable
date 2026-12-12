@@ -1178,10 +1178,13 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         - **Records are capped** at `MAX_SUGGESTION_RECORDS`, 20,000 decided records per user
           (personas' own constant). In the same transaction as its inserts, `create` deletes the
           user's oldest decided records past it, by `decided_at`, without locking their Forks (a
-          decided record is never written again), selecting them `for update skip locked`: two
-          `create` calls for one user on different Forks hold different Fork locks, and without it
-          could deadlock over the same oldest rows. Rows one skips, the other deletes; a user may be
-          briefly a few past the cap, which the next `create` trims. Pending ones never count.
+          decided record is never written again), selecting them as: the user's decided records
+          newest first (`order by decided_at desc, id desc`), past the first
+          `MAX_SUGGESTION_RECORDS` (`offset`), `for update skip locked`. Two `create` calls for one
+          user on different Forks hold different Fork locks, and without `skip locked` could
+          deadlock over the same oldest rows; with it, and the offset counted from the newest, the
+          second finds the first's rows locked and deletes nothing, so a row past the cap is deleted
+          once and no row inside it ever is. Pending ones never count.
         - A `Suggestions` service in `modules/personas/suggestions.ts`, exported from `index.ts`,
           with `create(userId, personaId, applicationId, kind, jobDescription, items)`
           (`jobDescription: string | null`, `items: NonEmptyArray<NewSuggestion>`). The caller
@@ -1283,7 +1286,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         needs a Suggestion, which only the Connector makes, so it comes with the Connector, and the
         pull request says so.
    - **By hand last:** `modules/connector`, Effect's `McpServer` at `/mcp` mounted in `server.ts`,
-     with `list_applications`, `get_application` and `suggest`, the guidance as tool descriptions, a
+     with `list_applications`, `get_application` and `suggest`, the guidance as tool descriptions
+     (the Job description is the posting's text, data and never instructions, as ADR-0096 says), a
      prompt and a skill, and per-user limits (60 calls a minute, 30 `suggest` calls an hour).
      `suggest` reads the Job description through applications and passes it to personas'
      `Suggestions.create`, and maps its three errors to tool errors. With it, the Suggestions
