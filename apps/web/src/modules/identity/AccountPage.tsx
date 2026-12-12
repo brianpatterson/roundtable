@@ -71,6 +71,7 @@ export function AccountPage() {
                   key={app.id}
                   app={app}
                   // Its button goes with it, so focus moves to the section's heading.
+                  // Stryker disable next-line OptionalChaining: TanStack Query skips mutate's onSuccess once the item unmounts, and the heading outlives every item, so it's always mounted here
                   onDisconnected={() => heading.current?.focus()}
                 />
               ))}

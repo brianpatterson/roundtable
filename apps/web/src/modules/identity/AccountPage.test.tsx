@@ -48,6 +48,35 @@ describe('the account page', () => {
     expect(app?.textContent).toContain(`Last used ${new Date(2026, 11, 10).toLocaleDateString()}`);
   });
 
+  it('says it’s loading while the list is read', async () => {
+    renderPage();
+
+    const section = await screen.findByRole('region', { name: 'Connected apps' });
+
+    expect(within(section).getByText('Loading…')).toBeDefined();
+  });
+
+  it('shows Disconnect on each app’s button', async () => {
+    fake.seedConnectedApp();
+    renderPage();
+
+    const button = within(await connectedApps()).getByRole('button', {
+      name: 'Disconnect Claude',
+    });
+
+    expect(button.textContent).toBe('Disconnect');
+  });
+
+  it('doesn’t say nothing is connected when an app is', async () => {
+    fake.seedConnectedApp();
+    renderPage();
+
+    const section = await connectedApps();
+
+    expect(within(section).getByRole('listitem')).toBeDefined();
+    expect(within(section).queryByText(/No apps are connected/)).toBeNull();
+  });
+
   it('names an app it doesn’t know by its document’s name, else its address', async () => {
     fake.seedConnectedApp({ clientId: 'https://one.example/client.json', name: 'One' });
     fake.seedConnectedApp({ clientId: 'https://two.example/client.json', name: null });
