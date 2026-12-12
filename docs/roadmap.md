@@ -1158,7 +1158,13 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
           that isn't a new claim (unless `includeNewClaims`), fits the text the earlier ones left,
           and leaves it no longer than `MAX_DOCUMENT_TEXT`, and answers
           `{ text, accepted: string[], skipped: string[] }` (ids, oldest first). The web app and
-          personas both call them (ADR-0124); ticket 4 uses `planAcceptAll` for Accept all.
+          personas both call them (ADR-0124); ticket 4 uses `planAcceptAll` for Accept all. Every
+          replacement, there and in ticket 4's accept, is one more function beside them,
+          `applySuggestion(text, passage, replacement)`, which splices by index
+          (`text.slice(0, i) + replacement + text.slice(i + passage.length)`), never
+          `String.replace`, which would read `$&`, `$$` and the like in the replacement as patterns.
+          A contract test accepts a replacement holding `$&` and `$$` and gets it exactly as
+          written.
         - Tables, both new, in one migration: `suggestions` (`fork_id` referencing `document_forks`
           with `on delete cascade`, the `NewSuggestion` fields, `ordinal`, its place in the call
           that made it, and `created_at`; checks on each length) and `suggestion_records` (its own
@@ -1226,12 +1232,12 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         - `GET …/suggestions` (`listSuggestions`): the Fork's pending Suggestions, oldest first;
           `ForkNotFound` without a Fork.
         - `POST …/suggestions/:suggestionId/accept` (`acceptSuggestion`), payload `{ revision }`: in
-          one transaction, replaces the passage with the replacement in the Fork, saves it as the
-          next revision, deletes the Suggestion and records `accepted`; answers the `Fork`.
-          `DraftChanged` when the Fork isn't at `revision`, `SuggestionNoLongerFits` (409) when its
-          passage fails `fitsOnce`, `ForkTooLong` (409) when the result would be longer than
-          `MAX_DOCUMENT_TEXT`, `SuggestionNotFound` (404) for a missing one or another Fork's,
-          `ForkNotFound`, `ForkSent`.
+          one transaction, replaces the passage with the replacement in the Fork
+          (`applySuggestion`), saves it as the next revision, deletes the Suggestion and records
+          `accepted`; answers the `Fork`. `DraftChanged` when the Fork isn't at `revision`,
+          `SuggestionNoLongerFits` (409) when its passage fails `fitsOnce`, `ForkTooLong` (409) when
+          the result would be longer than `MAX_DOCUMENT_TEXT`, `SuggestionNotFound` (404) for a
+          missing one or another Fork's, `ForkNotFound`, `ForkSent`.
         - `POST …/suggestions/accept-all` (`acceptAllSuggestions`), payload `AcceptAllSuggestions`:
           `revision`, `includeNewClaims` (a boolean) and `ids`, the Suggestions the panel showed, an
           array of UUIDs (a malformed one is a 400, with a `contract.test.ts` case) of at most 10,
