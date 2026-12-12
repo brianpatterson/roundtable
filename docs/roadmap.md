@@ -1122,8 +1122,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         list stays small: `GET /api/applications/:id/job-description` answers
         `JobDescription`, `{ text: string | null }`, and `PUT` takes `{ text: string }` and
         answers the same. The text is trimmed, free of NUL, at most 20,000 characters
-        (`MAX_JOB_DESCRIPTION`, in `packages/contract`'s `applications.ts`, counted in code
-        points as `char_length` counts), and an empty one saves as null. A database check on the
+        (`MAX_JOB_DESCRIPTION`, in `packages/contract`'s `applications.ts`, counted by
+        `Schema.isMaxLength`, as every other limit is), and an empty one saves as null. A database check on the
         length comes in a second migration of its own, `_postdeploy` (a new check on an existing
         table). Editable at any status; saving it updates the Application's `updatedAt`, as any
         edit does. `list` and `get` select only `Application`'s columns, not the text. A
@@ -1133,7 +1133,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      2. **Job description on the Application's page** (web applications, blocked by 1): a "Job
         description" section under the Application's details, showing the text with its line
         breaks, or that there's none, with an Add or Edit button that opens a `FormDialog`
-        holding a `TextArea` and Save. It isn't in the New application dialog. Fantasy's
+        holding a `TextArea` and Save. Past `MAX_JOB_DESCRIPTION` it does as `RoundPrep.tsx`'s
+        notes do: the limit is shown, a "too long" message gives the count, and Save is refused
+        (a component test pastes one over the limit). It isn't in the New application dialog. Fantasy's
         catalog overrides only text that names an Application ("quest"). Its browser test adds,
         edits and clears one.
      3. **Suggestions in personas** (API): the tables, the rules, and creating them, which
@@ -1159,7 +1161,16 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
           `passage_length`, `replacement_length`, `created_at`, and nullable `outcome`
           (`suggestion_outcome`: `accepted`, `accepted_all`, `dismissed`, `expired`) and
           `decided_at`, both null while it's pending; no foreign key to `suggestions`, so it
-          outlives it). Suggestions are ordered oldest first: `created_at`, then `ordinal`.
+          outlives it; indexed on `(user_id, decided_at)`). Suggestions are ordered oldest
+          first: `created_at`, then `ordinal`, then `id`, so every reader replays the same order.
+        - **Lock order**, for every transaction that writes a Fork's Suggestions or their
+          records (`create`, ticket 4's decisions and expiring): the Fork's row first
+          (`select … for update`, or the update that marks it sent), then `suggestions`, then
+          `suggestion_records`. A test discards a Fork while a `create` on it holds the lock, and
+          finds every record closed.
+        - **Records are capped** at `MAX_SUGGESTION_RECORDS`, 20,000 decided records per user
+          (personas' own constant). In the same transaction as its inserts, `create` deletes the
+          user's oldest decided records past it, by `decided_at`. Pending ones never count.
         - A `Suggestions` service in `modules/personas/suggestions.ts`, exported from
           `index.ts`, with
           `create(userId, personaId, applicationId, kind, jobDescription, items)`
@@ -1176,9 +1187,10 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
           errors, not the contract's: no endpoint returns them until the Connector maps them.
           `seedSuggestions` in `apps/api/test/helpers.ts` calls it through personas'
           `index.ts`, for the API tests of ticket 4.
-        - Expiring: every path that deletes a Fork, or its Suggestions, first sets their records'
-          `outcome` to `expired` and `decided_at`, in the same transaction, through one function
-          in `suggestions.ts`: sending (`freezeForSend`, which deletes the Application's pending
+        - Expiring: every path that deletes a Fork, or its Suggestions, does it through one
+          function in `suggestions.ts`, in the same transaction and the lock order above: with
+          the Fork's row locked, `delete from suggestions … returning id`, then sets exactly
+          those ids' records' `outcome` to `expired` and `decided_at`. The paths: sending (`freezeForSend`, which deletes the Application's pending
           Suggestions as it marks its Forks sent), `discardFork`, `deleteForks` (deleting the
           Application) and `tailor` replacing a stray (which can't hold Suggestions today, since
           `create` finds only the Application's Persona's Fork; its test inserts one directly).
@@ -1186,7 +1198,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      4. **Suggestions endpoints** (applications group, personas behind them, blocked by 3). Each
         is under `/api/applications/:id/documents/:kind/fork/suggestions`, checks the Application
         as the Fork's routes do (`ApplicationNotFound` for a missing or another user's,
-        `ApplicationSent` for a sent one on a write), and is in the typed client with a
+        `ApplicationSent` for a sent one on a write), takes `:suggestionId` as a UUID in its
+        params schema (a malformed one is a 400, with a `contract.test.ts` case), and is in the
+        typed client with a
         `client.test.ts` case. Errors are checked in this order: `ApplicationNotFound`,
         `ApplicationSent`, `ForkNotFound`, `ForkSent`, `SuggestionNotFound`, `DraftChanged`,
         `SuggestionNoLongerFits`, `ForkTooLong`.

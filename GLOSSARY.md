@@ -104,7 +104,7 @@ English ones; the term itself never changes, in the code or in an error message.
   5 (went well), with a note on what went wrong (up to 2000 characters). Both are optional and
   can be changed or cleared. Immediate and per Round, where the Outcome is late and coarse.
 - **Sending** (an Application): moving it out of saved. Personas first marks its Forks sent and
-  freezes the draft of each kind without one, deleting their pending Suggestions; the
+  freezes the draft of each kind without one, deleting its Forks' pending Suggestions; the
   Application then records them with its applied date. Moving back to saved undoes both in the same order: personas first, then the
   Application. A send that fails between the two is finished by sending again.
 - **Session expiry**: the moment the API answers `Unauthorized` for a user the web app still
@@ -130,7 +130,8 @@ English ones; the term itself never changes, in the code or in an error message.
   deleting the Application, and going back to saved doesn't bring them back. A resume's Fork
   holds at most 10 pending and a cover letter's 5. Every Suggestion leaves a **Suggestion record**
   without its text: whether it was for a resume or a cover letter, whether it was a new claim,
-  and whether it was accepted (alone or with Accept all), dismissed or deleted unanswered.
+  and whether it was accepted (alone or with Accept all), dismissed or deleted unanswered
+  (**expired**).
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.

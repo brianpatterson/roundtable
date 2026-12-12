@@ -56,7 +56,13 @@ Recording:
 Accepting happens on the server, against the Fork's revision (option 2). Every Suggestion has one
 record, written with it and given its outcome when it leaves (option 2), holding no text: its
 kind, whether it was a new claim, whether it quoted the Job description, the lengths of its passage
-and replacement, and when it was made and decided.
+and replacement, and when it was made and decided. A user keeps at most 20,000 decided records:
+making Suggestions deletes the oldest past that, so no account can grow the table without bound.
+
+Every write to a Fork's Suggestions or their records locks the Fork's row first, then the
+Suggestions, then the records, so a Discard, a decision and a new Suggestion on the same Fork
+queue rather than deadlock, and an expiry closes exactly the records of the Suggestions it
+deleted.
 
 Whether a Suggestion fits (its passage occurs exactly once in the text) is one function in
 `packages/contract`, `fitsOnce`, which the panel calls against the editor's live text and personas
@@ -78,5 +84,8 @@ longer than a Document may be is refused (`ForkTooLong`), and Accept all skips i
 - Every path that deletes Suggestions (sending, Discard, deleting the Application, replacing a
   stray Fork) must close their records as expired in the same transaction. A new path that
   deletes Forks must do the same.
-- Records are never deleted except with the account. If they ever need trimming, the trigger is
-  their table's size, not their count, and a monthly roll-up would replace the oldest.
+- Records go with the account, and past 20,000 decided ones a user's oldest go first. At the
+  planned limit of 30 `suggest` calls an hour (ADR-0096), an account making and dismissing as
+  many as it can reaches the cap in about three days and then stays there: about 3 MB per user at
+  most. Statistics over a user's whole history lose what's past the cap; if that matters, a
+  monthly roll-up of the oldest would replace deleting them.
