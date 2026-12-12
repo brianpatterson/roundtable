@@ -1112,22 +1112,180 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      tables, an allowlist of CIMD client ids checked before any fetch), the Caddy routes for `/mcp`
      and `/.well-known/oauth-*` and the CSP's `form-action` for consent, the consent screen,
      Connected apps with Disconnect on the account page, a `/privacy` page, and
-     `EVAL_RECORDS_USER_ID` (the owner's own account, whose Suggestions are kept with their text;
-     ADR-0096's eval records).
-   - **A factory Spec, filed once that's merged:** the Job description on an Application
-     (pasted text up to 20,000 characters, editable at any status, never fetched from the
-     job's link); Suggestions in personas, one quoted-passage replacement each with a reason, an
-     optional quote from the Job description and a new-claim flag, at most 10 pending on a
-     resume's Fork and 5 on a cover letter's, on saved Applications only and deleted by sending;
-     accept, accept all (skipping new claims unless asked and those that no longer fit), dismiss;
-     a text-free record of each decision for every user; and the Suggestions panel on the
-     Fork's page, with the count on the application page.
-   - **By hand last:** `modules/connector`, Effect's `McpServer` at `/mcp` mounted in
-     `server.ts`, with `list_applications`, `get_application` and `suggest`, the guidance as
-     tool descriptions, a prompt and a skill, and per-user limits (60 calls a minute, 30
-     `suggest` calls an hour).
-   - **Later:** evals from synthetic resumes and public postings, Suggestions from users who
-     bring an API key instead, and other users' text records only with their opt-in.
+     `EVAL_RECORDS_USER_ID` in `env.ts` (the owner's own account, whose Suggestions are to be kept
+     with their text; ADR-0096's eval records). Nothing reads it yet: what it names is built
+     **Later** (below), decided 2026-12-11.
+   - **A factory Spec** (designed 2026-12-11,
+     [ADR-0124](adr/0124-decide-suggestions-on-the-server.md)), in five tickets, each leaving the
+     app working if the Batch stopped after it:
+     1. **Job description API** (applications): a nullable `job_description` text column on
+        `applications`, and its own sub-resource rather than a field of `Application`, so the list
+        stays small: `GET /api/applications/:id/job-description` answers `JobDescription`,
+        `{ text: string | null }`, and `PUT` takes `{ text: string }` and answers the same. The text
+        is trimmed, free of NUL, at most 20,000 characters (`MAX_JOB_DESCRIPTION`, in
+        `packages/contract`'s `applications.ts`, counted by `Schema.isMaxLength`, as every other
+        limit is), and an empty one saves as null. A database check on the length comes in a second
+        migration of its own, `_postdeploy` (a new check on an existing table). Editable at any
+        status; saving it updates the Application's `updatedAt`, as any edit does. `list` and `get`
+        select only `Application`'s columns, not the text. A missing or another user's Application
+        is `ApplicationNotFound`. The typed client's `getJobDescription` and `putJobDescription`
+        with their `client.test.ts` cases, and a cross-user test. Updates `docs/architecture.md`
+        (the column in the data model, the two routes in the API section) and drops _(planned)_ from
+        **Job description** in `GLOSSARY.md`.
+     2. **Job description on the Application's page** (web applications, blocked by 1): a "Job
+        description" section under the Application's details, showing the text with its line breaks,
+        or that there's none, with an Add or Edit button that opens a `FormDialog` holding a
+        `TextArea` and Save. Past `MAX_JOB_DESCRIPTION` it does as `RoundPrep.tsx`'s notes do: the
+        limit is shown, a "too long" message gives the count, and Save is refused (a component test
+        pastes one over the limit). It isn't in the New application dialog. Fantasy's catalog
+        overrides only text that names an Application ("quest"). Its browser test adds, edits and
+        clears one, passing the section empty and filled, and the dialog, to `checkLooks`. Updates
+        `docs/architecture.md`'s screens if it lists them.
+     3. **Suggestions in personas** (API): the tables, the rules, and creating them, which nothing
+        outside tests calls until the Connector (by hand last, below) does.
+        - In `packages/contract`'s `personas.ts`: `NewSuggestion` (`passage` 1–2,000 characters,
+          `replacement` 0–2,000 (empty deletes the passage), `reason` 1–500 and not blank,
+          `jobQuote` optional, 1–500, `newClaim` boolean; none trimmed, since a passage is matched
+          exactly, and every text free of NUL; lengths as `Schema.isMaxLength` counts, which is
+          never looser than the table's `char_length` checks), `Suggestion` (those plus `id` and
+          `createdAt`), `MAX_PENDING_SUGGESTIONS`, `Record<DocumentKind, number>`, resume 10 and
+          cover letter 5, and `fitsOnce(text, passage)`: whether `passage` occurs in `text` exactly
+          once, compared exactly, with no whitespace or case folding. Beside it,
+          `planAcceptAll(text, suggestions, includeNewClaims)`: going oldest first, it takes each
+          that isn't a new claim (unless `includeNewClaims`), fits the text the earlier ones left,
+          and leaves it no longer than `MAX_DOCUMENT_TEXT`, and answers
+          `{ text, accepted: string[], skipped: string[] }` (ids, oldest first). The web app and
+          personas both call them (ADR-0124); ticket 4 uses `planAcceptAll` for Accept all.
+        - Tables, both new, in one migration: `suggestions` (`fork_id` referencing `document_forks`
+          with `on delete cascade`, the `NewSuggestion` fields, `ordinal`, its place in the call
+          that made it, and `created_at`; checks on each length) and `suggestion_records` (its own
+          `id`, the same as its Suggestion's, `user_id` referencing `users` with cascade, `kind`
+          (the Document kind, `document_kind`), `new_claim`, `quoted_job` (whether it had a
+          `jobQuote`), `passage_length`, `replacement_length`, `created_at`, and nullable `outcome`
+          (`suggestion_outcome`: `accepted`, `accepted_all`, `dismissed`, `expired`) and
+          `decided_at`, both null while it's pending; no foreign key to `suggestions`, so it
+          outlives it; indexed on `(user_id, decided_at)`). Suggestions are ordered oldest first:
+          `created_at`, then `ordinal`, then `id`, so every reader replays the same order.
+        - **Lock order**, for every transaction that writes a Fork's Suggestions or their records
+          (`create`, ticket 4's decisions and expiring): the Fork's row first
+          (`select … for update`, or the update that marks it sent), then `suggestions`, then
+          `suggestion_records`. A transaction that holds several Forks (sending, deleting an
+          Application) locks them in `DOCUMENT_KINDS` order, as `freezeForSend` already does. A test
+          discards a Fork while a `create` on it holds the lock, and finds every record closed.
+        - **Records are capped** at `MAX_SUGGESTION_RECORDS`, 20,000 decided records per user
+          (personas' own constant). In the same transaction as its inserts, `create` deletes the
+          user's oldest decided records past it, by `decided_at`, without locking their Forks (a
+          decided record is never written again). Pending ones never count.
+        - A `Suggestions` service in `modules/personas/suggestions.ts`, exported from `index.ts`,
+          with `create(userId, personaId, applicationId, kind, jobDescription, items)`
+          (`jobDescription: string | null`, `items: NonEmptyArray<NewSuggestion>`). The caller
+          checks the Application is saved (personas can't see its status) and passes its Persona, as
+          every Fork lookup does, and its Job description, which personas can't read. `create` locks
+          the Fork's row (`for update`) before it counts, so two calls at once can't pass the cap.
+          In one transaction it saves every item and its record, or none: `ForkNotFound` without a
+          Fork, `ForkSent` on one marked sent, `TooManySuggestions { max, pending }` when the
+          pending plus these would pass the kind's cap, `SuggestionDoesNotFit { index }` when an
+          item's passage fails `fitsOnce` on the Fork's text, and `JobQuoteNotFound { index }` when
+          its `jobQuote` isn't in the Job description verbatim (always, when that's null). These
+          three are the module's own errors, not the contract's: no endpoint returns them until the
+          Connector maps them. `seedSuggestions` in `apps/api/test/helpers.ts` calls it through
+          personas' `index.ts`, for the API tests of ticket 4.
+        - Expiring: every path that deletes a Fork, or its Suggestions, does it through one function
+          in `suggestions.ts`, in the same transaction and the lock order above: with the Fork's row
+          locked, `delete from suggestions … returning id`, then sets exactly those ids' records'
+          `outcome` to `expired` and `decided_at`. The paths: sending (`freezeForSend`, which
+          deletes the Application's pending Suggestions as it marks its Forks sent), `discardFork`,
+          `deleteForks` (deleting the Application) and `tailor` replacing a stray (rare: a `suggest`
+          racing a Persona change; its test inserts one directly). Going back to saved brings none
+          back.
+        - Tests: each of `create`'s five errors, and that a failing item saves nothing; the order;
+          each expiry path (sending, Discard, deleting the Application, the stray) closing its
+          records `expired`; the lock-order test above; and the cap, with `MAX_SUGGESTION_RECORDS` +
+          3 decided records inserted directly, each with its own `decided_at`, before a `create`,
+          which then leaves the 3 oldest gone, the rest kept, and its own pending records untouched.
+          Updates `docs/architecture.md`'s data model (both tables and `suggestion_outcome`).
+     4. **Suggestions endpoints** (applications group, personas behind them, blocked by 3). Each is
+        under `/api/applications/:id/documents/:kind/fork/suggestions`, checks the Application as
+        the Fork's routes do (`ApplicationNotFound` for a missing or another user's,
+        `ApplicationSent` for a sent one on a write), takes `:suggestionId` as a UUID in its params
+        schema (a malformed one is a 400, with a `contract.test.ts` case), and is in the typed
+        client with a `client.test.ts` case. Errors are checked in this order:
+        `ApplicationNotFound`, `ApplicationSent`, `ForkNotFound`, `ForkSent`, `SuggestionNotFound`,
+        `DraftChanged`, `SuggestionNoLongerFits`, `ForkTooLong`.
+        - `GET …/suggestions` (`listSuggestions`): the Fork's pending Suggestions, oldest first;
+          `ForkNotFound` without a Fork.
+        - `POST …/suggestions/:suggestionId/accept` (`acceptSuggestion`), payload `{ revision }`: in
+          one transaction, replaces the passage with the replacement in the Fork, saves it as the
+          next revision, deletes the Suggestion and records `accepted`; answers the `Fork`.
+          `DraftChanged` when the Fork isn't at `revision`, `SuggestionNoLongerFits` (409) when its
+          passage fails `fitsOnce`, `ForkTooLong` (409) when the result would be longer than
+          `MAX_DOCUMENT_TEXT`, `SuggestionNotFound` (404) for a missing one or another Fork's,
+          `ForkNotFound`, `ForkSent`.
+        - `POST …/suggestions/accept-all` (`acceptAllSuggestions`), payload `AcceptAllSuggestions`:
+          `revision`, `includeNewClaims` (a boolean) and `ids`, the Suggestions the panel showed, an
+          array of UUIDs (a malformed one is a 400, with a `contract.test.ts` case) of at most 10,
+          the largest cap. It answers what `planAcceptAll` takes from the Fork's text and those of
+          `ids` that are this Fork's pending Suggestions; any other id (gone, another Fork's,
+          another user's) is ignored, so a Suggestion made after the panel read its list is never
+          accepted unseen, and no other Fork's is touched. Those it accepts are recorded
+          `accepted_all`, those it skips stay pending. One transaction and one revision, none when
+          it accepts nothing (it still checks `revision`, and answers the Fork as it is). Answers
+          `{ fork: Fork, skipped: string[] }`, the ids it skipped, oldest first. `DraftChanged`,
+          `ForkNotFound`, `ForkSent`.
+        - `DELETE …/suggestions/:suggestionId` (`dismissSuggestion`): records `dismissed` and
+          deletes it, whether or not it fits; 204. `SuggestionNotFound`, `ForkNotFound`, `ForkSent`.
+        - `GET /api/applications/:id/documents` gains `pendingSuggestions` (an integer, 0 when none,
+          always 0 on a sent Application's Fork) in the `fork` variant's `fork`, decoded with
+          `Schema.withDecodingDefaultKey(Effect.succeed(0))` as the newer fields of `Application`
+          are.
+        - The three new errors are in `packages/contract`'s `personas.ts` with
+          `[ErrorReporter.ignore]`, in `client/errors.ts`'s record, and in the `errors` catalog:
+          "That suggestion is gone.", "That suggestion no longer fits the text." and "Accepting that
+          would make the text longer than {{max}} characters." (`ForkTooLong` carries `max`, shown
+          as `values`).
+        - Tests: each outcome's record, accept-all's order and skips, a Suggestion made after the
+          list was read staying pending through Accept all, Accept all given the id of a Suggestion
+          on the user's other Fork and one of another user's leaving both pending with their records
+          open, a stale revision, and a cross-user test on each route. Updates
+          `docs/architecture.md`'s API section (the four routes, `pendingSuggestions`) and drops
+          _(planned)_ from **Suggestion** in `GLOSSARY.md`.
+     5. **The Suggestions panel and the count** (web applications, blocked by 2 and 4). On the
+        Fork's page while it's editable, shown only when the Fork has pending Suggestions (until the
+        Connector exists nothing makes any, so nothing shows; its empty state comes with the
+        Connector). Beside the editor when `useExpandedLayout()` is true, otherwise a section above
+        it, collapsed, headed "Suggestions (N)" (an i18next plural; collapsing is a `Button` with
+        `aria-expanded`, as on `PersonasPage.tsx`). Each card shows the passage struck through, the
+        replacement (or that it deletes the passage), the reason, the `jobQuote` as a quote, a "New
+        claim" chip, and Accept and Dismiss; one that no longer fits, by `fitsOnce` against the
+        editor's text as it is now, says so and offers only Dismiss. Above the cards, Accept all,
+        with a checkbox to include new claims; the button's count is `planAcceptAll`'s `accepted`
+        against the editor's text as it is now. Below them, the Job description, collapsed (ticket
+        2's query). Each decision makes the editor read-only from its start until it's answered (a
+        new `readOnly` prop on personas' `DraftEditor`, since `reload()` replaces what the editor
+        holds), then `saveNow()`s the editor's Draft (and stops if that's false), takes the
+        `revision` of the Fork cached under `forkQueryKey`, sends the decision (Accept all with the
+        ids of the cards it shows), then puts the answered Fork in that cache and `reload()`s the
+        Draft; on `DraftChanged` it reloads the Draft and says so in a snackbar. After each, the
+        Suggestions and the Application's documents are asked again. On the Application's page, a
+        Fork with pending Suggestions shows how many ("3 suggestions", an i18next plural).
+        Suggestions have no Fantasy label yet (below). The privacy page's sentence on records
+        (`shell/en.ts`, `privacyPage.connect.records`) says a record is kept of every suggestion,
+        whether it's accepted, dismissed or deleted unanswered, and that records stay after an
+        Application is deleted and go only with the account. Component tests only: a browser test
+        needs a Suggestion, which only the Connector makes, so it comes with the Connector, and the
+        pull request says so.
+   - **By hand last:** `modules/connector`, Effect's `McpServer` at `/mcp` mounted in `server.ts`,
+     with `list_applications`, `get_application` and `suggest`, the guidance as tool descriptions, a
+     prompt and a skill, and per-user limits (60 calls a minute, 30 `suggest` calls an hour).
+     `suggest` reads the Job description through applications and passes it to personas'
+     `Suggestions.create`, and maps its three errors to tool errors. With it, the Suggestions
+     panel's empty state (how to ask Claude, and a link to connecting it) and the panel's browser
+     test, through `/mcp`.
+   - **Later:** ADR-0096's eval records (the text of the owner's own Suggestions, as nullable
+     columns on `suggestion_records`, filled only for `EVAL_RECORDS_USER_ID`; deferred 2026-12-11,
+     so Suggestions decided before then keep none), evals from synthetic resumes and public
+     postings, Suggestions from users who bring an API key instead, other users' text records only
+     with their opt-in, and a Fantasy label for Suggestions (waiting on a name, 2026-12-11).
 
 ## What "ensuring quality" can mean
 

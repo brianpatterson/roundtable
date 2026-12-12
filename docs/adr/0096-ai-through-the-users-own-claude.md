@@ -1,6 +1,6 @@
 # 0096. Bring AI in through the user's own Claude, as a Connector that only makes Suggestions
 
-- **Status:** Accepted
+- **Status:** Accepted; eval records deferred and Suggestions' records shaped by [ADR-0124](0124-decide-suggestions-on-the-server.md)
 - **Date:** 2026-12-02
 
 ## Context

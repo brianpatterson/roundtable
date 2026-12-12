@@ -104,9 +104,10 @@ English ones; the term itself never changes, in the code or in an error message.
   5 (went well), with a note on what went wrong (up to 2000 characters). Both are optional and
   can be changed or cleared. Immediate and per Round, where the Outcome is late and coarse.
 - **Sending** (an Application): moving it out of saved. Personas first marks its Forks sent and
-  freezes the draft of each kind without one; the Application then records them with its applied
-  date. Moving back to saved undoes both in the same order: personas first, then the
-  Application. A send that fails between the two is finished by sending again.
+  freezes the draft of each kind without one, deleting its Forks' pending Suggestions; the
+  Application then records them with its applied date. Moving back to saved undoes both in the same
+  order: personas first, then the Application. A send that fails between the two is finished by
+  sending again.
 - **Session expiry**: the moment the API answers `Unauthorized` for a user the web app still
   shows as signed in. Owned by the identity module, which returns the user to sign-in with a
   notice ([ADR-0032](docs/adr/0032-web-identity-owns-session-expiry.md)).
@@ -117,13 +118,21 @@ English ones; the term itself never changes, in the code or in an error message.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
 - **Suggestion** _(planned)_: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
-  description's wording where it can. It may add something the Fork doesn't say yet, as long as
-  it's plausible from what's there; it's then marked a **new claim**, for the user to check is
-  true. A Fork can have several, which the user accepts or dismisses one at a time or all at
-  once. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no longer
-  in the Fork exactly once **no longer fits** and can only be dismissed. It never changes the Fork
-  by itself. Suggestions exist only while the Application is saved, and sending deletes them; a
-  resume's Fork holds at most 10 pending and a cover letter's 5.
+  description's wording where it can, and it may quote the words of the Job description it echoes.
+  The replacement may be empty, which deletes the passage. It may add something the Fork doesn't say
+  yet, as long as it's plausible from what's there; it's then marked a **new claim**, for the user
+  to check is true. A Fork can have several, which the user accepts or dismisses one at a time, or
+  accepts all at once: **Accept all** takes them oldest first and leaves pending the new claims
+  (unless the user includes them), any that no longer fit by their turn, and any that would make the
+  Fork too long. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no
+  longer in the Fork exactly once **no longer fits** and can only be dismissed. The user's own edits
+  to the Fork never remove one, only make it no longer fit. It never changes the Fork by itself.
+  Suggestions exist only while the Application is saved: sending deletes them, as do discarding the
+  Fork and deleting the Application, and going back to saved doesn't bring them back. A resume's
+  Fork holds at most 10 pending and a cover letter's 5. Every Suggestion leaves a **Suggestion
+  record** without its text: whether it was for a resume or a cover letter, whether it was a new
+  claim, and whether it was accepted (alone or with Accept all), dismissed or deleted unanswered
+  (**expired**).
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.
