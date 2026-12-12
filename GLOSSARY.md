@@ -117,13 +117,20 @@ English ones; the term itself never changes, in the code or in an error message.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
 - **Suggestion** _(planned)_: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
-  description's wording where it can. It may add something the Fork doesn't say yet, as long as
-  it's plausible from what's there; it's then marked a **new claim**, for the user to check is
-  true. A Fork can have several, which the user accepts or dismisses one at a time or all at
-  once. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no longer
-  in the Fork exactly once **no longer fits** and can only be dismissed. It never changes the Fork
-  by itself. Suggestions exist only while the Application is saved, and sending deletes them; a
-  resume's Fork holds at most 10 pending and a cover letter's 5.
+  description's wording where it can, and it may quote the words of the Job description it echoes.
+  The replacement may be empty, which deletes the passage. It may add something the Fork doesn't
+  say yet, as long as it's plausible from what's there; it's then marked a **new claim**, for the
+  user to check is true. A Fork can have several, which the user accepts or dismisses one at a
+  time, or accepts all at once: **Accept all** takes them oldest first and leaves pending the new
+  claims (unless the user includes them) and any that no longer fit by their turn. Accepting
+  replaces the quoted passage in the Fork; a Suggestion whose passage is no longer in the Fork
+  exactly once **no longer fits** and can only be dismissed. The user's own edits to the Fork
+  never remove one, only make it no longer fit. It never changes the Fork by itself. Suggestions
+  exist only while the Application is saved: sending deletes them, as do discarding the Fork and
+  deleting the Application, and going back to saved doesn't bring them back. A resume's Fork
+  holds at most 10 pending and a cover letter's 5. Every Suggestion leaves a record without its
+  text: what kind it was, whether it was a new claim, and whether it was accepted, dismissed or
+  deleted unanswered.
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.
