@@ -1135,12 +1135,15 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      2. **Job description on the Application's page** (web applications, blocked by 1): a "Job
         description" section under the Application's details, showing the text with its line breaks,
         or that there's none, with an Add or Edit button that opens a `FormDialog` holding a
-        `TextArea` and Save. Past `MAX_JOB_DESCRIPTION` it does as `RoundPrep.tsx`'s notes do: the
-        limit is shown, a "too long" message gives the count, and Save is refused (a component test
-        pastes one over the limit). It isn't in the New application dialog. Fantasy's catalog
-        overrides only text that names an Application ("quest"). Its browser test adds, edits and
-        clears one, passing the section empty and filled, and the dialog, to `checkLooks`. Updates
-        `docs/architecture.md`'s screens if it lists them.
+        `TextArea` and Save. The dialog trims the text before it counts it and before Save (the
+        contract's schema trims, and the typed client encodes with it, so it must be sent already
+        trimmed); a component test saves a paste with surrounding whitespace and line breaks. Past
+        `MAX_JOB_DESCRIPTION` it does as `RoundPrep.tsx`'s notes do: the limit is shown, a "too
+        long" message gives the count, and Save is refused (a component test pastes one over the
+        limit). It isn't in the New application dialog. Fantasy's catalog overrides only text that
+        names an Application ("quest"). Its browser test adds, edits and clears one, passing the
+        section empty and filled, and the dialog, to `checkLooks`. Updates `docs/architecture.md`'s
+        screens if it lists them.
      3. **Suggestions in personas** (API): the tables, the rules, and creating them, which nothing
         outside tests calls until the Connector (by hand last, below) does.
         - In `packages/contract`'s `personas.ts`: `NewSuggestion` (`passage` 1–2,000 characters,
@@ -1175,7 +1178,10 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         - **Records are capped** at `MAX_SUGGESTION_RECORDS`, 20,000 decided records per user
           (personas' own constant). In the same transaction as its inserts, `create` deletes the
           user's oldest decided records past it, by `decided_at`, without locking their Forks (a
-          decided record is never written again). Pending ones never count.
+          decided record is never written again), selecting them `for update skip locked`: two
+          `create` calls for one user on different Forks hold different Fork locks, and without it
+          could deadlock over the same oldest rows. Rows one skips, the other deletes; a user may be
+          briefly a few past the cap, which the next `create` trims. Pending ones never count.
         - A `Suggestions` service in `modules/personas/suggestions.ts`, exported from `index.ts`,
           with `create(userId, personaId, applicationId, kind, jobDescription, items)`
           (`jobDescription: string | null`, `items: NonEmptyArray<NewSuggestion>`). The caller
@@ -1198,10 +1204,12 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
           `deleteForks` (deleting the Application) and `tailor` replacing a stray (rare: a `suggest`
           racing a Persona change; its test inserts one directly). Going back to saved brings none
           back.
-        - Tests: each of `create`'s five errors, and that a failing item saves nothing; the order;
-          each expiry path (sending, Discard, deleting the Application, the stray) closing its
-          records `expired`; the lock-order test above; and the cap, with `MAX_SUGGESTION_RECORDS` +
-          3 decided records inserted directly, each with its own `decided_at`, before a `create`,
+        - Tests: each of `create`'s five errors, and that a failing item saves nothing; another
+          user's `userId` with this user's Persona and Application getting `ForkNotFound` and saving
+          no Suggestion and no record (the cross-user test: `create` has no route); the order; each
+          expiry path (sending, Discard, deleting the Application, the stray) closing its records
+          `expired`; the lock-order test above; and the cap, with `MAX_SUGGESTION_RECORDS` + 3
+          decided records inserted directly, each with its own `decided_at`, before a `create`,
           which then leaves the 3 oldest gone, the rest kept, and its own pending records untouched.
           Updates `docs/architecture.md`'s data model (both tables and `suggestion_outcome`).
      4. **Suggestions endpoints** (applications group, personas behind them, blocked by 3). Each is
