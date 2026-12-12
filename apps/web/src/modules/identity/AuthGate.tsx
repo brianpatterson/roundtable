@@ -98,9 +98,6 @@ export function AuthGate({
     return frame(<SignInPage sessionEnded={ended?.expired ?? false} />);
   }
 
-  // The Connector's consent page (ADR-0097): an app's request, answered outside the app's pages.
-  if (window.location.pathname === '/connect') return frame(<ConnectPage />);
-
   const signedInId = account.sessionId;
 
   async function signOut() {
@@ -126,12 +123,25 @@ export function AuthGate({
     queryClient.clear();
   }
 
+  const signOutError = signOutFailed ? t('authGate.signOutFailed') : null;
+
+  // The Connector's consent page (ADR-0097): an app's request, answered outside the app's pages.
+  if (window.location.pathname === '/connect') {
+    return frame(
+      <ConnectPage
+        email={account.email}
+        onSwitchAccount={() => void signOut()}
+        switchAccountError={signOutError}
+      />,
+    );
+  }
+
   return children({
     userName: account.name,
     userEmail: account.email,
     theme: account.theme,
     signOut,
     // Built here from identity's catalog: the shell renders it as it is.
-    signOutError: signOutFailed ? t('authGate.signOutFailed') : null,
+    signOutError,
   });
 }

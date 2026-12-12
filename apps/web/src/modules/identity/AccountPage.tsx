@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectedApp } from '@roundtable/contract';
 import { Alert, Button, Page, SectionHeader, Surface } from '../../design-system';
@@ -7,8 +7,14 @@ import styles from './AccountPage.module.css';
 import { clientName } from './clients';
 import { useConnectedApps, useDisconnectApp } from './connected-apps';
 
+interface ConnectedAppItemProps {
+  readonly app: ConnectedApp;
+  /** Called once the app is disconnected, before its item goes: the item's button had focus. */
+  readonly onDisconnected: () => void;
+}
+
 /** One connected app: its name, when it connected and was last used, and Disconnect. */
-function ConnectedAppItem({ app }: { readonly app: ConnectedApp }) {
+function ConnectedAppItem({ app, onDisconnected }: ConnectedAppItemProps) {
   const { t } = useTranslation('identity');
   const disconnect = useDisconnectApp();
   const client = clientName(app.clientId, app.name);
@@ -26,7 +32,7 @@ function ConnectedAppItem({ app }: { readonly app: ConnectedApp }) {
         variant="outlined"
         aria-label={t('accountPage.disconnectApp', { client })}
         disabled={disconnect.isPending}
-        onClick={() => disconnect.mutate(app.id)}
+        onClick={() => disconnect.mutate(app.id, { onSuccess: onDisconnected })}
       >
         {t('accountPage.disconnect')}
       </Button>
@@ -43,19 +49,30 @@ export function AccountPage() {
   const errorText = useErrorText();
   const apps = useConnectedApps();
   const headingId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
 
   return (
     <Page title={t('accountPage.title')}>
       <Surface as="section" aria-labelledby={headingId}>
         <div className={styles.section}>
-          <SectionHeader id={headingId} level={2} title={t('accountPage.connectedApps')} />
+          <SectionHeader
+            id={headingId}
+            level={2}
+            title={t('accountPage.connectedApps')}
+            headingRef={heading}
+          />
           {apps.isPending && <p>{t('accountPage.loading')}</p>}
           {apps.isError && <Alert tone="error">{errorText(apps.error)}</Alert>}
           {apps.data?.length === 0 && <p>{t('accountPage.noApps')}</p>}
           {apps.data && apps.data.length > 0 && (
             <ul className={styles.apps}>
               {apps.data.map((app) => (
-                <ConnectedAppItem key={app.id} app={app} />
+                <ConnectedAppItem
+                  key={app.id}
+                  app={app}
+                  // Its button goes with it, so focus moves to the section's heading.
+                  onDisconnected={() => heading.current?.focus()}
+                />
               ))}
             </ul>
           )}

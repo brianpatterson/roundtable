@@ -47,6 +47,53 @@ test('the account page lists connected apps, none yet', async ({ page }, testInf
   await checkLooks(page, testInfo, 'account');
 });
 
+test('the account page lists a connected app, and Disconnect works from the keyboard', async ({
+  page,
+}, testInfo) => {
+  // A real connection needs an app's metadata document from a public host, which a browser test
+  // can't serve: the list and Disconnect are answered here, as the API answers them.
+  let connected = true;
+
+  await page.route('**/api/me/connected-apps', (route) =>
+    route.fulfill({
+      json: connected
+        ? [
+            {
+              id: 'client-1',
+              clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
+              name: 'Claude',
+              connectedAt: '2026-12-01T12:00:00.000Z',
+              lastUsedAt: '2026-12-10T12:00:00.000Z',
+            },
+          ]
+        : [],
+    }),
+  );
+  await page.route('**/api/me/connected-apps/client-1', (route) => {
+    connected = false;
+
+    return route.fulfill({ status: 204 });
+  });
+
+  await page.goto('/account');
+
+  const apps = page.getByRole('region', { name: 'Connected apps' });
+  const disconnect = apps.getByRole('button', { name: 'Disconnect Claude' });
+
+  await expect(apps.getByRole('listitem')).toHaveCount(1);
+  await expect(apps.getByRole('listitem')).toContainText('Claude');
+  await expect(disconnect).toBeVisible();
+
+  await checkLooks(page, testInfo, 'account-connected');
+
+  await disconnect.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(apps.getByText(/No apps are connected/)).toBeVisible();
+  // The button went with its app: focus is on the section's heading, not lost.
+  await expect(apps.getByRole('heading', { level: 2, name: 'Connected apps' })).toBeFocused();
+});
+
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

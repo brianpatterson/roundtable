@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Alert, Button } from '../../design-system';
-import { useErrorText } from '../../shared/i18n';
 import { authClient } from './auth-client';
 import styles from './auth.module.css';
 import { clientName, connectorScopes } from './clients';
@@ -13,11 +12,22 @@ import { clientName, connectorScopes } from './clients';
  * whether to let the app in. Allow or Deny goes back to the app either way: the answer names the
  * app's callback, and Better Auth's client sends the browser there.
  */
-export function ConnectPage() {
+export interface ConnectPageProps {
+  /** The signed-in account's email: the account the app would act for. */
+  readonly email: string;
+  /** Signs out, keeping the request: sign-in then shows on this page, for another account. */
+  readonly onSwitchAccount: () => void;
+  /** Why signing out failed, from the catalog, or null. */
+  readonly switchAccountError: string | null;
+}
+
+/** Why an answer failed: the signed request no longer stands, or the server wasn't reached. */
+type Failure = 'expired' | 'unreachable';
+
+export function ConnectPage({ email, onSwitchAccount, switchAccountError }: ConnectPageProps) {
   const { t } = useTranslation('identity');
-  const errorText = useErrorText();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   const query = new URLSearchParams(window.location.search);
   const client = clientName(query.get('client_id') ?? '');
@@ -36,17 +46,21 @@ export function ConnectPage() {
 
   async function answer(accept: boolean) {
     setPending(true);
-    setError(null);
+    setFailure(null);
 
     // The client plugin adds the signed request, `oauth_query`, from this page's address.
-    const result = await authClient.oauth2.consent({ accept });
+    const status = await authClient.oauth2.consent({ accept }).then(
+      (result) => (result.error ? result.error.status : null),
+      () => 0,
+    );
 
     // Answered: Better Auth's client sends the browser to the app's callback, and the page stays
     // pending until the app's page replaces it.
-    if (!result.error) return;
+    if (status === null) return;
 
     setPending(false);
-    setError(new Error(result.error.message ?? `Consent failed (${result.error.status})`));
+    // Refused (4xx): the request expired or was already answered, so answering again can't work.
+    setFailure(status >= 400 && status < 500 ? 'expired' : 'unreachable');
   }
 
   return (
@@ -67,13 +81,22 @@ export function ConnectPage() {
         />
       </p>
       {host && <p>{t('connectPage.returnTo', { host })}</p>}
-      {error && <Alert tone="error">{errorText(error)}</Alert>}
+      <p>{t('connectPage.signedInAs', { email })}</p>
+      {failure && <Alert tone="error">{t(`connectPage.failed.${failure}`)}</Alert>}
+      {switchAccountError && <Alert tone="error">{switchAccountError}</Alert>}
       <div className={styles.links}>
-        <Button disabled={pending} onClick={() => void answer(true)}>
+        <Button disabled={pending || failure === 'expired'} onClick={() => void answer(true)}>
           {t('connectPage.allow')}
         </Button>
-        <Button variant="outlined" disabled={pending} onClick={() => void answer(false)}>
+        <Button
+          variant="outlined"
+          disabled={pending || failure === 'expired'}
+          onClick={() => void answer(false)}
+        >
           {t('connectPage.deny')}
+        </Button>
+        <Button variant="text" disabled={pending} onClick={onSwitchAccount}>
+          {t('connectPage.switchAccount')}
         </Button>
       </div>
     </div>

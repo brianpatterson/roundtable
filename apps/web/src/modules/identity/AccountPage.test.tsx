@@ -75,6 +75,37 @@ describe('the account page', () => {
     ).toBeDefined();
   });
 
+  it('Disconnect from the keyboard leaves focus on the section, not lost with the button', async () => {
+    fake.seedConnectedApp();
+    renderPage();
+
+    const section = await connectedApps();
+
+    within(section).getByRole('button', { name: 'Disconnect Claude' }).focus();
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(section).getByRole('heading', { level: 2, name: 'Connected apps' }),
+      ),
+    );
+    await waitFor(() => expect(within(section).queryByRole('listitem')).toBeNull());
+  });
+
+  it('keeps focus on Disconnect when it fails', async () => {
+    fake.seedConnectedApp();
+    fake.on('me.disconnectApp', serverError);
+    renderPage();
+
+    const button = within(await connectedApps()).getByRole('button', { name: 'Disconnect Claude' });
+
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    expect(document.activeElement).toBe(button);
+  });
+
   it('says how to connect when nothing is', async () => {
     renderPage();
 

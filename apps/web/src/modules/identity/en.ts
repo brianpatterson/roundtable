@@ -78,8 +78,17 @@ export const en = {
     // `<privacy>` is the link to the privacy page.
     privacy: 'Read <privacy>how Roundtable handles your data</privacy> before you allow it.',
     returnTo: "You'll go back to {{host}}.",
+    // The account the app would act for.
+    signedInAs: 'Signed in as {{email}}.',
     allow: 'Allow',
     deny: 'Deny',
+    // Signs out and shows sign-in on this page, keeping the app's request.
+    switchAccount: 'Use another account',
+    // Why Allow or Deny failed.
+    failed: {
+      expired: 'This request has expired or was already answered. Start again from the app.',
+      unreachable: "Couldn't reach Roundtable. Check your connection and try again.",
+    },
     // Opened without the signed request an app's authorization adds.
     noRequest:
       'This page opens when an app asks to connect to Roundtable. Start again from the app.',

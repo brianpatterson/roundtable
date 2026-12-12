@@ -77,10 +77,16 @@ async function freshModule() {
   }));
 }
 
-async function renderConnectPage() {
+async function renderConnectPage(onSwitchAccount = () => {}) {
   const { ConnectPage } = await (await freshModule()).connect;
 
-  render(<ConnectPage />);
+  render(
+    <ConnectPage
+      email="ada@example.com"
+      onSwitchAccount={onSwitchAccount}
+      switchAccountError={null}
+    />,
+  );
 }
 
 async function renderSignInPage() {
@@ -133,12 +139,40 @@ describe('the consent page', () => {
     ]);
   });
 
-  it('says so when consent fails, and lets the user answer again', async () => {
+  it('names the account the app would act for, and offers another', async () => {
+    const onSwitchAccount = vi.fn();
+
+    await renderConnectPage(onSwitchAccount);
+
+    expect(screen.getByText('Signed in as ada@example.com.')).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Use another account' }));
+
+    expect(onSwitchAccount).toHaveBeenCalledOnce();
+    expect(sent).toEqual([]);
+  });
+
+  it('refused, says the request expired and to start again from the app', async () => {
     consentAnswer = Response.json({ message: 'expired' }, { status: 400 });
     await renderConnectPage();
     await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
 
-    expect(await screen.findByRole('alert')).toBeDefined();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This request has expired or was already answered. Start again from the app.',
+    );
+    // Answering again can't work.
+    expect(screen.getByRole('button', { name: 'Allow' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Deny' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('unreached, says so and lets the user answer again', async () => {
+    consentAnswer = Response.json({ message: 'down' }, { status: 503 });
+    await renderConnectPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      "Couldn't reach Roundtable. Check your connection and try again.",
+    );
     expect(screen.getByRole('button', { name: 'Allow' }).hasAttribute('disabled')).toBe(false);
   });
 
