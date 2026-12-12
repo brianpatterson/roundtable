@@ -13,6 +13,7 @@ import {
   oauthRefreshTokens,
   sessions,
 } from './schema.js';
+import { allowedClientIds, CONNECTOR_CLIENT_IDS } from './oauth-server.js';
 import { env, linkPath, setupTestApp, signUp, takeEmail, type TestApp } from '#test/helpers';
 
 // The Connector's OAuth server (ADR-0097), end to end through the App: discovery, the allowlist
@@ -58,7 +59,19 @@ const CLAUDE: ClientDocument = {
   token_endpoint_auth_method: 'none',
 };
 
-const documents = new Map([TEST_CLIENT, CLAUDE].map((doc) => [doc.client_id, doc]));
+/** An allowlisted client whose document has no client_name, which the MCP profile requires. */
+const NAMELESS: Omit<ClientDocument, 'client_name'> = {
+  client_id: 'https://nameless.example/oauth/metadata.json',
+  client_uri: 'https://nameless.example',
+  redirect_uris: ['https://nameless.example/callback'],
+  grant_types: ['authorization_code', 'refresh_token'],
+  response_types: ['code'],
+  token_endpoint_auth_method: 'none',
+};
+
+const documents = new Map<string, object>(
+  [TEST_CLIENT, CLAUDE, NAMELESS].map((doc) => [doc.client_id, doc]),
+);
 
 /** Serves the documents above from memory, in place of the Node transport. */
 const fakeTransport = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -218,7 +231,7 @@ async function requestsStartedDuring(run: () => Promise<void>) {
 
 describe("the Connector's OAuth server", () => {
   const t = setupTestApp({
-    env: { CONNECTOR_EXTRA_CLIENT_IDS: TEST_CLIENT.client_id },
+    env: { CONNECTOR_EXTRA_CLIENT_IDS: [TEST_CLIENT.client_id, NAMELESS.client_id].join(',') },
     metadataFetch: fakeTransport,
   });
 
@@ -284,6 +297,27 @@ describe("the Connector's OAuth server", () => {
       expect(page.searchParams.get('sig')).toBeTruthy();
     });
 
+    it('sends a signed-in browser to /connect to consent, with the signed query', async () => {
+      const { cookie } = await signUp(t);
+      const page = await consentPage(t, cookie, TEST_CLIENT, pkce().challenge);
+
+      expect(page.pathname).toBe('/connect');
+      expect(page.searchParams.get('client_id')).toBe(TEST_CLIENT.client_id);
+      expect(page.searchParams.get('sig')).toBeTruthy();
+    });
+
+    it("refuses an allowlisted client whose document doesn't name it", async () => {
+      // The MCP profile requires a client_name: the consent page has to say who is asking.
+      const res = await t.inject({
+        method: 'GET',
+        url: authorizePath(NAMELESS.client_id, NAMELESS.redirect_uris[0] ?? '', pkce().challenge),
+      });
+
+      expect(fakeTransport).toHaveBeenCalledWith(NAMELESS.client_id, expect.anything());
+      expect(new URL(res.headers['location'] ?? '/', ORIGIN).pathname).not.toBe('/connect');
+      expect(res.body).toContain('client_name');
+    });
+
     it("accepts claude.ai's metadata document", async () => {
       const res = await t.inject({ method: 'GET', url: authorizeAs(CLAUDE, pkce().challenge) });
 
@@ -303,7 +337,10 @@ describe("the Connector's OAuth server", () => {
       });
 
       expect(res.statusCode).toBe(400);
-      expect(res.json()).toMatchObject({ error: 'invalid_client' });
+      expect(res.json()).toMatchObject({
+        error: 'invalid_client',
+        error_description: expect.stringContaining('client_id'),
+      });
       expect(fakeTransport).not.toHaveBeenCalled();
     });
 
@@ -352,6 +389,22 @@ describe("the Connector's OAuth server", () => {
         const res = await t.inject({
           method: 'POST',
           url: '/api/auth/oauth2/authorize',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          payload: request().searchParams.toString(),
+        });
+
+        expect(res.statusCode, res.body).toBe(400);
+        expect(res.json()).toMatchObject({ error: 'invalid_client' });
+        expect(res.headers['location']).toBeUndefined();
+      });
+
+      it('is refused when a POST names an allowlisted client in its query and this one in its body', async () => {
+        // The provider reads a POST's body, so an allowlisted id beside it must not let it through.
+        const url = new URL(authorizeAs(TEST_CLIENT, pkce().challenge), ORIGIN);
+
+        const res = await t.inject({
+          method: 'POST',
+          url: `${url.pathname}${url.search}`,
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
           payload: request().searchParams.toString(),
         });
@@ -684,6 +737,30 @@ describe('client ids at the cloud metadata address', () => {
   it('refuses the metadata address in the Node transport too', async () => {
     await expect(fetchClientMetadataResource('https://169.254.169.254/')).rejects.toThrow(
       /public-routable/,
+    );
+  });
+});
+
+describe('the allowlist', () => {
+  it("is the Connector's clients alone when CONNECTOR_EXTRA_CLIENT_IDS is unset", () => {
+    expect(allowedClientIds({ ...env, CONNECTOR_EXTRA_CLIENT_IDS: undefined })).toEqual(
+      new Set(CONNECTOR_CLIENT_IDS),
+    );
+  });
+
+  it('reads CONNECTOR_EXTRA_CLIENT_IDS as a comma-separated list, trimmed, blanks dropped', () => {
+    const allowed = allowedClientIds({
+      ...env,
+      CONNECTOR_EXTRA_CLIENT_IDS:
+        ' https://a.example/client.json , ,https://b.example/client.json,',
+    });
+
+    expect(allowed).toEqual(
+      new Set([
+        ...CONNECTOR_CLIENT_IDS,
+        'https://a.example/client.json',
+        'https://b.example/client.json',
+      ]),
     );
   });
 });
