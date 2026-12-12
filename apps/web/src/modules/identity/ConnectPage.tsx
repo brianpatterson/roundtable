@@ -51,6 +51,7 @@ export function ConnectPage({ email, onSwitchAccount, switchAccountError }: Conn
     // The client plugin adds the signed request, `oauth_query`, from this page's address.
     const status = await authClient.oauth2.consent({ accept }).then(
       (result) => (result.error ? result.error.status : null),
+      // Stryker disable next-line ArrowFunction: undefined, like 0, is neither null nor a 4xx, so it reads as unreachable too
       () => 0,
     );
 
