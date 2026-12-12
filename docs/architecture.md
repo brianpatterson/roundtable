@@ -132,7 +132,7 @@ component, passing the URL's params as props:
 | `/personas/$personaId/documents/$kind/compare/$versionId` | personas' `DraftComparisonPage`: a Comparison of the Version with the Document's draft as last saved ("Resume v3 → draft"), reached from the Document page's "Compare with v3" (which saves a pending edit first) or a Version's "Compare with…"; "Version not found" for a Version of another Document or user, or a malformed id                                                                                                                                                                            |
 | `/versions/$versionId/compare/$otherId`                   | personas' `VersionsComparisonPage`: a Comparison of two Versions of one Document, the lower-numbered first ("Resume v2 → v3"), linking to each, reached from a Version's "Compare with…"; "Version not found" for Versions of different Documents, another user's, or a malformed id                                                                                                                                                                                                                          |
 | `/account`                                                | identity's `AccountPage`: Connected apps, each AI app the user has connected (name, when it connected, when it last got a token) with Disconnect, reached from the account menu's Account                                                                                                                                                                                                                                                                                                                     |
-| `/connect`                                                | identity's `ConnectPage`, the Connector's consent: shown by `AuthGate` before the router once signed in (sign-in, sign-up or social sign-in first, each keeping the signed request), it names the app and what it may do, with Allow and Deny; without a signed request, "Nothing to connect"                                                                                                                                                                                                                 |
+| `/connect`                                                | identity's `ConnectPage`, the Connector's consent: shown by `AuthGate` before the router once signed in (sign-in, sign-up or social sign-in first, each keeping the signed request), it names the app, what it may do and the signed-in account (with "Use another account", which signs out and keeps the request), with Allow and Deny (a refused answer says the request expired); without a signed request, "Nothing to connect"                                                                          |
 | `/privacy`                                                | the shell's `PrivacyPage`, signed in or out, in the signed-out Frame before `AuthGate`: what Roundtable keeps, who else handles it, what connecting an AI app means                                                                                                                                                                                                                                                                                                                                           |
 | `/reset-password`                                         | identity's password-reset page, shown by `AuthGate` before the router                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | anything else                                             | the shell's "Page not found", with a link back to the Agenda                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -956,8 +956,10 @@ root, outside `/api`, where MCP clients look for them. It issues an hour's opaqu
 (scope `connector`, resource `<origin>/mcp`) and a 30-day refresh token (`offline_access`) that
 rotates on every use; a replaced one is answered the same tokens again for 30 seconds, then
 refused. Clients are Client ID Metadata Documents: only claude.ai's id, plus any in
-`CONNECTOR_EXTRA_CLIENT_IDS`, is accepted, checked before its document is fetched, and Dynamic
-Client Registration is off. Signed out, `/authorize` sends the browser to `/connect` with a signed
+`CONNECTOR_EXTRA_CLIENT_IDS`, is accepted, checked before its document is fetched. Dynamic
+Client Registration is off, the provider's session-authenticated client endpoints
+(`create-client`, `update-client` and the rest) refuse every user (`clientPrivileges`), and a
+before-hook refuses `/oauth2/authorize` for any client id off the allowlist, a stored one included. Signed out, `/authorize` sends the browser to `/connect` with a signed
 request, which the web app keeps through sign-in (email, social, or sign-up and its confirmation
 link) and sends back with consent. Signing out of Roundtable doesn't disconnect an app, and
 claude.ai sends no revoke when the user removes the connector there: the account page's
@@ -1227,9 +1229,11 @@ sequenceDiagram
 - **The Connector's OAuth server** ([ADR-0097](adr/0097-oauth-authorization-server-for-the-connector.md)):
   a client id is a URL the server fetches, sent by an unauthenticated caller, so only allowlisted
   ids are fetched, and the transport refuses any host that isn't public (a test watches Node's
-  network diagnostics to prove no request reaches `169.254.169.254`). `/authorize` is limited to
-  3 requests per IP in 10 seconds. Tokens are opaque and stored only as SHA-256 hashes, so a
-  database read doesn't hand them out, and Disconnect revokes them at once. Consent is a `fetch`
+  network diagnostics to prove no request reaches `169.254.169.254`). No user can create or
+  change a client, and `/authorize` refuses any id off the allowlist, so a consent link can only
+  ever be for the Connector's own clients. The consent page names the account it grants for. `/authorize` is limited to
+  3 requests per IP in 10 seconds. Tokens are opaque and stored only as SHA-256 hashes (the answer a retried
+  refresh replays is kept encrypted), so a database read doesn't hand them out, and Disconnect revokes them at once. Consent is a `fetch`
   followed by a script navigation, not a form, so the CSP's `form-action 'self'` needs no change.
 
 ## 7. Environments and delivery
