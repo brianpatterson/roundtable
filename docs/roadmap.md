@@ -39,7 +39,8 @@ in a hosting ADR when built.
    SPF/DKIM/DMARC records in OpenTofu, and required email verification.
 7. ✅ **Observability (minimum)** ([ADR-0019](adr/0019-monitoring-and-error-tracking.md)):
    structured logs (Pino), a Better Stack uptime check and backup heartbeat (in OpenTofu), and
-   Sentry error tracking for the API. Later: searchable log history, browser errors.
+   Sentry error tracking for the API. Later: searchable log history, browser errors, and the
+   rest of [Observability: seeing production](#observability-seeing-production).
 
 Cost: $6/month droplet + ~$1 volume + $0 R2 (free tier) + $0 Resend (free tier, 3,000 emails a
 month) + $0 Better Stack and Sentry (free tiers) ≈ **$7/month**, plus the domain.
@@ -1304,6 +1305,38 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      so Suggestions decided before then keep none), evals from synthetic resumes and public
      postings, Suggestions from users who bring an API key instead, other users' text records only
      with their opt-in, and a Fantasy label for Suggestions (waiting on a name, 2026-12-11).
+
+## Observability: seeing production
+
+Not designed yet: `/plan-step` grills it, and the owner places it against Phase 4's open steps.
+It should come before many people use the Connector, the first endpoint an outside agent calls.
+Today production reports errors and nothing else: Sentry gets unexpected failures and two alarms,
+Better Stack checks `/api/health` and the heartbeats, and the logs are JSON lines kept by Docker
+on the server ([ADR-0019](adr/0019-monitoring-and-error-tracking.md)). Nothing measures how fast
+anything is, nothing reads the web app's errors, and nothing watches the triggers in
+`docs/architecture.md` §8, so a row there says what to do but not when
+([ADR-0105](adr/0105-read-designs-cold-and-review-them-at-the-stated-scale.md)). The pieces, each
+usable on its own:
+
+1. **Every §8 trigger measured.** A scheduled check in the API measures each row's trigger (a
+   table's size, a count, a latency once there is one) and, when one passes, reports an alarm to
+   Sentry and opens a GitHub issue through support's GitHub App, labeled for the owner and never
+   `ready`. A row then names the measurement it is checked by, and a trigger nothing can measure
+   isn't one. The first rows to wire: the `document_forks` size and the Suggestion records cap.
+2. **Tracing.** Request latency per route and slow queries, sampled, so a p95 is a number someone
+   can read. This is the "we want tracing" reason to move to `@sentry/effect` (see "Later:
+   `@sentry/effect` instead of our own reporter" above), whose tracer turns Effect's spans into
+   Sentry traces; OpenTelemetry to another backend is the alternative to weigh.
+3. **Browser errors.** Sentry in the web app, with the API's scrubbing (no bodies, no query
+   strings, no document text) and source maps uploaded by the deploy.
+4. **Log history.** Searchable logs that outlive the container and the server, shipped off it
+   with the same redaction, kept for a stated time.
+5. **SLOs.** An availability and a latency objective for the API, with an alert when the error
+   budget burns: the "Production verification" row below. Later, a burning budget could hold the
+   factory's deploys.
+
+Free tiers first, as in Phase 2: each piece states what it costs and what limit ends its free
+tier, and that limit gets its own §8 row.
 
 ## What "ensuring quality" can mean
 
