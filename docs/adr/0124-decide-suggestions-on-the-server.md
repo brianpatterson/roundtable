@@ -24,8 +24,10 @@ Application deletes it. A record written only on a decision can't tell a Suggest
 ignored from one never made.
 
 The scale is small: at most 10 pending on a resume's Fork and 5 on a cover letter's, and
-`suggest` limited to 30 calls an hour per user (roadmap step 8). Records grow without bound, but
-each is under 100 bytes; 1,000 Applications with 15 Suggestions each is about 1.5 MB per user.
+`suggest` limited to 30 calls an hour per user (roadmap step 8). Records outlive what deletes
+Suggestions, so nothing else bounds them. Each is under 100 bytes; honest use, 1,000 Applications
+with 15 Suggestions each, is 15,000 records, about 1.5 MB per user. A hostile client making and
+dismissing as many as the rate limit allows writes about 7,200 a day.
 
 ## Options considered
 
