@@ -37,6 +37,9 @@ let sent: { readonly path: string; readonly body: Readonly<Record<string, Schema
 /** What consent answers: where to send the browser, or an error status. */
 let consentAnswer: Response;
 
+/** Whether consent's request fails before reaching the server, as it does offline. */
+let consentUnreached: boolean;
+
 async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = new Request(input, init);
   const { pathname } = new URL(request.url);
@@ -47,13 +50,18 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 
   sent.push({ path: pathname, body: readBody((await request.text()) || '{}') });
 
-  if (pathname === '/api/auth/oauth2/consent') return consentAnswer;
+  if (pathname === '/api/auth/oauth2/consent') {
+    if (consentUnreached) throw new TypeError('Failed to fetch');
+
+    return consentAnswer;
+  }
 
   return Response.json({ redirect: false });
 }
 
 beforeEach(() => {
   sent = [];
+  consentUnreached = false;
   consentAnswer = Response.json({
     redirect: true,
     url: 'https://claude.ai/api/mcp/auth_callback?code=c&state=state',
@@ -104,6 +112,7 @@ describe('the consent page', () => {
     await renderConnectPage();
 
     expect(screen.getByRole('heading', { name: 'Connect Claude to Roundtable?' })).toBeDefined();
+    expect(screen.getByText('Claude will be able to:')).toBeDefined();
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Read your saved applications and their documents, and suggest edits that you accept or dismiss in Roundtable',
       'Stay connected until you disconnect it from your account page',
@@ -174,6 +183,55 @@ describe('the consent page', () => {
       "Couldn't reach Roundtable. Check your connection and try again.",
     );
     expect(screen.getByRole('button', { name: 'Allow' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('answered with a server error, says Roundtable was unreached rather than expired', async () => {
+    consentAnswer = Response.json({ message: 'broken' }, { status: 500 });
+    await renderConnectPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      "Couldn't reach Roundtable. Check your connection and try again.",
+    );
+    expect(screen.getByRole('button', { name: 'Allow' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('offline, says Roundtable was unreached rather than expired', async () => {
+    consentUnreached = true;
+    await renderConnectPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      "Couldn't reach Roundtable. Check your connection and try again.",
+    );
+    expect(screen.getByRole('button', { name: 'Allow' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('answered again after a failure, clears the failure', async () => {
+    consentAnswer = Response.json({ message: 'down' }, { status: 503 });
+    await renderConnectPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    await screen.findByRole('alert');
+
+    consentAnswer = Response.json({
+      redirect: true,
+      url: 'https://claude.ai/api/mcp/auth_callback?code=c&state=state',
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Allow' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('opened without a client id, names no app it can’t identify', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      `/connect?${signedQuery({ response_type: 'code', scope: 'connector', exp: '9999999999' })}`,
+    );
+    await renderConnectPage();
+
+    expect(screen.getByRole('heading', { name: 'Connect to Roundtable?' })).toBeDefined();
   });
 
   it('opened without an app’s signed request, asks to start again from the app', async () => {
