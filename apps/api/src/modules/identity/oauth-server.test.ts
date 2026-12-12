@@ -535,25 +535,29 @@ describe("the Connector's OAuth server", () => {
       expect(tokens.scope.split(' ').sort()).toEqual(['connector', 'offline_access']);
       expect(tokens.expires_in).toBe(3600);
 
-      const res = await refresh(t, tokens.refresh_token);
-
-      expect(res.status).toBe(200);
-
-      const refreshed = readTokenAnswer(await res.json());
-
-      expect(refreshed.refresh_token).not.toBe(tokens.refresh_token);
-
-      // For 30 seconds (mcp()'s default), a client retrying the refresh gets the same answer
-      // again, not new tokens: its first answer may have been lost on the way.
-      const retried = await refresh(t, tokens.refresh_token);
-
-      expect(retried.status).toBe(200);
-      expect(readTokenAnswer(await retried.json())).toEqual(refreshed);
-
-      // After that, the replaced one no longer works.
-      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 });
+      // The clock stands still from here: a retried refresh's answer recomputes expires_in from
+      // the time, so a second ticking over between the two would make them differ by one.
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
 
       try {
+        const res = await refresh(t, tokens.refresh_token);
+
+        expect(res.status).toBe(200);
+
+        const refreshed = readTokenAnswer(await res.json());
+
+        expect(refreshed.refresh_token).not.toBe(tokens.refresh_token);
+
+        // For 30 seconds (mcp()'s default), a client retrying the refresh gets the same answer
+        // again, not new tokens: its first answer may have been lost on the way.
+        const retried = await refresh(t, tokens.refresh_token);
+
+        expect(retried.status).toBe(200);
+        expect(readTokenAnswer(await retried.json())).toEqual(refreshed);
+
+        // After that, the replaced one no longer works.
+        vi.setSystemTime(Date.now() + 31_000);
+
         expect((await refresh(t, tokens.refresh_token)).status).toBe(400);
       } finally {
         vi.useRealTimers();
