@@ -25,9 +25,9 @@
   },
   "devDependencies": {
     "@effect/tsgo": "0.76.2",
-    "@oxlint/plugins": "1.97.0",
+    "@oxlint/plugins": "1.96.0",
     "@types/node": "^26.6.11",
-    "oxlint": "1.97.0",
+    "oxlint": "1.96.0",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2"
   },
