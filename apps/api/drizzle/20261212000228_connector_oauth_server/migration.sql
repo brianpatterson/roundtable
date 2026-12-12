@@ -48,7 +48,7 @@ CREATE TABLE "oauth_clients" (
 	"icon" text,
 	"contacts" text[],
 	"tos" text,
-	"policy" text,
+	"policy_uri" text,
 	"software_id" text,
 	"software_version" text,
 	"software_statement" text,

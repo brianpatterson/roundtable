@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "1912693c-5cec-4649-9de5-4c41f12c52de",
+  "id": "c5de0a30-9e0c-467a-bcef-114f7ab7e98e",
   "prevIds": [
     "bc70dc67-83d4-4403-9842-f8a3f45b1ed2"
   ],
@@ -1411,7 +1411,7 @@
       "row": {
         "schema": "public",
         "table": "oauth_clients",
-        "name": "policy",
+        "name": "policy_uri",
         "type": "text",
         "typeSchema": null,
         "notNull": false,

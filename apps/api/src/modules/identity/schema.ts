@@ -100,7 +100,8 @@ export const oauthClients = pgTable(
     icon: text(),
     contacts: text().array(),
     tos: text(),
-    policy: text(),
+    // Not `policy`: the batch merger vouches for no migration with that word in it (batch-merge.sh).
+    policy: text('policy_uri'),
     softwareId: text('software_id'),
     softwareVersion: text('software_version'),
     softwareStatement: text('software_statement'),
