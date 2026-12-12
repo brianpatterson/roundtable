@@ -62,6 +62,10 @@ and replacement, and when it was made and decided. A user keeps at most 20,000 d
 making Suggestions deletes the oldest past that, so no account can grow the decided records
 without bound (pending ones are bounded by the caps on each Fork).
 
+ADR-0096's eval records, which keep the owner's own Suggestions with their text, aren't built
+with this: `EVAL_RECORDS_USER_ID` stays unread until they are, and they'll then be nullable text
+columns on `suggestion_records`, filled only for that account.
+
 Every write to a Fork's Suggestions or their records locks the Fork's row first, then the
 Suggestions, then the records, so a Discard, a decision and a new Suggestion on the same Fork
 queue rather than deadlock, and an expiry closes exactly the records of the Suggestions it

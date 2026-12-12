@@ -1120,9 +1120,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      app working if the Batch stopped after it:
      1. **Job description API** (applications): a nullable `job_description` text column on
         `applications`, and its own sub-resource rather than a field of `Application`, so the list
-        stays small: `GET /api/applications/:id/job-description` answers `JobDescription`, `{ text:
-string | null }`, and `PUT` takes `{ text: string }` and answers the same. The text is
-        trimmed, free of NUL, at most 20,000 characters (`MAX_JOB_DESCRIPTION`, in
+        stays small: `GET /api/applications/:id/job-description` answers `JobDescription`,
+        `{ text: string | null }`, and `PUT` takes `{ text: string }` and answers the same. The text
+        is trimmed, free of NUL, at most 20,000 characters (`MAX_JOB_DESCRIPTION`, in
         `packages/contract`'s `applications.ts`, counted by `Schema.isMaxLength`, as every other
         limit is), and an empty one saves as null. A database check on the length comes in a second
         migration of its own, `_postdeploy` (a new check on an existing table). Editable at any
@@ -1153,9 +1153,9 @@ string | null }`, and `PUT` takes `{ text: string }` and answers the same. The t
           once, compared exactly, with no whitespace or case folding. Beside it,
           `planAcceptAll(text, suggestions, includeNewClaims)`: going oldest first, it takes each
           that isn't a new claim (unless `includeNewClaims`), fits the text the earlier ones left,
-          and leaves it no longer than `MAX_DOCUMENT_TEXT`, and answers `{ text, accepted: string[],
-skipped: string[] }` (ids, oldest first). The web app and personas both call them
-          (ADR-0124); ticket 4 uses `planAcceptAll` for Accept all.
+          and leaves it no longer than `MAX_DOCUMENT_TEXT`, and answers
+          `{ text, accepted: string[], skipped: string[] }` (ids, oldest first). The web app and
+          personas both call them (ADR-0124); ticket 4 uses `planAcceptAll` for Accept all.
         - Tables, both new, in one migration: `suggestions` (`fork_id` referencing `document_forks`
           with `on delete cascade`, the `NewSuggestion` fields, `ordinal`, its place in the call
           that made it, and `created_at`; checks on each length) and `suggestion_records` (its own
@@ -1167,11 +1167,11 @@ skipped: string[] }` (ids, oldest first). The web app and personas both call the
           outlives it; indexed on `(user_id, decided_at)`). Suggestions are ordered oldest first:
           `created_at`, then `ordinal`, then `id`, so every reader replays the same order.
         - **Lock order**, for every transaction that writes a Fork's Suggestions or their records
-          (`create`, ticket 4's decisions and expiring): the Fork's row first (`select … for
-update`, or the update that marks it sent), then `suggestions`, then `suggestion_records`.
-          A transaction that holds several Forks (sending, deleting an Application) locks them in
-          `DOCUMENT_KINDS` order, as `freezeForSend` already does. A test discards a Fork while a
-          `create` on it holds the lock, and finds every record closed.
+          (`create`, ticket 4's decisions and expiring): the Fork's row first
+          (`select … for update`, or the update that marks it sent), then `suggestions`, then
+          `suggestion_records`. A transaction that holds several Forks (sending, deleting an
+          Application) locks them in `DOCUMENT_KINDS` order, as `freezeForSend` already does. A test
+          discards a Fork while a `create` on it holds the lock, and finds every record closed.
         - **Records are capped** at `MAX_SUGGESTION_RECORDS`, 20,000 decided records per user
           (personas' own constant). In the same transaction as its inserts, `create` deletes the
           user's oldest decided records past it, by `decided_at`, without locking their Forks (a
@@ -1195,14 +1195,15 @@ update`, or the update that marks it sent), then `suggestions`, then `suggestion
           locked, `delete from suggestions … returning id`, then sets exactly those ids' records'
           `outcome` to `expired` and `decided_at`. The paths: sending (`freezeForSend`, which
           deletes the Application's pending Suggestions as it marks its Forks sent), `discardFork`,
-          `deleteForks` (deleting the Application) and `tailor` replacing a stray (which can't hold
-          Suggestions today, since `create` finds only the Application's Persona's Fork; its test
-          inserts one directly). Going back to saved brings none back.
+          `deleteForks` (deleting the Application) and `tailor` replacing a stray (rare: a `suggest`
+          racing a Persona change; its test inserts one directly). Going back to saved brings none
+          back.
         - Tests: each of `create`'s five errors, and that a failing item saves nothing; the order;
           each expiry path (sending, Discard, deleting the Application, the stray) closing its
-          records `expired`; the lock-order test above; and the cap, with decided records inserted
-          directly up to `MAX_SUGGESTION_RECORDS` before a `create`, which then leaves exactly that
-          many. Updates `docs/architecture.md`'s data model (both tables and `suggestion_outcome`).
+          records `expired`; the lock-order test above; and the cap, with `MAX_SUGGESTION_RECORDS` +
+          3 decided records inserted directly, each with its own `decided_at`, before a `create`,
+          which then leaves the 3 oldest gone, the rest kept, and its own pending records untouched.
+          Updates `docs/architecture.md`'s data model (both tables and `suggestion_outcome`).
      4. **Suggestions endpoints** (applications group, personas behind them, blocked by 3). Each is
         under `/api/applications/:id/documents/:kind/fork/suggestions`, checks the Application as
         the Fork's routes do (`ApplicationNotFound` for a missing or another user's,
@@ -1220,28 +1221,34 @@ update`, or the update that marks it sent), then `suggestions`, then `suggestion
           passage fails `fitsOnce`, `ForkTooLong` (409) when the result would be longer than
           `MAX_DOCUMENT_TEXT`, `SuggestionNotFound` (404) for a missing one or another Fork's,
           `ForkNotFound`, `ForkSent`.
-        - `POST …/suggestions/accept-all` (`acceptAllSuggestions`), payload `{ revision, ids:
-string[], includeNewClaims: boolean }`, `ids` being the Suggestions the panel showed: what
-          `planAcceptAll` takes from the Fork's text and those of `ids` still pending, so a
-          Suggestion made after the panel read its list is never accepted unseen; ids no longer
-          pending are ignored. Those it accepts are recorded `accepted_all`, those it skips stay
-          pending. One transaction and one revision, none when it accepts nothing (it still checks
-          `revision`, and answers the Fork as it is). Answers `{ fork: Fork, skipped: string[] }`,
-          the ids it skipped, oldest first. `DraftChanged`, `ForkNotFound`, `ForkSent`.
+        - `POST …/suggestions/accept-all` (`acceptAllSuggestions`), payload `AcceptAllSuggestions`:
+          `revision`, `includeNewClaims` (a boolean) and `ids`, the Suggestions the panel showed, an
+          array of UUIDs (a malformed one is a 400, with a `contract.test.ts` case) of at most 10,
+          the largest cap. It answers what `planAcceptAll` takes from the Fork's text and those of
+          `ids` that are this Fork's pending Suggestions; any other id (gone, another Fork's,
+          another user's) is ignored, so a Suggestion made after the panel read its list is never
+          accepted unseen, and no other Fork's is touched. Those it accepts are recorded
+          `accepted_all`, those it skips stay pending. One transaction and one revision, none when
+          it accepts nothing (it still checks `revision`, and answers the Fork as it is). Answers
+          `{ fork: Fork, skipped: string[] }`, the ids it skipped, oldest first. `DraftChanged`,
+          `ForkNotFound`, `ForkSent`.
         - `DELETE …/suggestions/:suggestionId` (`dismissSuggestion`): records `dismissed` and
           deletes it, whether or not it fits; 204. `SuggestionNotFound`, `ForkNotFound`, `ForkSent`.
         - `GET /api/applications/:id/documents` gains `pendingSuggestions` (an integer, 0 when none,
           always 0 on a sent Application's Fork) in the `fork` variant's `fork`, decoded with
-          `withDecodingDefaultKey(0)` as the newer fields of `Application` are.
+          `Schema.withDecodingDefaultKey(Effect.succeed(0))` as the newer fields of `Application`
+          are.
         - The three new errors are in `packages/contract`'s `personas.ts` with
           `[ErrorReporter.ignore]`, in `client/errors.ts`'s record, and in the `errors` catalog:
           "That suggestion is gone.", "That suggestion no longer fits the text." and "Accepting that
           would make the text longer than {{max}} characters." (`ForkTooLong` carries `max`, shown
           as `values`).
         - Tests: each outcome's record, accept-all's order and skips, a Suggestion made after the
-          list was read staying pending through Accept all, a stale revision, and a cross-user test
-          on each route. Updates `docs/architecture.md`'s API section (the four routes,
-          `pendingSuggestions`) and drops _(planned)_ from **Suggestion** in `GLOSSARY.md`.
+          list was read staying pending through Accept all, Accept all given the id of a Suggestion
+          on the user's other Fork and one of another user's leaving both pending with their records
+          open, a stale revision, and a cross-user test on each route. Updates
+          `docs/architecture.md`'s API section (the four routes, `pendingSuggestions`) and drops
+          _(planned)_ from **Suggestion** in `GLOSSARY.md`.
      5. **The Suggestions panel and the count** (web applications, blocked by 2 and 4). On the
         Fork's page while it's editable, shown only when the Fork has pending Suggestions (until the
         Connector exists nothing makes any, so nothing shows; its empty state comes with the
