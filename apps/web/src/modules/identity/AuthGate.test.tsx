@@ -252,6 +252,70 @@ describe('AuthGate: what it shows', () => {
     }
   });
 
+  it("shows the Connector's consent page inside the frame at /connect, signed in", async () => {
+    window.history.replaceState(null, '', '/connect?client_id=https%3A%2F%2Fclient.example&sig=s');
+
+    try {
+      await renderGate();
+
+      const heading = await screen.findByRole('heading', {
+        name: 'Connect client.example to Roundtable?',
+      });
+
+      expect(testFrame()?.contains(heading)).toBe(true);
+      // The consent page, not the signed-in view, names the account.
+      expect(screen.queryByText('Signed in as Ada')).toBeNull();
+      expect(screen.getByText('Signed in as ada@example.com.')).toBeDefined();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('Use another account signs out and shows sign-in at /connect, keeping the request', async () => {
+    window.history.replaceState(null, '', '/connect?client_id=c&sig=s');
+
+    try {
+      await renderGate();
+      await userEvent.click(await screen.findByRole('button', { name: 'Use another account' }));
+
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+      expect(window.location.search).toBe('?client_id=c&sig=s');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('says so on the consent page when Use another account cannot sign out', async () => {
+    signOutStatus = 500;
+    window.history.replaceState(null, '', '/connect?client_id=c&sig=s');
+
+    try {
+      await renderGate();
+      await userEvent.click(await screen.findByRole('button', { name: 'Use another account' }));
+
+      expect(
+        await screen.findByText("Couldn't sign out. Check your connection and try again."),
+      ).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Connect c to Roundtable?' })).toBeDefined();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('shows sign-in at /connect, signed out, keeping the signed request in the address', async () => {
+    firstSession = null;
+    window.history.replaceState(null, '', '/connect?client_id=c&sig=s');
+
+    try {
+      await renderGate();
+
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+      expect(window.location.search).toBe('?client_id=c&sig=s');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('shows the loading state inside the frame, with no main of its own, until the session answers', async () => {
     holdFirstCheck();
     await renderGate();

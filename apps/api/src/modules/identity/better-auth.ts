@@ -5,7 +5,20 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, sendVerificationEmailFn } from 'better-auth/api';
 import { and, eq } from 'drizzle-orm';
 import { PromiseDatabase, type Db } from '../../platform/database/promise.js';
-import { accounts, sessions, users, verifications } from './schema.js';
+import {
+  accounts,
+  oauthAccessTokens,
+  oauthClientAssertions,
+  oauthClientResources,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  oauthResources,
+  sessions,
+  users,
+  verifications,
+} from './schema.js';
+import { oauthServerPlugins, type MetadataFetch } from './oauth-server.js';
 import { Mailer, type Email, type SendEmail } from '../email/index.js';
 import type { Env } from '../../platform/config/env.js';
 import { limitingBodySize } from '../../platform/http/body-limit.js';
@@ -105,7 +118,13 @@ export async function dropPassword(db: Db, userId: string): Promise<void> {
   });
 }
 
-export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
+export function createAuth(
+  db: Db,
+  env: Env,
+  sendEmail: SendEmail,
+  log: Log,
+  metadataFetch?: MetadataFetch,
+) {
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
     secret: Redacted.value(env.BETTER_AUTH_SECRET),
@@ -115,7 +134,20 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
       // A sign-up's user and its password are written together, so a sign-up that loses the race
       // to create the same user sees both once it fails (the `after` hook relies on it).
       transaction: true,
-      schema: { user: users, session: sessions, account: accounts, verification: verifications },
+      schema: {
+        user: users,
+        session: sessions,
+        account: accounts,
+        verification: verifications,
+        // The Connector's OAuth server (ADR-0097).
+        oauthClient: oauthClients,
+        oauthResource: oauthResources,
+        oauthClientResource: oauthClientResources,
+        oauthRefreshToken: oauthRefreshTokens,
+        oauthAccessToken: oauthAccessTokens,
+        oauthConsent: oauthConsents,
+        oauthClientAssertion: oauthClientAssertions,
+      },
     }),
     // The Theme column (ADR-0103) comes back with the session's user (null until set). `input:
     // false`: sign-up and update-user refuse it, so only PUT /api/me/theme sets it.
@@ -154,6 +186,7 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
       },
     },
     socialProviders: socialProviders(env),
+    plugins: oauthServerPlugins(env, metadataFetch),
     hooks: {
       // A sign-up Better Auth accepted, for an email whose account no one has confirmed: it
       // answered as for a new one and changed nothing, so the account would keep the first
@@ -207,6 +240,8 @@ export function createAuth(db: Db, env: Env, sendEmail: SendEmail, log: Log) {
         '/request-password-reset': { window: 3600, max: 5 },
         '/send-verification-email': { window: 3600, max: 5 },
         '/sign-up/email': { window: 3600, max: 10 },
+        // The Connector's authorize endpoint (ADR-0097), as Better Auth limits sign-in.
+        '/oauth2/authorize': { window: 10, max: 3 },
       },
     },
     // Rethrow what its endpoints throw. Its router still answers an APIError (a 4xx like a wrong
@@ -311,7 +346,14 @@ export class BetterAuth extends Context.Service<BetterAuth, Auth>()('roundtable/
   static readonly layer = (
     env: Env,
     log: Log,
-    { onBackgroundSend }: { readonly onBackgroundSend?: (sent: Promise<void>) => void } = {},
+    {
+      onBackgroundSend,
+      metadataFetch,
+    }: {
+      readonly onBackgroundSend?: (sent: Promise<void>) => void;
+      /** How the OAuth server fetches a client's metadata document; a test passes a fake. */
+      readonly metadataFetch?: MetadataFetch;
+    } = {},
   ) =>
     Layer.effect(
       BetterAuth,
@@ -358,7 +400,13 @@ export class BetterAuth extends Context.Service<BetterAuth, Auth>()('roundtable/
           );
         };
 
-        const auth = createAuth(db, env, async (email) => sendInBackground(email), log);
+        const auth = createAuth(
+          db,
+          env,
+          async (email) => sendInBackground(email),
+          log,
+          metadataFetch,
+        );
 
         // Its route gets the body as a Web Request, past Effect's MaxBodySize: limited here.
         return {

@@ -813,6 +813,7 @@ describe('expected errors stay out of Sentry', () => {
       'ApplicationHasNoPersona',
       'ApplicationNotFound',
       'ApplicationSent',
+      'ConnectedAppNotFound',
       'DocumentEmpty',
       'DraftChanged',
       'ForkNotFound',
@@ -867,6 +868,10 @@ describe('expected errors stay out of Sentry', () => {
     expect(new contract.PersonaNameTaken({ archived: true })[ErrorReporter.ignore]).toBe(true);
     expect(new contract.PersonaArchived()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.SkillArchived()[ErrorReporter.ignore]).toBe(true);
+  });
+
+  it('ConnectedAppNotFound (404) sets ErrorReporter.ignore', () => {
+    expect(new contract.ConnectedAppNotFound()[ErrorReporter.ignore]).toBe(true);
   });
 
   it('ApplicationNotFound, RoundNotFound, PrepTaskNotFound, SkillNotFound and ReportNotFound (404), TooManyTags, TooManyPrepTasks and TooManySkills (400), Unauthorized (401), SkillNameTaken (409) and ReportRateLimited (429) set ErrorReporter.ignore', () => {

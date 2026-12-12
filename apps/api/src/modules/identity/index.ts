@@ -3,4 +3,6 @@
 // protected group, and the auth tables. The App provides IdentityLive once.
 export { IdentityLive } from './identity.js';
 
+export type { MetadataFetch } from './oauth-server.js';
+
 export { accounts, sessions, users, verifications } from './schema.js';

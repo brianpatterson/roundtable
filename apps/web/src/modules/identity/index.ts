@@ -1,7 +1,11 @@
 // The identity module's public interface (ADR-0023): the shell imports from here, never from the
-// files behind it. Sign-in, sign-up, password reset, and the session gate around the app, which
-// also owns session expiry: the shell reports every Unauthorized answer through `sessionEnded`.
+// files behind it. Sign-in, sign-up, password reset, the Connector's consent page (ADR-0097), and
+// the session gate around the app, which also owns session expiry: the shell reports every
+// Unauthorized answer through `sessionEnded`.
 export { AuthGate, type SignedIn } from './AuthGate';
+
+// The account page, with the apps connected as the Connector (ADR-0097): the shell routes /account.
+export { AccountPage } from './AccountPage';
 
 export { sessionEnded } from './session-ended';
 
@@ -10,3 +14,5 @@ export { useSetTheme } from './set-theme';
 
 // Its words, which the shell assembles with every other module's (ADR-0102).
 export { en } from './en';
+
+export { enFantasy } from './en.fantasy';

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
 import { Alert, PageHeaderSlotProvider } from '../design-system';
 import { useNewApplicationDialog } from '../modules/applications';
 import type { SignedIn } from '../modules/identity';
@@ -28,6 +29,7 @@ export function SignedInShell({ account, page, frame }: SignedInShellProps) {
   const look = useSessionLook(account.theme);
   const Frame = frame ?? look.Frame;
   const navigation = useNavigation();
+  const navigate = useNavigate();
 
   // Both travel inside their parts, spread on the Frame's buttons, so no Frame can leave one off.
   const accountButtonRef = useRef<HTMLButtonElement>(null);
@@ -67,6 +69,7 @@ export function SignedInShell({ account, page, frame }: SignedInShellProps) {
             <AccountMenuItems
               name={account.userName}
               email={account.userEmail}
+              onAccount={() => void navigate({ to: '/account' })}
               onReportProblem={report.open}
               onSignOut={account.signOut}
             />

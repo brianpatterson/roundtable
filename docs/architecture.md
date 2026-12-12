@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-10_
+_Last updated: 2026-12-11_
 
 ## 1. What the system does
 
@@ -48,6 +48,8 @@ flowchart LR
   web -->|JSON over /api/*<br/>session cookie| api
   api -->|SQL via Drizzle| db
   api -.OAuth.-> idp[GitHub / Google]
+  claude([The user's own Claude]) -->|OAuth: authorize, token<br/>bearer token on /mcp, later| api
+  api -.client metadata document<br/>allowlisted ids only.-> claude
   api -.report issues<br/>REST, safe context only.-> gh[GitHub Issues]
   factory[Factory workflow<br/>GitHub Actions] -.one report by id<br/>bearer token.-> api
   contract[[packages/contract<br/>Effect HttpApi contract + typed client]] -.imported by.-> web
@@ -61,8 +63,9 @@ flowchart LR
 | `packages/contract` | API contract as an Effect `HttpApi` definition, one file per module, and the typed client generated from it that the web app calls (ADR-0022) | Effect 4                                                                                                               |
 | PostgreSQL          | System of record                                                                                                                              | Postgres 17 (Docker locally)                                                                                           |
 
-In local dev, Vite proxies `/api/*` to the API, so the browser sees one origin and there is no
-CORS setup. Production will keep the same-origin approach (section 7).
+In local dev, Vite proxies `/api/*` to the API, and the Connector's root paths, `/mcp` and
+`/.well-known/oauth-*`, as the Caddyfile does in production, so the browser sees one origin and
+there is no CORS setup. Production will keep the same-origin approach (section 7).
 
 ### Modules
 
@@ -81,7 +84,7 @@ flowchart TB
     personas --> platform
     support[modules/support<br/>problem reports, GitHub issues,<br/>user_reports] --> email
     support --> platform
-    identity[modules/identity<br/>Better Auth, Authorization,<br/>me group: the Theme, auth tables] --> email
+    identity[modules/identity<br/>Better Auth, Authorization,<br/>OAuth server for the Connector,<br/>me group: the Theme, Connected apps,<br/>auth and oauth_* tables] --> email
     email[modules/email<br/>Mailer, transport, email_sends] --> platform
     applications --> platform
     identity --> platform
@@ -106,7 +109,7 @@ flowchart TB
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | applications | CRUD handlers for applications and their Rounds with their Prep, the Agenda, `applications`, `rounds` and `prep_tasks` tables                                                                                                                                                                                                                                                                                                                                            | `AgendaPage`, `ApplicationsPage` (heading, New application button and table), `useNewApplicationDialog()` (New application in a `FormDialog`, for the shell's top bar too), `ApplicationPage` (with its `Rounds` and each Round's `RoundPrep`, which names Skills from personas' `useSkills()`, lists the Persona's first in its Skill picker and opens personas' `useSkillLibraryDialog()` beside it), a Persona picker in the dialog and on the page (names from personas' `usePersonas()`), the page's `ApplicationDocuments` (the Application's Documents from `GET /api/applications/:id/documents`, named with personas' `useDocumentNames()`, with Tailor and Discard), `ForkPage` and `ForkComparisonPage` (personas' `DraftEditor` and `useForkDraft()`), `DiscardForkDialog`, query keys | `applications.ts` |
 | personas     | One `PersonasLive` layer: `/api/skills` (the skill library), `/api/personas` and a Persona's Documents (`/api/personas/:id/documents/:kind`) and their Versions (`…/versions`, `/api/versions/:id`), the `Skills` and `Personas` services other modules check ids with (`findOwned`) and the `Documents` service, provided to them as one `PersonasServices` layer, `skills`, `personas`, `persona_skills`, `documents`, `document_versions` and `document_forks` tables | `useSkillLibraryDialog()` (the skill library in a `FormDialog`: add, rename, archive, restore; for other modules too), `PersonasPage` (list, Skill library and New persona dialog), `PersonaPage` (rename, archive, restore, tick Skills with Skill library beside them, links to its Documents), `DocumentPage` (the draft in Markdown beside its `MarkdownDocument` preview, autosaved, printed to PDF, Save version and the history), `VersionPage` (a Version read-only, printed to PDF, Copy to draft), `useSkills()`, `usePersonas()`, `useVersion()`, `useDocumentNames()` (every name of a Document, a Version or a Fork), the `DraftEditor` and the Draft's `useForkDraft()` (for other modules)                                                                                          | `personas.ts`     |
-| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, the `me` group (`PUT /api/me/theme`), auth tables (`users.theme`)                                                                                                                                                                                                                                                                                       | `AuthGate` (its `SignedIn` carries the session's Theme; its `frame` prop lays out the signed-out states), `sessionEnded()`, `useSetTheme()` (sets the account's Theme, then reads the session back), sign-in and password-reset pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `identity.ts`     |
+| identity     | One `IdentityLive` layer: Better Auth, the `Authorization` and `OptionalSession` middleware, `/api/auth-config`, the Connector's OAuth server (Better Auth's `mcp()` and `cimd()`, the discovery documents at the root, ADR-0097), the `me` group (`PUT /api/me/theme`, Connected apps), auth tables (`users.theme`) and the seven `oauth_*` tables                                                                                                                      | `AuthGate` (its `SignedIn` carries the session's Theme; its `frame` prop lays out the signed-out states), `sessionEnded()`, `useSetTheme()` (sets the account's Theme, then reads the session back), sign-in, password-reset and consent (`/connect`) pages, `AccountPage` (Connected apps)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `identity.ts`     |
 | email        | One `EmailLive` layer: `Mailer` (sending limits), `EmailTransport` (Resend or the log), `email_sends`                                                                                                                                                                                                                                                                                                                                                                    | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none              |
 | support      | One `SupportLive` layer: `POST /api/reports`, `GET /api/factory/reports/:id`, `GitHubIssues` (GitHub's REST API or skipped), `user_reports`                                                                                                                                                                                                                                                                                                                              | `ReportProblem` (link-style button + `FormDialog`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `support.ts`      |
 | (system)     | `/api/health`, in `server.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                            | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `system.ts`       |
@@ -128,6 +131,9 @@ component, passing the URL's params as props:
 | `/versions/$versionId`                                    | personas' `VersionPage`: a Version's name ("Resume v3 – label"), its Persona's, the date, its text read-only, "Download PDF", a link back to the Document, "Copy to draft" (after a confirm dialog), and "Compare with…" (the current draft or another Version, the one before by default); "Version not found" for a malformed id or a Version that isn't the user's                                                                                                                                         |
 | `/personas/$personaId/documents/$kind/compare/$versionId` | personas' `DraftComparisonPage`: a Comparison of the Version with the Document's draft as last saved ("Resume v3 → draft"), reached from the Document page's "Compare with v3" (which saves a pending edit first) or a Version's "Compare with…"; "Version not found" for a Version of another Document or user, or a malformed id                                                                                                                                                                            |
 | `/versions/$versionId/compare/$otherId`                   | personas' `VersionsComparisonPage`: a Comparison of two Versions of one Document, the lower-numbered first ("Resume v2 → v3"), linking to each, reached from a Version's "Compare with…"; "Version not found" for Versions of different Documents, another user's, or a malformed id                                                                                                                                                                                                                          |
+| `/account`                                                | identity's `AccountPage`: Connected apps, each AI app the user has connected (name, when it connected, when it last got a token) with Disconnect, reached from the account menu's Account                                                                                                                                                                                                                                                                                                                     |
+| `/connect`                                                | identity's `ConnectPage`, the Connector's consent: shown by `AuthGate` before the router once signed in (sign-in, sign-up or social sign-in first, each keeping the signed request), it names the app, what it may do and the signed-in account (with "Use another account", which signs out and keeps the request), with Allow and Deny (a refused answer says the request expired); without a signed request, "Nothing to connect"                                                                          |
+| `/privacy`                                                | the shell's `PrivacyPage`, signed in or out, in the signed-out Frame before `AuthGate`: what Roundtable keeps, who else handles it, what connecting an AI app means                                                                                                                                                                                                                                                                                                                                           |
 | `/reset-password`                                         | identity's password-reset page, shown by `AuthGate` before the router                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | anything else                                             | the shell's "Page not found", with a link back to the Agenda                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
@@ -136,7 +142,7 @@ current page). A top app bar holds "Roundtable", a **New application** button (i
 applications' `useNewApplicationDialog()`, a `FormDialog` that closes once the Application is added
 and opens its page, whose heading takes focus) and the user's initials,
 which open the account menu: name and email, Appearance (the Mode: system, light, dark; and the
-Theme: Fantasy, Corporate), Report a problem and Sign out. Beside the page, a navigation drawer named "Pages" lists "Agenda", "Applications" and
+Theme: Fantasy, Corporate), Account, Report a problem and Sign out. Beside the page, a navigation drawer named "Pages" lists "Agenda", "Applications" and
 "Personas", the one for the page you're on marked `aria-current="page"`; from 840px wide
 (`useExpandedLayout`, Material's expanded window class) it's always shown, and narrower it's a
 modal drawer opened by a menu button, closed by following a link, Escape or a swipe. The skill
@@ -618,6 +624,13 @@ erDiagram
   document_versions ||--o{ document_forks : "copied to"
   users ||--o{ sessions : has
   users ||--o{ accounts : "signs in with"
+  users ||--o{ oauth_consents : "allows"
+  users ||--o{ oauth_refresh_tokens : "holds"
+  users ||--o{ oauth_access_tokens : "holds"
+  oauth_clients ||--o{ oauth_consents : "allowed by"
+  oauth_clients ||--o{ oauth_refresh_tokens : "issued"
+  oauth_clients ||--o{ oauth_access_tokens : "issued"
+  oauth_refresh_tokens ||--o{ oauth_access_tokens : "refreshed into"
   users {
     text id PK
     text email "UNIQUE"
@@ -641,6 +654,34 @@ erDiagram
     text id PK
     text identifier "e.g. reset-password token"
     timestamptz expires_at
+  }
+  oauth_clients {
+    text id PK
+    text client_id "UNIQUE, a CIMD URL"
+    text name "from its metadata document"
+    text[] redirect_uris
+  }
+  oauth_consents {
+    text id PK
+    text client_id FK
+    text user_id FK
+    text[] scopes
+  }
+  oauth_refresh_tokens {
+    text id PK
+    text token "UNIQUE, SHA-256 hash"
+    text client_id FK
+    text user_id FK
+    timestamptz expires_at "30 days"
+    timestamptz revoked "set when rotated"
+  }
+  oauth_access_tokens {
+    text id PK
+    text token "UNIQUE, SHA-256 hash"
+    text client_id FK
+    text user_id FK
+    text refresh_id FK
+    timestamptz expires_at "an hour"
   }
   applications {
     uuid id PK "gen_random_uuid()"
@@ -754,6 +795,14 @@ erDiagram
 - `users`, `sessions`, `accounts` and `verifications` are shaped by Better Auth
   ([ADR-0011](adr/0011-authentication.md)). One user can have several `accounts` (a password plus
   GitHub, say), which is how account linking works.
+- The `oauth_*` tables are shaped by Better Auth's OAuth provider at 1.7.30, transcribed into
+  identity's `schema.ts` ([ADR-0097](adr/0097-oauth-authorization-server-for-the-connector.md)).
+  Three more are left out of the diagram: `oauth_resources` (the one resource, `<origin>/mcp`,
+  seeded by the plugin once per process, so tests never truncate it), `oauth_client_resources`
+  (each client's link to it) and `oauth_client_assertions` (unused: CIMD clients are public).
+  Tokens are stored only as hashes. They reference `sessions` with `ON DELETE SET NULL`, so a
+  connection outlives the browser session it was made in; Disconnect deletes the user's consent
+  and tokens for that client in one transaction.
 - `application_status` is a Postgres enum: `saved → applied → interviewing → offer → accepted`,
   plus the terminal states `rejected` and `withdrawn`. Transitions aren't enforced
   ([ADR-0006](adr/0006-status-enum-and-dates.md)). `saved` is a posting not yet sent. The enum
@@ -878,7 +927,7 @@ erDiagram
   email. Indexes on `(client_key, created_at)` and `issue_requested_at` serve the hourly and daily
   limits.
 - Source of truth: each module's `schema.ts` (`apps/api/src/modules/*/schema.ts`): identity owns
-  the auth tables, applications `applications`, `rounds` and `prep_tasks`, personas `skills`, `personas`, `persona_skills`, `documents`, `document_versions` and `document_forks`, email `email_sends`, support `user_reports`. One database and one migrations
+  the auth and `oauth_*` tables, applications `applications`, `rounds` and `prep_tasks`, personas `skills`, `personas`, `persona_skills`, `documents`, `document_versions` and `document_forks`, email `email_sends`, support `user_reports`. One database and one migrations
   folder. Migrations are generated into `apps/api/drizzle/`,
   one folder each (`<timestamp>_<name>/migration.sql` + `snapshot.json`, Drizzle 1.0's layout)
   ([ADR-0004](adr/0004-drizzle-orm-and-migrations.md), [ADR-0022](adr/0022-effect-for-the-api.md)).
@@ -899,12 +948,33 @@ for `Unauthorized`, a return to the sign-in page (see Identity above). `client.t
 40 KB gzipped of the web bundle (115 → 155 KB). Job URLs must be `http(s)`: the web app renders them as links, so `javascript:` or `data:` URLs
 are rejected at the API rather than left to React and the CSP.
 
+**The Connector's OAuth server** ([ADR-0097](adr/0097-oauth-authorization-server-for-the-connector.md);
+spike findings in [research](research/2026-12-connector-spike.md)) is Better Auth's `mcp()` and
+`cimd()` plugins, in identity's `oauth-server.ts`, so its endpoints are Better Auth's under
+`/api/auth/oauth2/*` (authorize, consent, token, revoke). Its discovery documents are served at the
+root, outside `/api`, where MCP clients look for them. It issues an hour's opaque access token
+(scope `connector`, resource `<origin>/mcp`) and a 30-day refresh token (`offline_access`) that
+rotates on every use; a replaced one is answered the same tokens again for 30 seconds, then
+refused. Clients are Client ID Metadata Documents: only claude.ai's id, plus any in
+`CONNECTOR_EXTRA_CLIENT_IDS`, is accepted, checked before its document is fetched. Dynamic
+Client Registration is off, the provider's session-authenticated client endpoints
+(`create-client`, `update-client` and the rest) refuse every user (`clientPrivileges`), and a
+before-hook refuses `/oauth2/authorize`, GET or POST, for any client id off the allowlist, a stored one included. Signed out, `/authorize` sends the browser to `/connect` with a signed
+request, which the web app keeps through sign-in (email, social, or sign-up and its confirmation
+link) and sends back with consent. Signing out of Roundtable doesn't disconnect an app, and
+claude.ai sends no revoke when the user removes the connector there: the account page's
+Disconnect is how access ends. `/mcp` itself comes with the connector module (roadmap step 8).
+
 | Method   | Path                                                       | Auth                      | Success           | Errors                                                                                                                                                                                            |
 | -------- | ---------------------------------------------------------- | ------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET      | `/api/health`                                              | public                    | 200               | (reports `db: "down"` instead of failing)                                                                                                                                                         |
 | GET      | `/api/auth-config`                                         | public                    | 200               | (lists enabled social providers)                                                                                                                                                                  |
 | GET/POST | `/api/auth/*`                                              | public                    | varies            | Better Auth: sign-up/in/out, OAuth callbacks, password reset, session                                                                                                                             |
 | PUT      | `/api/me/theme`                                            | session                   | 200 (the Theme)   | 400 (body: a Theme the product doesn't define, or none), 401                                                                                                                                      |
+| GET      | `/api/me/connected-apps`                                   | session                   | 200               | 401 (each client with a consent or a live token, newest connected first)                                                                                                                          |
+| DELETE   | `/api/me/connected-apps/:id`                               | session                   | 204               | 400 (malformed id), 401, 404 (`ConnectedAppNotFound`: unknown, not connected, or not yours)                                                                                                       |
+| GET      | `/.well-known/oauth-authorization-server[/api/auth]`       | public                    | 200               | (RFC 8414 metadata for the Connector's OAuth server, at the root)                                                                                                                                 |
+| GET      | `/.well-known/oauth-protected-resource[/mcp]`              | public                    | 200               | (RFC 9728 metadata for `/mcp`, at the root)                                                                                                                                                       |
 | GET      | `/api/applications`                                        | session                   | 200               | 401                                                                                                                                                                                               |
 | GET      | `/api/applications/:id`                                    | session                   | 200               | 400 (malformed id), 401, 404 (unknown or not yours)                                                                                                                                               |
 | POST     | `/api/applications`                                        | session                   | 201               | 400 (`TooManyApplications`: 1,000; `TooManyVersions`: a send past 500), 401, 404 (`PersonaNotFound`), 409 (`PersonaArchived`)                                                                     |
@@ -1090,6 +1160,27 @@ sequenceDiagram
   A-->>B: Set-Cookie session (httpOnly, SameSite=Lax), redirect to the page's path (/ on failure)
 ```
 
+### Connecting Claude (OAuth 2.1 with PKCE and a Client ID Metadata Document)
+
+```mermaid
+sequenceDiagram
+  participant C as claude.ai
+  participant B as Browser
+  participant A as API (Better Auth mcp())
+  C->>A: GET /.well-known/oauth-protected-resource/mcp, then the authorization server's metadata
+  C-->>B: open /api/auth/oauth2/authorize?client_id=https://claude.ai/oauth/…&code_challenge=…
+  B->>A: GET authorize
+  A->>A: client_id on the allowlist? (else 400, nothing fetched)
+  A->>C: fetch the client's metadata document (public https hosts only)
+  A-->>B: redirect to /connect?…&sig=… (signed request)
+  B->>A: sign in if needed (the request rides along as oauth_query)
+  B->>A: POST /api/auth/oauth2/consent {accept, oauth_query}
+  A-->>B: {redirect: true, url: claude.ai callback?code=…&state=…}
+  B->>C: navigate to the callback
+  C->>A: POST /api/auth/oauth2/token (code + PKCE verifier)
+  A-->>C: opaque access token (1 hour) + refresh token (30 days, rotates)
+```
+
 ### Security properties
 
 - **Sessions** are opaque random tokens stored in Postgres. They go in an `httpOnly`,
@@ -1135,6 +1226,15 @@ sequenceDiagram
   through `GET /api/factory/reports/:id`, fetched by a workflow step with `FACTORY_REPORTS_TOKEN`
   that the agent never sees; afterwards a check takes down anything it published that quotes the
   report ([ADR-0041](adr/0041-factory-reads-user-reports.md)).
+- **The Connector's OAuth server** ([ADR-0097](adr/0097-oauth-authorization-server-for-the-connector.md)):
+  a client id is a URL the server fetches, sent by an unauthenticated caller, so only allowlisted
+  ids are fetched, and the transport refuses any host that isn't public (a test watches Node's
+  network diagnostics to prove no request reaches `169.254.169.254`). No user can create or
+  change a client, and `/authorize` refuses any id off the allowlist, so a consent link can only
+  ever be for the Connector's own clients. The consent page names the account it grants for. `/authorize` is limited to
+  3 requests per IP in 10 seconds. Tokens are opaque and stored only as SHA-256 hashes (the answer a retried
+  refresh replays is kept encrypted), so a database read doesn't hand them out, and Disconnect revokes them at once. Consent is a `fetch`
+  followed by a script navigation, not a form, so the CSP's `form-action 'self'` needs no change.
 
 ## 7. Environments and delivery
 
@@ -1155,7 +1255,7 @@ flowchart LR
     vol[[Volume /srv/data<br/>postgres + certs]]
   end
 
-  caddy -->|/api/*| api
+  caddy -->|/api/*, /mcp,<br/>/.well-known/oauth-*| api
   api --> db
   migrate --> db
   db --- vol
@@ -1170,8 +1270,9 @@ flowchart LR
 
 - **Edge:** Caddy terminates TLS with automatic Let's Encrypt certificates, redirects HTTP and
   `www` to `https://<domain>`, serves the SPA (hashed assets cached for a year, `index.html`
-  never cached), sets HSTS, CSP, frame-deny and related headers, and refuses `/api/*` request
-  bodies over 256 KiB with a 413.
+  never cached), sets HSTS, CSP, frame-deny and related headers, proxies `/api/*` and the
+  Connector's root paths (`/mcp`, `/.well-known/oauth-*`) to the API, and refuses request bodies
+  over 256 KiB on them with a 413.
 - **Startup order:** `db` healthy → `migrate` exits 0 → `api` healthy → `web` starts. A failed
   migration means the new API never starts. It prints one line to the public deploy log: the
   name of the pending migration that holds the failed statement, Postgres's message and its

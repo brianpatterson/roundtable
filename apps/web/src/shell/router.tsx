@@ -29,6 +29,7 @@ import {
   VersionPage,
   VersionsComparisonPage,
 } from '../modules/personas';
+import { AccountPage } from '../modules/identity';
 import { NotFoundPage } from './NotFoundPage';
 
 // The web app's routes (ADR-0049). The shell owns them: each path maps to a module's root
@@ -195,6 +196,13 @@ const versionsComparisonRoute = createRoute({
   },
 });
 
+// The account page: the apps connected as the Connector (ADR-0097).
+const accountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/account',
+  component: AccountPage,
+});
+
 const routeTree = rootRoute.addChildren([
   agendaRoute,
   applicationsRoute,
@@ -207,6 +215,7 @@ const routeTree = rootRoute.addChildren([
   draftComparisonRoute,
   versionRoute,
   versionsComparisonRoute,
+  accountRoute,
 ]);
 
 const createAppRouter = () => createRouter({ routeTree });

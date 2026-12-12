@@ -28,6 +28,10 @@ updates:
       # Pinned exactly to the same 1.0 release candidate; they must move together.
       drizzle:
         patterns: ['drizzle-orm', 'drizzle-kit']
+      # Pinned exactly and upgraded together (ADR-0097): the OAuth plugins must match Better Auth's
+      # own version, and a bump can change how the Connector's tokens are issued, so read its diff.
+      better-auth:
+        patterns: ['better-auth', '@better-auth/*']
       npm-minor-and-patch:
         update-types: [minor, patch]
 

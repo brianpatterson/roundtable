@@ -339,6 +339,20 @@ describe('rate limits', () => {
 
     expect(await statuses(11, signUp)).toEqual([...Array(10).fill(200), 429]);
   });
+
+  it("allows 3 Connector authorize requests in 10 seconds, as Better Auth's sign-in", async () => {
+    // A client id off the allowlist, and no other parameters: refused (400) without a fetch, but
+    // still counted.
+    const authorize = () =>
+      auth.auth.handler(
+        new Request(
+          `${env.BETTER_AUTH_URL}/api/auth/oauth2/authorize?client_id=${encodeURIComponent('https://evil.example/client.json')}`,
+          { headers: { 'x-forwarded-for': '203.0.113.7' } },
+        ),
+      );
+
+    expect(await statuses(4, authorize)).toEqual([400, 400, 400, 429]);
+  });
 });
 
 describe('telemetry', () => {

@@ -59,6 +59,21 @@ describe('loadEnv', () => {
     expect(env.EMAIL_LIMIT_PER_DAY).toBe(5);
   });
 
+  it('takes extra Connector client ids only as https URLs', () => {
+    const extra = 'https://a.example/client.json, https://b.example/client.json';
+
+    expect(
+      loadEnv({ ...baseEnv, CONNECTOR_EXTRA_CLIENT_IDS: extra }).CONNECTOR_EXTRA_CLIENT_IDS,
+    ).toBe(extra);
+    // Blank entries are dropped, as the allowlist drops them: a trailing comma is harmless.
+    expect(() =>
+      loadEnv({ ...baseEnv, CONNECTOR_EXTRA_CLIENT_IDS: 'https://a.example/client.json,' }),
+    ).not.toThrow();
+    expect(() =>
+      loadEnv({ ...baseEnv, CONNECTOR_EXTRA_CLIENT_IDS: 'http://a.example/client.json' }),
+    ).toThrow(/must be https:\/\/ URLs, comma separated/);
+  });
+
   it('reads the report settings, with a daily cap of 20 by default', () => {
     const env = loadEnv({
       ...baseEnv,

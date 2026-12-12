@@ -70,6 +70,30 @@ const EnvSchema = Schema.Struct({
   FACTORY_REPORTS_TOKEN: Schema.optional(
     Schema.RedactedFromValue(Schema.String.check(Schema.isMinLength(32))),
   ),
+  /**
+   * More Connector clients to accept, on top of identity's allowlist (ADR-0097): their CIMD
+   * client id URLs, comma separated, each `https://`. Blank in production; for trying another
+   * client, or a tunnel's own test client, without a release.
+   */
+  CONNECTOR_EXTRA_CLIENT_IDS: Schema.optional(
+    Schema.String.check(
+      Schema.makeFilter((value: string) =>
+        value
+          .split(',')
+          .map((id) => id.trim())
+          .filter((id) => id.length > 0)
+          .every((id) => URL.canParse(id) && id.startsWith('https://'))
+          ? undefined
+          : 'must be https:// URLs, comma separated',
+      ),
+    ),
+  ),
+  /**
+   * The one account whose Suggestions are kept with their text, for evals (ADR-0096): the
+   * owner's own user id. Blank: no one's text is kept. Read by the connector module once
+   * Suggestions exist; nothing reads it yet.
+   */
+  EVAL_RECORDS_USER_ID: Schema.optional(Schema.String),
 }).check(
   // Sign-up requires clicking an emailed link, so production without a real mailer would lock
   // every new user out. Fail at startup instead: the deploy's health check fails and rolls back.

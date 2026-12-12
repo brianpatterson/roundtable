@@ -472,6 +472,15 @@ describe('the web client', () => {
     expect(await api.setTheme({ theme: null })).toEqual({ theme: null });
   });
 
+  it('lists connected apps, none at first, and refuses to disconnect one that is not connected', async () => {
+    expect(await api.listConnectedApps()).toEqual([]);
+
+    const missing = api.disconnectApp('no-such-client');
+
+    await expect(missing).rejects.toThrow('That app is no longer connected.');
+    await expect(missing).rejects.toMatchObject({ key: 'connectedAppNotFound' });
+  });
+
   it('turns typed errors into messages for the user', async () => {
     const missing = api.updateApplication(crypto.randomUUID(), { status: 'offer' });
 

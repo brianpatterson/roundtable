@@ -37,6 +37,15 @@ type Notice =
       readonly email: string;
     };
 
+/** Whether sign-in is on the Connector's consent page, in the middle of an app's request. */
+const connecting = () => window.location.pathname === '/connect';
+
+/**
+ * Where an emailed or provider's link brings the user back to, signed in: the app's request on
+ * /connect, with its signed query, so connecting goes on; else the home page.
+ */
+const returnTo = () => (connecting() ? window.location.pathname + window.location.search : '/');
+
 /** `sessionEnded`: the user is here because their session expired, not because they signed out. */
 export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
   const { t } = useTranslation('identity');
@@ -61,9 +70,12 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
 
   useEffect(
     () => {
-      // Drop ?error=… from the address bar so a reload doesn't show it again.
+      // Drop ?error=… from the address bar so a reload doesn't show it again. Not on /connect,
+      // whose query is an app's signed request (ADR-0097), which signing in carries on.
       // Stryker disable next-line StringLiteral: browsers ignore replaceState's title argument
-      if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+      if (window.location.search && !connecting()) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
     },
     // Stryker disable next-line ArrayDeclaration: any constant dependency list runs the effect once
     [],
@@ -82,7 +94,7 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
       mode === 'sign-in'
         ? await authClient.signIn.email({ email, password })
         : mode === 'sign-up'
-          ? await authClient.signUp.email({ email, password, name, callbackURL: '/' })
+          ? await authClient.signUp.email({ email, password, name, callbackURL: returnTo() })
           : await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' });
 
     setPending(false);
@@ -129,7 +141,7 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
                   // A failure lands on /?error=…, which this page explains.
                   authClient.signIn.social({
                     provider,
-                    callbackURL: window.location.pathname,
+                    callbackURL: connecting() ? returnTo() : window.location.pathname,
                     errorCallbackURL: '/',
                   })
                 }

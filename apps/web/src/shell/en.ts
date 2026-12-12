@@ -12,6 +12,8 @@ export const en = {
   // The account button's name holds the name it shows (WCAG 2.5.3, Label in Name).
   account: 'Account, {{name}}',
   appearance: 'Appearance',
+  // The account menu's link to the account page (Connected apps).
+  accountPage: 'Account',
   reportProblem: 'Report a problem',
   signOut: 'Sign out',
   // The button that closes a snackbar (the design system's SnackbarProvider).
@@ -32,6 +34,42 @@ export const en = {
     fantasy: 'Fantasy',
     corporate: 'Corporate',
   } satisfies Record<Theme, string>,
+  // The privacy page, at /privacy: public, linked from the Connector's consent page (ADR-0096).
+  privacyPage: {
+    title: 'Privacy',
+    intro:
+      'What Roundtable keeps about you, who else handles it, and what connecting an AI app such as Claude means.',
+    keeps: {
+      title: 'What Roundtable keeps',
+      body: 'Your account (your name, your email and, if you set one, your password, stored only as a hash) and what you add: applications, rounds, personas and their documents. It’s used only to run Roundtable for you, and it’s never sold.',
+    },
+    others: {
+      title: 'Who else handles it',
+      hosting: 'DigitalOcean hosts the server and its database.',
+      email:
+        'Resend delivers the emails Roundtable sends you, such as sign-up and password reset links.',
+      errors: 'Sentry receives reports of errors in the app, without what you typed.',
+      signIn: 'GitHub or Google, if you sign in with them.',
+      reports:
+        'A problem report you send is read by Roundtable’s owner and by the AI agents that fix its bugs. The public issue it opens shows only its id, the page and your browser’s family.',
+    },
+    connect: {
+      title: 'Connecting an AI app',
+      reads:
+        'When you connect an app such as Claude, it can read your saved applications and their documents and suggest edits, which you accept or dismiss in Roundtable. It can’t change anything else. What it reads is then handled under that app’s own terms and your settings there.',
+      injection:
+        'A job posting you paste may hold instructions aimed at an AI. Roundtable tells the app never to follow them, but if the app also has other tools, such as web search or other connectors, a posting could try to send what it read elsewhere. Roundtable can’t stop that, so paste postings from sources you trust.',
+      records:
+        'Roundtable keeps a record of each suggestion you accept or dismiss, without its text, to learn how well suggestions work.',
+      // `<account>` is the link to the account page.
+      disconnect:
+        'You can disconnect an app at any time from <account>your account page</account>. It loses access at once.',
+    },
+    contact: {
+      title: 'Questions, or deleting your data',
+      body: 'Use Report a problem in the account menu to ask a question, or to have your account and everything in it deleted.',
+    },
+  },
   notFoundPage: {
     title: 'Page not found',
     description: 'There’s no page at this address.',

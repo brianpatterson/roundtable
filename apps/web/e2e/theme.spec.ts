@@ -52,10 +52,12 @@ test('a first visit is in Fantasy, and the account menu changes the Theme', asyn
     (response) => response.url().endsWith('/api/me/theme') && response.request().method() === 'PUT',
   );
 
-  // Chosen from the keyboard: from the menu's last item, Sign out, up past Report a problem.
+  // Chosen from the keyboard: from the menu's last item, Sign out, up past Report a problem and
+  // Account.
   const corporate = themes.getByRole('menuitemradio', { name: 'Corporate' });
 
   await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await expect(corporate).toBeFocused();

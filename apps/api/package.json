@@ -28,11 +28,14 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@better-auth/cimd": "1.7.30",
+    "@better-auth/mcp": "1.7.30",
+    "@better-auth/oauth-provider": "1.7.30",
     "@effect/platform-node": "4.2.0",
     "@effect/sql-pg": "4.2.0",
     "@roundtable/contract": "workspace:*",
     "@sentry/node": "^11.23.0",
-    "better-auth": "^1.7.28",
+    "better-auth": "1.7.30",
     "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.0",
     "pg": "^8.23.1",

@@ -7,7 +7,10 @@ import type { Env } from '../../platform/config/env.js';
 import { Database } from '../../platform/database/effect.js';
 import type { Log } from '../../platform/observability/logging.js';
 import { AuthorizationLive, OptionalSessionLive } from './authorization.js';
+import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
 import { BetterAuth, configuredProviders } from './better-auth.js';
+import { disconnectApp, listConnectedApps } from './connected-apps.js';
+import type { MetadataFetch } from './oauth-server.js';
 import { users } from './schema.js';
 
 /** The identity group of the contract: which sign-in providers this deployment offers. */
@@ -30,24 +33,39 @@ const MeApiLive = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const db = yield* Database;
 
-    return handlers.handle('setTheme', ({ payload }) =>
-      Effect.gen(function* () {
-        const user = yield* CurrentUser;
+    return handlers
+      .handle('listConnectedApps', () =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
 
-        const [row] = yield* db
-          .update(users)
-          .set({ theme: payload.theme })
-          .where(eq(users.id, user.id))
-          .returning({ theme: users.theme })
-          .pipe(Effect.orDie);
+          return yield* listConnectedApps(user.id);
+        }).pipe(Effect.provideService(Database, db)),
+      )
+      .handle('disconnectApp', ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
 
-        if (!row) {
-          return yield* Effect.die(new Error('The signed-in user has no users row'));
-        }
+          yield* disconnectApp(user.id, params.id);
+        }).pipe(Effect.provideService(Database, db)),
+      )
+      .handle('setTheme', ({ payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
 
-        return row;
-      }),
-    );
+          const [row] = yield* db
+            .update(users)
+            .set({ theme: payload.theme })
+            .where(eq(users.id, user.id))
+            .returning({ theme: users.theme })
+            .pipe(Effect.orDie);
+
+          if (!row) {
+            return yield* Effect.die(new Error('The signed-in user has no users row'));
+          }
+
+          return row;
+        }),
+      );
   }),
 );
 
@@ -65,16 +83,40 @@ const BetterAuthRoute = Layer.unwrap(
 );
 
 /**
+ * The Connector's OAuth discovery documents (ADR-0097), at the root where clients look for them
+ * rather than under /api/auth: the authorization server's metadata (RFC 8414) at the path its
+ * issuer, `<origin>/api/auth`, gives, and plain, and the protected resource's (RFC 9728) for
+ * `/mcp`, and plain.
+ */
+const DiscoveryRoutes = Layer.unwrap(
+  Effect.gen(function* () {
+    const auth = yield* BetterAuth;
+    const authServer = HttpEffect.fromWebHandler(oauthProviderAuthServerMetadata(auth));
+    const resource = HttpEffect.fromWebHandler(auth.handler);
+
+    return Layer.mergeAll(
+      HttpRouter.add('GET', '/.well-known/oauth-authorization-server/api/auth', authServer),
+      HttpRouter.add('GET', '/.well-known/oauth-authorization-server', authServer),
+      HttpRouter.add('GET', '/.well-known/oauth-protected-resource/mcp', resource),
+      HttpRouter.add('GET', '/.well-known/oauth-protected-resource', resource),
+    );
+  }),
+);
+
+/**
  * Everything identity gives the App, provided once: its endpoints (auth-config and the me group), the
  * Authorization middleware every protected group relies on, the OptionalSession middleware
- * public endpoints use to see who's calling, and Better Auth's routes, with
+ * public endpoints use to see who's calling, and Better Auth's routes and the Connector's OAuth discovery documents, with
  * Better Auth built inside from the App's Mailer and Promise database. If identity ever becomes
  * its own service, this layer is what gets swapped for one that asks it over the network.
  */
 export const IdentityLive = (
   env: Env,
   log: Log,
-  options: { readonly onBackgroundSend?: (sent: Promise<void>) => void } = {},
+  options: {
+    readonly onBackgroundSend?: (sent: Promise<void>) => void;
+    readonly metadataFetch?: MetadataFetch;
+  } = {},
 ) =>
   Layer.mergeAll(
     IdentityApiLive(env),
@@ -83,4 +125,5 @@ export const IdentityLive = (
     AuthorizationLive,
     OptionalSessionLive,
     BetterAuthRoute,
+    DiscoveryRoutes,
   ).pipe(Layer.provide(BetterAuth.layer(env, log, options)));

@@ -1,5 +1,6 @@
 import { AuthGate } from '../modules/identity';
 import { useLook } from './look';
+import { PrivacyPage } from './PrivacyPage';
 import { Routes } from './router';
 import { SignedInShell } from './SignedInShell';
 
@@ -10,6 +11,15 @@ import { SignedInShell } from './SignedInShell';
 // (ADR-0112).
 export function App() {
   const { SignedOutFrame } = useLook();
+
+  // Public, signed in or not: anyone deciding whether to sign up or connect an app reads it.
+  if (window.location.pathname === '/privacy') {
+    return (
+      <SignedOutFrame>
+        <PrivacyPage />
+      </SignedOutFrame>
+    );
+  }
 
   return (
     <AuthGate frame={(content) => <SignedOutFrame>{content}</SignedOutFrame>}>

@@ -62,6 +62,8 @@ export function makeApiClient(options: ApiClientOptions) {
   return {
     authConfig: () => run((client) => client.identity.authConfig()),
     setTheme: (payload: ThemeChoice) => run((client) => client.me.setTheme({ payload })),
+    listConnectedApps: () => run((client) => client.me.listConnectedApps()),
+    disconnectApp: (id: string) => run((client) => client.me.disconnectApp({ params: { id } })),
     listApplications: () => run((client) => client.applications.list()),
     getApplication: (id: string) => run((client) => client.applications.get({ params: { id } })),
     createApplication: (payload: CreateApplication) =>
