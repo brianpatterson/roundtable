@@ -2,6 +2,9 @@ import { cimd } from '@better-auth/cimd';
 import { fetchClientMetadataResource } from '@better-auth/cimd/node';
 import { mcp } from '@better-auth/mcp';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
+import type { BetterAuthPlugin } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { Option, Schema } from 'effect';
 import type { Env } from '../../platform/config/env.js';
 
 // The Connector's OAuth server (ADR-0097). Better Auth's mcp() is its OAuth provider configured
@@ -23,13 +26,44 @@ export const CONNECTOR_CLIENT_IDS: ReadonlyArray<string> = [
 
 /** The allowlist: the Connector's clients and `CONNECTOR_EXTRA_CLIENT_IDS`. */
 export function allowedClientIds(env: Env): ReadonlySet<string> {
-  const extra = (env.CONNECTOR_EXTRA_CLIENT_IDS ?? '')
+  return new Set([...CONNECTOR_CLIENT_IDS, ...extraClientIds(env.CONNECTOR_EXTRA_CLIENT_IDS)]);
+}
+
+/** `CONNECTOR_EXTRA_CLIENT_IDS` read as a list: comma separated, blanks dropped. */
+const extraClientIds = (value: string | undefined): ReadonlyArray<string> =>
+  (value ?? '')
     .split(',')
     .map((id) => id.trim())
     .filter((id) => id.length > 0);
 
-  return new Set([...CONNECTOR_CLIENT_IDS, ...extra]);
-}
+const AuthorizeQuery = Schema.Struct({ client_id: Schema.String });
+
+/**
+ * Refuses `/oauth2/authorize` for a client id off the allowlist, whatever kind of id it is.
+ * cimd() checks only ids that are metadata-document URLs; this also covers a client stored any
+ * other way, so no client but the Connector's can start a flow.
+ */
+const allowlistOnAuthorize = (allowed: ReadonlySet<string>): BetterAuthPlugin => ({
+  id: 'connector-allowlist',
+  hooks: {
+    before: [
+      {
+        matcher: (ctx) => ctx.path === '/oauth2/authorize',
+        handler: createAuthMiddleware(async (ctx) => {
+          const query = Schema.decodeUnknownOption(AuthorizeQuery)(ctx.query);
+
+          // No client id: the provider refuses the request itself.
+          if (Option.isSome(query) && !allowed.has(query.value.client_id)) {
+            throw new APIError('BAD_REQUEST', {
+              error: 'invalid_client',
+              error_description: 'client_id is not one of this server’s clients',
+            });
+          }
+        }),
+      },
+    ],
+  },
+});
 
 /** The one scope a Connector token carries: everything the Connector offers. */
 export const CONNECTOR_SCOPE = 'connector';
@@ -52,6 +86,11 @@ export function oauthServerPlugins(env: Env, metadataFetch: MetadataFetch | unde
       // out so a change to them can't open registration unseen.
       allowDynamicClientRegistration: false,
       allowUnauthenticatedClientRegistration: false,
+      // Nor through the provider's session-authenticated client endpoints (create-client,
+      // get-clients, update-client, delete-client, rotate-secret): without this hook any signed-in
+      // user could create a client with their own redirect URIs. CIMD clients are stored without
+      // a session, so they don't pass through it.
+      clientPrivileges: () => false,
       // No client_credentials: a token always acts for one signed-in user.
       grantTypes: ['authorization_code', 'refresh_token'],
       // Only public clients. Advertising private_key_jwt (the default) makes Claude present its
@@ -69,5 +108,6 @@ export function oauthServerPlugins(env: Env, metadataFetch: MetadataFetch | unde
       // be made to reach the droplet's metadata endpoint or the compose network.
       isMetadataDocumentUrlAllowed: (clientIdUrl) => allowed.has(clientIdUrl),
     }),
+    allowlistOnAuthorize(allowed),
   ];
 }

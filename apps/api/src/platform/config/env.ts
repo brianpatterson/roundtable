@@ -78,7 +78,11 @@ const EnvSchema = Schema.Struct({
   CONNECTOR_EXTRA_CLIENT_IDS: Schema.optional(
     Schema.String.check(
       Schema.makeFilter((value: string) =>
-        value.split(',').every((id) => URL.canParse(id.trim()) && id.trim().startsWith('https://'))
+        value
+          .split(',')
+          .map((id) => id.trim())
+          .filter((id) => id.length > 0)
+          .every((id) => URL.canParse(id) && id.startsWith('https://'))
           ? undefined
           : 'must be https:// URLs, comma separated',
       ),

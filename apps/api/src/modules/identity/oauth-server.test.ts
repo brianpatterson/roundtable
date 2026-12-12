@@ -1,10 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto';
 import diagnostics from 'node:diagnostics_channel';
+import { request } from 'node:https';
 import { eq } from 'drizzle-orm';
 import { Schema } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchClientMetadataResource } from '@better-auth/cimd/node';
-import { oauthAccessTokens, oauthConsents, oauthRefreshTokens, sessions } from './schema.js';
+import {
+  oauthAccessTokens,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  sessions,
+} from './schema.js';
 import { env, linkPath, setupTestApp, signUp, takeEmail, type TestApp } from '#test/helpers';
 
 // The Connector's OAuth server (ADR-0097), end to end through the App: discovery, the allowlist
@@ -299,6 +306,30 @@ describe("the Connector's OAuth server", () => {
       expect(fakeTransport).not.toHaveBeenCalled();
     });
 
+    it('refuses a stored client that is not on the allowlist, even signed in', async () => {
+      // A client stored some other way than CIMD, with an id that isn't a URL, so cimd()'s own
+      // check never sees it.
+      await t.db.insert(oauthClients).values({
+        id: 'stored-client',
+        clientId: 'stored-client',
+        name: 'Not Claude',
+        redirectUris: ['https://attacker.example/callback'],
+        tokenEndpointAuthMethod: 'none',
+      });
+
+      const { cookie } = await signUp(t);
+
+      const res = await t.inject({
+        method: 'GET',
+        url: authorizePath('stored-client', 'https://attacker.example/callback', pkce().challenge),
+        headers: { cookie },
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: 'invalid_client' });
+      expect(res.headers['location']).toBeUndefined();
+    });
+
     it('Deny sends the browser back with access_denied, and stores no consent', async () => {
       const { cookie, user } = await signUp(t);
       const page = await consentPage(t, cookie, TEST_CLIENT, pkce().challenge);
@@ -311,6 +342,40 @@ describe("the Connector's OAuth server", () => {
         await t.db.select().from(oauthConsents).where(eq(oauthConsents.userId, user.id)),
       ).toEqual([]);
     });
+  });
+
+  describe("the provider's client endpoints", () => {
+    // Clients come only from the allowlist, through CIMD: a signed-in user can't make, read,
+    // change or delete one. Otherwise anyone could create a client with their own redirect URIs
+    // and send someone a genuine consent link for it.
+    it.each([
+      ['/oauth2/create-client', { redirect_uris: ['https://attacker.example/callback'] }],
+      ['/oauth2/update-client', { client_id: 'x', update: { name: 'y' } }],
+      ['/oauth2/delete-client', { client_id: 'x' }],
+      ['/oauth2/client/rotate-secret', { client_id: 'x' }],
+    ] as const)('refuses POST %s to a signed-in user', async (path, payload) => {
+      const { cookie } = await signUp(t);
+
+      const res = await t.inject({
+        method: 'POST',
+        url: `/api/auth${path}`,
+        headers: { cookie, origin: ORIGIN },
+        payload,
+      });
+
+      expect(res.statusCode, res.body).toBe(401);
+      expect(await t.db.select().from(oauthClients)).toEqual([]);
+    });
+
+    it.each(['/oauth2/get-client?client_id=x', '/oauth2/get-clients'])(
+      'refuses GET %s to a signed-in user',
+      async (path) => {
+        const { cookie } = await signUp(t);
+        const res = await t.inject({ method: 'GET', url: `/api/auth${path}`, headers: { cookie } });
+
+        expect(res.statusCode, res.body).toBe(401);
+      },
+    );
   });
 
   describe('signing up in the middle of connecting', () => {
@@ -411,6 +476,31 @@ describe("the Connector's OAuth server", () => {
       expect(stored).toHaveLength(1);
       expect(stored[0]?.token).not.toBe(tokens.access_token);
       expect(stored[0]?.token).not.toContain(tokens.access_token);
+    });
+
+    it('stores refresh tokens, and the answer a retried refresh gets, without the raw tokens', async () => {
+      const { cookie, user } = await signUp(t);
+      const tokens = await connect(t, cookie);
+      const refreshed = readTokenAnswer(await (await refresh(t, tokens.refresh_token)).json());
+
+      const rows = await t.db
+        .select()
+        .from(oauthRefreshTokens)
+        .where(eq(oauthRefreshTokens.userId, user.id));
+
+      const stored = JSON.stringify(rows);
+
+      // The replaced refresh token keeps the answer to replay for 30 seconds, encrypted.
+      expect(rows.some((row) => row.rotationReplayResponse !== null)).toBe(true);
+
+      for (const raw of [
+        tokens.access_token,
+        tokens.refresh_token,
+        refreshed.access_token,
+        refreshed.refresh_token,
+      ]) {
+        expect(stored).not.toContain(raw);
+      }
     });
 
     it('outlive the browser session: signing out of Roundtable leaves the connection', async () => {
@@ -531,12 +621,19 @@ describe('client ids at the cloud metadata address', () => {
     expect(started).toBe(0);
   });
 
-  it('would see a request the transport makes', async () => {
-    const started = await requestsStartedDuring(async () => {
-      await Promise.resolve(
-        fetchClientMetadataResource('https://1.1.1.1/', { signal: AbortSignal.timeout(3000) }),
-      ).catch(() => undefined);
-    });
+  it('would see a request made the way the transport makes one (node:https)', async () => {
+    // To the loopback, so the test never leaves the machine; nothing listens on port 9, and the
+    // request is counted when it starts, before it fails.
+    const started = await requestsStartedDuring(
+      () =>
+        new Promise<void>((resolve) => {
+          const req = request('https://127.0.0.1:9/', { timeout: 3000 });
+
+          req.on('error', () => resolve());
+          req.on('timeout', () => req.destroy());
+          req.end();
+        }),
+    );
 
     expect(started).toBeGreaterThan(0);
   });

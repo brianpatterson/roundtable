@@ -65,6 +65,10 @@ describe('loadEnv', () => {
     expect(
       loadEnv({ ...baseEnv, CONNECTOR_EXTRA_CLIENT_IDS: extra }).CONNECTOR_EXTRA_CLIENT_IDS,
     ).toBe(extra);
+    // Blank entries are dropped, as the allowlist drops them: a trailing comma is harmless.
+    expect(() =>
+      loadEnv({ ...baseEnv, CONNECTOR_EXTRA_CLIENT_IDS: 'https://a.example/client.json,' }),
+    ).not.toThrow();
     expect(() =>
       loadEnv({ ...baseEnv, CONNECTOR_EXTRA_CLIENT_IDS: 'http://a.example/client.json' }),
     ).toThrow(/must be https:\/\/ URLs, comma separated/);
