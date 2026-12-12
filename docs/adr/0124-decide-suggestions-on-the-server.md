@@ -60,14 +60,18 @@ and replacement, and when it was made and decided.
 
 Whether a Suggestion fits (its passage occurs exactly once in the text) is one function in
 `packages/contract`, `fitsOnce`, which the panel calls against the editor's live text and personas
-calls before every replacement.
+calls before every replacement. Which Suggestions Accept all takes is one more beside it,
+`planAcceptAll`, which replays them oldest first against the text the earlier ones leave: the
+panel counts its button with it, and personas applies it. An acceptance that would make the Fork
+longer than a Document may be is refused (`ForkTooLong`), and Accept all skips it.
 
 ## Consequences
 
 - A Fork and its Suggestions never disagree: each acceptance is one transaction. Accept all is one
   transaction and one revision for however many it accepts.
-- The Fork's page flushes the editor before each decision and reloads its text after, so a
-  decision costs a save and a round trip. Typing during it is held, as during any save.
+- The Fork's page saves the editor before each decision and reloads its text after, so a
+  decision costs a save and a round trip. The editor is read-only while a decision is in flight:
+  reloading replaces what it holds, so anything typed meanwhile would be lost.
 - The record answers "how many were accepted, dismissed or ignored, by kind and by new claim"
   without any user's text. ADR-0096's eval records (the owner's own account, with text) are built
   later, as nullable text columns on the same table; Suggestions decided before then keep no text.

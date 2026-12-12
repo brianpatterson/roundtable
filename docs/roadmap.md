@@ -1145,8 +1145,12 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
           counts, which is never looser than the table's `char_length` checks), `Suggestion` (those plus `id` and
           `createdAt`), `MAX_PENDING_SUGGESTIONS`, `Record<DocumentKind, number>`, resume 10
           and cover letter 5, and `fitsOnce(text, passage)`: whether `passage` occurs in `text`
-          exactly once, compared exactly, with no whitespace or case folding. The web app and
-          personas both call it (ADR-0124).
+          exactly once, compared exactly, with no whitespace or case folding. Beside it,
+          `planAcceptAll(text, suggestions, includeNewClaims)`: going oldest first, it takes each
+          that isn't a new claim (unless `includeNewClaims`), fits the text the earlier ones left,
+          and leaves it no longer than `MAX_DOCUMENT_TEXT`, and answers
+          `{ text, accepted: string[], skipped: string[] }` (ids, oldest first). The web app and
+          personas both call them (ADR-0124); ticket 4 uses `planAcceptAll` for Accept all.
         - Tables, both new, in one migration: `suggestions` (`fork_id` referencing
           `document_forks` with `on delete cascade`, the `NewSuggestion` fields, `ordinal`, its
           place in the call that made it, and `created_at`; checks on each length) and
@@ -1185,19 +1189,19 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         `ApplicationSent` for a sent one on a write), and is in the typed client with a
         `client.test.ts` case. Errors are checked in this order: `ApplicationNotFound`,
         `ApplicationSent`, `ForkNotFound`, `ForkSent`, `SuggestionNotFound`, `DraftChanged`,
-        `SuggestionNoLongerFits`.
+        `SuggestionNoLongerFits`, `ForkTooLong`.
         - `GET …/suggestions` (`listSuggestions`): the Fork's pending Suggestions, oldest first;
           `ForkNotFound` without a Fork.
         - `POST …/suggestions/:suggestionId/accept` (`acceptSuggestion`), payload `{ revision }`:
           in one transaction, replaces the passage with the replacement in the Fork, saves it as
           the next revision, deletes the Suggestion and records `accepted`; answers the `Fork`.
           `DraftChanged` when the Fork isn't at `revision`, `SuggestionNoLongerFits` (409) when
-          its passage fails `fitsOnce`, `SuggestionNotFound` (404) for a missing one or another
+          its passage fails `fitsOnce`, `ForkTooLong` (409) when the result would be longer
+          than `MAX_DOCUMENT_TEXT`, `SuggestionNotFound` (404) for a missing one or another
           Fork's, `ForkNotFound`, `ForkSent`.
         - `POST …/suggestions/accept-all` (`acceptAllSuggestions`), payload
-          `{ revision, includeNewClaims: boolean }`: oldest first, each checked with `fitsOnce`
-          against the text the earlier ones left, skipping new claims unless `includeNewClaims`
-          and any that don't fit; those it accepts are recorded `accepted_all`, those it skips
+          `{ revision, includeNewClaims: boolean }`: what `planAcceptAll` takes from the Fork's
+          text and its pending Suggestions; those it accepts are recorded `accepted_all`, those it skips
           stay pending. One transaction and one revision, none when it accepts nothing (it
           still checks `revision`, and answers the Fork as it is). Answers
           `{ fork: Fork, skipped: string[] }`, the ids it skipped, oldest first. `DraftChanged`,
@@ -1208,9 +1212,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         - `GET /api/applications/:id/documents` gains `pendingSuggestions` (an integer, 0 when
           none, always 0 on a sent Application's Fork) in the `fork` variant's `fork`, decoded
           with `withDecodingDefaultKey(0)` as the newer fields of `Application` are.
-        - The two new errors are in `packages/contract`'s `personas.ts` with
+        - The three new errors are in `packages/contract`'s `personas.ts` with
           `[ErrorReporter.ignore]`, in `client/errors.ts`'s record, and in the `errors` catalog:
-          "That suggestion is gone." and "That suggestion no longer fits the text."
+          "That suggestion is gone.", "That suggestion no longer fits the text." and "Accepting
+          that would make the text longer than {{max}} characters." (`ForkTooLong` carries `max`,
+          shown as `values`).
         - Tests: each outcome's record, accept-all's order and skips, a stale revision, and a
           cross-user test on each route.
      5. **The Suggestions panel and the count** (web applications, blocked by 2 and 4). On the
@@ -1222,10 +1228,12 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         through, the replacement (or that it deletes the passage), the reason, the `jobQuote` as
         a quote, a "New claim" chip, and Accept and Dismiss; one that no longer fits, by
         `fitsOnce` against the editor's text as it is now, says so and offers only Dismiss.
-        Above the cards, Accept all, with a checkbox to include new claims, the button's count
-        following it. Below them, the Job description, collapsed (ticket 2's query). Each
+        Above the cards, Accept all, with a checkbox to include new claims; the button's count is
+        `planAcceptAll`'s `accepted` against the editor's text as it is now. Below them, the Job description, collapsed (ticket 2's query). Each
         decision first `saveNow()`s the editor's Draft (and stops if that's false), takes the
-        `revision` of the Fork cached under `forkQueryKey`, sends the decision, then puts the
+        `revision` of the Fork cached under `forkQueryKey`, sends the decision with the editor
+        read-only until it's answered (a new `readOnly` prop on personas' `DraftEditor`, since
+        `reload()` replaces what the editor holds), then puts the
         answered Fork in that cache and `reload()`s the Draft; on `DraftChanged` it reloads the
         Draft and says so in a snackbar. After each, the Suggestions and the Application's documents are asked
         again. On the Application's page, a Fork with pending Suggestions shows how many ("3
