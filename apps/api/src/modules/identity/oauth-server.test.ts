@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { fetchClientMetadataResource } from '@better-auth/cimd/node';
 import {
   oauthAccessTokens,
+  oauthClientResources,
   oauthClients,
   oauthConsents,
   oauthRefreshTokens,
@@ -306,28 +307,70 @@ describe("the Connector's OAuth server", () => {
       expect(fakeTransport).not.toHaveBeenCalled();
     });
 
-    it('refuses a stored client that is not on the allowlist, even signed in', async () => {
+    describe('a stored client that is not on the allowlist', () => {
       // A client stored some other way than CIMD, with an id that isn't a URL, so cimd()'s own
-      // check never sees it.
-      await t.db.insert(oauthClients).values({
-        id: 'stored-client',
-        clientId: 'stored-client',
-        name: 'Not Claude',
-        redirectUris: ['https://attacker.example/callback'],
-        tokenEndpointAuthMethod: 'none',
+      // check never sees it, linked to the resource as a working client would be.
+      beforeEach(async () => {
+        await t.db.insert(oauthClients).values({
+          id: 'stored-client',
+          clientId: 'stored-client',
+          name: 'Not Claude',
+          redirectUris: ['https://attacker.example/callback'],
+          tokenEndpointAuthMethod: 'none',
+        });
+        await t.db.insert(oauthClientResources).values({
+          id: 'stored-client-mcp',
+          clientId: 'stored-client',
+          resourceId: RESOURCE,
+        });
       });
 
-      const { cookie } = await signUp(t);
+      const request = () =>
+        new URL(
+          authorizePath('stored-client', 'https://attacker.example/callback', pkce().challenge),
+          ORIGIN,
+        );
 
-      const res = await t.inject({
-        method: 'GET',
-        url: authorizePath('stored-client', 'https://attacker.example/callback', pkce().challenge),
-        headers: { cookie },
+      it('is refused, even signed in', async () => {
+        const { cookie } = await signUp(t);
+        const url = request();
+
+        const res = await t.inject({
+          method: 'GET',
+          url: `${url.pathname}${url.search}`,
+          headers: { cookie },
+        });
+
+        expect(res.statusCode).toBe(400);
+        expect(res.json()).toMatchObject({ error: 'invalid_client' });
+        expect(res.headers['location']).toBeUndefined();
       });
 
-      expect(res.statusCode).toBe(400);
-      expect(res.json()).toMatchObject({ error: 'invalid_client' });
-      expect(res.headers['location']).toBeUndefined();
+      it('is refused when the request is a POST, its parameters in the form body', async () => {
+        // The provider reads a POST's parameters from its body, so a check of the query alone
+        // would let this through to a signed consent link.
+        const res = await t.inject({
+          method: 'POST',
+          url: '/api/auth/oauth2/authorize',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          payload: request().searchParams.toString(),
+        });
+
+        expect(res.statusCode, res.body).toBe(400);
+        expect(res.json()).toMatchObject({ error: 'invalid_client' });
+        expect(res.headers['location']).toBeUndefined();
+      });
+
+      it('is refused when client_id is given twice, one of them allowlisted', async () => {
+        const url = request();
+
+        url.searchParams.append('client_id', TEST_CLIENT.client_id);
+
+        const res = await t.inject({ method: 'GET', url: `${url.pathname}${url.search}` });
+
+        expect(res.statusCode).toBe(400);
+        expect(res.headers['location']).toBeUndefined();
+      });
     });
 
     it('Deny sends the browser back with access_denied, and stores no consent', async () => {

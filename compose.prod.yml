@@ -56,7 +56,7 @@ services:
       # Lets the factory read a report's text by id (ADR-0041). Blank: that endpoint is a 401.
       FACTORY_REPORTS_TOKEN: ${FACTORY_REPORTS_TOKEN:-}
       # The Connector (ADR-0097). Optional: client ids beyond claude.ai's, and the one account
-      # whose Suggestions keep their text for evals (ADR-0096). Blank: none.
+      # whose Suggestions will keep their text for evals (ADR-0096; read once they exist). Blank: none.
       CONNECTOR_EXTRA_CLIENT_IDS: ${CONNECTOR_EXTRA_CLIENT_IDS:-}
       EVAL_RECORDS_USER_ID: ${EVAL_RECORDS_USER_ID:-}
     depends_on:

@@ -90,7 +90,8 @@ const EnvSchema = Schema.Struct({
   ),
   /**
    * The one account whose Suggestions are kept with their text, for evals (ADR-0096): the
-   * owner's own user id. Blank: no one's text is kept.
+   * owner's own user id. Blank: no one's text is kept. Read by the connector module once
+   * Suggestions exist; nothing reads it yet.
    */
   EVAL_RECORDS_USER_ID: Schema.optional(Schema.String),
 }).check(

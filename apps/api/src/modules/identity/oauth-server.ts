@@ -36,12 +36,26 @@ const extraClientIds = (value: string | undefined): ReadonlyArray<string> =>
     .map((id) => id.trim())
     .filter((id) => id.length > 0);
 
-const AuthorizeQuery = Schema.Struct({ client_id: Schema.String });
+const Parameters = Schema.Record(Schema.String, Schema.Unknown);
+const isString = Schema.is(Schema.String);
 
 /**
- * Refuses `/oauth2/authorize` for a client id off the allowlist, whatever kind of id it is.
- * cimd() checks only ids that are metadata-document URLs; this also covers a client stored any
- * other way, so no client but the Connector's can start a flow.
+ * The client ids an authorize request names: in its query, and for a POST (which the provider
+ * also accepts, reading the form body) in its body. A repeated `client_id` is an array, which
+ * no allowlist entry equals.
+ */
+const namedClientIds = (sources: ReadonlyArray<unknown>): ReadonlyArray<unknown> =>
+  sources.flatMap((source) =>
+    Option.match(Schema.decodeUnknownOption(Parameters)(source), {
+      onNone: () => [],
+      onSome: (parameters) => ('client_id' in parameters ? [parameters['client_id']] : []),
+    }),
+  );
+
+/**
+ * Refuses `/oauth2/authorize`, GET or POST, for a client id off the allowlist, whatever kind of
+ * id it is. cimd() checks only ids that are metadata-document URLs; this also covers a client
+ * stored any other way, so no client but the Connector's can start a flow.
  */
 const allowlistOnAuthorize = (allowed: ReadonlySet<string>): BetterAuthPlugin => ({
   id: 'connector-allowlist',
@@ -50,10 +64,10 @@ const allowlistOnAuthorize = (allowed: ReadonlySet<string>): BetterAuthPlugin =>
       {
         matcher: (ctx) => ctx.path === '/oauth2/authorize',
         handler: createAuthMiddleware(async (ctx) => {
-          const query = Schema.decodeUnknownOption(AuthorizeQuery)(ctx.query);
+          const ids = namedClientIds([ctx.query, ctx.body]);
 
           // No client id: the provider refuses the request itself.
-          if (Option.isSome(query) && !allowed.has(query.value.client_id)) {
+          if (ids.some((id) => !isString(id) || !allowed.has(id))) {
             throw new APIError('BAD_REQUEST', {
               error: 'invalid_client',
               error_description: 'client_id is not one of this server’s clients',

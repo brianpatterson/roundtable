@@ -959,7 +959,7 @@ refused. Clients are Client ID Metadata Documents: only claude.ai's id, plus any
 `CONNECTOR_EXTRA_CLIENT_IDS`, is accepted, checked before its document is fetched. Dynamic
 Client Registration is off, the provider's session-authenticated client endpoints
 (`create-client`, `update-client` and the rest) refuse every user (`clientPrivileges`), and a
-before-hook refuses `/oauth2/authorize` for any client id off the allowlist, a stored one included. Signed out, `/authorize` sends the browser to `/connect` with a signed
+before-hook refuses `/oauth2/authorize`, GET or POST, for any client id off the allowlist, a stored one included. Signed out, `/authorize` sends the browser to `/connect` with a signed
 request, which the web app keeps through sign-in (email, social, or sign-up and its confirmation
 link) and sends back with consent. Signing out of Roundtable doesn't disconnect an app, and
 claude.ai sends no revoke when the user removes the connector there: the account page's

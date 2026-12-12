@@ -61,7 +61,7 @@ export function AccountPage() {
             title={t('accountPage.connectedApps')}
             headingRef={heading}
           />
-          {apps.isPending && <p>{t('accountPage.loading')}</p>}
+          {apps.isPending && <p>{t('common.loading')}</p>}
           {apps.isError && <Alert tone="error">{errorText(apps.error)}</Alert>}
           {apps.data?.length === 0 && <p>{t('accountPage.noApps')}</p>}
           {apps.data && apps.data.length > 0 && (

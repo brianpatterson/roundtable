@@ -92,7 +92,7 @@ export function AuthGate({
 
   if (window.location.pathname === '/reset-password') return frame(<ResetPasswordPage />);
 
-  if (pending && !loadedOnce) return frame(<p>{t('authGate.loading')}</p>);
+  if (pending && !loadedOnce) return frame(<p>{t('common.loading')}</p>);
 
   if (!account || account.sessionId === ended?.id) {
     return frame(<SignInPage sessionEnded={ended?.expired ?? false} />);

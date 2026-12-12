@@ -40,9 +40,11 @@ export const en = {
   forkNotFound: 'That tailored document no longer exists.',
   forkSent: 'This tailored document was sent with the application, so it can no longer change.',
 
+  // Identity
+  connectedAppNotFound: 'That app is no longer connected.',
+
   // Support
   reportRateLimited: "We've received a lot of reports in the last hour. Please try again later.",
-  connectedAppNotFound: 'That app is no longer connected.',
   reportNotFound: 'That report no longer exists.',
 
   // A request body the contract rejects before it's sent.
