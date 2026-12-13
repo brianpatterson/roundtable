@@ -9,13 +9,21 @@ import {
   ForkNotFound,
   ForkSent,
   MAX_PENDING_SUGGESTIONS,
+  MAX_VERSIONS,
+  TooManyVersions,
   type DocumentKind,
   type NewSuggestion,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
 import { env, seedSuggestions, setupTestApp, signUp, type Json } from '#test/helpers';
 import { Personas } from './personas.js';
-import { documentForks, suggestionRecords, suggestions } from './schema.js';
+import {
+  documentForks,
+  documentVersions,
+  personas,
+  suggestionRecords,
+  suggestions,
+} from './schema.js';
 import {
   JobQuoteNotFound,
   MAX_SUGGESTION_RECORDS,
@@ -603,6 +611,33 @@ describe('expiring Suggestions', () => {
     await expectAllExpired(3);
   });
 
+  it('a send refused as TooManyVersions keeps the Suggestions and their records open', async () => {
+    const { personaId, applicationId } = await forked();
+
+    await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Shipped'),
+      item('Ada Lovelace'),
+    ]);
+    // The cover letter has no Version yet, so sending it would freeze one past the limit.
+    await fillVersionsTo(MAX_VERSIONS);
+
+    const sent = await request('PATCH', `/api/applications/${applicationId}`, {
+      status: 'applied',
+    });
+
+    expect(sent.statusCode).toBe(400);
+    expect(() => Schema.decodeUnknownSync(TooManyVersions)(sent.json())).not.toThrow();
+    expect(await storedSuggestions()).toHaveLength(2);
+
+    const records = await storedRecords();
+
+    expect(records).toHaveLength(2);
+
+    for (const record of records) {
+      expect(record).toMatchObject({ outcome: null, decidedAt: null });
+    }
+  });
+
   it('tailoring over a stray expires the stray’s Suggestions', async () => {
     const personaId = await persona();
     const applicationId = await application(personaId);
@@ -640,6 +675,26 @@ describe('expiring Suggestions', () => {
     await expectAllExpired(2);
   });
 });
+
+/** Seeds resume Versions of a new Persona until the user has `total`, across all their Personas. */
+async function fillVersionsTo(total: number) {
+  const filler = await persona('Filler');
+
+  const [have] = await t.db
+    .select({ n: count() })
+    .from(documentVersions)
+    .innerJoin(personas, eq(personas.id, documentVersions.personaId))
+    .where(eq(personas.userId, userId));
+
+  await t.db.insert(documentVersions).values(
+    Array.from({ length: total - (have?.n ?? 0) }, (_, i) => ({
+      personaId: filler,
+      kind: 'resume' as const,
+      number: i + 1,
+      text: `Filler ${i + 1}`,
+    })),
+  );
+}
 
 /** How many statements wait on another transaction's lock of a `document_forks` row. */
 async function waitingForkLocks() {
