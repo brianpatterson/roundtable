@@ -41,6 +41,7 @@ import {
   RoundNotFound,
   RoundtableApi,
   SkillNotFound,
+  SuggestionNotFound,
   TooManyPrepTasks,
   TooManyTags,
   Unauthorized,
@@ -50,6 +51,8 @@ import {
   inRoundOrder,
   isUpcoming,
   sameTag,
+  type AcceptAllSuggestions,
+  type AcceptSuggestion,
   type AddPersonaSkill,
   type AgendaQuery,
   type Application,
@@ -172,6 +175,8 @@ type PersonaSkillParams = Params & { readonly skillId: string };
 
 type DocumentParams = Params & { readonly kind: DocumentKind };
 
+type SuggestionParams = DocumentParams & { readonly suggestionId: string };
+
 /**
  * What each endpoint received, as the contract decoded it: the payload, or the query, or the
  * params when that's all it has. Better Auth's own routes (outside the contract) record nothing.
@@ -194,6 +199,10 @@ export interface Received {
   'applications.getFork': DocumentParams;
   'applications.putFork': PutDocument;
   'applications.discardFork': DocumentParams;
+  'applications.listSuggestions': DocumentParams;
+  'applications.acceptSuggestion': AcceptSuggestion;
+  'applications.acceptAllSuggestions': AcceptAllSuggestions;
+  'applications.dismissSuggestion': SuggestionParams;
   'applications.listRounds': Params;
   'applications.createRound': CreateRound;
   'applications.scheduleRound': RoundSchedule;
@@ -628,6 +637,8 @@ export function createFakeApi() {
                       versionNumber: number,
                       sentAt: fork.sentAt,
                       updatedAt: fork.updatedAt,
+                      // The fake keeps no Suggestions yet (#688 adds them).
+                      pendingSuggestions: 0,
                     },
                   };
                 }
@@ -788,6 +799,57 @@ export function createFakeApi() {
               const stored = yield* forkToChange(params.id, params.kind);
 
               forks = forks.filter((f) => f.id !== stored.id);
+            }),
+          ),
+
+        // Suggestions: the fake keeps none yet (#688 adds them), so a Fork has none pending, and
+        // each one named is gone.
+        listSuggestions: ({ params }) =>
+          answer(
+            'applications.listSuggestions',
+            params,
+            Effect.gen(function* () {
+              if (!findApplication(params.id)) return yield* notFound();
+
+              if (!findFork(params.id, params.kind)) return yield* new ForkNotFound();
+
+              return [];
+            }),
+          ),
+
+        acceptSuggestion: ({ params, payload }) =>
+          answer(
+            'applications.acceptSuggestion',
+            payload,
+            Effect.gen(function* () {
+              yield* forkToChange(params.id, params.kind);
+
+              return yield* new SuggestionNotFound();
+            }),
+          ),
+
+        // Nothing to accept: the revision is still checked, and the Fork answered unchanged.
+        acceptAllSuggestions: ({ params, payload }) =>
+          answer(
+            'applications.acceptAllSuggestions',
+            payload,
+            Effect.gen(function* () {
+              const fork = yield* forkToChange(params.id, params.kind);
+
+              if (fork.revision !== payload.revision) return yield* new DraftChanged();
+
+              return { fork, accepted: [], skipped: [] };
+            }),
+          ),
+
+        dismissSuggestion: ({ params }) =>
+          answer(
+            'applications.dismissSuggestion',
+            params,
+            Effect.gen(function* () {
+              yield* forkToChange(params.id, params.kind);
+
+              return yield* new SuggestionNotFound();
             }),
           ),
 

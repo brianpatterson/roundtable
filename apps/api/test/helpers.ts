@@ -361,6 +361,29 @@ export async function seedSuggestions(
   return [...created];
 }
 
+/** A Suggestion record as a test reads it: its outcome and when it was decided, null while pending. */
+export interface SuggestionRecord {
+  readonly id: string;
+  readonly outcome: 'accepted' | 'accepted_all' | 'dismissed' | 'expired' | null;
+  readonly decidedAt: Date | null;
+}
+
+/**
+ * The Suggestion records with ids `ids`, in that order, read with SQL: modules other than personas
+ * may not import its tables. One with no record is left out.
+ */
+export async function suggestionRecords(
+  t: TestApp,
+  ids: readonly string[],
+): Promise<SuggestionRecord[]> {
+  const { rows } = await t.db.$client.query<SuggestionRecord>(
+    `select id, outcome, decided_at as "decidedAt" from suggestion_records where id = any($1::uuid[])`,
+    [ids],
+  );
+
+  return ids.flatMap((id) => rows.filter((row) => row.id === id));
+}
+
 /** Signs up through the real endpoint without verifying the email. No session yet. */
 export async function signUpUnverified(
   t: TestApp,

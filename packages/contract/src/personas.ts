@@ -596,6 +596,39 @@ export const planAcceptAll = (
   return { text: current, accepted, skipped };
 };
 
+/**
+ * The Fork has no pending Suggestion by that id: decided, expired, never made, of another Fork or
+ * another user's. Always 404, so another user's Suggestion is never confirmed to exist.
+ */
+export class SuggestionNotFound extends Schema.TaggedError<
+  SuggestionNotFound,
+  { readonly brand: unique symbol }
+>()('SuggestionNotFound', {}, { httpApiStatus: 404 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/**
+ * The Suggestion's passage no longer occurs exactly once in the Fork's text (`fitsOnce`), so it
+ * can't be accepted: a 409, and nothing changes. It can still be dismissed.
+ */
+export class SuggestionNoLongerFits extends Schema.TaggedError<
+  SuggestionNoLongerFits,
+  { readonly brand: unique symbol }
+>()('SuggestionNoLongerFits', {}, { httpApiStatus: 409 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/**
+ * Accepting the Suggestion would make the Fork's text longer than `max`, always
+ * `MAX_DOCUMENT_TEXT`: a 409, and nothing changes.
+ */
+export class ForkTooLong extends Schema.TaggedError<
+  ForkTooLong,
+  { readonly brand: unique symbol }
+>()('ForkTooLong', { max: Schema.Int }, { httpApiStatus: 409 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
 /** A Persona's Documents: its resume and cover letter, archived Personas' included. */
 export class DocumentsApi extends HttpApiGroup.make('documents')
   .add(

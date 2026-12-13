@@ -4,6 +4,7 @@ import { Schema } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ApplicationNotFound,
+  MAX_DOCUMENT_TEXT,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
   MAX_SKILLS,
@@ -12,7 +13,7 @@ import {
   isApplicationId,
 } from '@roundtable/contract';
 import { ApiError, makeApiClient } from '@roundtable/contract/client';
-import { setupTestApp, signUp } from './helpers.js';
+import { seedSuggestions, setupTestApp, signUp } from './helpers.js';
 
 const t = setupTestApp();
 
@@ -400,6 +401,7 @@ describe('the web client', () => {
           versionNumber: 1,
           sentAt: null,
           updatedAt: fork.updatedAt,
+          pendingSuggestions: 0,
         },
       },
       { kind: 'cover-letter', source: 'none' },
@@ -430,6 +432,128 @@ describe('the web client', () => {
     await expect(
       api.putFork(application.id, 'resume', { text: 'Late', revision: 1 }),
     ).rejects.toThrow('This application was sent, so its tailored documents can no longer change.');
+  });
+
+  describe('Suggestions', () => {
+    /** A saved Application with a resume Fork of `text`, its user's id and its Persona. */
+    async function forked(text = 'Ada shipped the engine.') {
+      const signedUp = await signUp(t);
+      const client = clientFor(signedUp.cookie);
+      const persona = await client.createPersona({ name: 'Backend engineer' });
+
+      await client.putDocument(persona.id, 'resume', { text, revision: 0 });
+
+      const application = await client.createApplication({
+        company: 'Acme',
+        jobTitle: 'SWE',
+        status: 'saved',
+        personaId: persona.id,
+      });
+
+      const fork = await client.tailorFork(application.id, 'resume');
+
+      const seed = (items: Parameters<typeof seedSuggestions>[4]) =>
+        seedSuggestions(signedUp.user.id, persona.id, application.id, 'resume', items);
+
+      return { client, application, fork, seed };
+    }
+
+    const item = (passage: string, replacement: string, newClaim = false) => ({
+      passage,
+      replacement,
+      reason: 'Stronger',
+      newClaim,
+    });
+
+    it('lists them, with the count on the Application’s documents', async () => {
+      const { client, application, seed } = await forked();
+
+      expect(await client.listSuggestions(application.id, 'resume')).toEqual([]);
+
+      const created = await seed([item('Ada', 'Ada King'), item('engine', 'machine')]);
+      const listed = await client.listSuggestions(application.id, 'resume');
+
+      expect(listed).toEqual(created);
+      expect(listed[0]?.createdAt).toBeInstanceOf(Date);
+
+      const [resume] = await client.listApplicationDocuments(application.id);
+
+      expect(resume).toMatchObject({ source: 'fork', fork: { pendingSuggestions: 2 } });
+    });
+
+    it('accepts one, and says when it no longer fits, would make the text too long, or is gone', async () => {
+      const { client, application, seed } = await forked();
+      const [ada, gone] = await seed([item('Ada', 'Ada King'), item('shipped', 'built')]);
+
+      const accepted = await client.acceptSuggestion(application.id, 'resume', ada?.id ?? '', {
+        revision: 1,
+      });
+
+      expect(accepted).toMatchObject({ text: 'Ada King shipped the engine.', revision: 2 });
+      expect(accepted.updatedAt).toBeInstanceOf(Date);
+
+      await client.putFork(application.id, 'resume', { text: 'Ada King', revision: 2 });
+
+      const noLongerFits = client.acceptSuggestion(application.id, 'resume', gone?.id ?? '', {
+        revision: 3,
+      });
+
+      await expect(noLongerFits).rejects.toThrow('That suggestion no longer fits the text.');
+      await expect(noLongerFits).rejects.toMatchObject({ key: 'suggestionNoLongerFits' });
+
+      const missing = client.acceptSuggestion(application.id, 'resume', crypto.randomUUID(), {
+        revision: 3,
+      });
+
+      await expect(missing).rejects.toThrow('That suggestion is gone.');
+      await expect(missing).rejects.toMatchObject({ key: 'suggestionNotFound' });
+
+      const long = await forked(`Ada ${'x'.repeat(MAX_DOCUMENT_TEXT - 4)}`);
+      const [grow] = await long.seed([item('Ada', 'Ada Lovelace')]);
+
+      const tooLong = long.client.acceptSuggestion(long.application.id, 'resume', grow?.id ?? '', {
+        revision: 1,
+      });
+
+      await expect(tooLong).rejects.toThrow(
+        `Accepting that would make the text longer than ${MAX_DOCUMENT_TEXT} characters.`,
+      );
+      await expect(tooLong).rejects.toMatchObject({
+        key: 'forkTooLong',
+        values: { max: MAX_DOCUMENT_TEXT },
+      });
+    });
+
+    it('accepts all of those named that fit, and dismisses one', async () => {
+      const { client, application, seed } = await forked();
+
+      const [ada, claim, engine] = await seed([
+        item('Ada', 'Ada King'),
+        item('shipped', 'designed', true),
+        item('engine', 'machine'),
+      ]);
+
+      const ids = [ada?.id ?? '', claim?.id ?? '', engine?.id ?? ''];
+
+      const result = await client.acceptAllSuggestions(application.id, 'resume', {
+        revision: 1,
+        ids,
+        includeNewClaims: false,
+      });
+
+      expect(result).toEqual({
+        fork: expect.objectContaining({ text: 'Ada King shipped the machine.', revision: 2 }),
+        accepted: [ada?.id, engine?.id],
+        skipped: [claim?.id],
+      });
+
+      await client.dismissSuggestion(application.id, 'resume', claim?.id ?? '');
+
+      expect(await client.listSuggestions(application.id, 'resume')).toEqual([]);
+      await expect(
+        client.dismissSuggestion(application.id, 'resume', claim?.id ?? ''),
+      ).rejects.toThrow('That suggestion is gone.');
+    });
   });
 
   it('says when the user has too many Personas', async () => {

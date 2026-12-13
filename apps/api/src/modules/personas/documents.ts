@@ -23,7 +23,7 @@ import { Database } from '../../platform/database/effect.js';
 import { forkColumns, forkOf, forkOwner, namedFork } from './forks.js';
 import type { Reader, Transaction } from './library.js';
 import { Personas } from './personas.js';
-import { documentForks, documentVersions, documents, personas } from './schema.js';
+import { documentForks, documentVersions, documents, personas, suggestions } from './schema.js';
 import { expireSuggestions } from './suggestions.js';
 
 /** A Version's columns, as the contract's `Version` names them. */
@@ -61,7 +61,8 @@ const keepUpdatedAt = sql`${documentForks.updatedAt}`;
 
 /**
  * A Fork as `ApplicationDocument` names it, without its text: with the number of the Version it
- * was tailored from. Selected from `document_forks` joined to its Version.
+ * was tailored from and how many Suggestions it has pending. Selected from `document_forks`
+ * joined to its Version.
  */
 const forkSummaryColumns = {
   kind: documentForks.kind,
@@ -71,6 +72,11 @@ const forkSummaryColumns = {
     versionNumber: documentVersions.number,
     sentAt: documentForks.sentAt,
     updatedAt: documentForks.updatedAt,
+    // Sending expires every Suggestion (ADR-0124), so a sent Fork counts 0.
+    pendingSuggestions:
+      sql<number>`(select count(*) from ${suggestions} where ${suggestions.forkId} = ${documentForks.id})`.mapWith(
+        Number,
+      ),
   },
 };
 
