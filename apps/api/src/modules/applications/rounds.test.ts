@@ -931,6 +931,16 @@ describe('Outcomes inferred from a rejection', () => {
     expect((await outcomesOf(application.id))[round.id]).toEqual(PENDING);
   });
 
+  it('infers nothing when the status changes to anything but rejected', async () => {
+    const { application, ids } = await withRounds({ startsAt: '2026-12-01T17:00:00Z' }, {});
+
+    await request('PATCH', `/api/applications/${application.id}`, { status: 'offer' });
+
+    const outcomes = await outcomesOf(application.id);
+
+    expect(ids.map((id) => outcomes[id])).toEqual([PENDING, PENDING]);
+  });
+
   it('keeps Outcomes it inferred when the application moves away from rejected', async () => {
     const application = await createApplication();
     const round = (await addRound(application.id)).json<RoundJson>();

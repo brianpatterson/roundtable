@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { oauthAccessTokens, oauthClients, oauthConsents, oauthRefreshTokens } from './schema.js';
-import { setupTestApp, signUp } from '#test/helpers';
+import { env, setupTestApp, signUp } from '#test/helpers';
 
 // Which clients Connected apps lists, and since when (ADR-0097), from rows written straight into
 // the OAuth server's tables, so each case holds exactly the consent and tokens it needs, with the
@@ -9,6 +9,7 @@ import { setupTestApp, signUp } from '#test/helpers';
 
 const DAY = 86_400_000;
 const CLIENT_ID = 'https://client.example/oauth/metadata.json';
+const ORIGIN = new URL(env.BETTER_AUTH_URL).origin;
 
 const ConnectedAppAnswer = Schema.Struct({
   clientId: Schema.String,
@@ -43,10 +44,10 @@ describe('Connected apps', () => {
 
   const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
 
-  const consent = (createdAt: Date | null) =>
+  const consent = (createdAt: Date | null, clientId = CLIENT_ID) =>
     t.db.insert(oauthConsents).values({
       id: crypto.randomUUID(),
-      clientId: CLIENT_ID,
+      clientId,
       userId,
       scopes: ['connector'],
       createdAt,
@@ -163,6 +164,28 @@ describe('Connected apps', () => {
     expect((await theApp()).connectedAt).toBe(earliest.toISOString());
   });
 
+  it('lists the most recently connected client first, whatever order the clients were registered in', async () => {
+    const other = (name: string) => `https://${name}.example/oauth/metadata.json`;
+
+    await t.db.insert(oauthClients).values(
+      ['second', 'third'].map((name) => ({
+        id: `${name}-client`,
+        clientId: other(name),
+        name,
+        redirectUris: [`https://${name}.example/callback`],
+      })),
+    );
+    await consent(daysAgo(5));
+    await consent(daysAgo(10), other('second'));
+    await consent(daysAgo(1), other('third'));
+
+    expect((await connectedApps()).map((app) => app.clientId)).toEqual([
+      other('third'),
+      CLIENT_ID,
+      other('second'),
+    ]);
+  });
+
   it('lists a consent with no date of its own as connected now', async () => {
     const now = new Date();
 
@@ -170,5 +193,34 @@ describe('Connected apps', () => {
     await consent(null);
 
     expect((await theApp()).connectedAt).toBe(now.toISOString());
+  });
+
+  describe('Disconnect', () => {
+    const disconnect = () =>
+      t.inject({
+        method: 'DELETE',
+        url: '/api/me/connected-apps/test-client',
+        headers: { cookie, origin: ORIGIN },
+      });
+
+    it('disconnects a client that holds a consent and an access token but no refresh token', async () => {
+      await consent(daysAgo(5));
+      await accessToken(daysAgo(1), new Date(Date.now() + DAY));
+
+      const res = await disconnect();
+
+      expect(res.statusCode, res.body).toBe(204);
+      expect(await connectedApps()).toEqual([]);
+    });
+
+    it('disconnects a client that holds an access token and a refresh token but no consent', async () => {
+      await refreshToken(daysAgo(5));
+      await accessToken(daysAgo(1), new Date(Date.now() + DAY));
+
+      const res = await disconnect();
+
+      expect(res.statusCode, res.body).toBe(204);
+      expect(await connectedApps()).toEqual([]);
+    });
   });
 });
