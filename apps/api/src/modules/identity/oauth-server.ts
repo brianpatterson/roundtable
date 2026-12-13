@@ -58,6 +58,7 @@ const namedClientIds = (sources: ReadonlyArray<unknown>): ReadonlyArray<unknown>
  * stored any other way, so no client but the Connector's can start a flow.
  */
 const allowlistOnAuthorize = (allowed: ReadonlySet<string>): BetterAuthPlugin => ({
+  // Stryker disable next-line StringLiteral: Better Auth uses a plugin's id only for trace span names and hasPlugin() lookups, and nothing looks this one up
   id: 'connector-allowlist',
   hooks: {
     before: [
@@ -99,11 +100,13 @@ export function oauthServerPlugins(env: Env, metadataFetch: MetadataFetch | unde
       // Clients come only through CIMD: no POST /oauth2/register. Both are the defaults, spelled
       // out so a change to them can't open registration unseen.
       allowDynamicClientRegistration: false,
+      // Stryker disable next-line BooleanLiteral: the provider reads it only after refusing registration for the line above, and for discovery only without advertisedMetadata's auth methods
       allowUnauthenticatedClientRegistration: false,
       // Nor through the provider's session-authenticated client endpoints (create-client,
       // get-clients, update-client, delete-client, rotate-secret): without this hook any signed-in
       // user could create a client with their own redirect URIs. CIMD clients are stored without
       // a session, so they don't pass through it.
+      // Stryker disable next-line ArrowFunction: the provider refuses on any falsy answer, so undefined refuses as false does
       clientPrivileges: () => false,
       // No client_credentials: a token always acts for one signed-in user.
       grantTypes: ['authorization_code', 'refresh_token'],
