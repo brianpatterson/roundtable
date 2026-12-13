@@ -462,11 +462,13 @@ export const ApplicationsLive = HttpApiBuilder.group(
                 // Stryker disable next-line StringLiteral: one Round in is one answer out, so the message is never used
                 if (!answer) return yield* Effect.die(new Error('the round has no answer'));
 
+                // Stryker disable StringLiteral: every query above dies on its own, so only BEGIN or COMMIT can fail with a SqlError here, which no test can make happen, and one let through is a 500 as the defect is
                 return answer;
               }),
             )
             .pipe(Effect.catchTag('SqlError', Effect.die));
 
+          // Stryker restore StringLiteral
           if (!row) return yield* new ApplicationNotFound();
 
           return row;

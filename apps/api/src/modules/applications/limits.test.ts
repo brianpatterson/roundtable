@@ -2,7 +2,7 @@
 // (`MAX_ROUNDS`): past them, a create is refused and nothing is stored. Driven through the API,
 // with rows seeded directly in the tables.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { count, eq } from 'drizzle-orm';
+import { count, eq, sql } from 'drizzle-orm';
 import { Schema } from 'effect';
 import {
   MAX_APPLICATIONS,
@@ -128,7 +128,46 @@ describe('creating an Application at the limit', () => {
     expect(results.map((res) => res.statusCode).sort()).toEqual([201, 400]);
     expect(await applicationCount()).toBe(MAX_APPLICATIONS);
   });
+
+  it('waits for a create holding the user’s lock, then counts what it added', async () => {
+    await seedApplications(MAX_APPLICATIONS - 1);
+
+    let creating: ReturnType<typeof create> | undefined;
+
+    // The other create takes the user's lock and inserts the last one, committing only once this
+    // create waits on the lock: it passed the first check, which can't see the uncommitted row.
+    await t.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('applications'), hashtext(${userId}))`,
+      );
+      await tx.insert(applications).values({
+        userId,
+        company: 'Other',
+        jobTitle: 'SWE',
+        status: 'saved',
+        appliedAt: null,
+      });
+
+      creating = create();
+
+      await expect.poll(waitingForLock).toBe(1);
+    });
+
+    expectError(await (creating ?? create()), TooManyApplications);
+    expect(await applicationCount()).toBe(MAX_APPLICATIONS);
+  });
 });
+
+/** How many queries wait for an advisory lock, such as a create waiting for the user's. */
+async function waitingForLock() {
+  const { rows } = await t.db.$client.query<{ waiting: number }>(
+    `select count(*)::int as waiting from pg_locks
+     where database = (select oid from pg_database where datname = current_database())
+       and locktype = 'advisory' and not granted`,
+  );
+
+  return rows[0]?.waiting;
+}
 
 describe('adding a Round at the limit', () => {
   /** Seeds `n` Rounds on the Application `applicationId`. */
