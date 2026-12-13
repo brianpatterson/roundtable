@@ -508,6 +508,22 @@ describe('the web client', () => {
     }
   });
 
+  it('reads an Application’s Job description as null when it has none', async () => {
+    const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
+
+    expect(await api.getJobDescription(application.id)).toEqual({ text: null });
+  });
+
+  it('saves an Application’s Job description trimmed, reads it back, and clears it', async () => {
+    const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
+
+    expect(await api.putJobDescription(application.id, { text: ' Senior engineer\n' })).toEqual({
+      text: 'Senior engineer',
+    });
+    expect(await api.getJobDescription(application.id)).toEqual({ text: 'Senior engineer' });
+    expect(await api.putJobDescription(application.id, { text: '  ' })).toEqual({ text: null });
+  });
+
   it('reads another user’s application as not found', async () => {
     const theirs = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
     const mine = clientFor((await signUp(t)).cookie);

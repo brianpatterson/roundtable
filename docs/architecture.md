@@ -5,12 +5,13 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-13_
 
 ## 1. What the system does
 
 Roundtable tracks software-engineering job applications: the company, the role, a link to the
-job description, where the application stands, and when it was created and last changed. Each
+posting and its Job description (the posting's text, pasted by the user, so it outlasts the
+posting), where the application stands, and when it was created and last changed. Each
 user signs in (email and password, GitHub, or Google) and only ever sees their own applications.
 
 ## 2. Requirements and scale assumptions
@@ -694,6 +695,7 @@ erDiagram
     uuid persona_id "nullable, a Persona's id, no FK"
     uuid sent_resume_id "nullable, a Version's or a Fork's id, no FK"
     uuid sent_cover_letter_id "nullable, a Version's or a Fork's id, no FK"
+    text job_description "nullable, at most 20,000 characters"
     timestamptz created_at
     timestamptz updated_at "bumped on every update"
   }
@@ -826,6 +828,13 @@ erDiagram
   kept while it moves between sent statuses or changes Persona; cleared when it moves back to
   `saved`, after personas unmarks its Forks. Null for an empty Document, no Persona, and every
   Application sent before them (not backfilled).
+- `job_description` is the Application's Job description (`GLOSSARY.md`): the posting's text the
+  user pasted, trimmed, or null for none (an empty save stores null). Check
+  `applications_job_description_check`, `char_length(job_description) <= 20000`
+  (`MAX_JOB_DESCRIPTION`), added by its own post-deploy migration (ADR-0073). Read and saved only
+  through `job-description.ts` (`readJobDescription`, `saveJobDescription`); every query that
+  answers an Application selects `applicationColumns` in `handlers.ts`, its own columns without
+  this one, so the list never carries it. A save always bumps `updated_at`.
 - Index `applications_user_id_updated_at_idx (user_id, updated_at DESC)` serves the only list
   query: one user's applications, newest first.
 - A user has at most 1,000 applications (`MAX_APPLICATIONS`); deleting one makes room. A create
@@ -981,6 +990,8 @@ Disconnect is how access ends. `/mcp` itself comes with the connector module (ro
 | PATCH    | `/api/applications/:id`                                    | session                   | 200               | 400 (body, e.g. an unknown `timeZone`, or id; `TooManyVersions`: a send past 500), 401, 404 (also `PersonaNotFound`), 409 (`PersonaArchived`; `ApplicationHasForks`: a Persona change with Forks) |
 | DELETE   | `/api/applications/:id`                                    | session                   | 204               | 400 (malformed id), 401, 404 (then its Forks are deleted)                                                                                                                                         |
 | GET      | `/api/applications/:id/documents`                          | session                   | 200 (per kind)    | 400 (malformed id), 401, 404 (`ApplicationNotFound`)                                                                                                                                              |
+| GET      | `/api/applications/:id/job-description`                    | session                   | 200 (`{ text }`)  | 400 (malformed id), 401, 404 (`ApplicationNotFound`) (`text` null for none)                                                                                                                       |
+| PUT      | `/api/applications/:id/job-description`                    | session                   | 200 (`{ text }`)  | 400 (body: over 20,000 characters once trimmed, a NUL; or id), 401, 404 (`ApplicationNotFound`) (trimmed; empty clears it; any status; bumps `updatedAt`)                                         |
 | POST     | `/api/applications/:id/documents/:kind/fork`               | session                   | 201 (the Fork)    | 400 (params, or `TooManyVersions`: 500), 401, 404 (`ApplicationNotFound`), 409 (`ApplicationSent`, `ApplicationHasNoPersona`, `DocumentEmpty`) (one it has: answered unchanged)                   |
 | GET      | `/api/applications/:id/documents/:kind/fork`               | session                   | 200 (the Fork)    | 400 (params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`)                                                                                                                                    |
 | PUT      | `/api/applications/:id/documents/:kind/fork`               | session                   | 200 (the Fork)    | 400 (body: as a Document's; or params), 401, 404 (`ApplicationNotFound`, `ForkNotFound`), 409 (`ApplicationSent`, `ForkSent`, `DraftChanged`)                                                     |

@@ -16,6 +16,7 @@ import {
 import {
   APPLICATION_STATUSES,
   INTERVIEW_TYPES,
+  MAX_JOB_DESCRIPTION,
   MAX_PREP_NOTES,
   MAX_PREP_TASK_TITLE,
   MAX_RATING_NOTE,
@@ -56,10 +57,22 @@ export const applications = pgTable(
     // before them still inserts.
     sentResumeId: uuid('sent_resume_id'),
     sentCoverLetterId: uuid('sent_cover_letter_id'),
+    // Its Job description (GLOSSARY.md): the posting's text the user pasted, trimmed, or null for
+    // none. Read and saved only through ./job-description.ts, never with the Application, so the
+    // list stays small (`applicationColumns` in ./handlers.ts). Nullable, so the release before it
+    // still inserts.
+    jobDescription: text('job_description'),
     ...timestamps,
   },
-  // Every query filters by user and sorts by most recently updated.
-  (t) => [index('applications_user_id_updated_at_idx').on(t.userId, t.updatedAt.desc())],
+  (t) => [
+    // Every query filters by user and sorts by most recently updated.
+    index('applications_user_id_updated_at_idx').on(t.userId, t.updatedAt.desc()),
+    // A check on an existing table, so its own post-deploy migration (ADR-0073).
+    check(
+      'applications_job_description_check',
+      sql`char_length(${t.jobDescription}) <= ${sql.raw(String(MAX_JOB_DESCRIPTION))}`,
+    ),
+  ],
 );
 
 export const interviewType = pgEnum('interview_type', INTERVIEW_TYPES);

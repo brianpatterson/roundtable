@@ -24,6 +24,7 @@ import {
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
 import { Documents, Personas, Skills } from '../personas/index.js';
+import { readJobDescription, saveJobDescription } from './job-description.js';
 import { roundAdded, statusChanged, type Transaction } from './round-lifecycle.js';
 import { changeRound, deleteRound, withPrepTasks, type RoundPath } from './rounds.js';
 import { applications, prepTasks, rounds } from './schema.js';
@@ -35,6 +36,24 @@ import {
   type Change,
   type Sender,
 } from './sending.js';
+
+/**
+ * An Application's own columns, as the contract's `Application` has them: every query that answers
+ * one selects these, so its Job description (./job-description.ts) never rides along in the list.
+ */
+const applicationColumns = {
+  id: applications.id,
+  company: applications.company,
+  jobTitle: applications.jobTitle,
+  jobUrl: applications.jobUrl,
+  status: applications.status,
+  appliedAt: applications.appliedAt,
+  personaId: applications.personaId,
+  sentResumeId: applications.sentResumeId,
+  sentCoverLetterId: applications.sentCoverLetterId,
+  createdAt: applications.createdAt,
+  updatedAt: applications.updatedAt,
+};
 
 /** A whole schedule as columns: what the request leaves out is cleared. */
 const scheduleOf = (schedule: RoundSchedule) => ({
@@ -212,7 +231,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
 
           return yield* db
-            .select()
+            .select(applicationColumns)
             .from(applications)
             .where(eq(applications.userId, user.id))
             .orderBy(desc(applications.updatedAt));
@@ -223,7 +242,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
 
           const [row] = yield* db
-            .select()
+            .select(applicationColumns)
             .from(applications)
             .where(ownedBy(user.id, params.id))
             .pipe(Effect.orDie);
@@ -259,7 +278,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
                 const [inserted] = yield* tx
                   .insert(applications)
                   .values({ ...payload, id, userId: user.id, ...sent })
-                  .returning()
+                  .returning(applicationColumns)
                   .pipe(Effect.orDie);
 
                 return inserted;
@@ -310,7 +329,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
                   .update(applications)
                   .set({ ...changes, ...recorded })
                   .where(ownedBy(user.id, params.id))
-                  .returning()
+                  .returning(applicationColumns)
                   .pipe(Effect.orDie);
 
                 if (updated) yield* statusChanged(tx, before, updated, timeZone).pipe(Effect.orDie);
@@ -343,6 +362,20 @@ export const ApplicationsLive = HttpApiBuilder.group(
         }),
 
       listDocuments: ({ params }) => Effect.flatMap(sender, (s) => documentsOf(s, params.id)),
+
+      getJobDescription: ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* readJobDescription(db, user.id, params.id);
+        }),
+
+      putJobDescription: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* saveJobDescription(db, user.id, params.id, payload.text);
+        }),
 
       tailorFork: ({ params }) =>
         Effect.gen(function* () {

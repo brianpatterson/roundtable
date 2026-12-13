@@ -19,6 +19,7 @@ import {
   type CreateVersion,
   type DocumentKind,
   type PutDocument,
+  type PutJobDescription,
   type RoundOutcome,
   type RoundRating,
   type RoundSchedule,
@@ -168,6 +169,14 @@ export function makeApiClient(options: ApiClientOptions) {
      */
     listApplicationDocuments: (applicationId: string) =>
       run((client) => client.applications.listDocuments({ params: { id: applicationId } })),
+    /** An Application's Job description: its text, or null for none. */
+    getJobDescription: (applicationId: string) =>
+      run((client) => client.applications.getJobDescription({ params: { id: applicationId } })),
+    /** Replaces an Application's Job description, trimmed; empty clears it. */
+    putJobDescription: (applicationId: string, payload: PutJobDescription) =>
+      run((client) =>
+        client.applications.putJobDescription({ params: { id: applicationId }, payload }),
+      ),
     /**
      * Tailors a saved Application's Fork of `kind` from its Persona's draft, frozen first; one it
      * has already is answered as it is.

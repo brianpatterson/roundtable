@@ -444,6 +444,47 @@ describe('what the contract accepts', () => {
     );
   });
 
+  // A Job description's text: trimmed, at most MAX_JOB_DESCRIPTION characters once trimmed, and
+  // allowed to be empty, which clears it. The payload refuses a NUL.
+  const jobDescriptionCases = {
+    'trims the text': [{ text: '  Senior engineer…\n' }, { text: 'Senior engineer…' }],
+    'empty text': [{ text: '' }, { text: '' }],
+    'only whitespace is empty': [{ text: ' \n\t ' }, { text: '' }],
+    'the longest text': [
+      { text: 'a'.repeat(contract.MAX_JOB_DESCRIPTION) },
+      { text: 'a'.repeat(contract.MAX_JOB_DESCRIPTION) },
+    ],
+    'the longest text once trimmed': [
+      { text: ` ${'a'.repeat(contract.MAX_JOB_DESCRIPTION)}\n` },
+      { text: 'a'.repeat(contract.MAX_JOB_DESCRIPTION) },
+    ],
+    'text too long': [{ text: 'a'.repeat(contract.MAX_JOB_DESCRIPTION + 1) }, false],
+    'a NUL': [{ text: 'Senior\u0000engineer' }, false],
+    'null text': [{ text: null }, false],
+    'no text': [{}, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(jobDescriptionCases))('job description: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.PutJobDescription.check(contract.isFreeOfNul))(
+      input,
+    );
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  it('encodes a Job description trimmed, and refuses one too long before it is sent', () => {
+    const encode = Schema.encodeUnknownExit(contract.PutJobDescription);
+
+    expect(encode({ text: ' Senior engineer\n' })).toEqual(
+      Exit.succeed({ text: 'Senior engineer' }),
+    );
+    expect(encode({ text: '   ' })).toEqual(Exit.succeed({ text: '' }));
+    expect(Exit.isFailure(encode({ text: 'a'.repeat(contract.MAX_JOB_DESCRIPTION + 1) }))).toBe(
+      true,
+    );
+  });
+
   it('knows the two kinds of Document, and no other', () => {
     expect(Schema.is(contract.DocumentKind)('resume')).toBe(true);
     expect(Schema.is(contract.DocumentKind)('cover-letter')).toBe(true);

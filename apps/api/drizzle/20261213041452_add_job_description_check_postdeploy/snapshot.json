@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4cb11328-4620-4832-b67d-73c4d4f22ce1",
+  "prevIds": [
+    "4c9797d4-f3ab-46bb-8c1e-27108f297f2a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "applications"
+      ],
+      "writes": [
+        "s|ck|public.applications.applications_job_description_check",
+        "n|ck|public.applications.applications_job_description_check",
+        "e|ck|public.applications.applications_job_description_check",
+        "n|con|public.applications.applications_job_description_check"
+      ],
+      "reads": [
+        "n|tbl|public.applications",
+        "n|sch|public",
+        "n|col|public.applications.job_description"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "applications",
+        "name": "applications_job_description_check",
+        "value": "char_length(\"job_description\") <= 20000",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
