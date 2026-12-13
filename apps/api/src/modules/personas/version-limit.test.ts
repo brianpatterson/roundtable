@@ -3,7 +3,7 @@
 // a Fork) is refused past it, and leaves nothing behind; a draft equal to its latest Version still
 // reuses it. Driven through the API, with Versions seeded directly in the table.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { count, eq } from 'drizzle-orm';
+import { count, eq, TransactionRollbackError } from 'drizzle-orm';
 import { Schema } from 'effect';
 import { MAX_VERSIONS, TooManyVersions, type DocumentKind } from '@roundtable/contract';
 import { setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
@@ -90,6 +90,16 @@ async function fillTo(total: number, owner = userId, as = cookie) {
   return { personaId, latestText: `Filler ${missing}` };
 }
 
+/** How many of this database's connections wait on another transaction's lock. */
+async function waitingOnLocks() {
+  const { rows } = await t.db.$client.query<{ waiting: number }>(
+    `select count(*)::int as waiting from pg_stat_activity
+     where datname = current_database() and wait_event_type = 'Lock'`,
+  );
+
+  return rows[0]?.waiting;
+}
+
 const expectTooManyVersions = (res: InjectResponse) => {
   expect(res.statusCode).toBe(400);
   expect(() => Schema.decodeUnknownSync(TooManyVersions)(res.json())).not.toThrow();
@@ -158,6 +168,47 @@ describe('saving a version at the limit', () => {
     ]);
 
     expect(results.map((res) => res.statusCode).sort()).toEqual([201, 400]);
+    expect(await versionCount()).toBe(MAX_VERSIONS);
+  });
+
+  it('makes the second of two at once wait until the first has counted and created its Version', async () => {
+    const personaId = await createPersona('Backend');
+
+    await write(personaId, 'resume', 'Resume');
+    await write(personaId, 'cover-letter', 'Letter');
+    await fillTo(MAX_VERSIONS - 1);
+
+    let resume: ReturnType<typeof request> | undefined;
+    let letter: ReturnType<typeof request> | undefined;
+    let letterAnswered = false;
+
+    // An uncommitted Version 1 of the resume holds the resume's save after it has counted, at its
+    // insert, until this transaction rolls back. The cover letter's save, sent then, must not
+    // count until the resume's has finished.
+    const rolledBack = t.db.transaction(async (tx) => {
+      await tx
+        .insert(documentVersions)
+        .values({ personaId, kind: 'resume', number: 1, text: 'Uncommitted' });
+
+      resume = request('POST', versionsUrl(personaId, 'resume'), {});
+
+      await expect.poll(waitingOnLocks).toBe(1);
+
+      letter = request('POST', versionsUrl(personaId, 'cover-letter'), {});
+      void letter.then(() => (letterAnswered = true));
+
+      await expect.poll(async () => letterAnswered || (await waitingOnLocks()) === 2).toBe(true);
+
+      tx.rollback();
+    });
+
+    await expect(rolledBack).rejects.toThrow(TransactionRollbackError);
+
+    const refused = await letter;
+
+    expect((await resume)?.statusCode).toBe(201);
+    expect(refused?.statusCode).toBe(400);
+    expect(() => Schema.decodeUnknownSync(TooManyVersions)(refused?.json())).not.toThrow();
     expect(await versionCount()).toBe(MAX_VERSIONS);
   });
 });
