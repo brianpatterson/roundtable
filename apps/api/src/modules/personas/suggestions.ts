@@ -340,20 +340,7 @@ export class Suggestions extends Context.Service<
               Effect.gen(function* () {
                 // The Fork's row first, held until the end: a Discard, a send or another create
                 // on it waits, so the count below stays true until this commits.
-                const [fork] = yield* tx
-                  .select({
-                    id: documentForks.id,
-                    text: documentForks.text,
-                    sentAt: documentForks.sentAt,
-                  })
-                  .from(documentForks)
-                  .where(namedFork(personaId, applicationId, kind))
-                  .for('update')
-                  .pipe(Effect.orDie);
-
-                if (!fork) return yield* new ForkNotFound();
-
-                if (fork.sentAt) return yield* new ForkSent();
+                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
 
                 const [pending] = yield* tx
                   .select({ count: count() })
