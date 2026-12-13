@@ -10,6 +10,8 @@ import { FetchHttpClient } from 'effect/http';
 import { HttpApiClient } from 'effect/http-api';
 import {
   RoundtableApi,
+  type AcceptAllSuggestions,
+  type AcceptSuggestion,
   type CreateApplication,
   type CreatePersona,
   type CreatePrepTask,
@@ -197,6 +199,45 @@ export function makeApiClient(options: ApiClientOptions) {
     /** Discards the Fork; the Version it came from stays. */
     discardFork: (applicationId: string, kind: DocumentKind) =>
       run((client) => client.applications.discardFork({ params: { id: applicationId, kind } })),
+    /** The Fork's pending Suggestions, in Suggestion order; none on a sent one. */
+    listSuggestions: (applicationId: string, kind: DocumentKind) =>
+      run((client) => client.applications.listSuggestions({ params: { id: applicationId, kind } })),
+    /**
+     * Accepts a Suggestion against the Fork's `payload.revision` and answers the Fork at the next
+     * one: a save made since is `DraftChanged`, a passage that no longer fits
+     * `SuggestionNoLongerFits`.
+     */
+    acceptSuggestion: (
+      applicationId: string,
+      kind: DocumentKind,
+      suggestionId: string,
+      payload: AcceptSuggestion,
+    ) =>
+      run((client) =>
+        client.applications.acceptSuggestion({
+          params: { id: applicationId, kind, suggestionId },
+          payload,
+        }),
+      ),
+    /**
+     * Accept all of the pending Suggestions in `payload.ids` that `planAcceptAll` takes, as one
+     * revision; answers the Fork and the ids accepted and skipped.
+     */
+    acceptAllSuggestions: (
+      applicationId: string,
+      kind: DocumentKind,
+      payload: AcceptAllSuggestions,
+    ) =>
+      run((client) =>
+        client.applications.acceptAllSuggestions({ params: { id: applicationId, kind }, payload }),
+      ),
+    /** Dismisses a Suggestion; the Fork doesn't change. */
+    dismissSuggestion: (applicationId: string, kind: DocumentKind, suggestionId: string) =>
+      run((client) =>
+        client.applications.dismissSuggestion({
+          params: { id: applicationId, kind, suggestionId },
+        }),
+      ),
     createReport: (payload: CreateReport) =>
       run((client) => client.support.createReport({ payload })),
   };

@@ -116,7 +116,7 @@ English ones; the term itself never changes, in the code or in an error message.
   characters, and two that differ only in case or surrounding spaces are the same Skill. An
   archived Skill can't be picked for a new prep task but still shows on the ones that name it.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
-- **Suggestion** _(planned)_: one proposed edit to a Fork, made by the user's Claude through the
+- **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.
   The replacement may be empty, which deletes the passage. It may add something the Fork doesn't say

@@ -710,6 +710,7 @@ describe('what an Application sends', () => {
           versionNumber: 1,
           sentAt: null,
           updatedAt: fork.updatedAt,
+          pendingSuggestions: 0,
         },
       },
       { kind: 'cover-letter', source: 'draft', personaId, versionNumber: 1, unchanged: false },
@@ -776,6 +777,7 @@ describe('what an Application sends', () => {
           versionNumber: 1,
           sentAt,
           updatedAt: expect.any(String),
+          pendingSuggestions: 0,
         },
       },
     ]);

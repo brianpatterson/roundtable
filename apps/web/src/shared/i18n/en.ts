@@ -39,6 +39,9 @@ export const en = {
     'You can have at most {{max}} versions across all your documents. Undo the changes since the latest version to save or send it.',
   forkNotFound: 'That tailored document no longer exists.',
   forkSent: 'This tailored document was sent with the application, so it can no longer change.',
+  suggestionNotFound: 'That suggestion is gone.',
+  suggestionNoLongerFits: 'That suggestion no longer fits the text.',
+  forkTooLong: 'Accepting that would make the text longer than {{max}} characters.',
 
   // Identity
   connectedAppNotFound: 'That app is no longer connected.',

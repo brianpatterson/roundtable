@@ -485,6 +485,65 @@ describe('what the contract accepts', () => {
     );
   });
 
+  // Accept all: a revision, at most MAX_ACCEPT_ALL_IDS Suggestion ids (UUIDs), and whether to take
+  // new claims. Empty and duplicate ids are allowed.
+  const uuid = '00000000-0000-4000-8000-000000000001';
+
+  const acceptAllCases = {
+    'some ids': [
+      { revision: 4, ids: [uuid, uuid], includeNewClaims: false },
+      { revision: 4, ids: [uuid, uuid], includeNewClaims: false },
+    ],
+    'no ids': [
+      { revision: 1, ids: [], includeNewClaims: true },
+      { revision: 1, ids: [], includeNewClaims: true },
+    ],
+    'the most ids': [
+      {
+        revision: 1,
+        ids: Array.from({ length: contract.MAX_ACCEPT_ALL_IDS }, () => uuid),
+        includeNewClaims: false,
+      },
+      {
+        revision: 1,
+        ids: Array.from({ length: contract.MAX_ACCEPT_ALL_IDS }, () => uuid),
+        includeNewClaims: false,
+      },
+    ],
+    'too many ids': [
+      {
+        revision: 1,
+        ids: Array.from({ length: contract.MAX_ACCEPT_ALL_IDS + 1 }, () => uuid),
+        includeNewClaims: false,
+      },
+      false,
+    ],
+    'a malformed id': [{ revision: 1, ids: [uuid, 'abc'], includeNewClaims: false }, false],
+    'no includeNewClaims': [{ revision: 1, ids: [] }, false],
+    'a negative revision': [{ revision: -1, ids: [], includeNewClaims: false }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(acceptAllCases))('accept all: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.AcceptAllSuggestions)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  it('takes as many ids in Accept all as a Fork of any kind can have pending', () => {
+    expect(contract.MAX_ACCEPT_ALL_IDS).toBe(
+      Math.max(...Object.values(contract.MAX_PENDING_SUGGESTIONS)),
+    );
+    expect(contract.MAX_ACCEPT_ALL_IDS).toBe(10);
+  });
+
+  it('takes a revision to accept a Suggestion against', () => {
+    expect(Schema.decodeExit(contract.AcceptSuggestion)({ revision: 3 })).toEqual(
+      Exit.succeed({ revision: 3 }),
+    );
+    expect(Exit.isFailure(Schema.decodeUnknownExit(contract.AcceptSuggestion)({}))).toBe(true);
+  });
+
   it('knows the two kinds of Document, and no other', () => {
     expect(Schema.is(contract.DocumentKind)('resume')).toBe(true);
     expect(Schema.is(contract.DocumentKind)('cover-letter')).toBe(true);
@@ -708,6 +767,22 @@ describe('responses from the release before the status rework still decode', () 
 
     expect(Schema.decodeUnknownSync(contract.Application)(saved).status).toBe('saved');
   });
+
+  it('reads a Fork in an Application’s documents from before Suggestions as having none pending', () => {
+    const document = Schema.decodeSync(contract.ApplicationDocument)({
+      kind: 'resume',
+      source: 'fork',
+      fork: {
+        id: '00000000-0000-4000-8000-000000000003',
+        versionId: '00000000-0000-4000-8000-000000000004',
+        versionNumber: 1,
+        sentAt: null,
+        updatedAt: before.updatedAt,
+      },
+    });
+
+    expect(document).toMatchObject({ fork: { pendingSuggestions: 0 } });
+  });
 });
 
 describe('real responses from the current API decode with the contract', () => {
@@ -780,6 +855,33 @@ describe('real responses from the current API decode with the contract', () => {
     expect(() => Schema.decodeUnknownSync(contract.AuthConfig)(authConfig.json())).not.toThrow();
     expect(receipt.statusCode).toBe(201);
     expect(() => Schema.decodeUnknownSync(contract.ReportReceipt)(receipt.json())).not.toThrow();
+  });
+
+  it('refuses a malformed Suggestion id, in the path or in Accept all’s ids, with a 400', async () => {
+    const id = crypto.randomUUID();
+    const suggestions = `/api/applications/${id}/documents/resume/fork/suggestions`;
+
+    const responses = [
+      await t.inject({
+        method: 'POST',
+        url: `${suggestions}/not-a-uuid/accept`,
+        headers: { cookie },
+        payload: { revision: 1 },
+      }),
+      await t.inject({
+        method: 'DELETE',
+        url: `${suggestions}/not-a-uuid`,
+        headers: { cookie },
+      }),
+      await t.inject({
+        method: 'POST',
+        url: `${suggestions}/accept-all`,
+        headers: { cookie },
+        payload: { revision: 1, ids: ['not-a-uuid'], includeNewClaims: false },
+      }),
+    ];
+
+    expect(responses.map((res) => res.statusCode)).toEqual([400, 400, 400]);
   });
 });
 
@@ -859,6 +961,7 @@ describe('expected errors stay out of Sentry', () => {
       'DraftChanged',
       'ForkNotFound',
       'ForkSent',
+      'ForkTooLong',
       'PersonaArchived',
       'PersonaNameTaken',
       'PersonaNotFound',
@@ -869,6 +972,8 @@ describe('expected errors stay out of Sentry', () => {
       'SkillArchived',
       'SkillNameTaken',
       'SkillNotFound',
+      'SuggestionNoLongerFits',
+      'SuggestionNotFound',
       'TooManyApplications',
       'TooManyPersonaSkills',
       'TooManyPersonas',
@@ -909,6 +1014,14 @@ describe('expected errors stay out of Sentry', () => {
     expect(new contract.PersonaNameTaken({ archived: true })[ErrorReporter.ignore]).toBe(true);
     expect(new contract.PersonaArchived()[ErrorReporter.ignore]).toBe(true);
     expect(new contract.SkillArchived()[ErrorReporter.ignore]).toBe(true);
+  });
+
+  it('SuggestionNotFound (404), SuggestionNoLongerFits and ForkTooLong (409) set ErrorReporter.ignore', () => {
+    expect(new contract.SuggestionNotFound()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.SuggestionNoLongerFits()[ErrorReporter.ignore]).toBe(true);
+    expect(
+      new contract.ForkTooLong({ max: contract.MAX_DOCUMENT_TEXT })[ErrorReporter.ignore],
+    ).toBe(true);
   });
 
   it('ConnectedAppNotFound (404) sets ErrorReporter.ignore', () => {

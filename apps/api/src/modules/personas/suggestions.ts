@@ -6,16 +6,25 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { Context, Effect, ErrorReporter, Layer, Schema } from 'effect';
 import {
+  DraftChanged,
   ForkNotFound,
   ForkSent,
+  ForkTooLong,
+  MAX_DOCUMENT_TEXT,
   MAX_PENDING_SUGGESTIONS,
+  SuggestionNoLongerFits,
+  SuggestionNotFound,
+  applySuggestion,
   fitsOnce,
+  planAcceptAll,
+  type AcceptAllPlan,
   type DocumentKind,
+  type Fork,
   type NewSuggestion,
   type Suggestion,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import { forkOwner, namedFork } from './forks.js';
+import { forkColumns, forkOwner, namedFork } from './forks.js';
 import type { Transaction } from './library.js';
 import { Personas } from './personas.js';
 import { documentForks, suggestionRecords, suggestions } from './schema.js';
@@ -130,7 +139,86 @@ const trimRecords = (tx: Transaction, userId: string) =>
   }).pipe(Effect.orDie);
 
 /**
+ * Locks the Fork `namedFork` names, in `tx`, as every decision's first statement (ADR-0124), and
+ * answers it: `ForkNotFound` if there's none, `ForkSent` if it's marked sent.
+ */
+const lockUnsentFork = (
+  tx: Transaction,
+  personaId: string,
+  applicationId: string,
+  kind: DocumentKind,
+) =>
+  Effect.gen(function* () {
+    const [fork] = yield* tx
+      .select(forkColumns)
+      .from(documentForks)
+      .where(namedFork(personaId, applicationId, kind))
+      .for('update')
+      .pipe(Effect.orDie);
+
+    if (!fork) return yield* new ForkNotFound();
+
+    if (fork.sentAt) return yield* new ForkSent();
+
+    return fork;
+  });
+
+/**
+ * Saves `text` as the Fork `forkId`'s next revision, in `tx`, which holds its row: a text save, so
+ * its `updatedAt` moves. Answers the Fork.
+ */
+const saveForkText = (tx: Transaction, forkId: string, text: string) =>
+  Effect.gen(function* () {
+    const [saved] = yield* tx
+      .update(documentForks)
+      .set({ text, revision: sql`${documentForks.revision} + 1` })
+      .where(eq(documentForks.id, forkId))
+      .returning(forkColumns)
+      .pipe(Effect.orDie);
+
+    // Stryker disable next-line StringLiteral: the row is locked by this transaction, so the update always returns it and the message is never used
+    if (!saved) return yield* Effect.die(new Error('the locked Fork was not updated'));
+
+    return saved;
+  });
+
+/**
+ * Deletes the Fork `forkId`'s Suggestions `ids`, in `tx`, which holds the Fork's row and those
+ * Suggestions', and closes their records with `outcome`.
+ */
+const decide = (
+  tx: Transaction,
+  forkId: string,
+  ids: readonly string[],
+  outcome: 'accepted' | 'accepted_all' | 'dismissed',
+) =>
+  Effect.gen(function* () {
+    if (ids.length === 0) return;
+
+    yield* tx
+      .delete(suggestions)
+      .where(and(eq(suggestions.forkId, forkId), inArray(suggestions.id, [...ids])));
+
+    yield* tx
+      .update(suggestionRecords)
+      .set({ outcome, decidedAt: sql`now()` })
+      .where(inArray(suggestionRecords.id, [...ids]));
+  }).pipe(Effect.orDie);
+
+/** What Accept all did: the Fork as it left it, and the ids it accepted and skipped, in order. */
+export interface AcceptedAll {
+  readonly fork: Fork;
+  readonly accepted: AcceptAllPlan['accepted'];
+  readonly skipped: AcceptAllPlan['skipped'];
+}
+
+/**
  * Suggestions as personas keeps them. Database failures are defects: a 500, reported.
+ *
+ * Its decisions (`list`, `accept`, `acceptAll`, `dismiss`) are called by applications, after
+ * checking the Application is the user's and, for a write, saved: it passes the Application's
+ * Persona, `personaId`, as the Fork's routes do. A Persona that isn't the user's has no Fork, so
+ * each is `ForkNotFound` then; a stray isn't the Application's Fork either.
  */
 export class Suggestions extends Context.Service<
   Suggestions,
@@ -163,6 +251,71 @@ export class Suggestions extends Context.Service<
       readonly Suggestion[],
       ForkNotFound | ForkSent | TooManySuggestions | SuggestionDoesNotFit | JobQuoteNotFound
     >;
+    /**
+     * The Fork's pending Suggestions, in Suggestion order: none on a sent one, as sending expired
+     * them.
+     */
+    readonly list: (
+      userId: string,
+      personaId: string,
+      applicationId: string,
+      kind: DocumentKind,
+    ) => Effect.Effect<readonly Suggestion[], ForkNotFound>;
+    /**
+     * Accepts the Fork's pending Suggestion `suggestionId`, if the Fork is at `revision`: in one
+     * transaction, its text becomes `applySuggestion`'s at the next revision, the Suggestion is
+     * deleted and its record closed `accepted`. Answers the Fork.
+     *
+     * Errors, the first that applies, and any of them changes nothing: `ForkNotFound`,
+     * `ForkSent`, `SuggestionNotFound` (none such pending on this Fork), `DraftChanged` (the Fork
+     * isn't at `revision`), `SuggestionNoLongerFits` (`fitsOnce` fails on its text),
+     * `ForkTooLong` (the text would pass `MAX_DOCUMENT_TEXT`).
+     */
+    readonly accept: (
+      userId: string,
+      personaId: string,
+      applicationId: string,
+      kind: DocumentKind,
+      suggestionId: string,
+      revision: number,
+    ) => Effect.Effect<
+      Fork,
+      | ForkNotFound
+      | ForkSent
+      | SuggestionNotFound
+      | DraftChanged
+      | SuggestionNoLongerFits
+      | ForkTooLong
+    >;
+    /**
+     * Accept all, if the Fork is at `revision`: of its pending Suggestions named in `ids`, in
+     * Suggestion order, takes those `planAcceptAll` takes, in one transaction, as one revision;
+     * each is deleted and its record closed `accepted_all`. Ids that aren't the Fork's pending
+     * Suggestions are ignored, in neither list. With nothing accepted, the Fork is answered
+     * unchanged at its revision. Errors, the first that applies, changing nothing: `ForkNotFound`,
+     * `ForkSent`, `DraftChanged`.
+     */
+    readonly acceptAll: (
+      userId: string,
+      personaId: string,
+      applicationId: string,
+      kind: DocumentKind,
+      revision: number,
+      ids: readonly string[],
+      includeNewClaims: boolean,
+    ) => Effect.Effect<AcceptedAll, ForkNotFound | ForkSent | DraftChanged>;
+    /**
+     * Dismisses the Fork's pending Suggestion `suggestionId`, whether or not it fits: deletes it
+     * and closes its record `dismissed`. The Fork doesn't change. Errors, the first that applies:
+     * `ForkNotFound`, `ForkSent`, `SuggestionNotFound`.
+     */
+    readonly dismiss: (
+      userId: string,
+      personaId: string,
+      applicationId: string,
+      kind: DocumentKind,
+      suggestionId: string,
+    ) => Effect.Effect<void, ForkNotFound | ForkSent | SuggestionNotFound>;
   }
 >()('roundtable/Suggestions') {
   static readonly layer = Layer.effect(
@@ -187,20 +340,7 @@ export class Suggestions extends Context.Service<
               Effect.gen(function* () {
                 // The Fork's row first, held until the end: a Discard, a send or another create
                 // on it waits, so the count below stays true until this commits.
-                const [fork] = yield* tx
-                  .select({
-                    id: documentForks.id,
-                    text: documentForks.text,
-                    sentAt: documentForks.sentAt,
-                  })
-                  .from(documentForks)
-                  .where(namedFork(personaId, applicationId, kind))
-                  .for('update')
-                  .pipe(Effect.orDie);
-
-                if (!fork) return yield* new ForkNotFound();
-
-                if (fork.sentAt) return yield* new ForkSent();
+                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
 
                 const [pending] = yield* tx
                   .select({ count: count() })
@@ -276,6 +416,158 @@ export class Suggestions extends Context.Service<
                   )
                   .orderBy(...suggestionOrder)
                   .pipe(Effect.orDie);
+              }),
+            )
+            .pipe(Effect.catchTag('SqlError', Effect.die));
+        }),
+
+        list: Effect.fn('Suggestions.list')(function* (
+          userId: string,
+          personaId: string,
+          applicationId: string,
+          kind: DocumentKind,
+        ) {
+          yield* forkOwner(owned, userId, personaId);
+
+          const [fork] = yield* db
+            .select({ id: documentForks.id })
+            .from(documentForks)
+            .where(namedFork(personaId, applicationId, kind))
+            .pipe(Effect.orDie);
+
+          if (!fork) return yield* new ForkNotFound();
+
+          return yield* db
+            .select(suggestionColumns)
+            .from(suggestions)
+            .where(eq(suggestions.forkId, fork.id))
+            .orderBy(...suggestionOrder)
+            .pipe(Effect.orDie);
+        }),
+
+        accept: Effect.fn('Suggestions.accept')(function* (
+          userId: string,
+          personaId: string,
+          applicationId: string,
+          kind: DocumentKind,
+          suggestionId: string,
+          revision: number,
+        ) {
+          yield* forkOwner(owned, userId, personaId);
+
+          return yield* db
+            .transaction((tx) =>
+              Effect.gen(function* () {
+                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
+
+                const [suggestion] = yield* tx
+                  .select({ passage: suggestions.passage, replacement: suggestions.replacement })
+                  .from(suggestions)
+                  .where(and(eq(suggestions.id, suggestionId), eq(suggestions.forkId, fork.id)))
+                  .for('update')
+                  .pipe(Effect.orDie);
+
+                if (!suggestion) return yield* new SuggestionNotFound();
+
+                if (fork.revision !== revision) return yield* new DraftChanged();
+
+                if (!fitsOnce(fork.text, suggestion.passage)) {
+                  return yield* new SuggestionNoLongerFits();
+                }
+
+                const text = applySuggestion(fork.text, suggestion.passage, suggestion.replacement);
+
+                if (text.length > MAX_DOCUMENT_TEXT) {
+                  return yield* new ForkTooLong({ max: MAX_DOCUMENT_TEXT });
+                }
+
+                const saved = yield* saveForkText(tx, fork.id, text);
+
+                yield* decide(tx, fork.id, [suggestionId], 'accepted');
+
+                return saved;
+              }),
+            )
+            .pipe(Effect.catchTag('SqlError', Effect.die));
+        }),
+
+        acceptAll: Effect.fn('Suggestions.acceptAll')(function* (
+          userId: string,
+          personaId: string,
+          applicationId: string,
+          kind: DocumentKind,
+          revision: number,
+          ids: readonly string[],
+          includeNewClaims: boolean,
+        ) {
+          yield* forkOwner(owned, userId, personaId);
+
+          return yield* db
+            .transaction((tx) =>
+              Effect.gen(function* () {
+                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
+
+                if (fork.revision !== revision) return yield* new DraftChanged();
+
+                // Only those the panel showed: one made since stays pending, unseen.
+                const named =
+                  ids.length === 0
+                    ? []
+                    : yield* tx
+                        .select({
+                          id: suggestions.id,
+                          passage: suggestions.passage,
+                          replacement: suggestions.replacement,
+                          newClaim: suggestions.newClaim,
+                        })
+                        .from(suggestions)
+                        .where(
+                          and(eq(suggestions.forkId, fork.id), inArray(suggestions.id, [...ids])),
+                        )
+                        .orderBy(...suggestionOrder)
+                        .for('update')
+                        .pipe(Effect.orDie);
+
+                const plan = planAcceptAll(fork.text, named, includeNewClaims);
+
+                if (plan.accepted.length === 0) {
+                  return { fork, accepted: plan.accepted, skipped: plan.skipped };
+                }
+
+                const saved = yield* saveForkText(tx, fork.id, plan.text);
+
+                yield* decide(tx, fork.id, plan.accepted, 'accepted_all');
+
+                return { fork: saved, accepted: plan.accepted, skipped: plan.skipped };
+              }),
+            )
+            .pipe(Effect.catchTag('SqlError', Effect.die));
+        }),
+
+        dismiss: Effect.fn('Suggestions.dismiss')(function* (
+          userId: string,
+          personaId: string,
+          applicationId: string,
+          kind: DocumentKind,
+          suggestionId: string,
+        ) {
+          yield* forkOwner(owned, userId, personaId);
+
+          yield* db
+            .transaction((tx) =>
+              Effect.gen(function* () {
+                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
+
+                const [suggestion] = yield* tx
+                  .select({ id: suggestions.id })
+                  .from(suggestions)
+                  .where(and(eq(suggestions.id, suggestionId), eq(suggestions.forkId, fork.id)))
+                  .for('update')
+                  .pipe(Effect.orDie);
+
+                if (!suggestion) return yield* new SuggestionNotFound();
+
+                yield* decide(tx, fork.id, [suggestion.id], 'dismissed');
               }),
             )
             .pipe(Effect.catchTag('SqlError', Effect.die));
