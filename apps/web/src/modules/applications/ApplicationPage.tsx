@@ -8,6 +8,7 @@ import { usePersonas } from '../personas';
 import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { BackToApplications } from './backLinks';
+import { JobDescription } from './JobDescription';
 import { appliedLabel, statusLabel } from './format';
 import { personaChoice, personaIdOf, personaOptions } from './persona';
 import {
@@ -81,6 +82,7 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
           <PersonaField application={application.data} />
         </dd>
       </dl>
+      <JobDescription applicationId={applicationId} />
       <ApplicationDocuments application={application.data} />
       <Rounds applicationId={applicationId} personaId={personaId} />
     </Page>

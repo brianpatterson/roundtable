@@ -46,6 +46,21 @@ export function useApplicationDocuments(id: string) {
 }
 
 /**
+ * One application's Job description (GLOSSARY.md). Under the application's key, so whatever
+ * refreshes the application refreshes it too; a save sets it to what the API answers.
+ */
+export const jobDescriptionQueryKey = (id: string) =>
+  [...applicationQueryKey(id), 'job-description'] as const;
+
+/** Application `id`'s Job description: its text, or null for none. */
+export function useJobDescription(id: string) {
+  return useQuery({
+    queryKey: jobDescriptionQueryKey(id),
+    queryFn: () => api.getJobDescription(id),
+  });
+}
+
+/**
  * One application, or null if there is none with that id for this user. A missing id and another
  * user's both answer ApplicationNotFound, so the page can't tell them apart either. It's an
  * answer, not a failure: nothing to retry.
