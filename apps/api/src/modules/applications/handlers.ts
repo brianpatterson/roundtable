@@ -25,6 +25,7 @@ import {
 import { Database } from '../../platform/database/effect.js';
 import { Documents, Personas, Skills } from '../personas/index.js';
 import { readJobDescription, saveJobDescription } from './job-description.js';
+import { ownedBy } from './owned-by.js';
 import { roundAdded, statusChanged, type Transaction } from './round-lifecycle.js';
 import { changeRound, deleteRound, withPrepTasks, type RoundPath } from './rounds.js';
 import { applications, prepTasks, rounds } from './schema.js';
@@ -89,9 +90,6 @@ export const ApplicationsLive = HttpApiBuilder.group(
     const skills = yield* Skills;
     const personas = yield* Personas;
     const documents = yield* Documents;
-
-    const ownedBy = (userId: string, id: string) =>
-      and(eq(applications.id, id), eq(applications.userId, userId));
 
     /**
      * Fails with `TooManyApplications` if the user has `MAX_APPLICATIONS` already, read through

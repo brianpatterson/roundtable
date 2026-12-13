@@ -3,14 +3,11 @@
 // function is one query filtered on the Application's id and its user, as every query is: a
 // missing or another user's Application is the same `ApplicationNotFound`. The Connector will read
 // it through `readJobDescription`, exported from ./index.ts when it needs it.
-import { and, eq } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { ApplicationNotFound, type JobDescription } from '@roundtable/contract';
 import type { Database } from '../../platform/database/effect.js';
+import { ownedBy } from './owned-by.js';
 import { applications } from './schema.js';
-
-const ownedBy = (userId: string, id: string) =>
-  and(eq(applications.id, id), eq(applications.userId, userId));
 
 /** User `userId`'s Application `id`'s Job description, or null for none. */
 export const readJobDescription = (
