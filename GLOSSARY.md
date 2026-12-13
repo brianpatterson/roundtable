@@ -53,7 +53,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
   compare like with like; finer detail goes in Tags.
-- **Job description** _(planned)_: the posting's text, pasted by the user onto an Application, up
+- **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
   never fetches it from the job's link.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is

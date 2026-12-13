@@ -1,0 +1,1 @@
+ALTER TABLE "applications" ADD CONSTRAINT "applications_job_description_check" CHECK (char_length("job_description") <= 20000);

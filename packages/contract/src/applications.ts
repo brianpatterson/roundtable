@@ -184,6 +184,38 @@ export const Application = Schema.Struct({
 
 export type Application = typeof Application.Type;
 
+/** The longest Job description (GLOSSARY.md) an Application can have, in characters once trimmed. */
+export const MAX_JOB_DESCRIPTION = 20000;
+
+/**
+ * A Job description's text as sent: trimmed in both directions, like `Text`, so the typed client
+ * trims what it sends; at most `MAX_JOB_DESCRIPTION` characters once trimmed, counted on the
+ * trimmed value because the check also runs on encode, before the trim; and, unlike `Text`, allowed
+ * to be empty, which clears it. UTF-16 units, never stricter than the database's `char_length`.
+ */
+const JobDescriptionText = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String.check(
+      Schema.makeFilter((value: string) =>
+        value.trim().length > MAX_JOB_DESCRIPTION
+          ? `must be at most ${MAX_JOB_DESCRIPTION} characters`
+          : undefined,
+      ),
+    ),
+    new SchemaTransformation.Transformation(SchemaGetter.trim(), SchemaGetter.trim()),
+  ),
+);
+
+/** An Application's Job description (GLOSSARY.md): the posting's text, or null for none. */
+export const JobDescription = Schema.Struct({ text: Schema.NullOr(Schema.String) });
+
+export type JobDescription = typeof JobDescription.Type;
+
+/** Replaces an Application's Job description: empty (or only whitespace) clears it. */
+export const PutJobDescription = Schema.Struct({ text: JobDescriptionText });
+
+export type PutJobDescription = typeof PutJobDescription.Type;
+
 // Expected outcomes set ErrorReporter.ignore, or Sentry reports every 404 as an error
 // (ADR-0022). contract.test.ts fails if a 4xx error forgets it.
 
@@ -841,6 +873,20 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     HttpApiEndpoint.get('listDocuments', '/:id/documents', {
       params: IdParams,
       success: Schema.Array(ApplicationDocument),
+      error: ApplicationNotFound,
+    }),
+    // Its Job description (GLOSSARY.md): the posting's text the user pasted, or null for none.
+    HttpApiEndpoint.get('getJobDescription', '/:id/job-description', {
+      params: IdParams,
+      success: JobDescription,
+      error: ApplicationNotFound,
+    }),
+    // Replaces it, at any status; empty clears it. Always moves the Application's `updatedAt`, so
+    // it goes to the top of the list, as an update does.
+    HttpApiEndpoint.put('putJobDescription', '/:id/job-description', {
+      params: IdParams,
+      payload: PutJobDescription.check(isFreeOfNul),
+      success: JobDescription,
       error: ApplicationNotFound,
     }),
     // Forks (GLOSSARY.md, ADR-0092): a saved Application's own copy of its Persona's resume or

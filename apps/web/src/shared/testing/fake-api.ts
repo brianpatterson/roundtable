@@ -69,6 +69,7 @@ import {
   type Fork,
   type Persona,
   type PutDocument,
+  type PutJobDescription,
   type Round,
   type RoundOutcome,
   type RoundPrepNotes,
@@ -187,6 +188,8 @@ export interface Received {
   'applications.update': UpdateApplication;
   'applications.delete': Params;
   'applications.listDocuments': Params;
+  'applications.getJobDescription': Params;
+  'applications.putJobDescription': PutJobDescription;
   'applications.tailorFork': DocumentParams;
   'applications.getFork': DocumentParams;
   'applications.putFork': PutDocument;
@@ -261,6 +264,8 @@ export function createFakeApi() {
   let versions: Version[] = [];
   let forks: Fork[] = [];
   let connectedApps: ConnectedApp[] = [];
+  /** Each Application's Job description, by its id: one without an entry has none. */
+  let jobDescriptions = new Map<string, string>();
   /** Ada's account, kept across sign-out and sign-in: what `user` is while she's signed in. */
   let account: FakeUser = ADA;
   let user: FakeUser | null = account;
@@ -662,6 +667,39 @@ export function createFakeApi() {
                       unchanged: false,
                     };
               });
+            }),
+          ),
+
+        getJobDescription: ({ params }) =>
+          answer(
+            'applications.getJobDescription',
+            params,
+            Effect.suspend(() =>
+              findApplication(params.id)
+                ? Effect.succeed({ text: jobDescriptions.get(params.id) ?? null })
+                : Effect.fail(notFound()),
+            ),
+          ),
+
+        // Like the API: the text as the contract trimmed it, empty stored as none, and the
+        // Application moved to the top of the list.
+        putJobDescription: ({ params, payload }) =>
+          answer(
+            'applications.putJobDescription',
+            payload,
+            Effect.suspend(() => {
+              const existing = findApplication(params.id);
+
+              if (!existing) return Effect.fail(notFound());
+
+              if (payload.text === '') jobDescriptions.delete(params.id);
+              else jobDescriptions.set(params.id, payload.text);
+
+              const updated: Application = { ...existing, updatedAt: new Date() };
+
+              applications = applications.map((a) => (a.id === updated.id ? updated : a));
+
+              return Effect.succeed({ text: payload.text === '' ? null : payload.text });
             }),
           ),
 
@@ -1653,6 +1691,7 @@ export function createFakeApi() {
       versions = [];
       forks = [];
       connectedApps = [];
+      jobDescriptions = new Map();
       account = ADA;
       user = account;
       protectedCallsLeft = Number.POSITIVE_INFINITY;

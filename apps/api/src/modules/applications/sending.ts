@@ -4,7 +4,7 @@
 // move back to saved that fails between the two is finished by repeating it. create and update
 // call this module for what a send freezes and records; listDocuments for what an Application
 // sends or sent. Only the handlers use it: it isn't part of the module's interface.
-import { and, eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 import {
   ApplicationHasForks,
@@ -18,6 +18,7 @@ import {
 } from '@roundtable/contract';
 import type { Database } from '../../platform/database/effect.js';
 import type { Documents } from '../personas/index.js';
+import { ownedBy } from './owned-by.js';
 import { applications } from './schema.js';
 
 /** What sending needs: the Effect `Database`, personas' `Documents`, and the signed-in user. */
@@ -54,9 +55,6 @@ export interface Locked {
   readonly status: ApplicationStatus;
   readonly personaId: string | null;
 }
-
-const ownedBy = (userId: string, id: string) =>
-  and(eq(applications.id, id), eq(applications.userId, userId));
 
 /** Any status but `saved` is sent. */
 const sends = (status: ApplicationStatus | undefined) => status !== undefined && status !== 'saved';
