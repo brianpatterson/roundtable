@@ -2,7 +2,7 @@
 // (its limits, Resend or the log), seen through its public interface. Whole-app behavior (Better
 // Auth's emails, what the requester is told) is in mailer.test.ts.
 import { assert, describe, it } from '@effect/vitest';
-import { Effect, Exit, Layer, Redacted, Schema } from 'effect';
+import { Cause, Effect, ErrorReporter, Exit, Layer, Redacted, Schema } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { Database } from '../../platform/database/effect.js';
@@ -244,6 +244,62 @@ describe('the Mailer', () => {
         },
       ]);
       assert.notInclude(lines.join(''), 'b@example.com');
+    }),
+  );
+
+  it.live('reports the daily limit as an error callers can catch by its tag', () =>
+    Effect.gen(function* () {
+      const reported: unknown[] = [];
+
+      // The original failure, as the Sentry reporter takes it, not Effect's pretty-printed `error`.
+      yield* sendAll(
+        [reset('a@example.com'), reset('b@example.com')],
+        { EMAIL_LIMIT_PER_DAY: 1 },
+        async () => {},
+      ).pipe(
+        Effect.provide(
+          ErrorReporter.layer([
+            ErrorReporter.make(({ cause }) => void reported.push(Cause.squash(cause))),
+          ]),
+        ),
+      );
+
+      assert.lengthOf(reported, 1);
+      const [error] = reported;
+      assert.instanceOf(error, DailyEmailLimitReached);
+
+      const caught = yield* Effect.fail(error).pipe(
+        Effect.catchTag('DailyEmailLimitReached', (e) => Effect.succeed(e.limit)),
+      );
+
+      assert.strictEqual(caught, 1);
+    }),
+  );
+
+  it.live('applies the per-address limit to every kind when no kind has its own', () =>
+    Effect.gen(function* () {
+      const sent: Email[] = [];
+
+      const mailer = Mailer.layer({ perAddress: 1, perDay: 10 }).pipe(
+        Layer.provide(EmailTransport.fromPromise(async (e) => void sent.push(e))),
+        Layer.provide(Database.layer(env.DATABASE_URL)),
+      );
+
+      yield* Effect.gen(function* () {
+        const { send } = yield* Mailer;
+        const report: Email = { ...reset('a@example.com'), kind: 'user-report' };
+
+        yield* Effect.forEach(
+          [reset('a@example.com'), reset('a@example.com'), report, report],
+          (e) => send(e),
+          { discard: true },
+        );
+      }).pipe(Effect.provide(mailer));
+
+      assert.deepStrictEqual(
+        sent.map((e) => e.kind),
+        ['password-reset', 'user-report'],
+      );
     }),
   );
 
