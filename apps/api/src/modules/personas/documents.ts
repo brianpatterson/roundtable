@@ -204,6 +204,7 @@ export const freezeDraft = (
       .where(eq(personas.userId, userId))
       .pipe(Effect.orDie);
 
+    // Stryker disable next-line OptionalChaining: a count() with no group by always returns one row
     if ((versions?.count ?? 0) >= MAX_VERSIONS) return yield* new TooManyVersions();
 
     const [created] = yield* tx
@@ -696,7 +697,9 @@ export class Documents extends Context.Service<
 
                 const [replaced] = yield* insertFork;
 
+                // Stryker disable next-line BlockStatement: unreachable, as every tailoring holds the user's Versions lock, so no other Fork can be inserted between this transaction's lock and its insert
                 if (!replaced) {
+                  // Stryker disable next-line StringLiteral: unreachable, as above, so the message is never used
                   return yield* Effect.die(new Error('tailorings at once left no Fork to answer'));
                 }
 
