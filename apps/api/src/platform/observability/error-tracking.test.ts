@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
-import { Cause, Data, Effect, ErrorReporter, Redacted } from 'effect';
+import { Cause, Data, Effect, ErrorReporter, Layer, Redacted } from 'effect';
 import { HttpServerError, HttpServerRequest } from 'effect/http';
 import type { ErrorEvent } from '@sentry/node';
 import { errorTrackingLayer, initErrorTracking, scrubEvent, Sentry } from './error-tracking.js';
@@ -603,5 +603,37 @@ describe("the reporter, given a request's parse failure as a defect", () => {
     expect(await reportedDefect(new Wrapped({ reason: parseError('BodyTooLarge') }))).toHaveLength(
       1,
     );
+  });
+
+  // Error tracking adds Sentry to the reporters already in place rather than replacing them.
+  it('still runs the reporters already in place', async () => {
+    const events: ErrorEvent[] = [];
+    const existing: string[] = [];
+    const defect = new Error('reported twice');
+
+    const existingReporter = ErrorReporter.layer([
+      ErrorReporter.make(({ error }) => void existing.push(error.message)),
+    ]);
+
+    await Effect.runPromise(
+      ErrorReporter.report(Cause.die(defect)).pipe(
+        Effect.andThen(Effect.promise(() => Sentry.flush(2000))),
+        Effect.provide(
+          errorTrackingLayer(
+            { ...env, SENTRY_DSN: Redacted.make('https://public@o0.ingest.sentry.io/0') },
+            {
+              beforeSend: (event) => {
+                events.push(event);
+
+                return null;
+              },
+            },
+          ).pipe(Layer.provide(existingReporter)),
+        ),
+      ),
+    );
+
+    expect(existing).toEqual(['reported twice']);
+    expect(events).toHaveLength(1);
   });
 });
