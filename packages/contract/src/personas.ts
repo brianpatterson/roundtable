@@ -464,6 +464,138 @@ export class ForkSent extends Schema.TaggedError<ForkSent, { readonly brand: uni
   readonly [ErrorReporter.ignore] = true;
 }
 
+/** The most characters a Suggestion's passage, the text it replaces, can have. */
+export const MAX_SUGGESTION_PASSAGE = 2_000;
+
+/** The most characters a Suggestion's replacement can have. */
+export const MAX_SUGGESTION_REPLACEMENT = 2_000;
+
+/** The most characters a Suggestion's reason can have. */
+export const MAX_SUGGESTION_REASON = 500;
+
+/** The most characters a Suggestion's quote of the Job description can have. */
+export const MAX_SUGGESTION_JOB_QUOTE = 500;
+
+/**
+ * The most Suggestions a Fork of each kind can have pending: a new one past it is refused until
+ * the user decides some (ADR-0124).
+ */
+export const MAX_PENDING_SUGGESTIONS: Record<DocumentKind, number> = {
+  resume: 10,
+  'cover-letter': 5,
+};
+
+/** Refuses a string that is empty or only whitespace, without trimming it. */
+const isNotBlank = Schema.makeFilter((value: string) =>
+  value.trim().length === 0 ? 'must not be blank' : undefined,
+);
+
+/**
+ * A Suggestion's own fields, as proposed: kept exactly as sent, nothing trimmed, since `passage`
+ * must match the Fork's text character for character.
+ */
+const SuggestionFields = Schema.Struct({
+  /** The Fork's text it replaces: 1–`MAX_SUGGESTION_PASSAGE` characters. */
+  passage: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SUGGESTION_PASSAGE)),
+  /** What replaces it: up to `MAX_SUGGESTION_REPLACEMENT` characters; empty deletes the passage. */
+  replacement: Schema.String.check(Schema.isMaxLength(MAX_SUGGESTION_REPLACEMENT)),
+  /** Why, for the user: 1–`MAX_SUGGESTION_REASON` characters, not blank. */
+  reason: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_SUGGESTION_REASON),
+    isNotBlank,
+  ),
+  /** The words of the Job description it answers, verbatim, if any. */
+  jobQuote: Schema.optional(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SUGGESTION_JOB_QUOTE)),
+  ),
+  /** Whether it claims something the Fork doesn't already say. */
+  newClaim: Schema.Boolean,
+});
+
+/**
+ * A Suggestion (GLOSSARY.md) as the user's Claude proposes it: an edit to an Application's Fork
+ * that replaces `passage`, which must occur in the Fork's text exactly once (`fitsOnce`), with
+ * `replacement`. Every text is free of NUL.
+ */
+export const NewSuggestion = SuggestionFields.check(isFreeOfNul);
+
+export type NewSuggestion = typeof NewSuggestion.Type;
+
+/** A Suggestion as stored, pending on its Fork: `jobQuote` is null when it quoted nothing. */
+export const Suggestion = Schema.Struct({
+  id: Schema.String,
+  ...SuggestionFields.fields,
+  jobQuote: Schema.NullOr(Schema.String),
+  createdAt: Schema.DateFromString,
+});
+
+export type Suggestion = typeof Suggestion.Type;
+
+/**
+ * Whether `passage` occurs in `text` exactly once, compared exactly: no whitespace or case
+ * folding, and overlapping occurrences count (`"aa"` occurs twice in `"aaa"`). An empty passage
+ * never fits. The one rule for whether a Suggestion can be applied (ADR-0124).
+ */
+export const fitsOnce = (text: string, passage: string): boolean => {
+  if (passage === '') return false;
+
+  const first = text.indexOf(passage);
+
+  return first !== -1 && text.indexOf(passage, first + 1) === -1;
+};
+
+/**
+ * `text` with `passage` replaced by `replacement`, spliced at its first occurrence, so a
+ * replacement holding `$&` or `$$` comes out exactly as written (`String.replace` would read
+ * them as patterns). The caller checks `fitsOnce` first. An empty replacement deletes the passage.
+ */
+export const applySuggestion = (text: string, passage: string, replacement: string): string => {
+  const at = text.indexOf(passage);
+
+  return text.slice(0, at) + replacement + text.slice(at + passage.length);
+};
+
+/** What Accept all would do: the text it leaves and the ids it accepts and skips, in order. */
+export interface AcceptAllPlan {
+  readonly text: string;
+  readonly accepted: string[];
+  readonly skipped: string[];
+}
+
+/**
+ * Accept all (ADR-0124), planned: goes through `suggestions`, already in Suggestion order, and
+ * takes each that isn't a new claim (unless `includeNewClaims`), fits once in the text the earlier
+ * ones left, and leaves it at most `MAX_DOCUMENT_TEXT` characters; every other is skipped.
+ */
+export const planAcceptAll = (
+  text: string,
+  suggestions: ReadonlyArray<Pick<Suggestion, 'id' | 'passage' | 'replacement' | 'newClaim'>>,
+  includeNewClaims: boolean,
+): AcceptAllPlan => {
+  const accepted: string[] = [];
+  const skipped: string[] = [];
+  let current = text;
+
+  for (const suggestion of suggestions) {
+    const takes =
+      (includeNewClaims || !suggestion.newClaim) && fitsOnce(current, suggestion.passage);
+
+    const next = takes
+      ? applySuggestion(current, suggestion.passage, suggestion.replacement)
+      : undefined;
+
+    if (next === undefined || next.length > MAX_DOCUMENT_TEXT) {
+      skipped.push(suggestion.id);
+    } else {
+      current = next;
+      accepted.push(suggestion.id);
+    }
+  }
+
+  return { text: current, accepted, skipped };
+};
+
 /** A Persona's Documents: its resume and cover letter, archived Personas' included. */
 export class DocumentsApi extends HttpApiGroup.make('documents')
   .add(
