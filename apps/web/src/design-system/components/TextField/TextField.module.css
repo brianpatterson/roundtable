@@ -56,7 +56,8 @@
 .control {
   position: relative;
 
-  /* Room for the trailing icon button: its 40px and the field's padding on both sides of it. */
+  /* Room for the trailing icon button: its 40px (IconButton.module.css's width; change both
+     together) and the field's padding on both sides of it. */
   & .input {
     padding-inline-end: calc(40px + var(--ds-space-2) * 2);
   }

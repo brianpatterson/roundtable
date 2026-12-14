@@ -29,7 +29,7 @@ test('the sign-in page', async ({ page }, testInfo) => {
 
 test('the eye button shows the password and hides it again, from the keyboard', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.goto('/');
 
   const password = page.getByLabel('Password', { exact: true });
@@ -46,6 +46,14 @@ test('the eye button shows the password and hides it again, from the keyboard', 
   await expect(password).toHaveValue('correct horse');
   await expect(eye).toHaveAttribute('aria-pressed', 'true');
   await expect(eye).toBeFocused();
+
+  // The shown state in every Theme and Mode; a Theme change reloads the page, so show it again.
+  await checkLooks(page, testInfo, 'sign-in-password-shown', async () => {
+    await password.fill('correct horse');
+    await eye.click();
+    await expect(password).toHaveAttribute('type', 'text');
+  });
+  await eye.focus();
 
   await page.keyboard.press('Space');
   await expect(password).toHaveAttribute('type', 'password');
