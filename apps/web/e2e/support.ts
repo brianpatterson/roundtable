@@ -345,7 +345,7 @@ export async function signUp(page: Page, { name, email }: { name: string; email:
   await page.getByRole('button', { name: 'Create an account' }).click();
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('browser-test-password');
+  await page.getByLabel('Password', { exact: true }).fill('browser-test-password');
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByText(`Check ${email} for a link`)).toBeVisible();
 

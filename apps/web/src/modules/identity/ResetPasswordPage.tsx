@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { PASSWORD_MIN_LENGTH } from '@roundtable/contract';
-import { Alert, Button, TextField } from '../../design-system';
+import { Alert, Button, PasswordField } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { authErrorKey, type AuthErrorKey } from './auth-errors';
 import { authClient } from './auth-client';
@@ -50,10 +50,10 @@ export function ResetPasswordPage() {
         </Alert>
       ) : (
         <form className={styles.stack} onSubmit={onSubmit}>
-          <TextField
+          <PasswordField
             label={t('resetPasswordPage.newPassword')}
+            showLabel={t('common.showPassword')}
             description={t('common.passwordHint', { min: PASSWORD_MIN_LENGTH })}
-            type="password"
             autoComplete="new-password"
             minLength={PASSWORD_MIN_LENGTH}
             value={password}
