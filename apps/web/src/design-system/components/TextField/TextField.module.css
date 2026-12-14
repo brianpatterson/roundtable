@@ -74,7 +74,7 @@
 /* IconButton's focus ring sits 2px outside its 40px circle, which in a 48px field lands on the
    field's border. Inside the field, draw it just inside the circle instead. (`.control` raises
    the selector over IconButton's own `:focus-visible`, whichever stylesheet loads last.) */
-.control .trailing :focus-visible {
+.control .trailing > :focus-visible {
   outline-offset: -2px;
 }
 
