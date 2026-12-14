@@ -58,9 +58,10 @@ export const applications = pgTable(
     sentResumeId: uuid('sent_resume_id'),
     sentCoverLetterId: uuid('sent_cover_letter_id'),
     // Its Job description (GLOSSARY.md): the posting's text the user pasted, trimmed, or null for
-    // none. Read and saved only through ./job-description.ts, never with the Application, so the
-    // list stays small (`applicationColumns` in ./handlers.ts). Nullable, so the release before it
-    // still inserts.
+    // none. Saved only through ./job-description.ts, and read there and by Fork access's `find`
+    // (./fork-access.ts) for `forkToSuggest`; never in the list or the Application's answers
+    // (`applicationColumns` in ./handlers.ts), so they stay small. Nullable, so the release before
+    // it still inserts.
     jobDescription: text('job_description'),
     ...timestamps,
   },

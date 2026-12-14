@@ -871,8 +871,10 @@ erDiagram
 - `job_description` is the Application's Job description (`GLOSSARY.md`): the posting's text the
   user pasted, trimmed, or null for none (an empty save stores null). Check
   `applications_job_description_check`, `char_length(job_description) <= 20000`
-  (`MAX_JOB_DESCRIPTION`), added by its own post-deploy migration (ADR-0073). Read and saved only
-  through `job-description.ts` (`readJobDescription`, `saveJobDescription`); every query that
+  (`MAX_JOB_DESCRIPTION`), added by its own post-deploy migration (ADR-0073). Saved only through
+  `job-description.ts` (`saveJobDescription`), and read there (`readJobDescription`) and by Fork
+  access's `find` in `fork-access.ts`, which selects it on every Fork route for `forkToSuggest`
+  to return with the Fork; every query that
   answers an Application selects `applicationColumns` in `handlers.ts`, its own columns without
   this one, so the list never carries it. A save always bumps `updated_at`.
 - Index `applications_user_id_updated_at_idx (user_id, updated_at DESC)` serves the only list

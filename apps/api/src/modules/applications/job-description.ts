@@ -1,8 +1,10 @@
 // An Application's Job description (GLOSSARY.md): the posting's text the user pasted, kept on its
-// own column and read only here, so the Application's list and answers never carry it. Each
-// function is one query filtered on the Application's id and its user, as every query is: a
-// missing or another user's Application is the same `ApplicationNotFound`. The Connector reads it
-// with the Application's Fork, through Fork access's `forkToSuggest` (./fork-access.ts).
+// own column, so the Application's list and answers never carry it: they select
+// `applicationColumns` (./handlers.ts), which leaves it out. It's saved only here, and read here
+// and by Fork access's `find` (./fork-access.ts), which selects it on every Fork route for
+// `forkToSuggest` to return: that's how the Connector's `suggest` reads it with the Application's
+// Fork. Each function is one query filtered on the Application's id and its user, as every query
+// is: a missing or another user's Application is the same `ApplicationNotFound`.
 import { Effect } from 'effect';
 import { ApplicationNotFound, type JobDescription } from '@roundtable/contract';
 import type { Database } from '../../platform/database/effect.js';
