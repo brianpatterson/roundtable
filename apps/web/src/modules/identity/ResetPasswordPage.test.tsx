@@ -65,6 +65,15 @@ describe('ResetPasswordPage: the link', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('shows the new password typed when the eye button is pressed', async () => {
+    await renderPage('?token=t0k3n');
+
+    expect(screen.getByLabelText('New password').getAttribute('type')).toBe('password');
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+
+    expect(screen.getByLabelText('New password').getAttribute('type')).toBe('text');
+  });
+
   it('says the link is no good, with nothing to fill in, when it has no token', async () => {
     await renderPage('');
 
