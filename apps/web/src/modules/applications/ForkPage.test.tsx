@@ -221,6 +221,76 @@ describe('ForkPage: autosave', () => {
     expect(fake.received('applications.putFork')).toHaveLength(1);
   });
 
+  // Back to a Fork already loaded, the page shows it at once, with no Loading… to close the editor.
+  it('opens another Fork in place on its own text, after saving the last one’s edit', async () => {
+    const acme = seed().application;
+
+    const initech = seed(
+      { company: 'Initech' },
+      { text: '# Ada Lovelace\n\nEngineer at Initech, tailored' },
+    ).application;
+
+    let showApplication = (_id: string) => {};
+
+    const IdFromRoute = () => {
+      const [id, setId] = useState(acme.id);
+
+      showApplication = setId;
+
+      return <ForkPage applicationId={id} kind="resume" />;
+    };
+
+    renderPage(<IdFromRoute />);
+    await editor();
+    act(() => showApplication(initech.id));
+    await screen.findByRole('heading', { name: 'Resume, tailored from v3 · Initech' });
+    await userEvent.type(await editor(), '!');
+    act(() => showApplication(acme.id));
+
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Tailored resume' })).toHaveProperty(
+        'value',
+        '# Ada Lovelace\n\nEngineer at Acme',
+      ),
+    );
+    expect(screen.getByRole('heading', { name: 'Resume, tailored from v3 · Acme' })).toBeDefined();
+    await waitFor(() =>
+      expect(fake.fork(initech.id, 'resume')?.text).toBe(
+        '# Ada Lovelace\n\nEngineer at Initech, tailored!',
+      ),
+    );
+  });
+
+  it('waits for a save the last editor sent as it closed, then opens on what it saved', async () => {
+    const { application } = seed();
+    let release = () => {};
+
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    fake.on('applications.putFork', async () => {
+      await held;
+
+      return undefined;
+    });
+
+    const closing = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    await userEvent.type(await editor(), '!');
+    closing.unmount();
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />, {
+      queryClient: closing.queryClient,
+    });
+
+    expect(await screen.findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    release();
+
+    expect(await editor()).toHaveProperty('value', '# Ada Lovelace\n\nEngineer at Acme!');
+  });
+
   it('saves an unsaved change at once when the page closes', async () => {
     const { application } = seed();
     const { unmount } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
