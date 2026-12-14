@@ -1,8 +1,9 @@
-import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
+import { api } from '../../shared/api';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider, type TestRouter } from '../../shared/testing/router';
 import { AgendaPage } from './AgendaPage';
@@ -356,6 +357,50 @@ describe('ApplicationsTable: deleting', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('row', { name: /Acme/ })).toBeNull();
     expect(screen.getByRole('row', { name: /Globex/ })).toBeDefined();
+  });
+});
+
+// In the app every module's server state shares one cache, so a change here should ask again only
+// for the applications module's, not for, say, the user's Skills.
+describe('ApplicationsTable: what a change asks again for', () => {
+  const OtherModuleData = () => {
+    useQuery({ queryKey: ['skills'], queryFn: api.listSkills });
+
+    return null;
+  };
+
+  const renderWithOtherData = async () => {
+    await renderTable(
+      <>
+        <ApplicationsTable />
+        <OtherModuleData />
+      </>,
+    );
+    await waitFor(() => expect(fake.received('skills.list')).toHaveLength(1));
+  };
+
+  const lists = () => fake.received('applications.list').length;
+
+  it('asks again for the list, and nothing else, after a status change', async () => {
+    await renderWithOtherData();
+    const before = lists();
+
+    await changeStatus('Acme', 'Offer');
+
+    await waitFor(() => expect(lists()).toBeGreaterThan(before));
+    await waitFor(() => expect(statusFor('Acme').textContent).toContain('Offer'));
+    expect(fake.received('skills.list')).toHaveLength(1);
+  });
+
+  it('asks again for the list, and nothing else, after a delete', async () => {
+    await renderWithOtherData();
+    const dialog = await openDialogFor('Acme');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.queryByRole('row', { name: /Acme/ })).toBeNull();
+    expect(fake.received('skills.list')).toHaveLength(1);
   });
 });
 
