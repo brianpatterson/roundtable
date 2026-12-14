@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { PageHeader } from '../PageHeader/PageHeader';
 import styles from './Page.module.css';
 
@@ -22,6 +22,12 @@ export interface PageProps {
    * Without it, the page never moves focus.
    */
   readonly focusKey?: string;
+  /**
+   * Attached to the heading, which then can take focus (`tabIndex={-1}`): for a page that sends
+   * focus there itself, when what had it goes. With `focusKey`, the heading also takes focus as it
+   * says.
+   */
+  readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   readonly children?: ReactNode;
 }
 
@@ -31,9 +37,18 @@ export interface PageProps {
  * and not-found states are `Page`s too, with their own title and content. It shows no words of its
  * own: the caller passes the title and the way back.
  */
-export function Page({ title, subtitle, back, actions, focusKey, children }: PageProps) {
+export function Page({
+  title,
+  subtitle,
+  back,
+  actions,
+  focusKey,
+  headingRef,
+  children,
+}: PageProps) {
   const headingId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
+  const ownHeading = useRef<HTMLHeadingElement>(null);
+  const heading = headingRef ?? ownHeading;
   const focusedFor = useRef<string>(undefined);
 
   useEffect(() => {
@@ -42,7 +57,7 @@ export function Page({ title, subtitle, back, actions, focusKey, children }: Pag
     focusedFor.current = focusKey;
     // Stryker disable next-line OptionalChaining: the heading always renders, so the ref is set when the effect runs
     heading.current?.focus();
-  }, [focusKey]);
+  }, [focusKey, heading]);
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
@@ -52,7 +67,7 @@ export function Page({ title, subtitle, back, actions, focusKey, children }: Pag
         subtitle={subtitle}
         back={back}
         actions={actions}
-        headingRef={focusKey === undefined ? undefined : heading}
+        headingRef={focusKey === undefined && headingRef === undefined ? undefined : heading}
       />
       {children}
     </section>

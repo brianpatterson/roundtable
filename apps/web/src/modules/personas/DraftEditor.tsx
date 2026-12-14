@@ -43,6 +43,7 @@ export function DraftEditor({
   name,
   nameInSentence,
   actions,
+  readOnly = false,
 }: {
   readonly draft: Draft;
   readonly state: DraftState;
@@ -51,6 +52,12 @@ export function DraftEditor({
   /** What the alert calls the text mid-sentence ("This resume changed…"). */
   readonly nameInSentence: string;
   readonly actions?: ReactNode;
+  /**
+   * Nothing can be typed and Reload is off, while the page changes the text itself (a decision on
+   * a Suggestion, which reloads it): an edit made meanwhile would be lost. The page disables its
+   * own `actions`.
+   */
+  readonly readOnly?: boolean;
 }) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
@@ -99,6 +106,7 @@ export function DraftEditor({
           {t('draftEditor.changedElsewhere', { name: nameInSentence })}{' '}
           <Button
             variant="outlined"
+            disabled={readOnly}
             onClick={() => {
               if (!reload.isPending) reload.mutate();
             }}
@@ -118,6 +126,7 @@ export function DraftEditor({
           ref={editorRef}
           label={name}
           value={text}
+          readOnly={readOnly}
           onChange={(event) => draft.edit(event.target.value)}
           maxLength={MAX_DOCUMENT_TEXT}
           rows={20}

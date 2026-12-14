@@ -10,10 +10,15 @@ import {
   Fork,
   ForkNotFound,
   ForkSent,
+  ForkTooLong,
+  MAX_PENDING_SUGGESTIONS,
   PersonaArchived,
   PersonaNotFound,
   PutDocument,
   SkillNotFound,
+  Suggestion,
+  SuggestionNoLongerFits,
+  SuggestionNotFound,
   TooManyVersions,
   VersionSummary,
 } from './personas.js';
@@ -184,6 +189,38 @@ export const Application = Schema.Struct({
 
 export type Application = typeof Application.Type;
 
+/** The longest Job description (GLOSSARY.md) an Application can have, in characters once trimmed. */
+export const MAX_JOB_DESCRIPTION = 20000;
+
+/**
+ * A Job description's text as sent: trimmed in both directions, like `Text`, so the typed client
+ * trims what it sends; at most `MAX_JOB_DESCRIPTION` characters once trimmed, counted on the
+ * trimmed value because the check also runs on encode, before the trim; and, unlike `Text`, allowed
+ * to be empty, which clears it. UTF-16 units, never stricter than the database's `char_length`.
+ */
+const JobDescriptionText = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String.check(
+      Schema.makeFilter((value: string) =>
+        value.trim().length > MAX_JOB_DESCRIPTION
+          ? `must be at most ${MAX_JOB_DESCRIPTION} characters`
+          : undefined,
+      ),
+    ),
+    new SchemaTransformation.Transformation(SchemaGetter.trim(), SchemaGetter.trim()),
+  ),
+);
+
+/** An Application's Job description (GLOSSARY.md): the posting's text, or null for none. */
+export const JobDescription = Schema.Struct({ text: Schema.NullOr(Schema.String) });
+
+export type JobDescription = typeof JobDescription.Type;
+
+/** Replaces an Application's Job description: empty (or only whitespace) clears it. */
+export const PutJobDescription = Schema.Struct({ text: JobDescriptionText });
+
+export type PutJobDescription = typeof PutJobDescription.Type;
+
 // Expected outcomes set ErrorReporter.ignore, or Sentry reports every 404 as an error
 // (ADR-0022). contract.test.ts fails if a 4xx error forgets it.
 
@@ -247,6 +284,11 @@ export const ApplicationDocument = Schema.Union([
       versionNumber: Schema.Int,
       sentAt: Schema.NullOr(Schema.DateFromString),
       updatedAt: Schema.DateFromString,
+      /**
+       * How many Suggestions (GLOSSARY.md) it has pending: 0 when none, and always 0 once sent. A
+       * server from before Suggestions leaves it out, which reads as 0.
+       */
+      pendingSuggestions: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
     }),
   }),
   Schema.Struct({
@@ -280,6 +322,52 @@ const IdParams = { id: ApplicationId };
 
 /** A Fork's path: its Application's id and the kind of Document it is. */
 const ForkParams = { id: ApplicationId, kind: DocumentKind };
+
+/** A Suggestion's id: a UUID. A malformed one is a 400, in a path or in Accept all's `ids`. */
+const SuggestionId = Schema.String.check(Schema.isUUID());
+
+/** A Suggestion's path: its Fork's, and its own id. */
+const SuggestionParams = { ...ForkParams, suggestionId: SuggestionId };
+
+/**
+ * Accepts one Suggestion (ADR-0124), against `revision`, the Fork's revision the editor last
+ * saved: at any other, `DraftChanged`.
+ */
+export const AcceptSuggestion = Schema.Struct({ revision: PutDocument.fields.revision });
+
+export type AcceptSuggestion = typeof AcceptSuggestion.Type;
+
+/**
+ * The most ids Accept all takes: the most Suggestions a Fork of any kind can have pending, so the
+ * two can't drift.
+ */
+export const MAX_ACCEPT_ALL_IDS = Math.max(...Object.values(MAX_PENDING_SUGGESTIONS));
+
+/**
+ * Accept all (ADR-0124), against `revision` as `AcceptSuggestion` is: takes, of the Fork's pending
+ * Suggestions named in `ids` (the ones the panel showed), those `planAcceptAll` takes; new claims
+ * only with `includeNewClaims`. Ids that aren't the Fork's pending Suggestions are ignored, and so
+ * are duplicates; empty accepts nothing.
+ */
+export const AcceptAllSuggestions = Schema.Struct({
+  revision: PutDocument.fields.revision,
+  ids: Schema.Array(SuggestionId).check(Schema.isMaxLength(MAX_ACCEPT_ALL_IDS)),
+  includeNewClaims: Schema.Boolean,
+});
+
+export type AcceptAllSuggestions = typeof AcceptAllSuggestions.Type;
+
+/**
+ * What Accept all did: the Fork as it left it (unchanged, at the same revision, when it accepted
+ * nothing), and `planAcceptAll`'s ids it accepted and skipped, in Suggestion order.
+ */
+export const AcceptedSuggestions = Schema.Struct({
+  fork: Fork,
+  accepted: Schema.Array(Schema.String),
+  skipped: Schema.Array(Schema.String),
+});
+
+export type AcceptedSuggestions = typeof AcceptedSuggestions.Type;
 
 /**
  * What a Round tests (GLOSSARY.md), in display order. Fixed, so analytics can compare like with
@@ -843,6 +931,20 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
       success: Schema.Array(ApplicationDocument),
       error: ApplicationNotFound,
     }),
+    // Its Job description (GLOSSARY.md): the posting's text the user pasted, or null for none.
+    HttpApiEndpoint.get('getJobDescription', '/:id/job-description', {
+      params: IdParams,
+      success: JobDescription,
+      error: ApplicationNotFound,
+    }),
+    // Replaces it, at any status; empty clears it. Always moves the Application's `updatedAt`, so
+    // it goes to the top of the list, as an update does.
+    HttpApiEndpoint.put('putJobDescription', '/:id/job-description', {
+      params: IdParams,
+      payload: PutJobDescription.check(isFreeOfNul),
+      success: JobDescription,
+      error: ApplicationNotFound,
+    }),
     // Forks (GLOSSARY.md, ADR-0092): a saved Application's own copy of its Persona's resume or
     // cover letter. A missing or another user's Application is ApplicationNotFound on each.
     // Tailors one: freezes the Persona's draft as a Version, as sending does, and copies it. One
@@ -878,6 +980,56 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
       success: HttpApiSchema.NoContent,
       error: [ApplicationNotFound, ApplicationSent, ForkNotFound, ForkSent],
     }),
+    // Suggestions (GLOSSARY.md, ADR-0124): edits proposed to the Fork, decided here. A Suggestion
+    // that isn't this Fork's pending one (another Fork's, another user's, decided) is
+    // SuggestionNotFound. The Fork's pending Suggestions, in Suggestion order; none on a sent one.
+    HttpApiEndpoint.get('listSuggestions', '/:id/documents/:kind/fork/suggestions', {
+      params: ForkParams,
+      success: Schema.Array(Suggestion),
+      error: [ApplicationNotFound, ForkNotFound],
+    }),
+    // Accepts one: replaces its passage in the Fork's text as the next revision, in one
+    // transaction, if the Fork is still at the revision sent. Answers the Fork.
+    HttpApiEndpoint.post(
+      'acceptSuggestion',
+      '/:id/documents/:kind/fork/suggestions/:suggestionId/accept',
+      {
+        params: SuggestionParams,
+        payload: AcceptSuggestion.check(isFreeOfNul),
+        success: Fork,
+        error: [
+          ApplicationNotFound,
+          ApplicationSent,
+          ForkNotFound,
+          ForkSent,
+          SuggestionNotFound,
+          DraftChanged,
+          SuggestionNoLongerFits,
+          ForkTooLong,
+        ],
+      },
+    ),
+    // Accept all: what `planAcceptAll` takes of the pending Suggestions named, as one revision.
+    HttpApiEndpoint.post(
+      'acceptAllSuggestions',
+      '/:id/documents/:kind/fork/suggestions/accept-all',
+      {
+        params: ForkParams,
+        payload: AcceptAllSuggestions.check(isFreeOfNul),
+        success: AcceptedSuggestions,
+        error: [ApplicationNotFound, ApplicationSent, ForkNotFound, ForkSent, DraftChanged],
+      },
+    ),
+    // Dismisses one, whether or not it still fits; the Fork doesn't change.
+    HttpApiEndpoint.delete(
+      'dismissSuggestion',
+      '/:id/documents/:kind/fork/suggestions/:suggestionId',
+      {
+        params: SuggestionParams,
+        success: HttpApiSchema.NoContent,
+        error: [ApplicationNotFound, ApplicationSent, ForkNotFound, ForkSent, SuggestionNotFound],
+      },
+    ),
     // An application's Rounds: dated ones first, in date order, then the rest in the order they
     // were added.
     HttpApiEndpoint.get('listRounds', '/:id/rounds', {

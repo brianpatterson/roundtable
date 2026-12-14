@@ -1,11 +1,13 @@
 import { sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import {
+  boolean,
   check,
   index,
   integer,
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -16,6 +18,10 @@ import {
   MAX_DOCUMENT_TEXT,
   MAX_PERSONA_NAME,
   MAX_SKILL_NAME,
+  MAX_SUGGESTION_JOB_QUOTE,
+  MAX_SUGGESTION_PASSAGE,
+  MAX_SUGGESTION_REASON,
+  MAX_SUGGESTION_REPLACEMENT,
   MAX_VERSION_LABEL,
 } from '@roundtable/contract';
 import { timestamps } from '../../platform/database/columns.js';
@@ -195,5 +201,86 @@ export const documentForks = pgTable(
       sql`char_length(${t.text}) <= ${sql.raw(String(MAX_DOCUMENT_TEXT))}`,
     ),
     check('document_forks_revision_check', sql`${t.revision} >= 1`),
+  ],
+);
+
+// Suggestions (GLOSSARY.md, ADR-0124): edits the user's Claude proposes to a Fork, pending until
+// the user decides them or they expire. Each goes with its Fork. Every write to a Fork's
+// Suggestions or their records takes the Fork's row first, then these, then the records.
+export const suggestions = pgTable(
+  'suggestions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    forkId: uuid('fork_id')
+      .notNull()
+      .references(() => documentForks.id, { onDelete: 'cascade' }),
+    passage: text().notNull(),
+    replacement: text().notNull(),
+    reason: text().notNull(),
+    // Null when it quoted nothing.
+    jobQuote: text('job_quote'),
+    newClaim: boolean('new_claim').notNull(),
+    // Its place in the call that made it, from 0: those made together share `created_at`.
+    ordinal: smallint().notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    index('suggestions_fork_id_idx').on(t.forkId),
+    check('suggestions_ordinal_check', sql`${t.ordinal} >= 0`),
+    check(
+      'suggestions_passage_check',
+      sql`char_length(${t.passage}) between 1 and ${sql.raw(String(MAX_SUGGESTION_PASSAGE))}`,
+    ),
+    check(
+      'suggestions_replacement_check',
+      sql`char_length(${t.replacement}) <= ${sql.raw(String(MAX_SUGGESTION_REPLACEMENT))}`,
+    ),
+    check(
+      'suggestions_reason_check',
+      sql`char_length(${t.reason}) between 1 and ${sql.raw(String(MAX_SUGGESTION_REASON))}`,
+    ),
+    check(
+      'suggestions_job_quote_check',
+      sql`char_length(${t.jobQuote}) between 1 and ${sql.raw(String(MAX_SUGGESTION_JOB_QUOTE))}`,
+    ),
+  ],
+);
+
+/** How a Suggestion left: accepted alone or through Accept all, dismissed, or deleted unanswered. */
+export const SUGGESTION_OUTCOMES = ['accepted', 'accepted_all', 'dismissed', 'expired'] as const;
+
+export const suggestionOutcome = pgEnum('suggestion_outcome', SUGGESTION_OUTCOMES);
+
+// A Suggestion record (ADR-0124): one per Suggestion, written with it and closed with its outcome,
+// holding none of its text. `id` is its Suggestion's, with no foreign key, so it outlives the
+// Suggestion, its Fork and its Application; it goes with the account. A user keeps at most
+// `MAX_SUGGESTION_RECORDS` decided ones (suggestions.ts).
+export const suggestionRecords = pgTable(
+  'suggestion_records',
+  {
+    id: uuid().primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: documentKind().notNull(),
+    newClaim: boolean('new_claim').notNull(),
+    // Whether it quoted the Job description.
+    quotedJob: boolean('quoted_job').notNull(),
+    // In UTF-16 code units, as JavaScript's `.length` counts them.
+    passageLength: integer('passage_length').notNull(),
+    replacementLength: integer('replacement_length').notNull(),
+    // The Suggestion's own `created_at`.
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    // Both null while it's pending.
+    outcome: suggestionOutcome(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (t) => [
+    // The cap's count and delete, by user and newest decided first.
+    index('suggestion_records_user_id_decided_at_idx').on(t.userId, t.decidedAt),
+    check(
+      'suggestion_records_decided_check',
+      sql`(${t.outcome} is null) = (${t.decidedAt} is null)`,
+    ),
   ],
 );

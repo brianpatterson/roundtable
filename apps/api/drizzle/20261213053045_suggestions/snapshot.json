@@ -1,0 +1,672 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "21232dad-d4c6-4c8c-a2a5-c8ca4bb6d46b",
+  "prevIds": [
+    "4cb11328-4620-4832-b67d-73c4d4f22ce1"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "suggestion_outcome"
+      ],
+      "writes": [
+        "s|enum|public.suggestion_outcome",
+        "n|enum|public.suggestion_outcome",
+        "e|enum|public.suggestion_outcome",
+        "n|type|public.suggestion_outcome"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "suggestion_records"
+      ],
+      "writes": [
+        "s|tbl|public.suggestion_records",
+        "n|tbl|public.suggestion_records",
+        "e|tbl|public.suggestion_records",
+        "n|rel|public.suggestion_records",
+        "n|type|public.suggestion_records",
+        "n|rel|public.suggestion_records_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.document_kind",
+        "n|enum|public.suggestion_outcome"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "suggestions"
+      ],
+      "writes": [
+        "s|tbl|public.suggestions",
+        "n|tbl|public.suggestions",
+        "e|tbl|public.suggestions",
+        "n|rel|public.suggestions",
+        "n|type|public.suggestions",
+        "n|rel|public.suggestions_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "suggestion_records",
+        "suggestion_records_user_id_decided_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.suggestion_records_user_id_decided_at_idx",
+        "n|idx|public.suggestion_records_user_id_decided_at_idx",
+        "e|idx|public.suggestion_records_user_id_decided_at_idx",
+        "n|rel|public.suggestion_records_user_id_decided_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.suggestion_records",
+        "n|sch|public",
+        "n|col|public.suggestion_records.user_id",
+        "n|col|public.suggestion_records.decided_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "suggestions",
+        "suggestions_fork_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.suggestions_fork_id_idx",
+        "n|idx|public.suggestions_fork_id_idx",
+        "e|idx|public.suggestions_fork_id_idx",
+        "n|rel|public.suggestions_fork_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.suggestions",
+        "n|sch|public",
+        "n|col|public.suggestions.fork_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "suggestion_records"
+      ],
+      "writes": [
+        "s|fk|public.suggestion_records.suggestion_records_user_id_users_id_fkey",
+        "n|fk|public.suggestion_records.suggestion_records_user_id_users_id_fkey",
+        "e|fk|public.suggestion_records.suggestion_records_user_id_users_id_fkey",
+        "n|con|public.suggestion_records.suggestion_records_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.suggestion_records",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.suggestion_records.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "suggestions"
+      ],
+      "writes": [
+        "s|fk|public.suggestions.suggestions_fork_id_document_forks_id_fkey",
+        "n|fk|public.suggestions.suggestions_fork_id_document_forks_id_fkey",
+        "e|fk|public.suggestions.suggestions_fork_id_document_forks_id_fkey",
+        "n|con|public.suggestions.suggestions_fork_id_document_forks_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.suggestions",
+        "n|sch|public",
+        "n|tbl|public.document_forks",
+        "n|sch|public",
+        "n|col|public.suggestions.fork_id",
+        "n|col|public.document_forks.id",
+        "e|uniqueness|public.document_forks.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "suggestion_records",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "suggestions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "suggestion_outcome",
+        "values": [
+          "accepted",
+          "accepted_all",
+          "dismissed",
+          "expired"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "kind",
+        "type": "document_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "new_claim",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "quoted_job",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "passage_length",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "replacement_length",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "outcome",
+        "type": "suggestion_outcome",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "decided_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "fork_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "passage",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "replacement",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "job_quote",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "new_claim",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "ordinal",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "suggestion_records_user_id_decided_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "decided_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "suggestions_fork_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "fork_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "suggestion_records_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "suggestions_fork_id_document_forks_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "fork_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "document_forks",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "suggestion_records_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "suggestions_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestion_records",
+        "name": "suggestion_records_decided_check",
+        "value": "(\"outcome\" is null) = (\"decided_at\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "suggestions_ordinal_check",
+        "value": "\"ordinal\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "suggestions_passage_check",
+        "value": "char_length(\"passage\") between 1 and 2000",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "suggestions_replacement_check",
+        "value": "char_length(\"replacement\") <= 2000",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "suggestions_reason_check",
+        "value": "char_length(\"reason\") between 1 and 500",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "suggestions_job_quote_check",
+        "value": "char_length(\"job_quote\") between 1 and 500",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

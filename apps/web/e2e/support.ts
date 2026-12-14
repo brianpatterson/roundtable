@@ -211,22 +211,34 @@ async function screenshotLook(
 /**
  * A full-page screenshot, even of a Frame whose page scrolls inside a panel (Fantasy's), which
  * `fullPage` alone would cut at the window: the viewport grows by what the panel hides, then
- * shrinks back (ADR-0112).
+ * shrinks back (ADR-0112). Growing it scrolls the panel to its top, so the panel's scroll is put
+ * back afterwards: what runs next (axe) sees the page as the test left it, popups placed against
+ * their triggers where the test put them, not against a trigger now below the window.
  */
 async function screenshotWhole(page: Page, file: string) {
   const viewport = page.viewportSize();
 
-  const hidden = await page.evaluate(() =>
-    Math.max(
-      0,
-      ...[...document.querySelectorAll('main, main *')].flatMap((element) =>
-        ['auto', 'scroll'].includes(getComputedStyle(element).overflowY) &&
-        !(element instanceof HTMLTextAreaElement)
-          ? [element.scrollHeight - element.clientHeight]
-          : [],
-      ),
-    ),
-  );
+  // `tops` is null to read the panels, or what to scroll them back to, in the same order.
+  const panels = (tops: number[] | null) =>
+    page.evaluate((tops) => {
+      const found = [...document.querySelectorAll('main, main *')].filter(
+        (element) =>
+          ['auto', 'scroll'].includes(getComputedStyle(element).overflowY) &&
+          !(element instanceof HTMLTextAreaElement),
+      );
+
+      found.forEach((element, index) => {
+        if (tops) element.scrollTop = tops[index] ?? 0;
+      });
+
+      return found.map((element) => ({
+        hidden: element.scrollHeight - element.clientHeight,
+        top: element.scrollTop,
+      }));
+    }, tops);
+
+  const before = await panels(null);
+  const hidden = Math.max(0, ...before.map((panel) => panel.hidden));
 
   if (viewport && hidden > 0) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height + hidden });
@@ -235,7 +247,17 @@ async function screenshotWhole(page: Page, file: string) {
   try {
     await page.screenshot({ path: file, fullPage: true, animations: 'disabled' });
   } finally {
-    if (viewport && hidden > 0) await page.setViewportSize(viewport);
+    if (viewport && hidden > 0) {
+      await page.setViewportSize(viewport);
+      await panels(before.map((panel) => panel.top));
+      // An open popup follows its trigger on the scroll event, in the next frame.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+    }
   }
 }
 

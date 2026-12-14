@@ -53,7 +53,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
   compare like with like; finer detail goes in Tags.
-- **Job description** _(planned)_: the posting's text, pasted by the user onto an Application, up
+- **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
   never fetches it from the job's link.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
@@ -116,7 +116,7 @@ English ones; the term itself never changes, in the code or in an error message.
   characters, and two that differ only in case or surrounding spaces are the same Skill. An
   archived Skill can't be picked for a new prep task but still shows on the ones that name it.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
-- **Suggestion** _(planned)_: one proposed edit to a Fork, made by the user's Claude through the
+- **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.
   The replacement may be empty, which deletes the passage. It may add something the Fork doesn't say

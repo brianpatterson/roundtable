@@ -5,12 +5,13 @@ import { Alert, Button, Dialog } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useDocumentNames } from '../personas';
-import { applicationDocumentsQueryKey, forkQueryKey } from './queries';
+import { applicationDocumentsQueryKey, forkQueryKey, suggestionsQueryKey } from './queries';
 
 /**
  * Discard's confirm for an Application's Fork of `kind` (GLOSSARY.md): on confirm it deletes the
  * Fork, then calls `onDiscarded` (which may navigate away) before dropping it from the cache, so
- * the page that showed it never reads it again, and refreshes what the Application sends. The dialog waits for the answer and shows a
+ * the page that showed it never reads it again (its Suggestions with it), and refreshes what the
+ * Application sends. The dialog waits for the answer and shows a
  * failure in place.
  */
 export function DiscardForkDialog({
@@ -35,8 +36,17 @@ export function DiscardForkDialog({
     mutationFn: () => api.discardFork(applicationId, kind),
     onSuccess: async () => {
       await onDiscarded();
-      // Stryker disable next-line BooleanLiteral: no query key extends the Fork's, so a prefix match removes the same one
-      queryClient.removeQueries({ queryKey: forkQueryKey(applicationId, kind), exact: true });
+      queryClient.removeQueries({
+        queryKey: forkQueryKey(applicationId, kind),
+        // Stryker disable next-line BooleanLiteral: the only key extending the Fork's is its Suggestions', removed next anyway
+        exact: true,
+      });
+      // Its Suggestions went with it: a Fork tailored again never shows the old one's cards.
+      queryClient.removeQueries({
+        queryKey: suggestionsQueryKey(applicationId, kind),
+        // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match removes the same one
+        exact: true,
+      });
       // What the Application sends of this kind is its Persona's again.
       await queryClient.invalidateQueries({
         queryKey: applicationDocumentsQueryKey(applicationId),

@@ -1,16 +1,15 @@
 // Forks (GLOSSARY.md, ADR-0092): a saved Application's own copy of its Persona's resume or cover
 // letter, tailored, read, edited and discarded through the applications endpoints, which check the
 // Application and ask personas' `Documents` (ADR-0044). Through the API, on the real database.
-// What sending does with them, and the Persona change they prevent, are in sending.test.ts.
+// The Application checks (another user's, a sent one, one with no Persona) are in
+// fork-access.test.ts, once for every Fork route. What sending does with them, and the Persona
+// change they prevent, are in sending.test.ts.
 // Strays and deleting an Application's Forks are in personas' forks.test.ts, which can read the
 // table.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { Schema } from 'effect';
 import {
-  ApplicationHasNoPersona,
-  ApplicationNotFound,
-  ApplicationSent,
   DocumentEmpty,
   DraftChanged,
   Fork,
@@ -35,8 +34,6 @@ afterAll(() => t.close());
 
 type ForkJson = typeof Fork.Encoded;
 
-const MISSING_ID = '00000000-0000-4000-8000-000000000000';
-
 function request(
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   url: string,
@@ -49,13 +46,7 @@ function request(
 const expectError = (
   res: InjectResponse,
   status: number,
-  error:
-    | typeof ApplicationNotFound
-    | typeof ApplicationSent
-    | typeof ApplicationHasNoPersona
-    | typeof DocumentEmpty
-    | typeof DraftChanged
-    | typeof ForkNotFound,
+  error: typeof DocumentEmpty | typeof DraftChanged | typeof ForkNotFound,
 ) => {
   expect(res.statusCode).toBe(status);
   expect(() => Schema.decodeUnknownSync(error)(res.json())).not.toThrow();
@@ -243,23 +234,6 @@ describe('tailoring a Fork', () => {
     expectError(await request('GET', forkUrl(applicationId, 'resume')), 404, ForkNotFound);
   });
 
-  it('is ApplicationHasNoPersona without a Persona', async () => {
-    const applicationId = await createApplication();
-
-    expectError(await tailor(applicationId, 'resume'), 409, ApplicationHasNoPersona);
-  });
-
-  it('is ApplicationSent for an Application that isn’t saved, and freezes nothing for it', async () => {
-    const personaId = await personaWithDocuments();
-    const applicationId = await createApplication({ personaId, status: 'applied' });
-    const frozen = await versionsOf(personaId, 'resume');
-
-    await write(personaId, 'resume', 'Changed since');
-
-    expectError(await tailor(applicationId, 'resume'), 409, ApplicationSent);
-    expect(await versionsOf(personaId, 'resume')).toEqual(frozen);
-  });
-
   it('tailors an archived Persona’s Document like an active one’s', async () => {
     const personaId = await personaWithDocuments();
     const applicationId = await createApplication({ personaId });
@@ -283,28 +257,6 @@ describe('reading a Fork', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual(fork);
     expectError(await request('GET', forkUrl(applicationId, 'cover-letter')), 404, ForkNotFound);
-  });
-
-  it('is ForkNotFound for an Application with no Persona', async () => {
-    const applicationId = await createApplication();
-
-    expectError(await request('GET', forkUrl(applicationId, 'resume')), 404, ForkNotFound);
-  });
-
-  it('still reads once the Application is sent, marked sent and otherwise unchanged', async () => {
-    const personaId = await personaWithDocuments();
-    const applicationId = await createApplication({ personaId });
-    const fork = await tailored(applicationId);
-
-    expect(
-      (await request('PATCH', `/api/applications/${applicationId}`, { status: 'applied' }))
-        .statusCode,
-    ).toBe(200);
-
-    expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual({
-      ...fork,
-      sentAt: expect.any(String),
-    });
   });
 });
 
@@ -375,12 +327,11 @@ describe('editing a Fork', () => {
     });
   });
 
-  it('is ForkNotFound for a kind it has none of, or with no Persona', async () => {
+  it('is ForkNotFound for a kind it has none of', async () => {
     const personaId = await personaWithDocuments();
     const applicationId = await createApplication({ personaId });
 
     expectError(await putFork(applicationId, 'resume', 'Text', 1), 404, ForkNotFound);
-    expectError(await putFork(await createApplication(), 'resume', 'Text', 1), 404, ForkNotFound);
   });
 });
 
@@ -410,53 +361,6 @@ describe('discarding a Fork', () => {
 
     expect(again.id).not.toBe(first.id);
     expect(again).toMatchObject({ text: 'My resume', revision: 1, versionId: first.versionId });
-  });
-});
-
-describe('a sent Application’s Forks', () => {
-  it('can’t be edited or discarded: ApplicationSent, and they stay', async () => {
-    const personaId = await personaWithDocuments();
-    const applicationId = await createApplication({ personaId });
-    const fork = await tailored(applicationId);
-
-    expect(
-      (await request('PATCH', `/api/applications/${applicationId}`, { status: 'applied' }))
-        .statusCode,
-    ).toBe(200);
-
-    expectError(await putFork(applicationId, 'resume', 'Late', 1), 409, ApplicationSent);
-    expectError(await request('DELETE', forkUrl(applicationId, 'resume')), 409, ApplicationSent);
-    expectError(await tailor(applicationId, 'cover-letter'), 409, ApplicationSent);
-    expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual({
-      ...fork,
-      sentAt: expect.any(String),
-    });
-  });
-});
-
-describe('another user’s Application', () => {
-  it('is ApplicationNotFound on every Fork endpoint, as a missing one is', async () => {
-    const personaId = await personaWithDocuments();
-    const applicationId = await createApplication({ personaId });
-    const fork = await tailored(applicationId);
-    const other = await signUp(t, 'other@example.com');
-
-    for (const id of [applicationId, MISSING_ID]) {
-      for (const [method, payload] of [
-        ['POST', undefined],
-        ['GET', undefined],
-        ['PUT', { text: 'Not yours', revision: 1 }],
-        ['DELETE', undefined],
-      ] as const) {
-        expectError(
-          await request(method, forkUrl(id, 'resume'), payload, other.cookie),
-          404,
-          ApplicationNotFound,
-        );
-      }
-    }
-
-    expect((await request('GET', forkUrl(applicationId, 'resume'))).json()).toEqual(fork);
   });
 });
 

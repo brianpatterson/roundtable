@@ -1270,8 +1270,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      5. **The Suggestions panel and the count** (web applications, blocked by 2 and 4). On the
         Fork's page while it's editable, shown only when the Fork has pending Suggestions (until the
         Connector exists nothing makes any, so nothing shows; its empty state comes with the
-        Connector). Beside the editor when `useExpandedLayout()` is true, otherwise a section above
-        it, collapsed, headed "Suggestions (N)" (an i18next plural; collapsing is a `Button` with
+        Connector). A section above the editor at every width (the owner's decision, 2026-12-12: a
+        column beside it would cramp the editor's text and preview), collapsed, headed "Suggestions (N)" (an i18next plural; collapsing is a `Button` with
         `aria-expanded`, as on `PersonasPage.tsx`). Each card shows the passage struck through, the
         replacement (or that it deletes the passage), the reason, the `jobQuote` as a quote, a "New
         claim" chip, and Accept and Dismiss; one that no longer fits, by `fitsOnce` against the
