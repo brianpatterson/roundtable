@@ -87,6 +87,7 @@ function NewApplicationForm({
   });
 
   function onSubmit(event: FormEvent) {
+    // Stryker disable next-line CallExpression: FormDialog prevents the default before it calls onSubmit
     event.preventDefault();
     create.mutate({
       company,
@@ -119,6 +120,7 @@ function NewApplicationForm({
             onClick={(event) => {
               status.current = 'saved';
               // Validates the fields as Enter does; the browser refuses an incomplete form.
+              // Stryker disable next-line OptionalChaining: the button always renders inside FormDialog's form, so form is never null
               event.currentTarget.form?.requestSubmit();
             }}
           >
