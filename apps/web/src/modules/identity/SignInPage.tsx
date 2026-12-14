@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PASSWORD_MIN_LENGTH, type AuthProvider } from '@roundtable/contract';
-import { Alert, Button, TextField } from '../../design-system';
+import { Alert, Button, PasswordField, TextField } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import {
@@ -173,14 +173,14 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
           required
         />
         {mode !== 'forgot' && (
-          <TextField
+          <PasswordField
             label={t('signInPage.password')}
+            showLabel={t('common.showPassword')}
             description={
               mode === 'sign-up'
                 ? t('common.passwordHint', { min: PASSWORD_MIN_LENGTH })
                 : undefined
             }
-            type="password"
             autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
             minLength={PASSWORD_MIN_LENGTH}
             value={password}

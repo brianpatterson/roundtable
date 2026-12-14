@@ -149,6 +149,15 @@ describe('SignInPage: modes', () => {
 
     expect(screen.getByLabelText('Password').getAttribute('autocomplete')).toBe('new-password');
   });
+
+  it('shows the password typed when the eye button is pressed', async () => {
+    await renderPage();
+
+    expect(screen.getByLabelText('Password').getAttribute('type')).toBe('password');
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+
+    expect(screen.getByLabelText('Password').getAttribute('type')).toBe('text');
+  });
 });
 
 describe('SignInPage: submitting', () => {

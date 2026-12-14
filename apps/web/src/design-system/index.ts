@@ -62,6 +62,8 @@ export { Page, type PageProps } from './components/Page/Page';
 
 export { PageHeaderSlot, PageHeaderSlotProvider } from './components/PageHeader/PageHeader';
 
+export { PasswordField, type PasswordFieldProps } from './components/PasswordField/PasswordField';
+
 export { Roundel } from './art/fantasy/Roundel';
 
 export { Scene, type SceneName, type SceneProps } from './components/Scene/Scene';
