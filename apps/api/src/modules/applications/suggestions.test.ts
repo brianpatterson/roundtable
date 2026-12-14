@@ -1,11 +1,10 @@
 // Deciding Suggestions over HTTP (ADR-0124): listing a Fork's, accepting one, Accept all and
-// dismissing, each checked as the Fork's routes are. Suggestions are made through personas'
+// dismissing, each checked as the Fork's routes are, in fork-access.test.ts (another user's
+// Application, a sent one, one with no Persona). Suggestions are made through personas'
 // `Suggestions.create` (`seedSuggestions`), as the Connector will, and their records read with SQL.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Schema } from 'effect';
 import {
-  ApplicationNotFound,
-  ApplicationSent,
   DraftChanged,
   ForkNotFound,
   ForkSent,
@@ -626,7 +625,7 @@ describe('dismissing a Suggestion', () => {
   });
 });
 
-describe('a sent Application or Fork', () => {
+describe('a sent Fork', () => {
   /** Each write on Application `applicationId`'s resume Fork, naming Suggestion `id`. */
   const writes = (applicationId: string, id: string) => [
     () => request('POST', acceptUrl(applicationId, id), { revision: 1 }),
@@ -638,21 +637,6 @@ describe('a sent Application or Fork', () => {
       }),
     () => request('DELETE', dismissUrl(applicationId, id)),
   ];
-
-  it('is ApplicationSent on each write to a sent Application’s Fork, changing nothing', async () => {
-    const mine = await forked();
-    const [id = ''] = await seed(mine, [item('Shipped')]);
-
-    await request('PATCH', `/api/applications/${mine.applicationId}`, { status: 'applied' });
-
-    const before = await readFork(mine.applicationId);
-
-    for (const write of writes(mine.applicationId, id)) {
-      expectError(await write(), 409, ApplicationSent);
-    }
-
-    expect(await readFork(mine.applicationId)).toEqual(before);
-  });
 
   it('is ForkSent on each write to a Fork still marked sent on a saved Application, changing nothing', async () => {
     const mine = await forked();
@@ -667,30 +651,6 @@ describe('a sent Application or Fork', () => {
     }
 
     expect(await readFork(mine.applicationId)).toEqual(before);
-    expect(await suggestionRecords(t, [id])).toEqual([open(id)]);
-  });
-});
-
-describe('another user’s Application', () => {
-  it('is ApplicationNotFound on every route, changing nothing', async () => {
-    const other = await newUser();
-    const theirs = await forked({ as: other });
-    const [id = ''] = await seed(theirs, [item('Shipped')], { as: other });
-
-    const responses = [
-      await request('GET', suggestionsUrl(theirs.applicationId)),
-      await request('POST', acceptUrl(theirs.applicationId, id), { revision: 1 }),
-      await request('POST', acceptAllUrl(theirs.applicationId), {
-        revision: 1,
-        ids: [id],
-        includeNewClaims: true,
-      }),
-      await request('DELETE', dismissUrl(theirs.applicationId, id)),
-    ];
-
-    for (const res of responses) expectError(res, 404, ApplicationNotFound);
-
-    expect(await readFork(theirs.applicationId, 'resume', other)).toEqual(theirs.fork);
     expect(await suggestionRecords(t, [id])).toEqual([open(id)]);
   });
 });
