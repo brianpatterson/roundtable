@@ -35,7 +35,7 @@ export function JobDescription({ applicationId }: { readonly applicationId: stri
 
   return (
     <section className={styles.jobDescription} aria-labelledby={headingId}>
-      <h3 id={headingId}>{t('jobDescription.title')}</h3>
+      <h3 id={headingId}>{t('common.jobDescription')}</h3>
       {jobDescription.isPending ? (
         <p>{t('common.loading')}</p>
       ) : jobDescription.isError ? (
@@ -117,7 +117,7 @@ function EditJobDescription({
     <FormDialog
       open={dialog.open}
       onOpenChange={dialog.onOpenChange}
-      title={t('jobDescription.title')}
+      title={t('common.jobDescription')}
       description={t('jobDescription.dialogDescription')}
       onSubmit={onSubmit}
       pending={save.isPending}

@@ -31,6 +31,8 @@ import {
   DraftChanged,
   ForkNotFound,
   ForkSent,
+  ForkTooLong,
+  MAX_DOCUMENT_TEXT,
   MAX_PREP_TASKS,
   MAX_TAGS,
   OPEN_APPLICATION_STATUSES,
@@ -41,12 +43,16 @@ import {
   RoundNotFound,
   RoundtableApi,
   SkillNotFound,
+  SuggestionNoLongerFits,
   SuggestionNotFound,
   TooManyPrepTasks,
   TooManyTags,
   Unauthorized,
   VersionNotFound,
   Viewer,
+  applySuggestion,
+  fitsOnce,
+  planAcceptAll,
   inAgendaOrder,
   inRoundOrder,
   isUpcoming,
@@ -80,6 +86,7 @@ import {
   type RoundSchedule,
   type RoundTag,
   type Skill,
+  type Suggestion,
   type ThemeChoice,
   type UpdateApplication,
   type UpdatePersona,
@@ -143,6 +150,21 @@ export const persona = (fields: Partial<Persona> = {}): Persona => ({
   name: 'Backend engineer',
   archivedAt: null,
   skillIds: [],
+  createdAt: CREATED,
+  ...fields,
+});
+
+/**
+ * A Suggestion with every field but its passage defaulted: a test names only what it cares about.
+ */
+export const suggestion = (
+  fields: Partial<Suggestion> & Pick<Suggestion, 'passage'>,
+): Suggestion => ({
+  id: crypto.randomUUID(),
+  replacement: '',
+  reason: 'The posting asks for it.',
+  jobQuote: null,
+  newClaim: false,
   createdAt: CREATED,
   ...fields,
 });
@@ -272,6 +294,8 @@ export function createFakeApi() {
   let documents: Document[] = [];
   let versions: Version[] = [];
   let forks: Fork[] = [];
+  /** Pending Suggestions, each with its Fork's id, in Suggestion order (the order seeded). */
+  let suggestions: { forkId: string; suggestion: Suggestion }[] = [];
   let connectedApps: ConnectedApp[] = [];
   /** Each Application's Job description, by its id: one without an entry has none. */
   let jobDescriptions = new Map<string, string>();
@@ -341,6 +365,26 @@ export function createFakeApi() {
   /** Application `id`'s Fork of `kind`, of the Persona it has: strays aren't kept here. */
   const findFork = (id: string, kind: DocumentKind) =>
     forks.find((f) => f.applicationId === id && f.kind === kind);
+
+  /** The Fork `forkId`'s pending Suggestions, in Suggestion order. */
+  const pendingOn = (forkId: string) =>
+    suggestions.filter((s) => s.forkId === forkId).map((s) => s.suggestion);
+
+  /** Deletes the Suggestions `ids` of the Fork `forkId`, decided or expired. */
+  const dropSuggestions = (forkId: string, ids?: readonly string[]) => {
+    suggestions = suggestions.filter(
+      (s) => s.forkId !== forkId || (ids !== undefined && !ids.includes(s.suggestion.id)),
+    );
+  };
+
+  /** Saves `text` as the Fork `stored`'s next revision, as a text save does, and answers it. */
+  const saveForkText = (stored: Fork, text: string) => {
+    const saved: Fork = { ...stored, text, revision: stored.revision + 1, updatedAt: new Date() };
+
+    forks = forks.map((f) => (f.id === saved.id ? saved : f));
+
+    return saved;
+  };
 
   /**
    * Application `id`'s Fork of `kind`, unsent on a saved Application, for a change to the Fork: or
@@ -599,6 +643,11 @@ export function createFakeApi() {
 
               applications = applications.filter((a) => a.id !== params.id);
               rounds = rounds.filter((r) => r.applicationId !== params.id);
+
+              for (const f of forks) {
+                if (f.applicationId === params.id) dropSuggestions(f.id);
+              }
+
               forks = forks.filter((f) => f.applicationId !== params.id);
 
               return Effect.void;
@@ -637,8 +686,8 @@ export function createFakeApi() {
                       versionNumber: number,
                       sentAt: fork.sentAt,
                       updatedAt: fork.updatedAt,
-                      // The fake keeps no Suggestions yet (#688 adds them).
-                      pendingSuggestions: 0,
+                      // None once sent, like the API, whose send expires them.
+                      pendingSuggestions: fork.sentAt ? 0 : pendingOn(fork.id).length,
                     },
                   };
                 }
@@ -798,12 +847,13 @@ export function createFakeApi() {
             Effect.gen(function* () {
               const stored = yield* forkToChange(params.id, params.kind);
 
+              dropSuggestions(stored.id);
               forks = forks.filter((f) => f.id !== stored.id);
             }),
           ),
 
-        // Suggestions: the fake keeps none yet (#688 adds them), so a Fork has none pending, and
-        // each one named is gone.
+        // Suggestions, decided as the API decides them (ADR-0124), with the contract's rules.
+        // A sent Fork's are listed as none, as sending expired them.
         listSuggestions: ({ params }) =>
           answer(
             'applications.listSuggestions',
@@ -811,9 +861,11 @@ export function createFakeApi() {
             Effect.gen(function* () {
               if (!findApplication(params.id)) return yield* notFound();
 
-              if (!findFork(params.id, params.kind)) return yield* new ForkNotFound();
+              const fork = findFork(params.id, params.kind);
 
-              return [];
+              if (!fork) return yield* new ForkNotFound();
+
+              return fork.sentAt ? [] : pendingOn(fork.id);
             }),
           ),
 
@@ -822,13 +874,30 @@ export function createFakeApi() {
             'applications.acceptSuggestion',
             payload,
             Effect.gen(function* () {
-              yield* forkToChange(params.id, params.kind);
+              const fork = yield* forkToChange(params.id, params.kind);
+              const found = pendingOn(fork.id).find((s) => s.id === params.suggestionId);
 
-              return yield* new SuggestionNotFound();
+              if (!found) return yield* new SuggestionNotFound();
+
+              if (fork.revision !== payload.revision) return yield* new DraftChanged();
+
+              if (!fitsOnce(fork.text, found.passage)) return yield* new SuggestionNoLongerFits();
+
+              const text = applySuggestion(fork.text, found.passage, found.replacement);
+
+              if (text.length > MAX_DOCUMENT_TEXT) {
+                return yield* new ForkTooLong({ max: MAX_DOCUMENT_TEXT });
+              }
+
+              const saved = saveForkText(fork, text);
+
+              dropSuggestions(fork.id, [found.id]);
+
+              return saved;
             }),
           ),
 
-        // Nothing to accept: the revision is still checked, and the Fork answered unchanged.
+        // Only the pending ones named; the Fork answered unchanged when none is taken.
         acceptAllSuggestions: ({ params, payload }) =>
           answer(
             'applications.acceptAllSuggestions',
@@ -838,7 +907,18 @@ export function createFakeApi() {
 
               if (fork.revision !== payload.revision) return yield* new DraftChanged();
 
-              return { fork, accepted: [], skipped: [] };
+              const named = pendingOn(fork.id).filter((s) => payload.ids.includes(s.id));
+              const plan = planAcceptAll(fork.text, named, payload.includeNewClaims);
+
+              if (plan.accepted.length === 0) {
+                return { fork, accepted: plan.accepted, skipped: plan.skipped };
+              }
+
+              const saved = saveForkText(fork, plan.text);
+
+              dropSuggestions(fork.id, plan.accepted);
+
+              return { fork: saved, accepted: plan.accepted, skipped: plan.skipped };
             }),
           ),
 
@@ -847,9 +927,13 @@ export function createFakeApi() {
             'applications.dismissSuggestion',
             params,
             Effect.gen(function* () {
-              yield* forkToChange(params.id, params.kind);
+              const fork = yield* forkToChange(params.id, params.kind);
 
-              return yield* new SuggestionNotFound();
+              if (!pendingOn(fork.id).some((s) => s.id === params.suggestionId)) {
+                return yield* new SuggestionNotFound();
+              }
+
+              dropSuggestions(fork.id, [params.suggestionId]);
             }),
           ),
 
@@ -1662,6 +1746,35 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /**
+     * Adds a pending Suggestion to Application `applicationId`'s Fork of `kind`, after any it has,
+     * every field but its passage defaulted, and returns it. The fake checks nothing of it (not even
+     * `fitsOnce`), so a test can seed one that no longer fits. The Fork must exist.
+     */
+    seedSuggestion(
+      applicationId: string,
+      kind: DocumentKind,
+      fields: Partial<Suggestion> & Pick<Suggestion, 'passage'>,
+    ) {
+      const fork = findFork(applicationId, kind);
+
+      if (!fork)
+        throw new Error(`seedSuggestion: Application ${applicationId} has no ${kind} Fork`);
+
+      const seeded = suggestion(fields);
+
+      suggestions = [...suggestions, { forkId: fork.id, suggestion: seeded }];
+
+      return seeded;
+    },
+
+    /** Application `applicationId`'s Fork of `kind`'s pending Suggestions, in Suggestion order. */
+    suggestions: (applicationId: string, kind: DocumentKind) => {
+      const fork = findFork(applicationId, kind);
+
+      return fork ? pendingOn(fork.id) : [];
+    },
+
     /** Application `applicationId`'s Fork of `kind` as the fake holds it, if it has one. */
     fork: (applicationId: string, kind: DocumentKind) => findFork(applicationId, kind),
 
@@ -1757,6 +1870,7 @@ export function createFakeApi() {
       documents = [];
       versions = [];
       forks = [];
+      suggestions = [];
       connectedApps = [];
       jobDescriptions = new Map();
       account = ADA;

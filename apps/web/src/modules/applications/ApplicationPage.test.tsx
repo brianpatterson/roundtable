@@ -913,6 +913,35 @@ describe('ApplicationPage: will send', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it.each([
+    [1, '1 suggestion'],
+    [3, '3 suggestions'],
+  ])('says how many Suggestions wait on a Fork with %i', async (count, words) => {
+    const { v2 } = seedSaved();
+
+    fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
+
+    for (let i = 0; i < count; i += 1) {
+      fake.seedSuggestion(ACME_ID, 'resume', { passage: 'Second' });
+    }
+
+    renderPage(ACME_ID);
+
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe(`Resume, tailored from v2${words}Discard`),
+    );
+  });
+
+  it('says nothing of Suggestions on a Fork with none', async () => {
+    const { v2 } = seedSaved();
+
+    fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
+    renderPage(ACME_ID);
+
+    await waitFor(async () => expect((await lines())[0]).toBe('Resume, tailored from v2Discard'));
+    expect(within(await willSend()).queryByText(/suggestion/)).toBeNull();
+  });
+
   it('closes the confirm once the Fork is discarded, before the list is asked again', async () => {
     const { v2 } = seedSaved();
 
