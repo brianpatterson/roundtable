@@ -1,0 +1,374 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  fitsOnce,
+  planAcceptAll,
+  type DocumentKind,
+  type Fork,
+  type Suggestion,
+} from '@roundtable/contract';
+import { Button, Checkbox, Chip, Surface, useSnackbar } from '../../design-system';
+import { api } from '../../shared/api';
+import { isUnauthorized } from '../../shared/api-errors';
+import { useErrorText } from '../../shared/i18n';
+import { isDraftChanged } from './errors';
+import {
+  applicationDocumentsQueryKey,
+  forkQueryKey,
+  suggestionsQueryKey,
+  useJobDescription,
+  useSuggestions,
+} from './queries';
+import styles from './SuggestionsPanel.module.css';
+
+/** What the user decided: one Suggestion accepted or dismissed, or Accept all. */
+type Decision =
+  | { readonly kind: 'accept'; readonly suggestion: Suggestion }
+  | { readonly kind: 'dismiss'; readonly suggestion: Suggestion }
+  | { readonly kind: 'acceptAll'; readonly includeNewClaims: boolean };
+
+/** Where focus goes once a decision is over: Accept all's falls back to the first card's. */
+type FocusTarget =
+  | { readonly on: 'card'; readonly id: string }
+  | { readonly on: 'acceptAll'; readonly firstCard: string }
+  | { readonly on: 'heading' };
+
+/** The decision, with the cards shown when it was made, which is what focus moves among. */
+interface Decided {
+  readonly decision: Decision;
+  readonly shown: readonly Suggestion[];
+}
+
+/** What the decision came to: not sent (the save before it failed), or sent. */
+type Outcome = 'unsaved' | 'sent';
+
+/**
+ * Where focus goes after `decision` among `shown`, now that `next` are pending: the decided card's
+ * next card still there (or the previous, after the last), else Accept all; the page's heading once
+ * there are none. A card still there after a failure keeps it.
+ */
+function focusAfter(
+  decision: Decision,
+  shown: readonly Suggestion[],
+  next: readonly Suggestion[],
+): FocusTarget {
+  const [first] = next;
+
+  if (!first) return { on: 'heading' };
+
+  const acceptAll = { on: 'acceptAll', firstCard: first.id } as const;
+
+  if (decision.kind === 'acceptAll') return acceptAll;
+
+  const pending = new Set(next.map((s) => s.id));
+  const at = shown.findIndex((s) => s.id === decision.suggestion.id);
+
+  const card =
+    shown.slice(at).find((s) => pending.has(s.id)) ??
+    shown.slice(0, at).findLast((s) => pending.has(s.id));
+
+  return card ? { on: 'card', id: card.id } : acceptAll;
+}
+
+/**
+ * The Suggestions (GLOSSARY.md, ADR-0124) of an editable Fork, above its editor: collapsed under
+ * "Suggestions (N)", each card shows its change, why, what of the posting it echoes, and Accept
+ * and Dismiss (only Dismiss once its passage no longer fits the editor's `text`); Accept all and
+ * the Job description sit above and below them. Nothing shows while there are none, they're
+ * loading or failed, or the Draft is `locked`.
+ *
+ * Each decision makes the editor read-only (`onDecidingChange`, which the page owns), saves it
+ * first (`saveNow`, stopping if that fails), sends the decision from the cached Fork's revision,
+ * then `reload`s the editor, so nothing typed meanwhile is lost. All Suggestion text is shown as
+ * text, never as Markdown: a model wrote it from a pasted posting.
+ */
+export function SuggestionsPanel({
+  applicationId,
+  kind,
+  text,
+  locked,
+  deciding,
+  onDecidingChange,
+  saveNow,
+  reload,
+  focusHeading,
+}: {
+  readonly applicationId: string;
+  readonly kind: DocumentKind;
+  /** What the editor holds now, saved or not: what each card fits, and Accept all counts, against. */
+  readonly text: string;
+  /** The Draft saves nothing more (the Fork was sent elsewhere): no panel. */
+  readonly locked: boolean;
+  readonly deciding: boolean;
+  readonly onDecidingChange: (deciding: boolean) => void;
+  readonly saveNow: () => Promise<boolean>;
+  readonly reload: () => Promise<void>;
+  /** Sends focus to the page's heading, for when the panel goes. */
+  readonly focusHeading: () => void;
+}) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
+  const showSnackbar = useSnackbar();
+  const queryClient = useQueryClient();
+  const headingId = useId();
+  const contentId = useId();
+  const suggestions = useSuggestions(applicationId, kind);
+  const [open, setOpen] = useState(false);
+  const [includeNewClaims, setIncludeNewClaims] = useState(false);
+  const acceptAllRef = useRef<HTMLButtonElement>(null);
+  const firstActions = useRef(new Map<string, HTMLButtonElement>());
+
+  const focus = (target: FocusTarget) => {
+    const acceptAll = acceptAllRef.current;
+
+    if (target.on === 'heading') focusHeading();
+    else if (target.on === 'card') firstActions.current.get(target.id)?.focus();
+    else if (acceptAll && !acceptAll.disabled) acceptAll.focus();
+    // Accept all takes nothing now: the first card's first action instead.
+    else firstActions.current.get(target.firstCard)?.focus();
+  };
+
+  /** Sends `decision`, puts what it answers in the cache, and says what Accept all did. */
+  const send = async ({ decision, shown }: Decided) => {
+    const forkKey = forkQueryKey(applicationId, kind);
+    const revision = queryClient.getQueryData<Fork | null>(forkKey)?.revision ?? 0;
+
+    if (decision.kind === 'dismiss') {
+      await api.dismissSuggestion(applicationId, kind, decision.suggestion.id);
+
+      return;
+    }
+
+    if (decision.kind === 'accept') {
+      const fork = await api.acceptSuggestion(applicationId, kind, decision.suggestion.id, {
+        revision,
+      });
+
+      queryClient.setQueryData(forkKey, fork);
+      await reload();
+
+      return;
+    }
+
+    const { fork, accepted, skipped } = await api.acceptAllSuggestions(applicationId, kind, {
+      revision,
+      ids: shown.map((s) => s.id),
+      includeNewClaims: decision.includeNewClaims,
+    });
+
+    queryClient.setQueryData(forkKey, fork);
+    await reload();
+
+    // Ids gone meanwhile are in neither list, so what's left is what was skipped.
+    showSnackbar(
+      skipped.length === 0
+        ? t('suggestionsPanel.accepted', { count: accepted.length })
+        : t('suggestionsPanel.acceptedAndLeft', {
+            accepted: accepted.length,
+            left: skipped.length,
+          }),
+      'status',
+    );
+  };
+
+  const decide = useMutation({
+    mutationFn: async (decided: Decided): Promise<Outcome> => {
+      if (!(await saveNow())) return 'unsaved';
+
+      try {
+        await send(decided);
+      } catch (error) {
+        if (!(error instanceof Error) || !isDraftChanged(error)) throw error;
+
+        await reload();
+        showSnackbar(t('suggestionsPanel.textChanged'), 'status');
+      } finally {
+        // Whatever it came to, a card that went stale meanwhile goes.
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: suggestionsQueryKey(applicationId, kind),
+            // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match refreshes the same one
+            exact: true,
+          }),
+          queryClient.invalidateQueries({
+            queryKey: applicationDocumentsQueryKey(applicationId),
+            // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
+            exact: true,
+          }),
+        ]);
+      }
+
+      return 'sent';
+    },
+    onMutate: () => onDecidingChange(true),
+    onError: (error) => {
+      // An ended session returns to sign-in, through the shell's mutation cache.
+      if (!isUnauthorized(error)) showSnackbar(errorText(error));
+    },
+    onSettled: (outcome, _error, { decision, shown: before }) => {
+      const next =
+        outcome === 'unsaved'
+          ? before
+          : (queryClient.getQueryData<readonly Suggestion[]>(
+              suggestionsQueryKey(applicationId, kind),
+            ) ?? []);
+
+      // The buttons are enabled again before focus moves to one of them.
+      flushSync(() => onDecidingChange(false));
+      focus(focusAfter(decision, before, next));
+    },
+  });
+
+  const shown = suggestions.data ?? [];
+
+  if (locked || shown.length === 0) return null;
+
+  const count = planAcceptAll(text, shown, includeNewClaims).accepted.length;
+
+  const run = (decision: Decision) => {
+    if (!decide.isPending) decide.mutate({ decision, shown });
+  };
+
+  return (
+    <section className={styles.panel} aria-labelledby={headingId}>
+      <h3 id={headingId} className={styles.heading}>
+        <Button
+          variant="text"
+          aria-expanded={open}
+          aria-controls={contentId}
+          onClick={() => setOpen((opened) => !opened)}
+        >
+          {t('suggestionsPanel.heading', { count: shown.length })}
+        </Button>
+      </h3>
+      <div id={contentId} className={styles.content} hidden={!open}>
+        <div className={styles.acceptAll}>
+          <Button
+            ref={acceptAllRef}
+            variant="tonal"
+            disabled={deciding || count === 0}
+            onClick={() => run({ kind: 'acceptAll', includeNewClaims })}
+          >
+            {t('suggestionsPanel.acceptAll', { number: count })}
+          </Button>
+          <Checkbox
+            label={t('suggestionsPanel.includeNewClaims')}
+            checked={includeNewClaims}
+            disabled={deciding}
+            onCheckedChange={setIncludeNewClaims}
+          />
+        </div>
+        <ul className={styles.cards}>
+          {shown.map((suggestion) => (
+            <SuggestionCard
+              key={suggestion.id}
+              suggestion={suggestion}
+              fits={fitsOnce(text, suggestion.passage)}
+              deciding={deciding}
+              firstActionRef={(element) => {
+                if (element) firstActions.current.set(suggestion.id, element);
+                else firstActions.current.delete(suggestion.id);
+              }}
+              onAccept={() => run({ kind: 'accept', suggestion })}
+              onDismiss={() => run({ kind: 'dismiss', suggestion })}
+            />
+          ))}
+        </ul>
+        <PostingText applicationId={applicationId} />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * One Suggestion: "Replace" the passage struck through, "With" the replacement (or that it deletes
+ * the passage), why, the posting's words it echoes, whether it's a new claim, and its actions.
+ */
+function SuggestionCard({
+  suggestion,
+  fits,
+  deciding,
+  firstActionRef,
+  onAccept,
+  onDismiss,
+}: {
+  readonly suggestion: Suggestion;
+  /** Whether its passage still occurs exactly once in the editor's text. */
+  readonly fits: boolean;
+  readonly deciding: boolean;
+  readonly firstActionRef: (element: HTMLButtonElement | null) => void;
+  readonly onAccept: () => void;
+  readonly onDismiss: () => void;
+}) {
+  const { t } = useTranslation('applications');
+  const { passage, replacement, reason, jobQuote, newClaim } = suggestion;
+
+  return (
+    <Surface as="li">
+      <div className={styles.card}>
+        <p className={styles.change}>
+          {t('suggestionsPanel.replace')} <del>{passage}</del>
+        </p>
+        {replacement === '' ? (
+          <p className={styles.change}>{t('suggestionsPanel.deletesPassage')}</p>
+        ) : (
+          <p className={styles.change}>
+            {t('suggestionsPanel.with')} <ins>{replacement}</ins>
+          </p>
+        )}
+        <p className={styles.text}>{reason}</p>
+        {jobQuote !== null && <blockquote className={styles.quote}>{jobQuote}</blockquote>}
+        {newClaim && (
+          <div>
+            <Chip label={t('suggestionsPanel.newClaim')} />
+          </div>
+        )}
+        {!fits && <p className={styles.text}>{t('suggestionsPanel.noLongerFits')}</p>}
+        <div className={styles.actions}>
+          {fits && (
+            <Button ref={firstActionRef} disabled={deciding} onClick={onAccept}>
+              {t('suggestionsPanel.accept')}
+            </Button>
+          )}
+          <Button
+            ref={fits ? undefined : firstActionRef}
+            variant="outlined"
+            disabled={deciding}
+            onClick={onDismiss}
+          >
+            {t('suggestionsPanel.dismiss')}
+          </Button>
+        </div>
+      </div>
+    </Surface>
+  );
+}
+
+/** The Application's Job description, collapsed below the cards; nothing when it has none. */
+function PostingText({ applicationId }: { readonly applicationId: string }) {
+  const { t } = useTranslation('applications');
+  const textId = useId();
+  const jobDescription = useJobDescription(applicationId);
+  const [open, setOpen] = useState(false);
+  const posting = jobDescription.data?.text ?? null;
+
+  if (posting === null) return null;
+
+  return (
+    <div className={styles.posting}>
+      <Button
+        variant="text"
+        aria-expanded={open}
+        aria-controls={textId}
+        onClick={() => setOpen((opened) => !opened)}
+      >
+        {t('common.jobDescription')}
+      </Button>
+      <p id={textId} className={styles.text} hidden={!open}>
+        {posting}
+      </p>
+    </div>
+  );
+}

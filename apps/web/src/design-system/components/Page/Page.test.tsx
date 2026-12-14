@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
 import { describe, expect, it } from 'vitest';
 import pageCss from './Page.module.css?raw';
 import { BackLink } from '../Link/Link';
@@ -133,6 +134,16 @@ describe('Page: focus on arrival', () => {
 
     expect(document.activeElement).toBe(heading());
     expect(heading().tabIndex).toBe(-1);
+  });
+
+  it('hands its heading to a headingRef, focusable by a script, without focusing it', () => {
+    const ref = createRef<HTMLHeadingElement>();
+
+    render(<Page title="Acme" headingRef={ref} />);
+
+    expect(ref.current).toBe(heading());
+    expect(heading().tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('focuses the heading in the slot, when a Frame has one', () => {

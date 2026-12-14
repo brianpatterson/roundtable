@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Fork } from '@roundtable/contract';
 import { Button, Page, useSnackbar } from '../../design-system';
@@ -9,12 +9,14 @@ import { DraftEditor, ReadOnlyDocument, useDocumentNames, useForkDraft } from '.
 import { BackToApplication } from './backLinks';
 import { DiscardForkDialog } from './DiscardForkDialog';
 import { forkQueryKey } from './queries';
+import { SuggestionsPanel } from './SuggestionsPanel';
 import { useLoadedFork, type LoadedFork } from './useLoadedFork';
 
 /**
  * An Application's Fork (GLOSSARY.md): its tailored resume or cover letter. While the Application
  * is saved and the Fork unsent, it's edited as a Document's draft is (personas' `DraftEditor`,
- * autosaved by the same Draft) and can be discarded; otherwise it reads as it prints. Either way it
+ * autosaved by the same Draft), with its pending Suggestions above it (`SuggestionsPanel`), and can
+ * be discarded; otherwise it reads as it prints. Either way it
  * downloads as a PDF and compares with the Version it came from. The shell passes the URL's id and
  * kind.
  */
@@ -48,8 +50,13 @@ function LoadedForkPage({
   application,
   fork,
   version,
+  headingRef,
   children,
-}: LoadedFork & { readonly children: ReactNode }) {
+}: LoadedFork & {
+  /** Makes the heading focusable, for focus to go to when what had it goes. */
+  readonly headingRef?: RefObject<HTMLHeadingElement | null>;
+  readonly children: ReactNode;
+}) {
   const { t } = useTranslation('applications');
   const name = useDocumentNames().fork({ kind: fork.kind, versionNumber: version.number });
 
@@ -57,6 +64,7 @@ function LoadedForkPage({
     <Page
       title={t('forkPage.heading', { fork: name, company: application.company })}
       back={<BackToApplication applicationId={application.id} company={application.company} />}
+      headingRef={headingRef}
     >
       {children}
     </Page>
@@ -71,10 +79,12 @@ function CompareButton({
   fork,
   versionNumber,
   saveFirst,
+  disabled = false,
 }: {
   readonly fork: Fork;
   readonly versionNumber: number;
   readonly saveFirst?: () => Promise<boolean>;
+  readonly disabled?: boolean;
 }) {
   const { t } = useTranslation('applications');
   const navigate = useNavigate();
@@ -93,6 +103,7 @@ function CompareButton({
   return (
     <Button
       variant="outlined"
+      disabled={disabled}
       onClick={() => {
         if (!compare.isPending) compare.mutate();
       }}
@@ -109,6 +120,9 @@ function ForkEditor(loaded: LoadedFork) {
   const showSnackbar = useSnackbar();
   const navigate = useNavigate();
   const [discarding, setDiscarding] = useState(false);
+  // A decision on a Suggestion is in flight: the editor and its actions wait for it.
+  const [deciding, setDeciding] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const inSentence = useDocumentNames().kindInSentence(fork.kind);
 
   // Every save is the Draft's (`draft.ts`), as a Document's draft's are; a sent Fork locks it.
@@ -117,12 +131,24 @@ function ForkEditor(loaded: LoadedFork) {
   });
 
   return (
-    <LoadedForkPage {...loaded}>
+    <LoadedForkPage {...loaded} headingRef={headingRef}>
+      <SuggestionsPanel
+        applicationId={application.id}
+        kind={fork.kind}
+        text={state.text}
+        locked={state.locked !== undefined}
+        deciding={deciding}
+        onDecidingChange={setDeciding}
+        saveNow={draft.saveNow}
+        reload={draft.reload}
+        focusHeading={() => headingRef.current?.focus()}
+      />
       <DraftEditor
         draft={draft}
         state={state}
         name={t('forkPage.tailored', { document: inSentence })}
         nameInSentence={t('forkPage.tailoredInSentence', { document: inSentence })}
+        readOnly={deciding}
         actions={
           <>
             {/* A locked Draft saves nothing more: the Comparison shows the Fork as last saved. */}
@@ -130,8 +156,9 @@ function ForkEditor(loaded: LoadedFork) {
               fork={fork}
               versionNumber={version.number}
               saveFirst={state.locked ? undefined : draft.saveNow}
+              disabled={deciding}
             />
-            <Button variant="outlined" onClick={() => setDiscarding(true)}>
+            <Button variant="outlined" disabled={deciding} onClick={() => setDiscarding(true)}>
               {t('common.discard')}
             </Button>
           </>

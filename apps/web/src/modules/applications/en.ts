@@ -48,6 +48,7 @@ export const en = {
     status: 'Status',
     applied: 'Applied',
     persona: 'Persona',
+    jobDescription: 'Job description',
   },
   // Labels `format.ts` builds. Dates are the browser's locale's, through `Intl`.
   format: {
@@ -130,9 +131,11 @@ export const en = {
     tailor: 'Tailor',
     tailorDocument: 'Tailor {{document}}',
     noneRecorded: 'No documents were recorded when this was sent.',
+    // How many Suggestions a Fork has pending, after its link.
+    suggestionCount_one: '{{count}} suggestion',
+    suggestionCount_other: '{{count}} suggestions',
   },
   jobDescription: {
-    title: 'Job description',
     none: 'No job description yet.',
     add: 'Add',
     addLabel: 'Add job description',
@@ -162,6 +165,29 @@ export const en = {
     // The editor's names for the Fork, on its own and mid-sentence.
     tailored: 'Tailored {{document}}',
     tailoredInSentence: 'tailored {{document}}',
+  },
+  suggestionsPanel: {
+    heading_one: 'Suggestions ({{count}})',
+    heading_other: 'Suggestions ({{count}})',
+    acceptAll: 'Accept all ({{number}})',
+    includeNewClaims: 'Include new claims',
+    // A card's labels, shown, so a screen reader (which doesn't announce struck-through or
+    // inserted text) says which passage is which.
+    replace: 'Replace',
+    with: 'With',
+    deletesPassage: 'Deletes this passage',
+    newClaim: 'New claim',
+    noLongerFits: 'No longer fits',
+    accept: 'Accept',
+    dismiss: 'Dismiss',
+    // After Accept all: how many it took, then, if it skipped any, how many are left.
+    accepted_one: '{{count}} accepted',
+    accepted_other: '{{count}} accepted',
+    left_one: '{{count}} left for you to review',
+    left_other: '{{count}} left for you to review',
+    acceptedAndLeft:
+      '$t(suggestionsPanel.accepted, {"count": {{accepted}} }), $t(suggestionsPanel.left, {"count": {{left}} })',
+    textChanged: 'The text changed elsewhere, so it was reloaded. Look again before you decide.',
   },
   forkComparisonPage: {
     tailored: 'Tailored',

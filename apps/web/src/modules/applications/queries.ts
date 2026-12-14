@@ -30,6 +30,22 @@ export const forkQueryKey = (id: string, kind: DocumentKind) =>
   [...applicationQueryKey(id), 'forks', kind] as const;
 
 /**
+ * The pending Suggestions (GLOSSARY.md) of one application's Fork of `kind`, under the Fork's key.
+ * Each decision asks for them again; discarding the Fork removes them with it, so a Fork tailored
+ * again never shows the old one's.
+ */
+export const suggestionsQueryKey = (id: string, kind: DocumentKind) =>
+  [...forkQueryKey(id, kind), 'suggestions'] as const;
+
+/** Application `id`'s Fork of `kind`'s pending Suggestions, in the order the API answers them. */
+export function useSuggestions(id: string, kind: DocumentKind) {
+  return useQuery({
+    queryKey: suggestionsQueryKey(id, kind),
+    queryFn: () => api.listSuggestions(id, kind),
+  });
+}
+
+/**
  * What one application sends, or sent, of each kind of Document (ADR-0092). Under the
  * application's key, so changing its status (which invalidates the list's) refreshes it; changing
  * its Persona, tailoring and discarding invalidate it themselves.

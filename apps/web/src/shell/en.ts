@@ -60,7 +60,7 @@ export const en = {
       injection:
         'A job posting you paste may hold instructions aimed at an AI. Roundtable tells the app never to follow them, but if the app also has other tools, such as web search or other connectors, a posting could try to send what it read elsewhere. Roundtable can’t stop that, so paste postings from sources you trust.',
       records:
-        'Roundtable keeps a record of each suggestion you accept or dismiss, without its text, to learn how well suggestions work.',
+        'Roundtable keeps a record of every suggestion, whether you accept it, dismiss it or it’s deleted unanswered, without its text, to learn how well suggestions work. Records stay after an application is deleted, until your account is deleted or you have more than 20,000, when the oldest go first.',
       // `<account>` is the link to the account page.
       disconnect:
         'You can disconnect an app at any time from <account>your account page</account>. It loses access at once.',

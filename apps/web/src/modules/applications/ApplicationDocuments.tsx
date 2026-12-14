@@ -123,7 +123,10 @@ function WillSendLine({
   );
 }
 
-/** The Fork a saved Application will send: a link to its page, and Discard. */
+/**
+ * The Fork a saved Application will send: a link to its page, how many Suggestions wait there (if
+ * any), and Discard.
+ */
 function ForkLine({
   applicationId,
   document,
@@ -134,10 +137,12 @@ function ForkLine({
   const { t } = useTranslation('applications');
   const [discarding, setDiscarding] = useState(false);
   const name = useDocumentNames().kindInSentence(document.kind);
+  const pending = document.fork.pendingSuggestions;
 
   return (
     <>
       <ForkLink applicationId={applicationId} document={document} />
+      {pending > 0 && <span>{t('applicationDocuments.suggestionCount', { count: pending })}</span>}
       <Button
         variant="text"
         aria-label={t('applicationDocuments.discardTailored', { document: name })}

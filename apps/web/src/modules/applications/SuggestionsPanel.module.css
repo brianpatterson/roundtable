@@ -1,0 +1,66 @@
+/* The Suggestions panel's layout, above a Fork's editor: layout only (CLAUDE.md rule 12). The
+   struck-through and inserted passages keep the browser's own marks, and the quote is indented. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+}
+
+.heading {
+  margin: 0;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  inline-size: 100%;
+}
+
+.content[hidden] {
+  display: none;
+}
+
+.acceptAll,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-4);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+/* Suggestion text keeps its line breaks and wraps anywhere: a long word can't widen the page. */
+.change,
+.text,
+.quote {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.quote {
+  padding-inline-start: var(--ds-space-4);
+}
+
+.posting {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+}
