@@ -188,6 +188,35 @@ describe('useNewApplicationDialog', () => {
     await dialogGone();
   });
 
+  it('closes before the new Application’s page opens, however long that takes', async () => {
+    const router = renderOpener();
+    const navigate = router.navigate;
+    let release = () => {};
+
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    // The page is slow to open: the router waits until the test lets it go.
+    router.navigate = async (options) => {
+      await held;
+
+      return navigate(options);
+    };
+
+    await openDialog();
+    await fillIn();
+    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+
+    await dialogGone();
+    expect(router.state.location.pathname).toBe('/applications');
+
+    release();
+    await waitFor(() =>
+      expect(router.state.location.pathname).toMatch(/^\/applications\/[0-9a-f-]{36}$/),
+    );
+  });
+
   it('saves an application for later without sending it', async () => {
     renderOpener();
     await openDialog();
