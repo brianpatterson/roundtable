@@ -10,6 +10,8 @@ export const en = {
     loading: 'Loading…',
     // A new password's rule, under the field. `{{min}}` is a limit, always above one: no plural.
     passwordHint: 'At least {{min}} characters',
+    // The eye button at the end of a password field; a screen reader adds whether it's on.
+    showPassword: 'Show password',
     // Better Auth's errors, keyed by its codes as they are (`auth-errors.ts` maps them), with its
     // own English. Any other code shows the `errors` namespace's `generic`.
     authError: {

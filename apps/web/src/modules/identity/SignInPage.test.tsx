@@ -149,6 +149,24 @@ describe('SignInPage: modes', () => {
 
     expect(screen.getByLabelText('Password').getAttribute('autocomplete')).toBe('new-password');
   });
+
+  it('shows the password typed when the eye button is pressed', async () => {
+    await renderPage();
+
+    expect(screen.getByLabelText('Password').getAttribute('type')).toBe('password');
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+
+    expect(screen.getByLabelText('Password').getAttribute('type')).toBe('text');
+  });
+
+  it('hides a shown password again on switching between sign-in and creating an account', async () => {
+    await renderPage();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+
+    expect(screen.getByLabelText('Password').getAttribute('type')).toBe('password');
+  });
 });
 
 describe('SignInPage: submitting', () => {
