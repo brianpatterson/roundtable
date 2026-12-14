@@ -41,13 +41,21 @@ export interface ForkToSuggest extends ForkOwner {
 interface Found {
   readonly status: ApplicationStatus;
   readonly personaId: string | null;
+  readonly jobDescription: string | null;
 }
 
-/** User `userId`'s Application `id`'s status and Persona, or `ApplicationNotFound`. */
+/**
+ * User `userId`'s Application `id`'s status, Persona and Job description, or
+ * `ApplicationNotFound`. Every rule below starts here, so the lookup is written once.
+ */
 const find = (db: Database['Service'], userId: string, id: string) =>
   Effect.gen(function* () {
     const [application] = yield* db
-      .select({ status: applications.status, personaId: applications.personaId })
+      .select({
+        status: applications.status,
+        personaId: applications.personaId,
+        jobDescription: applications.jobDescription,
+      })
       .from(applications)
       .where(ownedBy(userId, id))
       .pipe(Effect.orDie);
@@ -118,17 +126,7 @@ export const forkToSuggest = (
   id: string,
 ): Effect.Effect<ForkToSuggest, ApplicationNotFound | ApplicationSent | ForkNotFound> =>
   Effect.gen(function* () {
-    const [application] = yield* db
-      .select({
-        status: applications.status,
-        personaId: applications.personaId,
-        jobDescription: applications.jobDescription,
-      })
-      .from(applications)
-      .where(ownedBy(userId, id))
-      .pipe(Effect.orDie);
-
-    if (!application) return yield* new ApplicationNotFound();
+    const application = yield* find(db, userId, id);
 
     yield* saved(application);
 
