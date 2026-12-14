@@ -1194,7 +1194,14 @@ stays. Applications checks the Application first (another user's or a missing on
 `ApplicationNotFound`, and personas is never asked): tailoring, editing and discarding need it
 `saved` (`ApplicationSent`), tailoring needs a Persona (`ApplicationHasNoPersona`), and with no
 Persona there's no Fork to find (`ForkNotFound`). Personas then refuses an edit or a discard of a
-Fork marked sent (`ForkSent`). An Application with Forks can't change or clear its Persona
+Fork marked sent (`ForkSent`). These Application checks live in one place, applications' Fork
+access (`fork-access.ts`): `forkToRead`, `forkToChange` and `forkToTailor` resolve the user, the
+Application's Persona and its id for each route, and the Suggestion routes below use the first
+two. Its `forkToSuggest`, exported from the module's `index.ts`, resolves a saved Application's
+Fork as a change does, with its Job description (`null` for none): what personas'
+`Suggestions.create` takes, for the Connector's `suggest`. It only resolves; the caller asks
+personas, so no transaction spans the two modules (ADR-0044). An Application with Forks can't
+change or clear its Persona
 (`ApplicationHasForks`), checked before the update's transaction; deleting an Application deletes
 its row first, then asks personas to delete its Forks. Sending records the Fork of each kind that
 has one, as above.
@@ -1210,7 +1217,7 @@ passage (`applySuggestion`) as the next revision, deletes the Suggestion and clo
 revision for all it accepts, each record closed `accepted_all`; other ids are ignored, and with
 nothing to accept the Fork comes back unchanged. `DELETE …/:suggestionId` dismisses one (204),
 fits or not, closing its record `dismissed` without touching the Fork. Applications checks the
-Application as the Fork's routes do (`findApplication` for the list, `forkToChange` for the
+Application as the Fork's routes do (`forkToRead` for the list, `forkToChange` for the
 writes); personas locks the Fork's row first, then the Suggestions, then the records. Errors come
 in this order: `ApplicationNotFound`, `ApplicationSent`, `ForkNotFound`, `ForkSent`,
 `SuggestionNotFound` (missing, decided, another Fork's or another user's), `DraftChanged`,

@@ -3,11 +3,8 @@ import { and, asc, count, desc, eq, max, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { HttpApiBuilder } from 'effect/http-api';
 import {
-  ApplicationHasNoPersona,
   ApplicationNotFound,
-  ApplicationSent,
   CurrentUser,
-  ForkNotFound,
   MAX_APPLICATIONS,
   MAX_PREP_TASKS,
   MAX_ROUNDS,
@@ -24,6 +21,7 @@ import {
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
 import { Documents, Personas, Skills, Suggestions } from '../personas/index.js';
+import { forkToChange, forkToRead, forkToTailor } from './fork-access.js';
 import { readJobDescription, saveJobDescription } from './job-description.js';
 import { ownedBy } from './owned-by.js';
 import { roundAdded, statusChanged, type Transaction } from './round-lifecycle.js';
@@ -152,37 +150,17 @@ export const ApplicationsLive = HttpApiBuilder.group(
     });
 
     /**
-     * The signed-in user's Application `id`, as Forks need it: its status and Persona, or
-     * `ApplicationNotFound`, before personas is asked anything.
+     * The signed-in user's Application `id`'s Fork (GLOSSARY.md), resolved by Fork access
+     * (./fork-access.ts) for what the route means to do, before personas is asked anything.
      */
-    const findApplication = (id: string) =>
+    const forkOf = <A, E>(
+      access: (db: Database['Service'], userId: string, id: string) => Effect.Effect<A, E>,
+      id: string,
+    ) =>
       Effect.gen(function* () {
         const user = yield* CurrentUser;
 
-        const [application] = yield* db
-          .select({ status: applications.status, personaId: applications.personaId })
-          .from(applications)
-          .where(ownedBy(user.id, id))
-          .pipe(Effect.orDie);
-
-        if (!application) return yield* new ApplicationNotFound();
-
-        return { userId: user.id, ...application };
-      });
-
-    /**
-     * For a change to a Fork (GLOSSARY.md) of the signed-in user's Application `id`: its user and
-     * Persona, if it's saved (`ApplicationSent` otherwise). One with no Persona has no Fork.
-     */
-    const forkToChange = (id: string) =>
-      Effect.gen(function* () {
-        const application = yield* findApplication(id);
-
-        if (application.status !== 'saved') return yield* new ApplicationSent();
-
-        if (application.personaId === null) return yield* new ForkNotFound();
-
-        return { userId: application.userId, personaId: application.personaId };
+        return yield* access(db, user.id, id);
       });
 
     /** Fails with `PrepTaskNotFound` unless the Round `roundId` has the task `taskId`. */
@@ -378,14 +356,10 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
       tailorFork: ({ params }) =>
         Effect.gen(function* () {
-          const application = yield* findApplication(params.id);
-
-          if (application.status !== 'saved') return yield* new ApplicationSent();
-
-          if (application.personaId === null) return yield* new ApplicationHasNoPersona();
+          const fork = yield* forkOf(forkToTailor, params.id);
 
           return yield* documents
-            .tailor(application.userId, application.personaId, params.id, params.kind)
+            .tailor(fork.userId, fork.personaId, fork.applicationId, params.kind)
             .pipe(
               // The Application's Persona was the user's when it was picked, and Personas are
               // never deleted.
@@ -395,55 +369,62 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
       getFork: ({ params }) =>
         Effect.gen(function* () {
-          const application = yield* findApplication(params.id);
-
-          if (application.personaId === null) return yield* new ForkNotFound();
+          const fork = yield* forkOf(forkToRead, params.id);
 
           return yield* documents.getFork(
-            application.userId,
-            application.personaId,
-            params.id,
+            fork.userId,
+            fork.personaId,
+            fork.applicationId,
             params.kind,
           );
         }),
 
       putFork: ({ params, payload }) =>
         Effect.gen(function* () {
-          const { userId, personaId } = yield* forkToChange(params.id);
+          const fork = yield* forkOf(forkToChange, params.id);
 
-          return yield* documents.putFork(userId, personaId, params.id, params.kind, payload);
+          return yield* documents.putFork(
+            fork.userId,
+            fork.personaId,
+            fork.applicationId,
+            params.kind,
+            payload,
+          );
         }),
 
       discardFork: ({ params }) =>
         Effect.gen(function* () {
-          const { userId, personaId } = yield* forkToChange(params.id);
+          const fork = yield* forkOf(forkToChange, params.id);
 
-          yield* documents.discardFork(userId, personaId, params.id, params.kind);
+          yield* documents.discardFork(
+            fork.userId,
+            fork.personaId,
+            fork.applicationId,
+            params.kind,
+          );
         }),
 
-      // Suggestions (ADR-0124): checked as the Fork's routes are, then decided by personas.
+      // Suggestions (ADR-0124): resolved as the Fork's routes are, then decided by personas.
       listSuggestions: ({ params }) =>
         Effect.gen(function* () {
-          const application = yield* findApplication(params.id);
-
-          if (application.personaId === null) return yield* new ForkNotFound();
+          const fork = yield* forkOf(forkToRead, params.id);
 
           return yield* suggestions.list(
-            application.userId,
-            application.personaId,
-            params.id,
+            fork.userId,
+            fork.personaId,
+            fork.applicationId,
             params.kind,
           );
         }),
 
       acceptSuggestion: ({ params, payload }) =>
         Effect.gen(function* () {
-          const { userId, personaId } = yield* forkToChange(params.id);
+          const fork = yield* forkOf(forkToChange, params.id);
 
           return yield* suggestions.accept(
-            userId,
-            personaId,
-            params.id,
+            fork.userId,
+            fork.personaId,
+            fork.applicationId,
             params.kind,
             params.suggestionId,
             payload.revision,
@@ -452,12 +433,12 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
       acceptAllSuggestions: ({ params, payload }) =>
         Effect.gen(function* () {
-          const { userId, personaId } = yield* forkToChange(params.id);
+          const fork = yield* forkOf(forkToChange, params.id);
 
           return yield* suggestions.acceptAll(
-            userId,
-            personaId,
-            params.id,
+            fork.userId,
+            fork.personaId,
+            fork.applicationId,
             params.kind,
             payload.revision,
             payload.ids,
@@ -467,12 +448,12 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
       dismissSuggestion: ({ params }) =>
         Effect.gen(function* () {
-          const { userId, personaId } = yield* forkToChange(params.id);
+          const fork = yield* forkOf(forkToChange, params.id);
 
           yield* suggestions.dismiss(
-            userId,
-            personaId,
-            params.id,
+            fork.userId,
+            fork.personaId,
+            fork.applicationId,
             params.kind,
             params.suggestionId,
           );
