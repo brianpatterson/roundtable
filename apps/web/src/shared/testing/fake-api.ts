@@ -1575,6 +1575,11 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /** Gives Application `applicationId` the Job description `text`, stored as the API would. */
+    seedJobDescription(applicationId: string, text: string) {
+      jobDescriptions.set(applicationId, text);
+    },
+
     /**
      * Saves Persona `personaId`'s Document of `kind` as `text`, one revision past what's stored, as
      * a save from another tab would, and returns it.

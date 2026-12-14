@@ -131,6 +131,20 @@ export const en = {
     tailorDocument: 'Tailor {{document}}',
     noneRecorded: 'No documents were recorded when this was sent.',
   },
+  jobDescription: {
+    title: 'Job description',
+    none: 'No job description yet.',
+    add: 'Add',
+    addLabel: 'Add job description',
+    edit: 'Edit',
+    editLabel: 'Edit job description',
+    dialogDescription: 'The posting’s text, kept here once it’s taken down. Clear it to remove it.',
+    text: 'Job description',
+    limit: 'Up to {{max}} characters.',
+    // `count` picks the plural; `length` is the same number formatted for the reader (21,034).
+    tooLong_one: 'The job description is {{length}} character; it can be at most {{max}}.',
+    tooLong_other: 'The job description is {{length}} characters; it can be at most {{max}}.',
+  },
   discardForkDialog: {
     title: 'Discard the tailored {{document}}?',
     description: "This deletes this application's copy. Your Persona's {{document}} is unchanged.",
