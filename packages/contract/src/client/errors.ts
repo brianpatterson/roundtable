@@ -24,6 +24,8 @@ import {
   DraftChanged,
   ForkNotFound,
   ForkSent,
+  ForkTooLong,
+  MAX_DOCUMENT_TEXT,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
   MAX_SKILLS,
@@ -34,6 +36,8 @@ import {
   SkillArchived,
   SkillNameTaken,
   SkillNotFound,
+  SuggestionNoLongerFits,
+  SuggestionNotFound,
   TooManyPersonaSkills,
   TooManyPersonas,
   TooManySkills,
@@ -229,6 +233,22 @@ const errors = {
     Schema.is(ForkSent),
     'forkSent',
     'This tailored document was sent with the application, so it can no longer change.',
+  ),
+  SuggestionNotFound: single(
+    Schema.is(SuggestionNotFound),
+    'suggestionNotFound',
+    'That suggestion is gone.',
+  ),
+  SuggestionNoLongerFits: single(
+    Schema.is(SuggestionNoLongerFits),
+    'suggestionNoLongerFits',
+    'That suggestion no longer fits the text.',
+  ),
+  ForkTooLong: single(
+    Schema.is(ForkTooLong),
+    'forkTooLong',
+    `Accepting that would make the text longer than ${MAX_DOCUMENT_TEXT} characters.`,
+    { max: MAX_DOCUMENT_TEXT },
   ),
 
   // Support

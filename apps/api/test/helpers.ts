@@ -1,9 +1,16 @@
 import type { ErrorEvent } from '@sentry/node';
-import { Effect, type Layer, Redacted } from 'effect';
+import { Effect, Layer, Redacted } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { HttpApi } from 'effect/http-api';
-import { RoundtableApi } from '@roundtable/contract';
+import {
+  RoundtableApi,
+  type DocumentKind,
+  type NewSuggestion,
+  type Suggestion,
+} from '@roundtable/contract';
 import { appWebHandler } from '../src/server.js';
+import { Database } from '../src/platform/database/effect.js';
+import { Personas, Suggestions } from '../src/modules/personas/index.js';
 import { createDb } from '../src/platform/database/promise.js';
 import { runMigrations } from '../src/platform/database/migrate.js';
 import { EmailTransport, type Email, type SendEmail } from '../src/modules/email/index.js';
@@ -323,6 +330,58 @@ export function linkPath(email: Email): string {
   const url = new URL(match[0]);
 
   return url.pathname + url.search;
+}
+
+/**
+ * Saves `items` as pending Suggestions on the Application's Fork of `kind` through personas'
+ * `Suggestions.create`, as the Connector will, and answers them in Suggestion order. Rejects with
+ * `create`'s error, if it fails. The Application must be the user's and saved, with a Fork.
+ */
+export async function seedSuggestions(
+  userId: string,
+  personaId: string,
+  applicationId: string,
+  kind: DocumentKind,
+  items: readonly NewSuggestion[],
+  jobDescription: string | null = null,
+): Promise<Suggestion[]> {
+  const created = await Effect.runPromise(
+    Suggestions.use((suggestions) =>
+      suggestions.create(userId, personaId, applicationId, kind, jobDescription, items),
+    ).pipe(
+      Effect.provide(
+        Suggestions.layer.pipe(
+          Layer.provide(Personas.layer),
+          Layer.provideMerge(Database.layer(env.DATABASE_URL)),
+        ),
+      ),
+    ),
+  );
+
+  return [...created];
+}
+
+/** A Suggestion record as a test reads it: its outcome and when it was decided, null while pending. */
+export interface SuggestionRecord {
+  readonly id: string;
+  readonly outcome: 'accepted' | 'accepted_all' | 'dismissed' | 'expired' | null;
+  readonly decidedAt: Date | null;
+}
+
+/**
+ * The Suggestion records with ids `ids`, in that order, read with SQL: modules other than personas
+ * may not import its tables. One with no record is left out.
+ */
+export async function suggestionRecords(
+  t: TestApp,
+  ids: readonly string[],
+): Promise<SuggestionRecord[]> {
+  const { rows } = await t.db.$client.query<SuggestionRecord>(
+    `select id, outcome, decided_at as "decidedAt" from suggestion_records where id = any($1::uuid[])`,
+    [ids],
+  );
+
+  return ids.flatMap((id) => rows.filter((row) => row.id === id));
 }
 
 /** Signs up through the real endpoint without verifying the email. No session yet. */

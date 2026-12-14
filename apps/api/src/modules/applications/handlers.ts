@@ -23,7 +23,7 @@ import {
   type RoundSchedule,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import { Documents, Personas, Skills } from '../personas/index.js';
+import { Documents, Personas, Skills, Suggestions } from '../personas/index.js';
 import { readJobDescription, saveJobDescription } from './job-description.js';
 import { ownedBy } from './owned-by.js';
 import { roundAdded, statusChanged, type Transaction } from './round-lifecycle.js';
@@ -90,6 +90,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
     const skills = yield* Skills;
     const personas = yield* Personas;
     const documents = yield* Documents;
+    const suggestions = yield* Suggestions;
 
     /**
      * Fails with `TooManyApplications` if the user has `MAX_APPLICATIONS` already, read through
@@ -418,6 +419,63 @@ export const ApplicationsLive = HttpApiBuilder.group(
           const { userId, personaId } = yield* forkToChange(params.id);
 
           yield* documents.discardFork(userId, personaId, params.id, params.kind);
+        }),
+
+      // Suggestions (ADR-0124): checked as the Fork's routes are, then decided by personas.
+      listSuggestions: ({ params }) =>
+        Effect.gen(function* () {
+          const application = yield* findApplication(params.id);
+
+          if (application.personaId === null) return yield* new ForkNotFound();
+
+          return yield* suggestions.list(
+            application.userId,
+            application.personaId,
+            params.id,
+            params.kind,
+          );
+        }),
+
+      acceptSuggestion: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const { userId, personaId } = yield* forkToChange(params.id);
+
+          return yield* suggestions.accept(
+            userId,
+            personaId,
+            params.id,
+            params.kind,
+            params.suggestionId,
+            payload.revision,
+          );
+        }),
+
+      acceptAllSuggestions: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const { userId, personaId } = yield* forkToChange(params.id);
+
+          return yield* suggestions.acceptAll(
+            userId,
+            personaId,
+            params.id,
+            params.kind,
+            payload.revision,
+            payload.ids,
+            payload.includeNewClaims,
+          );
+        }),
+
+      dismissSuggestion: ({ params }) =>
+        Effect.gen(function* () {
+          const { userId, personaId } = yield* forkToChange(params.id);
+
+          yield* suggestions.dismiss(
+            userId,
+            personaId,
+            params.id,
+            params.kind,
+            params.suggestionId,
+          );
         }),
 
       listRounds: ({ params }) =>
