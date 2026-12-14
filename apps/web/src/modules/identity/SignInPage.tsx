@@ -174,6 +174,8 @@ export function SignInPage({ sessionEnded }: { sessionEnded: boolean }) {
         />
         {mode !== 'forgot' && (
           <PasswordField
+            // A new field per mode, so a password shown on one is hidden again on the other.
+            key={mode}
             label={t('signInPage.password')}
             showLabel={t('common.showPassword')}
             description={

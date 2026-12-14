@@ -26,6 +26,18 @@ describe('PasswordField', () => {
     expect(toggle().getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('is never spellchecked, autocapitalized or autocorrected, shown or not', async () => {
+    render(<PasswordField label="Password" showLabel="Show password" />);
+
+    for (const pressed of [false, true]) {
+      if (pressed) await userEvent.click(toggle());
+
+      expect(field().getAttribute('spellcheck')).toBe('false');
+      expect(field().getAttribute('autocapitalize')).toBe('none');
+      expect(field().getAttribute('autocorrect')).toBe('off');
+    }
+  });
+
   it("doesn't submit the form it's in", async () => {
     let submitted = false;
     render(
