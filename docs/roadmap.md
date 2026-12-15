@@ -1314,7 +1314,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         and user id, never arguments or results, and a request the limit refuses is logged with the
         user's id. At most 200 MCP sessions are kept, all users together (`MAX_MCP_SESSIONS`, a §8
         row for when Connected apps pass 100 users), since each holds its `initialize` request in
-        memory.
+        memory, and each user may open at most 10 in any 10 minutes (a 429 past it), so one user
+        can't push out everyone else's.
      2. **`suggest`, the MCP prompt and the MCP skill.**
         - `suggest` takes `{ applicationId, kind, suggestions }`: `kind` a `DocumentKind`,
           `suggestions` 1 to 10 of the contract's `NewSuggestion` (10 is the resume's pending cap)
@@ -1330,7 +1331,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
           `<origin>/applications/:id/documents/:kind`, where the user decides them.
         - 30 `suggest` calls an hour per user, every call counted, in a sliding window in memory
           like the minute's (§8's row grows to say so), past which it's a tool error saying how
-          many minutes until the next is allowed.
+          many minutes until the next is allowed, and is logged (`Connector rate limited`, with
+          the user's id and the hour's limit) as the minute's 429 is.
         - The guidance is one English text in the module: `suggest`'s description (the read tools
           keep their short ones), the MCP prompt `suggest` (an optional free-text `application`
           the model matches against `list_applications`; not `tailor`, which in the glossary
@@ -1338,6 +1340,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
           `skill://roundtable/tailoring/SKILL.md`, which claude.ai doesn't list yet (ADR-0096),
           so its check is the API tests and an MCP inspector.
         - `suggest` is annotated not read-only, not destructive, not idempotent, closed-world.
+        - Tests, beside PR 1's: another user's Application id, a sent one and a missing one each
+          get the same "no saved Application" tool error, with no Fork tailored and no Suggestion
+          saved (the cross-user test, `CLAUDE.md` rule 8); each other error's tool error; the
+          Fork tailored before a failing `create` kept, and the error saying so; the 31st call in
+          an hour a tool error, and its log line; and the MCP prompt and MCP skill served.
         - The `/privacy` page's sentence that a connected app "can't change anything else"
           (`shell/en.ts`) says it can also tailor a Fork, as ADR-0096 says.
      3. **The web side.**

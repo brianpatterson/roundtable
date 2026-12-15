@@ -18,7 +18,11 @@ import {
   type RpcMessage,
 } from '#test/helpers';
 import { MAX_MCP_SESSIONS } from './connector.js';
-import { MCP_REQUESTS_PER_MINUTE, slidingWindow } from './rate-limit.js';
+import {
+  MCP_NEW_SESSIONS_PER_TEN_MINUTES,
+  MCP_REQUESTS_PER_MINUTE,
+  slidingWindow,
+} from './rate-limit.js';
 
 const t = setupTestApp();
 const ORIGIN = new URL(env.BETTER_AUTH_URL).origin;
@@ -176,59 +180,137 @@ describe('/mcp without a valid token', () => {
   });
 });
 
-describe('the per-user limit', () => {
-  const ping = (token: string) => mcpPost(t, token, INITIALIZE);
+/** `list_applications` in the stateless protocol (2026-07-28): no session, the metadata it requires. */
+function statelessListApplications(token: string) {
+  return t.fetchAs()(`${ORIGIN}/mcp`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': '2026-07-28',
+      'mcp-method': 'tools/call',
+      'mcp-name': 'list_applications',
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'list_applications',
+        arguments: {},
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    }),
+  });
+}
 
-  it(`answers 429 with Retry-After past ${MCP_REQUESTS_PER_MINUTE} requests a minute, for that user alone`, async () => {
+/** Opens an MCP session as `token`'s user: its id. */
+async function openSession(token: string) {
+  const res = await mcpPost(t, token, INITIALIZE);
+
+  expect(res.status).toBe(200);
+  await res.text();
+
+  return res.headers.get('mcp-session-id') ?? '';
+}
+
+const PING: RpcMessage = { jsonrpc: '2.0', id: 2, method: 'ping' };
+
+describe('the per-user limits', () => {
+  it(`answer 429 with Retry-After past ${MCP_REQUESTS_PER_MINUTE} requests a minute, for that user alone`, async () => {
     const token = await connectorToken(t, me.id);
+    const session = await openSession(token);
 
-    for (let i = 0; i < MCP_REQUESTS_PER_MINUTE; i++) {
-      const res = await ping(token);
+    // The initialize was the first request of the minute.
+    for (let i = 1; i < MCP_REQUESTS_PER_MINUTE; i++) {
+      const res = await mcpPost(t, token, PING, session);
 
       expect(res.status).toBe(200);
       await res.text();
     }
 
-    const refused = await ping(token);
+    const refused = await mcpPost(t, token, PING, session);
 
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(Number(refused.headers.get('retry-after'))).toBeLessThanOrEqual(60);
 
     // Another token of the same user is the same user.
-    expect((await ping(await connectorToken(t, me.id))).status).toBe(429);
+    expect((await mcpPost(t, await connectorToken(t, me.id), PING, session)).status).toBe(429);
 
     const { user } = await signUp(t);
 
-    expect((await ping(await connectorToken(t, user.id))).status).toBe(200);
+    expect((await mcpPost(t, await connectorToken(t, user.id), INITIALIZE)).status).toBe(200);
+  });
+
+  it(`answer 429 past ${MCP_NEW_SESSIONS_PER_TEN_MINUTES} new sessions in 10 minutes, leaving open ones working`, async () => {
+    const token = await connectorToken(t, me.id);
+    const sessions: string[] = [];
+
+    for (let i = 0; i < MCP_NEW_SESSIONS_PER_TEN_MINUTES; i++)
+      sessions.push(await openSession(token));
+
+    const refused = await mcpPost(t, token, INITIALIZE);
+
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(60);
+    expect(Number(refused.headers.get('retry-after'))).toBeLessThanOrEqual(600);
+    expect((await mcpPost(t, token, PING, sessions[0])).status).toBe(200);
+  });
+
+  it("don't count the stateless protocol's requests as new sessions", async () => {
+    const token = await connectorToken(t, me.id);
+
+    for (let i = 0; i <= MCP_NEW_SESSIONS_PER_TEN_MINUTES; i++) {
+      const res = await statelessListApplications(token);
+
+      expect(res.status).toBe(200);
+      await res.text();
+    }
   });
 });
 
 describe('MCP sessions', () => {
   it(`keeps at most ${MAX_MCP_SESSIONS}: the least recently used one goes first`, async () => {
-    // Spread over users, each under their own limit of a minute's requests.
-    const perUser = MCP_REQUESTS_PER_MINUTE - 1;
+    // Spread over users, each within their own limit on new sessions.
     const sessions: { token: string; id: string }[] = [];
 
     while (sessions.length <= MAX_MCP_SESSIONS) {
       const { user } = await signUp(t);
       const token = await connectorToken(t, user.id);
 
-      for (let i = 0; i < perUser && sessions.length <= MAX_MCP_SESSIONS; i++) {
-        const res = await mcpPost(t, token, INITIALIZE);
-
-        expect(res.status).toBe(200);
-        await res.text();
-        sessions.push({ token, id: res.headers.get('mcp-session-id') ?? '' });
+      for (
+        let i = 0;
+        i < MCP_NEW_SESSIONS_PER_TEN_MINUTES && sessions.length <= MAX_MCP_SESSIONS;
+        i++
+      ) {
+        sessions.push({ token, id: await openSession(token) });
       }
     }
 
-    const ping: RpcMessage = { jsonrpc: '2.0', id: 2, method: 'ping' };
     const [oldest] = sessions;
     const newest = sessions.at(-1);
 
-    expect((await mcpPost(t, newest?.token, ping, newest?.id)).status).toBe(200);
-    expect((await mcpPost(t, oldest?.token, ping, oldest?.id)).status).toBe(404);
+    expect((await mcpPost(t, newest?.token, PING, newest?.id)).status).toBe(200);
+    expect((await mcpPost(t, oldest?.token, PING, oldest?.id)).status).toBe(404);
+  });
+
+  // With 10 each, one user holds at most 10 of the 200 at a time, so they can't push out the rest.
+  it(`can be opened ${MCP_NEW_SESSIONS_PER_TEN_MINUTES} at a time by one user, leaving another's open`, async () => {
+    const mine = await openSession(await connectorToken(t, me.id));
+    const { user } = await signUp(t);
+    const theirs = await connectorToken(t, user.id);
+
+    let opened = 0;
+
+    while ((await mcpPost(t, theirs, INITIALIZE)).status === 200) opened++;
+
+    expect(opened).toBe(MCP_NEW_SESSIONS_PER_TEN_MINUTES);
+    expect((await mcpPost(t, await connectorToken(t, me.id), PING, mine)).status).toBe(200);
   });
 });
 
@@ -453,30 +535,7 @@ describe('the stateless protocol (2026-07-28)', () => {
   it('answers a tools/call with no session, given the request metadata it requires', async () => {
     await application({ company: 'Acme' });
 
-    const res = await t.fetchAs()(`${ORIGIN}/mcp`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        'mcp-protocol-version': '2026-07-28',
-        'mcp-method': 'tools/call',
-        'mcp-name': 'list_applications',
-        authorization: `Bearer ${await connectorToken(t, me.id)}`,
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: {
-          name: 'list_applications',
-          arguments: {},
-          _meta: {
-            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-            'io.modelcontextprotocol/clientCapabilities': {},
-          },
-        },
-      }),
-    });
+    const res = await statelessListApplications(await connectorToken(t, me.id));
 
     expect(res.status).toBe(200);
     expect(JSON.stringify((await rpcAnswer(res)).result)).toContain('"company":"Acme"');

@@ -5,8 +5,26 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/node';
 import { Option, Schema } from 'effect';
-import { connectorToken, mcpPost, mcpSession, setupTestApp, signUp } from '#test/helpers';
+import {
+  connectorToken,
+  mcpPost,
+  mcpSession,
+  setupTestApp,
+  signUp,
+  type RpcMessage,
+} from '#test/helpers';
 import { MCP_REQUESTS_PER_MINUTE } from './rate-limit.js';
+
+const INITIALIZE: RpcMessage = {
+  jsonrpc: '2.0',
+  id: 0,
+  method: 'initialize',
+  params: {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'roundtable-test', version: '0' },
+  },
+};
 
 /** A marker no log line may contain: it's in the Job description and the resume. */
 const SECRET = 'marker-7f3a9c';
@@ -15,6 +33,7 @@ const LogLine = Schema.fromJsonString(
   Schema.Struct({
     msg: Schema.String,
     limit: Schema.optional(Schema.Number),
+    per: Schema.optional(Schema.String),
     tool: Schema.optional(Schema.String),
     outcome: Schema.optional(Schema.String),
     ms: Schema.optional(Schema.Number),
@@ -107,12 +126,21 @@ describe("the Connector's tool calls", () => {
     const { user } = await signUp(t);
     const token = await connectorToken(t, user.id);
 
-    for (let i = 0; i <= MCP_REQUESTS_PER_MINUTE; i++) {
-      await (await mcpPost(t, token, { jsonrpc: '2.0', id: 1, method: 'ping' })).text();
+    const init = await mcpPost(t, token, INITIALIZE);
+    const session = init.headers.get('mcp-session-id') ?? undefined;
+
+    await init.text();
+
+    for (let i = 0; i < MCP_REQUESTS_PER_MINUTE; i++) {
+      await (await mcpPost(t, token, { jsonrpc: '2.0', id: 1, method: 'ping' }, session)).text();
     }
 
     expect(logged('Connector rate limited')).toEqual([
-      expect.objectContaining({ limit: MCP_REQUESTS_PER_MINUTE, userId: user.id }),
+      expect.objectContaining({
+        limit: MCP_REQUESTS_PER_MINUTE,
+        per: 'requests a minute',
+        userId: user.id,
+      }),
     ]);
   });
 });

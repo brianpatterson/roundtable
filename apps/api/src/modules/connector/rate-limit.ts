@@ -1,5 +1,5 @@
 import { Clock, Effect } from 'effect';
-import { HttpRouter, HttpServerResponse } from 'effect/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { ConnectorUser } from '../identity/index.js';
 
 // Per-user limits on /mcp (ADR-0096), counted in this process's memory: there is one API process
@@ -9,11 +9,22 @@ import { ConnectorUser } from '../identity/index.js';
 /** Requests one user may make to /mcp in any minute: every request, initialize included. */
 export const MCP_REQUESTS_PER_MINUTE = 60;
 
+/**
+ * Requests that may open an MCP session one user may make in any 10 minutes. Every session is
+ * one of the server's `MAX_MCP_SESSIONS`, shared by all users, so this keeps one user (a loop, or
+ * someone hostile) from evicting everyone else's. A client opens one and reuses it.
+ */
+export const MCP_NEW_SESSIONS_PER_TEN_MINUTES = 10;
+
 const MINUTE_MS = 60_000;
+const TEN_MINUTES_MS = 10 * MINUTE_MS;
+
+/** The one protocol revision without sessions: its requests never open one. */
+const STATELESS_PROTOCOL = '2026-07-28';
 
 /**
- * A sliding window per user: the times of their requests in the last minute. A user's entry goes
- * once their window empties, so the map holds only users active in the last minute.
+ * A sliding window per user: the times of their counted requests in the last `windowMs`. A user's
+ * entry goes once their window empties, so the map holds only users active in it.
  */
 export function slidingWindow(limit: number, windowMs: number) {
   const seen = new Map<string, number[]>();
@@ -45,39 +56,65 @@ export function slidingWindow(limit: number, windowMs: number) {
 }
 
 /**
- * Over the limit, a 429 with `Retry-After` in whole seconds, before the MCP server reads the
- * request. Needs the `ConnectorUser`, so it runs behind identity's `RequireConnectorToken`.
+ * Whether `request` may open an MCP session: a POST with no `Mcp-Session-Id`, in a protocol that
+ * has sessions. Read from the headers alone, so the body is left for the MCP server.
+ */
+const opensSession = (request: HttpServerRequest.HttpServerRequest) =>
+  request.method === 'POST' &&
+  request.headers['mcp-session-id'] === undefined &&
+  request.headers['mcp-protocol-version'] !== STATELESS_PROTOCOL;
+
+/** A 429 with `Retry-After` in whole seconds, and a log line: a loop, or someone hostile. */
+const refuse = (userId: string, waitMs: number, limit: number, per: string) =>
+  Effect.logWarning('Connector rate limited').pipe(
+    Effect.annotateLogs({ limit, per, userId }),
+    Effect.as(
+      HttpServerResponse.jsonUnsafe(
+        { error: 'rate_limited', error_description: `More than ${limit} ${per}.` },
+        { status: 429, headers: { 'retry-after': String(Math.ceil(waitMs / 1000)) } },
+      ),
+    ),
+  );
+
+/**
+ * Over either limit, a 429 before the MCP server reads the request. Needs the `ConnectorUser`,
+ * so it runs behind identity's `RequireConnectorToken`.
  */
 export const LimitMcpRequests = HttpRouter.middleware()(
   Effect.sync(() => {
-    const window = slidingWindow(MCP_REQUESTS_PER_MINUTE, MINUTE_MS);
+    const requests = slidingWindow(MCP_REQUESTS_PER_MINUTE, MINUTE_MS);
+    const newSessions = slidingWindow(MCP_NEW_SESSIONS_PER_TEN_MINUTES, TEN_MINUTES_MS);
     let lastSweep = 0;
 
     return (httpEffect) =>
       Effect.gen(function* () {
         const user = yield* ConnectorUser;
+        const request = yield* HttpServerRequest.HttpServerRequest;
         const now = yield* Clock.currentTimeMillis;
 
         if (now - lastSweep > MINUTE_MS) {
-          window.sweep(now);
+          requests.sweep(now);
+          newSessions.sweep(now);
           lastSweep = now;
         }
 
-        const waitMs = window.take(user.id, now);
+        const waitMs = requests.take(user.id, now);
 
         if (waitMs > 0) {
-          // A client that keeps hitting the limit is worth seeing: a loop, or someone hostile.
-          yield* Effect.logWarning('Connector rate limited').pipe(
-            Effect.annotateLogs({ limit: MCP_REQUESTS_PER_MINUTE, userId: user.id }),
-          );
+          return yield* refuse(user.id, waitMs, MCP_REQUESTS_PER_MINUTE, 'requests a minute');
+        }
 
-          return HttpServerResponse.jsonUnsafe(
-            {
-              error: 'rate_limited',
-              error_description: `More than ${MCP_REQUESTS_PER_MINUTE} requests in a minute.`,
-            },
-            { status: 429, headers: { 'retry-after': String(Math.ceil(waitMs / 1000)) } },
-          );
+        if (opensSession(request)) {
+          const sessionWaitMs = newSessions.take(user.id, now);
+
+          if (sessionWaitMs > 0) {
+            return yield* refuse(
+              user.id,
+              sessionWaitMs,
+              MCP_NEW_SESSIONS_PER_TEN_MINUTES,
+              'new sessions in 10 minutes',
+            );
+          }
         }
 
         return yield* httpEffect;
