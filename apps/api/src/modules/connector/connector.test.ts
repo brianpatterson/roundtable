@@ -625,6 +625,33 @@ describe('get_application', () => {
 });
 
 describe('the stateless protocol (2026-07-28)', () => {
+  it('refuses subscriptions/listen, holding no stream open', async () => {
+    const res = await t.fetchAs()(`${ORIGIN}/mcp`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': '2026-07-28',
+        'mcp-method': 'subscriptions/listen',
+        authorization: `Bearer ${await connectorToken(t, me.id)}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'subscriptions/listen',
+        params: {
+          notifications: { toolsListChanged: true },
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientCapabilities': {},
+          },
+        },
+      }),
+    });
+
+    expect((await rpcAnswer(res)).error?.code).toBe(-32601);
+  });
+
   it('answers a tools/call with no session, given the request metadata it requires', async () => {
     await application({ company: 'Acme' });
 

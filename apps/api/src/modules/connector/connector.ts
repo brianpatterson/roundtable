@@ -24,6 +24,9 @@ export const ConnectorLive = (env: Env) =>
     version: env.SENTRY_RELEASE ?? 'dev',
     path: '/mcp',
     maxSessions: MAX_MCP_SESSIONS,
+    // The stateless protocol's subscriptions/listen holds an SSE stream open with no end, which no
+    // rate limit bounds, and the Connector's tools never change, so there's nothing to listen for.
+    allowSubscriptions: false,
     // The current revision, stateless, and the older ones with sessions that clients still speak.
     protocols: [
       McpProtocol.v2026_07_28,
