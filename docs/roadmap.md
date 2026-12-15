@@ -1116,7 +1116,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      `EVAL_RECORDS_USER_ID` in `env.ts` (the owner's own account, whose Suggestions are to be kept
      with their text; ADR-0096's eval records). Nothing reads it yet: what it names is built
      **Later** (below), decided 2026-12-11.
-   - **A factory Spec** (designed 2026-12-11,
+   - ✅ **A factory Spec** (designed 2026-12-11; built 2026-12-14,
+     [#683](https://github.com/brianpatterson/roundtable/issues/683), merged as Batch
+     [#714](https://github.com/brianpatterson/roundtable/pull/714);
      [ADR-0124](adr/0124-decide-suggestions-on-the-server.md)), in five tickets, each leaving the
      app working if the Batch stopped after it:
      1. **Job description API** (applications): a nullable `job_description` text column on
