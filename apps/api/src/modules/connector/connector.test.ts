@@ -450,6 +450,34 @@ describe('list_applications', () => {
       applications: [],
     });
   });
+
+  // A session belongs to no one: each request acts for its own token's user, so another user's
+  // session id lends them nothing.
+  it("acts for the request's token, not for whoever opened its session", async () => {
+    await application({ company: 'Mine' });
+
+    const mine = await openSession(await connectorToken(t, me.id));
+    const other = await signUp(t);
+
+    await application({ company: 'Theirs' }, { cookie: other.cookie, id: other.user.id });
+
+    const res = await mcpPost(
+      t,
+      await connectorToken(t, other.user.id),
+      {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'list_applications', arguments: {} },
+      },
+      mine,
+    );
+
+    const answer = JSON.stringify((await rpcAnswer(res)).result);
+
+    expect(answer).toContain('"company":"Theirs"');
+    expect(answer).not.toContain('"company":"Mine"');
+  });
 });
 
 describe('get_application', () => {
