@@ -1314,8 +1314,10 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         and user id, never arguments or results, and a request the limit refuses is logged with the
         user's id. At most 200 MCP sessions are kept, all users together (`MAX_MCP_SESSIONS`, a §8
         row for when Connected apps pass 100 users), since each holds its `initialize` request in
-        memory, and each user may open at most 10 in any 10 minutes (a 429 past it), so one user
-        can't push out everyone else's.
+        memory, and each user may open at most 10 in any 10 minutes (a 429 past it). That slows how
+        fast one user fills the 200, not how many they hold: sessions stay until evicted, so one
+        user alone fills them in about 200 minutes, after which each new one evicts the least
+        recently used idle session, whoever's, and its client initializes again.
      2. **`suggest`, the MCP prompt and the MCP skill.**
         - `suggest` takes `{ applicationId, kind, suggestions }`: `kind` a `DocumentKind`,
           `suggestions` 1 to 10 of the contract's `NewSuggestion` (10 is the resume's pending cap)

@@ -364,7 +364,7 @@ describe('MCP sessions', () => {
     expect((await mcpPost(t, oldest?.token, PING, oldest?.id)).status).toBe(404);
   });
 
-  // With 10 each, one user holds at most 10 of the 200 at a time, so they can't push out the rest.
+  // A user opens 10 in 10 minutes, so another's session outlasts a burst of them.
   it(`can be opened ${MCP_NEW_SESSIONS_PER_TEN_MINUTES} at a time by one user, leaving another's open`, async () => {
     const mine = await openSession(await connectorToken(t, me.id));
     const { user } = await signUp(t);

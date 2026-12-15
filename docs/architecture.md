@@ -1065,11 +1065,14 @@ process's memory, past which the answer is a 429 with `Retry-After` and a `Conne
 limited` log line with the user's id. The older protocols' sessions are kept in memory too, at
 most 200 for all users together (`MAX_MCP_SESSIONS`): each holds its `initialize` request, up to
 the body limit, so the cap bounds them at about 50 MB. Past it, the least recently used idle
-session goes and its client initializes again. So that one user (a looping client, or someone
-hostile) can't push out everyone else's, each user may open at most 10 sessions in any 10 minutes
-(`MCP_NEW_SESSIONS_PER_TEN_MINUTES`, a second sliding window counting each `initialize` that opens
-one: no `Mcp-Session-Id`, and no protocol version claimed in its `_meta`, whatever its
-`MCP-Protocol-Version` header says), past which it's a 429 too; a client opens one and reuses it. Its tools act for the token's user alone:
+session goes and its client initializes again. Each user may open at most 10 sessions in any 10
+minutes (`MCP_NEW_SESSIONS_PER_TEN_MINUTES`, a second sliding window counting each `initialize`
+that opens one: no `Mcp-Session-Id`, and no protocol version claimed in its `_meta`, whatever its
+`MCP-Protocol-Version` header says), past which it's a 429 too; a client opens one and reuses it.
+That slows how fast one user (a looping client, or someone hostile) fills the 200, not how many
+they hold, since a session stays until it's evicted: one user alone fills them in about 200
+minutes, after which each session they open evicts the least recently used idle one, whoever's.
+The cost to others is a new `initialize`, no data or access. Its tools act for the token's user alone:
 
 - `list_applications`: the user's saved Applications, most recently updated first, as
   `{ applications: [{ id, company, role, persona, hasJobDescription, forks: { resume, 'cover-letter' } }] }`.

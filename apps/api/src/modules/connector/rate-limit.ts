@@ -11,8 +11,10 @@ export const MCP_REQUESTS_PER_MINUTE = 60;
 
 /**
  * Requests that may open an MCP session one user may make in any 10 minutes. Every session is
- * one of the server's `MAX_MCP_SESSIONS`, shared by all users, so this keeps one user (a loop, or
- * someone hostile) from evicting everyone else's. A client opens one and reuses it.
+ * one of the server's `MAX_MCP_SESSIONS`, shared by all users, and stays until it's evicted, so
+ * this bounds how fast one user (a loop, or someone hostile) fills them, not how many they hold:
+ * alone, about 200 minutes, after which each new session pushes out the least recently used idle
+ * one, whoever's, and its client initializes again. A client opens one and reuses it.
  */
 export const MCP_NEW_SESSIONS_PER_TEN_MINUTES = 10;
 
