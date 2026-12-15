@@ -7,7 +7,7 @@
 // sending in its sending.test.ts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import {
   ApplicationSent,
   ForkNotFound,
@@ -15,17 +15,24 @@ import {
   MAX_DOCUMENT_TEXT,
   type DocumentKind,
 } from '@roundtable/contract';
-import { setupTestApp, signUp, type Json } from '#test/helpers';
+import { env, setupTestApp, signUp, type Json } from '#test/helpers';
+import { Database } from '../../platform/database/effect.js';
+import { Documents } from './documents.js';
+import { Personas } from './personas.js';
 import { documentForks } from './schema.js';
 
 const t = setupTestApp();
 let cookie: string;
+let userId: string;
 
 beforeAll(() => t.migrate());
 
 beforeEach(async () => {
   await t.reset();
-  ({ cookie } = await signUp(t));
+  const signedUp = await signUp(t);
+
+  cookie = signedUp.cookie;
+  userId = signedUp.user.id;
 });
 
 afterAll(() => t.close());
@@ -167,6 +174,61 @@ describe('the document_forks table', () => {
         .set({ text: 'x'.repeat(MAX_DOCUMENT_TEXT + 1) })
         .where(eq(documentForks.id, fork.id)),
     ).rejects.toThrow();
+  });
+});
+
+/** `Documents.forkKinds` for the signed-in user, as the Connector calls it. */
+const forkKinds = (owners: ReadonlyArray<{ personaId: string; applicationId: string }>) =>
+  Effect.runPromise(
+    Documents.use((documents) => documents.forkKinds(userId, owners)).pipe(
+      Effect.provide(
+        Documents.layer.pipe(
+          Layer.provide(Personas.layer),
+          Layer.provideMerge(Database.layer(env.DATABASE_URL)),
+        ),
+      ),
+    ),
+  );
+
+describe('forkKinds', () => {
+  it('says which kinds each Application has, leaving out one with none', async () => {
+    const persona = await personaWithResume('Backend');
+    const forked = await createApplication(persona);
+    const bare = await createApplication(persona);
+
+    await tailored(forked);
+
+    const kinds = await forkKinds([
+      { personaId: persona, applicationId: forked },
+      { personaId: persona, applicationId: bare },
+    ]);
+
+    expect([...kinds]).toEqual([[forked, new Set(['resume'])]]);
+  });
+
+  it("counts no stray, and no Fork of another user's Persona", async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+
+    await leaveStray(applicationId, former);
+
+    const other = await signUp(t);
+    const theirs = await personaWithResume('Theirs', other.cookie);
+    const theirApplication = await createApplication(theirs, other.cookie);
+
+    await tailored(theirApplication, other.cookie);
+
+    const kinds = await forkKinds([
+      { personaId: current, applicationId },
+      { personaId: theirs, applicationId: theirApplication },
+    ]);
+
+    expect(kinds.size).toBe(0);
+  });
+
+  it('answers an empty map for no Applications', async () => {
+    expect((await forkKinds([])).size).toBe(0);
   });
 });
 

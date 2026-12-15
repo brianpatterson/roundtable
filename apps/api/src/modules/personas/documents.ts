@@ -357,6 +357,15 @@ export class Documents extends Context.Service<
       applicationId: string,
     ) => Effect.Effect<boolean>;
     /**
+     * Which kinds of Fork each of `owners`' Applications has, in one query: for the Connector's
+     * list of Applications. Strays, and Forks of a Persona that isn't the user's, don't count; an
+     * Application with none is left out of the map.
+     */
+    readonly forkKinds: (
+      userId: string,
+      owners: ReadonlyArray<{ readonly personaId: string; readonly applicationId: string }>,
+    ) => Effect.Effect<ReadonlyMap<string, ReadonlySet<DocumentKind>>>;
+    /**
      * Deletes every Fork of the user's filed under `applicationId`, strays included, expiring
      * their Suggestions: for an Application that was deleted.
      */
@@ -829,6 +838,45 @@ export class Documents extends Context.Service<
 
           // Stryker restore ObjectLiteral
           return fork !== undefined;
+        }),
+
+        forkKinds: Effect.fn('Documents.forkKinds')(function* (
+          userId: string,
+          owners: ReadonlyArray<{ readonly personaId: string; readonly applicationId: string }>,
+        ) {
+          const kinds = new Map<string, Set<DocumentKind>>();
+
+          if (owners.length === 0) return kinds;
+
+          const personaOf = new Map(owners.map((owner) => [owner.applicationId, owner.personaId]));
+
+          const rows = yield* db
+            .select({
+              applicationId: documentForks.applicationId,
+              personaId: documentForks.personaId,
+              kind: documentForks.kind,
+            })
+            .from(documentForks)
+            .innerJoin(personas, eq(personas.id, documentForks.personaId))
+            .where(
+              and(
+                inArray(documentForks.applicationId, [...personaOf.keys()]),
+                eq(personas.userId, userId),
+              ),
+            )
+            .pipe(Effect.orDie);
+
+          // A Fork of another Persona than its Application's is a stray: it doesn't count.
+          for (const row of rows) {
+            if (personaOf.get(row.applicationId) !== row.personaId) continue;
+
+            const found = kinds.get(row.applicationId) ?? new Set<DocumentKind>();
+
+            found.add(row.kind);
+            kinds.set(row.applicationId, found);
+          }
+
+          return kinds;
         }),
 
         deleteForks: Effect.fn('Documents.deleteForks')(function* (

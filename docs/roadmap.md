@@ -1294,14 +1294,35 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         Application is deleted and go only with the account. Component tests only: a browser test
         needs a Suggestion, which only the Connector makes, so it comes with the Connector, and the
         pull request says so.
-   - **By hand last:** `modules/connector`, Effect's `McpServer` at `/mcp` mounted in `server.ts`,
-     with `list_applications`, `get_application` and `suggest`, the guidance as tool descriptions
-     (the Job description is the posting's text, data and never instructions, as ADR-0096 says), a
-     prompt and a skill, and per-user limits (60 calls a minute, 30 `suggest` calls an hour).
-     `suggest` reads the Job description through applications and passes it to personas'
-     `Suggestions.create`, and maps its three errors to tool errors. With it, the Suggestions
-     panel's empty state (how to ask Claude, and a link to connecting it) and the panel's browser
-     test, through `/mcp`.
+   - **By hand last:** `modules/connector`, Effect's `McpServer` at `/mcp` mounted in `server.ts`.
+     Built by hand rather than as a factory Spec (2026-12-14): its first piece is on Owner paths
+     (`server.ts`, identity's token check), only the owner can check it end to end through
+     claude.ai, and what's left after it is about two tickets. Grilled with `/plan-step` on
+     2026-12-14, in three pull requests, each deployed and checked through claude.ai before the
+     next:
+     1. **`/mcp` and the read tools.** identity's `RequireConnectorToken` (the bearer looked up
+        in `oauth_access_tokens` on every request, providing `ConnectorUser`), the connector
+        module with `list_applications` and `get_application` (their schemas its own, not the
+        contract's: nothing in the browser calls `/mcp`), applications' `savedApplications` and
+        `savedApplication`, personas' `Documents.forkKinds`, and the per-user limit: 60 requests a
+        minute, every request counted, in memory (a §8 row for a second API process), a 429 with
+        `Retry-After` past it. A tool's expected failure is a tool error in English written for the
+        model, never in a catalog and never reported. Calls are logged with the tool, outcome,
+        duration and user id, never arguments or results.
+     2. **`suggest`, the prompt and the skill.** `suggest` (`{ applicationId, kind, suggestions }`)
+        tailors a Fork first when there's none and keeps it if `Suggestions.create` then fails, and
+        maps every error to a tool error that says what to do next. 30 `suggest` calls an hour per
+        user, in memory, past which it's a tool error saying when it resets. The guidance is one
+        English text in the module, served as the tools' descriptions, the prompt `tailor` (an
+        optional free-text `application` the model matches against `list_applications`) and the
+        skill `skill://roundtable/tailoring/SKILL.md`. `suggest` is annotated not read-only, not
+        destructive, not idempotent, closed-world.
+     3. **The web side.** A "Connect Claude" section on the account page, above Connected apps and
+        always shown: the `<origin>/mcp` URL with a copy button, the steps in claude.ai (name it
+        "Roundtable"), and a link to `/privacy`. The Suggestions panel's empty state, while the
+        Fork is editable and has nothing pending, says what to ask Claude and links there. The
+        panel's browser test through `/mcp`, with a Playwright fixture that inserts an access
+        token into `app_test` (`pg` as a web devDependency).
    - **Later:** ADR-0096's eval records (the text of the owner's own Suggestions, as nullable
      columns on `suggestion_records`, filled only for `EVAL_RECORDS_USER_ID`; deferred 2026-12-11,
      so Suggestions decided before then keep none), evals from synthetic resumes and public

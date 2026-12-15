@@ -1,5 +1,6 @@
 import type { ErrorEvent } from '@sentry/node';
-import { Effect, Layer, Redacted } from 'effect';
+import { createHash } from 'node:crypto';
+import { Effect, Layer, Redacted, Schema } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { HttpApi } from 'effect/http-api';
 import {
@@ -433,5 +434,169 @@ export async function signUp(t: TestApp, email?: string, password?: string) {
     password: signedUp.password,
     cookie,
     user: session.json<{ user: { id: string } }>().user,
+  };
+}
+
+/** The Connector's client the tokens below are issued to: a stand-in for claude.ai's. */
+const CONNECTOR_TEST_CLIENT = 'https://connector-test.example/client-metadata';
+
+export interface ConnectorTokenOptions {
+  /** Default: an hour from now. */
+  readonly expiresAt?: Date;
+  readonly revoked?: boolean;
+  /** Default: `connector` and `offline_access`, as the OAuth server grants. */
+  readonly scopes?: readonly string[];
+  /** Default: this app's `<origin>/mcp`. */
+  readonly resource?: string;
+}
+
+/**
+ * A Connector access token for user `userId`, inserted the way the OAuth server stores one (its
+ * SHA-256, base64url), so a test can call /mcp without the authorize, consent and token round
+ * trip, which identity's oauth-server.test.ts covers. Written with SQL: identity's tables are its own.
+ */
+export async function connectorToken(
+  t: TestApp,
+  userId: string,
+  options: ConnectorTokenOptions = {},
+): Promise<string> {
+  const token = crypto.randomUUID().replaceAll('-', '');
+  const hashed = createHash('sha256').update(token).digest('base64url');
+
+  await t.db.$client.query(
+    `insert into oauth_clients (id, client_id, redirect_uris, created_at, updated_at)
+     values ($1, $1, array['https://connector-test.example/callback'], now(), now())
+     on conflict (client_id) do nothing`,
+    [CONNECTOR_TEST_CLIENT],
+  );
+
+  await t.db.$client.query(
+    `insert into oauth_access_tokens
+       (id, token, client_id, user_id, resources, scopes, expires_at, created_at, revoked)
+     values ($1, $2, $3, $4, $5, $6, $7, now(), $8)`,
+    [
+      crypto.randomUUID(),
+      hashed,
+      CONNECTOR_TEST_CLIENT,
+      userId,
+      [options.resource ?? `${new URL(env.BETTER_AUTH_URL).origin}/mcp`],
+      options.scopes ?? ['connector', 'offline_access'],
+      options.expiresAt ?? new Date(Date.now() + 3_600_000),
+      options.revoked ? new Date() : null,
+    ],
+  );
+
+  return token;
+}
+
+/** A JSON-RPC message an MCP client sends: a request with an `id`, or a notification without. */
+export interface RpcMessage {
+  readonly jsonrpc: '2.0';
+  readonly id?: number;
+  readonly method: string;
+  readonly params?: { readonly [key: string]: Json };
+}
+
+/** A POST to /mcp with `token` as its bearer (none if undefined), as an MCP client sends one. */
+export function mcpPost(
+  t: TestApp,
+  token: string | undefined,
+  message: RpcMessage,
+  session?: string,
+) {
+  return t.fetchAs()(`${new URL(env.BETTER_AUTH_URL).origin}/mcp`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': '2025-06-18',
+      ...(session && { 'mcp-session-id': session }),
+      ...(token && { authorization: `Bearer ${token}` }),
+    },
+    body: JSON.stringify(message),
+  });
+}
+
+/** A JSON-RPC answer: its result, for the caller to decode with the method's own schema, or its error. */
+const RpcAnswer = Schema.Struct({
+  result: Schema.optional(Schema.Unknown),
+  error: Schema.optional(Schema.Struct({ code: Schema.Number, message: Schema.String })),
+});
+
+export type RpcAnswer = typeof RpcAnswer.Type;
+
+const readRpcAnswer = Schema.decodeUnknownSync(Schema.fromJsonString(RpcAnswer));
+
+/** The answer in `res`, whether it came as JSON or as one SSE event. */
+export async function rpcAnswer(res: Response): Promise<RpcAnswer> {
+  const text = await res.text();
+  const data = text.startsWith('{') ? text : /^data: (.*)$/m.exec(text)?.[1];
+
+  if (!data) throw new Error(`no JSON-RPC answer: ${res.status} ${text}`);
+
+  return readRpcAnswer(data);
+}
+
+/** What `tools/call` answers: MCP's CallToolResult, the parts the tests read. */
+const CallToolResult = Schema.Struct({
+  isError: Schema.optional(Schema.Boolean),
+  structuredContent: Schema.optional(Schema.Unknown),
+  content: Schema.Array(Schema.Struct({ text: Schema.optional(Schema.String) })),
+});
+
+const readCallToolResult = Schema.decodeUnknownSync(CallToolResult);
+
+/** A tool's answer: whether it's an error, its structured result, and its text. */
+export interface ToolAnswer {
+  readonly isError: boolean;
+  readonly structured: unknown;
+  readonly text: string;
+}
+
+/**
+ * An initialized MCP session on /mcp as `token`'s user, with `call` for any method and `tool`
+ * for `tools/call`.
+ */
+export async function mcpSession(t: TestApp, token: string) {
+  const init = await mcpPost(t, token, {
+    jsonrpc: '2.0',
+    id: 0,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'roundtable-test', version: '0' },
+    },
+  });
+
+  if (init.status !== 200) throw new Error(`initialize failed: ${init.status}`);
+
+  const session = init.headers.get('mcp-session-id') ?? undefined;
+
+  await init.text();
+  await (
+    await mcpPost(t, token, { jsonrpc: '2.0', method: 'notifications/initialized' }, session)
+  ).text();
+
+  let id = 0;
+
+  const call = async (method: string, params?: { readonly [key: string]: Json }) =>
+    rpcAnswer(await mcpPost(t, token, { jsonrpc: '2.0', id: ++id, method, params }, session));
+
+  return {
+    call,
+    async tool(name: string, args: { readonly [key: string]: Json } = {}): Promise<ToolAnswer> {
+      const { result, error } = await call('tools/call', { name, arguments: args });
+
+      if (result === undefined) throw new Error(`tools/call ${name} failed: ${error?.message}`);
+
+      const answer = readCallToolResult(result);
+
+      return {
+        isError: answer.isError ?? false,
+        structured: answer.structuredContent,
+        text: answer.content.map((part) => part.text ?? '').join(''),
+      };
+    },
   };
 }

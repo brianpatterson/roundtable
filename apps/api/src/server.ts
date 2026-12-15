@@ -12,6 +12,7 @@ import { HttpApiBuilder, HttpApiMiddleware } from 'effect/http-api';
 import { RoundtableApi } from '@roundtable/contract';
 import { createServer } from 'node:http';
 import { AgendaLive, ApplicationsLive } from './modules/applications/index.js';
+import { ConnectorLive } from './modules/connector/index.js';
 import { EmailLive, type EmailTransport } from './modules/email/index.js';
 import { IdentityLive, type MetadataFetch } from './modules/identity/index.js';
 import { PersonasLive, PersonasServices } from './modules/personas/index.js';
@@ -129,7 +130,11 @@ function routesLayer({
     Layer.provide(HttpApiMiddleware.layerProblemDetails({ includeDetails: true })),
   );
 
-  return Layer.mergeAll(api, ReportErrors, LimitBodySize).pipe(
+  // The Connector's MCP server at /mcp (ADR-0096), outside the HttpApi contract: it reads through
+  // applications and personas, and identity's token check (not a session) says whom it's for.
+  const connector = ConnectorLive(env).pipe(Layer.provide(PersonasServices));
+
+  return Layer.mergeAll(api, connector, ReportErrors, LimitBodySize).pipe(
     // The Mailer identity and support send through, with email's limits and transport chosen inside.
     Layer.provide(EmailLive(env, log, { transport: emailTransport })),
     Layer.provide(Database.layer(env.DATABASE_URL)),

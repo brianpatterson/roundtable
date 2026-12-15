@@ -32,7 +32,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Connected app**: an AI app, such as Claude, that the user allowed on Roundtable's consent page
   to use the Connector for them. Their account page lists each one, with Disconnect, which ends
   its access at once. Signing out of Roundtable, or removing the connector in Claude, doesn't.
-- **Connector** _(planned)_: Roundtable as a custom connector in the user's own Claude (claude.ai
+- **Connector**: Roundtable as a custom connector in the user's own Claude (claude.ai
   or Claude Desktop), which they connect by signing in to Roundtable and can disconnect from the
   app. Through it their Claude reads their Applications and makes Suggestions, tailoring a Fork
   first when the Application has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
