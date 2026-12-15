@@ -1095,7 +1095,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        or its Persona's draft with Tailor) while saved, and what was sent after.
      - **Later:** forking an older Version, updating a Fork onto a newer Version, and grouping by
        Version or Fork in analytics.
-6. **Analytics v1** (built after step 8 and the UX rework): pass rate and average self-rating per
+6. **Analytics v1** (built after step 8, the UX rework and step 9): pass rate and average self-rating per
    interview type, with the count of rounds behind each.
 7. **Calendar**: an ICS feed to subscribe to from Google or Apple Calendar (its secret URL and
    revocation designed first), then a month grid if the agenda isn't enough.
@@ -1307,6 +1307,49 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      so Suggestions decided before then keep none), evals from synthetic resumes and public
      postings, Suggestions from users who bring an API key instead, other users' text records only
      with their opt-in, and a Fantasy label for Suggestions (waiting on a name, 2026-12-11).
+
+9. **Import, export and paged preview** (designed 2026-12-14; built before step 6; terms in
+   `GLOSSARY.md`: Import, Export, Paper size). A Document is Markdown, which most users don't
+   write: text pasted from a Word resume lost its headings and bullets, and the one template,
+   sized for a screen, printed a two-page resume on almost three Letter pages. Tried on the owner's
+   own `.docx` (2026-12-14): converted to Markdown, every heading, bullet and bold title survived,
+   6,314 characters; the template was the weak part. A factory Spec, planned with `/plan-step`:
+   - **Import** from a Document's page: a `.md`, `.txt` or `.docx` file replaces the draft, after
+     the old draft is saved as a Version labeled "Before import" (unless it matches the latest
+     Version). Refused, the draft untouched, for a file over 5 MB, one that won't open, or a
+     result over 50,000 characters; no Version is saved until the conversion has worked. Only a
+     Persona's Document, never a Fork. PDF import comes later, through the Connector: the user's
+     Claude reads the PDF and writes the Markdown.
+   - **Writing without knowing Markdown:** pasting from Word or Google Docs converts the
+     clipboard's HTML to Markdown, so headings, bold and lists survive; a toolbar on every
+     Document editor (drafts and Forks) inserts the Markdown: Heading (Name `#`, Section `##`,
+     Subsection `###`), Bold, Italic, Bulleted list, Numbered list, Divider, with ⌘B and ⌘I.
+     No link or image buttons, since a Document prints neither (ADR-0081). A WYSIWYG editor that
+     keeps Markdown underneath is a later step if these aren't enough: one that rewrites the
+     text in its own style would make Comparisons noisy and Suggestions stop fitting.
+   - **One template made for paper:** point sizes (about 10.5 to 11pt body), tighter spacing, and
+     a hierarchy where a `###` (the company) reads above the bold title under it. Every existing
+     Document prints with it. More templates to choose from stay out of scope.
+   - **Paper size:** Letter (the default) or A4, per user like the Theme: a nullable
+     `users.paper_size` (null is Letter), `PUT /api/me/paper-size`, chosen in Appearance. Print
+     sets a fixed `@page` of that size, reversing ADR-0081's "no fixed `@page` size" in a new ADR
+     that supersedes that clause.
+   - **Paged preview** everywhere a Document is shown (the editor, a Version, a Fork, a sent
+     Document): sheets of the user's Paper size, scaled to the column, with "Page 1 of 2". Our own
+     splitter measures each top-level block and starts a sheet when the next doesn't fit, and the
+     print CSS keeps blocks whole (no break inside a bullet, no heading alone at a page's foot),
+     so the PDF breaks where the preview does, within ADR-0081's accepted browser differences.
+     Not Paged.js (heavy, takes over the page) or guide lines (wrong once a block moves).
+   - **Export** wherever Download PDF is today: PDF (the browser's print, as now), Word (`.docx`,
+     with the template's sizes, Word's own Heading 1 to 3 and real lists, so applicant tracking
+     systems read the structure) and Markdown. Named for the account's name and, for a Fork or a
+     sent Document, the company: `Brian Patterson - Resume - Acme.docx`; never the Persona's name.
+   - **All conversion in the browser**, each converter downloaded only when first used (mammoth
+     for `.docx` in, turndown for paste, `docx` for `.docx` out; each in `docs/dependencies.md`),
+     so the file never leaves the user's machine until it's Markdown and the API gains only the
+     Paper size. Rendering on the server with headless Chromium was weighed and rejected again: on
+     the 1 GB droplet it fits one render at a time beside Postgres and the API, and two at once
+     could take the site down, for a download step the print dialog already covers.
 
 ## Observability: seeing production
 
