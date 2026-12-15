@@ -16,7 +16,7 @@ import {
   type Fork,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import type { Transaction } from './library.js';
+import type { Reader, Transaction } from './library.js';
 import { Personas } from './personas.js';
 import { documentForks, personas, suggestionRecords, suggestions } from './schema.js';
 
@@ -33,8 +33,21 @@ export const forkColumns = {
 };
 
 /** Application `applicationId`'s Fork of `kind`, strays included. */
-export const forkOf = (applicationId: string, kind: DocumentKind) =>
+const forkOf = (applicationId: string, kind: DocumentKind) =>
   and(eq(documentForks.applicationId, applicationId), eq(documentForks.kind, kind));
+
+/**
+ * Every Fork of the user's filed under `applicationId`, strays included: whose a Fork is, by its
+ * Persona. `reader` builds the subquery of the user's Personas.
+ */
+export const applicationsForks = (reader: Reader, userId: string, applicationId: string) =>
+  and(
+    eq(documentForks.applicationId, applicationId),
+    inArray(
+      documentForks.personaId,
+      reader.select({ id: personas.id }).from(personas).where(eq(personas.userId, userId)),
+    ),
+  );
 
 /**
  * Application `applicationId`'s Fork of `kind` of Persona `personaId`, its Application's: a stray,
@@ -198,16 +211,7 @@ export class ForkLifecycle extends Context.Service<
                 .select(lockedColumns)
                 .from(documentForks)
                 .where(
-                  and(
-                    forkOf(applicationId, kind),
-                    inArray(
-                      documentForks.personaId,
-                      tx
-                        .select({ id: personas.id })
-                        .from(personas)
-                        .where(eq(personas.userId, userId)),
-                    ),
-                  ),
+                  and(applicationsForks(tx, userId, applicationId), eq(documentForks.kind, kind)),
                 )
                 .for('update')
                 .pipe(Effect.orDie),

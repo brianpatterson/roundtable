@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import {
   DOCUMENT_KINDS,
@@ -20,7 +20,13 @@ import {
   type VersionSummary,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import { ForkLifecycle, forkColumns, keepUpdatedAt, namedFork } from './forks.js';
+import {
+  ForkLifecycle,
+  applicationsForks,
+  forkColumns,
+  keepUpdatedAt,
+  namedFork,
+} from './forks.js';
 import type { Reader, Transaction } from './library.js';
 import { Personas } from './personas.js';
 import { documentForks, documentVersions, documents, personas, suggestions } from './schema.js';
@@ -371,17 +377,6 @@ export class Documents extends Context.Service<
         updatedAt: documents.updatedAt,
       };
 
-      /** The ids of the user's Personas, as a subquery: whose Forks are, strays included. */
-      const usersPersonas = (userId: string) =>
-        db.select({ id: personas.id }).from(personas).where(eq(personas.userId, userId));
-
-      /** Every Fork of the user's filed under `applicationId`, strays included. */
-      const applicationsForks = (userId: string, applicationId: string) =>
-        and(
-          eq(documentForks.applicationId, applicationId),
-          inArray(documentForks.personaId, usersPersonas(userId)),
-        );
-
       return Documents.of({
         get: Effect.fn('Documents.get')(function* (
           userId: string,
@@ -534,7 +529,7 @@ export class Documents extends Context.Service<
           yield* db
             .update(documentForks)
             .set({ sentAt: null, updatedAt: keepUpdatedAt })
-            .where(applicationsForks(userId, applicationId))
+            .where(applicationsForks(db, userId, applicationId))
             .pipe(Effect.orDie);
         }),
 
