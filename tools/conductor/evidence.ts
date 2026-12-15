@@ -138,6 +138,11 @@ export interface Issue {
   readonly number: number;
   readonly createdAt: number;
   readonly author: string | null;
+  /**
+   * How many sub-issues it has, as GitHub shows it now. Absent from fixtures recorded before it was
+   * read, which read as none.
+   */
+  readonly subIssues: number;
   readonly timeline: readonly TimelineEvent[];
   readonly edits: readonly Edit[];
   /** The batch merger's latest comment closing it merged into its Batch branch; `null` without one. */
@@ -181,7 +186,10 @@ export function readBatchMergeComments(comments: Read): BatchMerge | null {
 }
 
 function readIssue(issue: Read, withEdits: boolean): Issue {
+  const subIssues = issue.field('subIssues');
+
   return {
+    subIssues: subIssues.absent() ? 0 : subIssues.number(),
     batchMerge: readBatchMerge(issue),
     number: issue.field('number').number(),
     createdAt: issue.field('createdAt').time(),

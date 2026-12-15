@@ -111,6 +111,30 @@ function pullRequestAt(raw: RawWorkItem, minutes: number): PullRequestState {
   return state;
 }
 
+describe('a Spec', () => {
+  const withSubIssues = (count: number, labels: string[]): RawWorkItem =>
+    with_({
+      ticket: {
+        number: 10,
+        createdAt: time(-120),
+        author: { login: 'o' },
+        subIssues: count,
+        timeline: labels.map((label) => labeled(0, label, 'o')),
+        edits: [],
+      },
+    });
+
+  test('an issue with sub-issues is a Spec, unless it is a Retro', () => {
+    assert.equal(ticketAt(withSubIssues(5, ['ready']), 5).spec, true);
+    assert.equal(ticketAt(withSubIssues(3, ['retro', 'ready']), 5).spec, false);
+    assert.equal(ticketAt(withSubIssues(0, ['ready']), 5).spec, false);
+  });
+
+  test('a fixture recorded without the count has none', () => {
+    assert.equal(ticketAt(base, 5).spec, false);
+  });
+});
+
 describe('Approval follows dispatch.sh', () => {
   test("the Owner's ready label is an Approval", () => {
     const ready = ticketAt(base, 5).ready;

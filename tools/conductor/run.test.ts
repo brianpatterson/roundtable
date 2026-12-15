@@ -176,7 +176,12 @@ function answerGraphql(w: World, query: string, variables: Read): Json {
 
   if (query.includes('issue(number')) {
     return repository({
-      issue: { number, createdAt: issue?.createdAt ?? ago(600), author: { login: 'o' } },
+      issue: {
+        number,
+        createdAt: issue?.createdAt ?? ago(600),
+        author: { login: 'o' },
+        subIssues: { totalCount: 0 },
+      },
     });
   }
 

@@ -282,7 +282,15 @@ function answerGraphql(
   }
 
   if (query.includes('issue(number')) {
-    return repository({ issue: { number, createdAt: time(-400), author: { login: 'o' } } });
+    // #20 is a Spec: it has sub-issues.
+    return repository({
+      issue: {
+        number,
+        createdAt: time(-400),
+        author: { login: 'o' },
+        subIssues: { totalCount: number === 20 ? 4 : 0 },
+      },
+    });
   }
 
   if (query.includes('commits(')) {
@@ -968,6 +976,22 @@ test('what gather reads, observe reads', async () => {
   assert.deepEqual(state.pullRequest.value?.mention, { known: true, value: time(9) });
   assert.ok(state.pullRequest.value?.review.known);
   assert.equal(state.pullRequest.value.review.value?.minor, 1);
+});
+
+test("an issue's sub-issues are counted, so observe reads one that has them as a Spec", async () => {
+  const items = await gather(fakeGitHub().github, options);
+  const spec = readable(items, 20);
+  const ticket = readable(items, 10);
+
+  assert.equal(new Read(spec.ticket, 'ticket').field('subIssues').number(), 4);
+  assert.equal(new Read(ticket.ticket, 'ticket').field('subIssues').number(), 0);
+
+  const specState = observe(spec, new Date(time(10))).ticket;
+  const ticketState = observe(ticket, new Date(time(10))).ticket;
+
+  assert.ok(specState.known && ticketState.known);
+  assert.equal(specState.value?.spec, true);
+  assert.equal(ticketState.value?.spec, false);
 });
 
 test('a Work item GitHub refuses is unreadable, with the reason, and the rest are still gathered', async () => {

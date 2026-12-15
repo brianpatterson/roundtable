@@ -47,6 +47,7 @@ const ticket = (patch: Partial<TicketState> = {}): TicketState => ({
   open: true,
   closed: null,
   labels: ['ready'],
+  spec: false,
   ready: approval,
   nightlyRun: false,
   held: null,
@@ -256,6 +257,33 @@ describe("a Ticket before its pull request: dispatch.sh's cases", () => {
       withTicket({ labels: ['ready', 'needs-info'], answered: true }),
       'building: start build',
     );
+  });
+
+  test('a Spec labeled ready is never built, and holds no slot from a Ticket', () => {
+    // The Spec's Approval is the older, so it would be next if it were a Ticket.
+    const spec = item({
+      number: 50,
+      ticket: known(ticket({ number: 50, spec: true, ready: { ...approval, at: ago(120) } })),
+    });
+
+    const [specDecision, ticketDecision] = all([spec, item()]);
+
+    assert.equal(specDecision === undefined ? '' : outcome(specDecision), 'waiting: nothing');
+    assert.match(specDecision?.reason ?? '', /It is a Spec/);
+    assert.equal(
+      ticketDecision === undefined ? '' : outcome(ticketDecision),
+      'building: start build',
+    );
+    expect(withTicket({ spec: true }), 'waiting: nothing');
+    expect(
+      withTicket({ spec: true, labels: ['ready', 'needs-info'], answered: true }),
+      'waiting: nothing',
+    );
+  });
+
+  test('a Ticket with no sub-issues, or one that is a sub-issue of a Spec, still builds', () => {
+    expect(withTicket({ spec: false }), 'building: start build');
+    expect(withTicket({ batch: { spec: 50, branch: HEAD } }), 'building: start build');
   });
 
   test('edited by someone else after the Approval: withdraw it, even when also blocked', () => {

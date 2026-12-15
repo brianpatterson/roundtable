@@ -289,6 +289,18 @@ function beforePullRequest(context: Context, ticket: TicketState): Pending {
     );
   }
 
+  // A Spec is built through its Tickets, never itself, `ready` or not: an Approval on it holds no
+  // slot and starts nothing.
+  if (ticket.spec) {
+    return settled(
+      wait(
+        number,
+        'waiting',
+        'It is a Spec: the factory builds its sub-issues, its Tickets, never the Spec itself, so label each Ticket `ready` instead and take `ready` off this one.',
+      ),
+    );
+  }
+
   const ready = ticket.ready;
 
   if (ready !== null && ready.approved && ready.voided) {
