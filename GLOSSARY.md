@@ -41,6 +41,10 @@ English ones; the term itself never changes, in the code or in an error message.
   the user edits freely, saved as they type, and a history of Versions. Documents come only
   through a Persona: an Application with no Persona is sent with none. It downloads as a PDF
   that looks the same as its preview.
+- **Export** _(planned)_: downloading a Document's draft, a Version or a Fork as a file, as a
+  PDF, a Word file or its Markdown, from every page that offers its PDF today. The file is named
+  for the user, the kind of Document and, when the page knows the Application, the company; never
+  the Persona.
 - **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
   addressed to them, two reworded bullets). It remembers the Version it came from and never
   changes the Persona's draft. Made by **tailoring** a Document of an unsent Application's
@@ -50,6 +54,11 @@ English ones; the term itself never changes, in the code or in an error message.
   once sent, and editable again if the Application goes back to saved. Discarded only while
   unsent, and with the Application when it's deleted. An Application's Persona can't change while
   it has Forks.
+- **Import** _(planned)_: replacing a Persona's Document draft with the text of a file the user
+  picks (Markdown, plain text or Word), converted to Markdown. The draft is first saved as a
+  Version, labeled as an import, unless it's empty or matches the latest Version, so an import can
+  be undone; if the draft changes during the import, or the file can't be read, nothing changes.
+  Never into a Fork.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
   compare like with like; finer detail goes in Tags.
@@ -69,6 +78,9 @@ English ones; the term itself never changes, in the code or in an error message.
   a rejection fails the latest pending ones. Often known days later, and a rejection after
   several same-day Rounds fails them all. An inferred Outcome is shown as such until the user
   sets one. Compare Self-rating.
+- **Paper size** _(planned)_: Letter (the default) or A4, chosen per user, like the Theme. A
+  Document's preview is drawn as sheets of that size, with its page count, and its PDF prints on
+  it, so the pages match.
 - **Pass rate** _(planned)_: for a group of Rounds (one Interview type, say), the share of those with a known
   Outcome that passed. Pending and unknown Rounds don't count either way, and the number of
   Rounds behind it is always shown with it.

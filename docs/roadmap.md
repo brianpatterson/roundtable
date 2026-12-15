@@ -1095,7 +1095,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        or its Persona's draft with Tailor) while saved, and what was sent after.
      - **Later:** forking an older Version, updating a Fork onto a newer Version, and grouping by
        Version or Fork in analytics.
-6. **Analytics v1** (built after step 8 and the UX rework): pass rate and average self-rating per
+6. **Analytics v1** (built after step 8, the UX rework and step 9): pass rate and average self-rating per
    interview type, with the count of rounds behind each.
 7. **Calendar**: an ICS feed to subscribe to from Google or Apple Calendar (its secret URL and
    revocation designed first), then a month grid if the agenda isn't enough.
@@ -1369,6 +1369,86 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      so Suggestions decided before then keep none), evals from synthetic resumes and public
      postings, Suggestions from users who bring an API key instead, other users' text records only
      with their opt-in, and a Fantasy label for Suggestions (waiting on a name, 2026-12-11).
+
+9. **Import, export and paged preview** (designed 2026-12-14; built before step 6; terms in
+   `GLOSSARY.md`: Import, Export, Paper size). A Document is Markdown, which most users don't
+   write: text pasted from a Word resume loses its headings and bullets, and the one template,
+   sized for a screen, prints a two-page resume on almost three Letter pages. Tried on a real
+   resume (2026-12-14): converted from `.docx` to Markdown, every heading, bullet and bold title
+   survived; the template was the weak part. A factory Spec, planned with `/plan-step`, whose
+   docs pull request adds one ADR for the converters in the browser, the Word export as a second
+   renderer, and the fixed `@page`, superseding ADR-0081 in part (its row: "Accepted; the `@page`
+   clause superseded by NNNN", as 0006's is):
+   - **Import** from a Document's page (`accept`: `.md`, `.txt`, `.docx`; `.txt` read as UTF-8;
+     anything else refused with a message): the file replaces the draft. In order: save the
+     editor's pending change (`saveNow`), convert, freeze the stored draft as a Version labeled
+     from the personas catalog ("Before import", stored in the user's language like a label they
+     type), then replace the draft from that frozen revision. If the draft changed in between
+     (`DraftChanged`), refuse ("the draft changed in another tab; try again"), never retry: a
+     retry could overwrite text no Version holds. Refused, the draft untouched and no Version
+     saved, for a file over 5 MB, one that won't open, a result over 50,000 characters, or
+     `TooManyVersions`. An empty draft saves no Version. Only a Persona's Document, never a Fork.
+     From `.docx`: images are dropped (mammoth would inline them as base64), tables become
+     Markdown tables, and Word's headers, footers and text boxes aren't read, which a notice after
+     the import says, since many resumes keep the name and contact details in the header.
+   - **Writing without knowing Markdown:**
+     - **Paste** converts the clipboard's HTML to Markdown only when it carries structure (Word's
+       or Google Docs' markers, headings, lists, bold), so headings and bullets survive; anything
+       else, Markdown copied from a code editor included, pastes as plain text, unescaped. ⇧⌘V
+       (Ctrl+Shift+V) stays a plain paste.
+     - **A formatting bar** on every Document editor (drafts and Forks), a new design-system
+       component (not `DraftEditor`'s existing `Toolbar`), its labels and shortcut hints props
+       filled from the personas catalog: Heading (Name `#`, Section `##`, Subsection `###`),
+       Bold, Italic, Bulleted list, Numbered list, Divider, with ⌘B/Ctrl+B and ⌘I/Ctrl+I. It
+       inserts through `setRangeText` and an input event so the browser's undo still works, and
+       is disabled whenever the editor is read-only. No link or image buttons: `MarkdownDocument`
+       renders neither as a link or an image.
+     - **Later**, if these aren't enough: a WYSIWYG editor that keeps Markdown underneath. One
+       that rewrites the text in its own style would make Comparisons noisy and Suggestions stop
+       fitting.
+   - **One template made for paper:** print type tokens (`--ds-*`, as `--ds-color-print-ink` is)
+     of about 10.5 to 11pt body, tighter spacing, and a hierarchy where a `###` (the company)
+     reads above the bold title under it. Every Document prints with it, a Version sent before it
+     included: re-downloading one later no longer matches what the company received, which is
+     accepted. More templates to choose from stay out of scope.
+   - **Paper size:** Letter (the default) or A4, per user, owned by identity as the Theme is
+     (ADR-0103): a nullable `users.paper_size` (null is Letter) that Better Auth returns with the
+     session but refuses on sign-up and update-user, `PUT /api/me/paper-size`, and
+     `useSetPaperSize()` from identity's `index.ts`. Chosen in the account menu, in its own group
+     after Theme (Appearance is Mode, which is per browser). `MarkdownDocument` takes it as a prop
+     and sets a fixed `@page` of that size for print.
+   - **Paged preview** everywhere a Document is shown (the editor, a Version, a Fork, a sent
+     Document): sheets of the user's Paper size, scaled to the column, with "Page 1 of 2" (a
+     catalog key with `{{page}}` and `{{count}}`). Below about 600px wide a sheet would shrink the
+     text to about 4px, so a phone shows the ordinary reflowed preview with only the page count.
+     Our own splitter fills a sheet with the rendered blocks, a list split between its items, and
+     starts the next when one doesn't fit; the print CSS keeps the same units whole (no break
+     inside an item, `break-after: avoid` on headings), so the PDF breaks where the preview does,
+     within ADR-0081's accepted browser differences (Firefox honours `break-after: avoid`
+     loosely). It measures once web fonts are ready (`document.fonts.ready`) and again after a
+     pause in typing. Not Paged.js (heavy, takes over the page) or guide lines (wrong once a
+     block moves).
+   - **Export** wherever Download PDF is today: PDF (the browser's print, as now), Word (`.docx`)
+     and Markdown. The Word file follows the template's sizes and the user's Paper size, maps `#`
+     to `###` to Word's Heading 1 to 3 (deeper headings to Heading 3) and lists to real Word
+     lists, so applicant tracking systems read the structure; a blockquote becomes an indented
+     paragraph, code a monospaced one, `---` a bottom border, a table a Word table. File names:
+     the account's name, the kind from the personas catalog, and the company where the page knows
+     the Application (a Fork, or a Document opened from an Application's sent Documents), joined
+     with " - ": `Jane Doe - Resume - Acme.docx`; never the Persona's name. Characters illegal in a
+     file name (`/ \ : * ? " < > |`) become `-`, spaces collapse, leading and trailing dots and
+     spaces go, each part is capped at 60 characters, and an empty part is left out. The PDF gets
+     the same name by setting `document.title` for the print and restoring it after.
+   - **All conversion in the browser**, each converter downloaded only when first used (mammoth
+     for `.docx` in, turndown with its table rule for paste and import, `docx` for `.docx` out;
+     each in `docs/dependencies.md`), so a file never leaves the user's machine until it's
+     Markdown and the API gains only the Paper size. Rendering on the server with headless
+     Chromium was weighed and rejected again: on the 1 GB droplet it fits one render at a time
+     beside Postgres and the API, and two at once could take the site down, for a download step
+     the print dialog already covers.
+   - **Later:** PDF import, by the user's Claude through the Connector reading the PDF and writing
+     the Markdown. It needs the Connector's scope, today only Suggestions on a Fork (ADR-0096),
+     widened by an ADR of its own.
 
 ## Observability: seeing production
 
