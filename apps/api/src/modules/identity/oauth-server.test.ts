@@ -14,7 +14,16 @@ import {
   sessions,
 } from './schema.js';
 import { allowedClientIds, CONNECTOR_CLIENT_IDS } from './oauth-server.js';
-import { env, linkPath, setupTestApp, signUp, takeEmail, type TestApp } from '#test/helpers';
+import {
+  env,
+  linkPath,
+  mcpPost,
+  mcpSession,
+  setupTestApp,
+  signUp,
+  takeEmail,
+  type TestApp,
+} from '#test/helpers';
 
 // The Connector's OAuth server (ADR-0097), end to end through the App: discovery, the allowlist
 // checked before any fetch, consent, opaque tokens, and Connected apps with Disconnect.
@@ -611,6 +620,41 @@ describe("the Connector's OAuth server", () => {
 
       expect((await refresh(t, tokens.refresh_token)).status).toBe(200);
     });
+
+    it('call /mcp as the user who consented, and a refreshed one does too', async () => {
+      const { cookie } = await signUp(t);
+
+      const created = await t.inject({
+        method: 'POST',
+        url: '/api/applications',
+        headers: { cookie },
+        payload: { company: 'Consented', jobTitle: 'Engineer', status: 'saved' },
+      });
+
+      expect(created.statusCode).toBe(201);
+
+      // Someone else's Application, which neither token may list.
+      const other = await signUp(t);
+
+      await t.inject({
+        method: 'POST',
+        url: '/api/applications',
+        headers: { cookie: other.cookie },
+        payload: { company: 'Someone else', jobTitle: 'Engineer', status: 'saved' },
+      });
+
+      const tokens = await connect(t, cookie);
+
+      const companies = async (token: string) =>
+        JSON.stringify((await (await mcpSession(t, token)).tool('list_applications')).structured);
+
+      expect(await companies(tokens.access_token)).toContain('"company":"Consented"');
+      expect(await companies(tokens.access_token)).not.toContain('Someone else');
+
+      const refreshed = readTokenAnswer(await (await refresh(t, tokens.refresh_token)).json());
+
+      expect(await companies(refreshed.access_token)).toContain('"company":"Consented"');
+    });
   });
 
   describe('Connected apps', () => {
@@ -646,6 +690,10 @@ describe("the Connector's OAuth server", () => {
       }
 
       expect((await refresh(t, tokens.refresh_token)).status).toBe(400);
+      // The access token stops at once: /mcp looks it up on every call.
+      expect(
+        (await mcpPost(t, tokens.access_token, { jsonrpc: '2.0', id: 1, method: 'ping' })).status,
+      ).toBe(401);
       // Already disconnected.
       expect((await disconnect(t, cookie, app?.id ?? '')).statusCode).toBe(404);
     });

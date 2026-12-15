@@ -123,7 +123,9 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
    nullable, switch the code, then drop the old column post-deploy; never `RENAME`. New tables
    are free: their indexes and constraints stay in the same migration. `pnpm check:migrations`
    checks all of this against `main` and replays the deploy.
-6. **API contract:** request and response shapes live in `packages/contract`, in the module's file. Validate every
+6. **API contract:** request and response shapes live in `packages/contract`, in the module's file (the one
+   exception: the Connector's MCP tools, called by MCP clients and never by the browser, have their schemas in
+   `modules/connector/tools.ts`). Validate every
    request body and param with them (the `HttpApi` does this before handlers run). The client
    encodes request bodies with the same schemas before sending them, so a transformation must
    work in both directions (see `Text` in `applications.ts`). `apps/api/test/contract.test.ts` pins
@@ -156,8 +158,8 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
     `shared/` never import modules; a module queries only its own tables. Any module's tables may reference `users`; a
     link to another module's rows is a plain id, what others refer to is archived rather than
     deleted, and no transaction spans two modules ([ADR-0044](docs/adr/0044-links-between-modules.md)). `pnpm check:boundaries` enforces the import rules and the foreign-key rule (only identity's `users` may be a foreign key across modules); the rest of ADR-0044 is checked in review. A new module gets a
-    folder in `modules/` (API and web, as needed), a file in `packages/contract`, and a line in
-    `docs/architecture.md`.
+    folder in `modules/` (API and web, as needed), a file in `packages/contract` (unless, like the
+    connector, nothing in the browser calls it), and a line in `docs/architecture.md`.
 12. **Design system** (ADR-0024): UI goes through `design-system/`, never raw `<button>` or
     `<input>` styling in a module, and only `design-system/` imports `@base-ui/react`. Styles use
     the `--ds-*` tokens, never raw colors or font sizes, so every theme applies. A module's own

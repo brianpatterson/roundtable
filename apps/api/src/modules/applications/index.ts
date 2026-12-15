@@ -2,6 +2,13 @@
 // the files behind it. Owns job applications: their endpoints and their table.
 export { AgendaLive } from './agenda.js';
 
+export {
+  savedApplication,
+  savedApplications,
+  type SavedApplication,
+  type SavedApplicationWithJob,
+} from './connector-reads.js';
+
 export { forkToSuggest, type ForkToSuggest } from './fork-access.js';
 
 export { ApplicationsLive } from './handlers.js';

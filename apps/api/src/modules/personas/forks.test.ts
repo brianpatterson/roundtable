@@ -190,6 +190,61 @@ describe('the document_forks table', () => {
   });
 });
 
+/** `Documents.forkKinds` for the signed-in user, as the Connector calls it. */
+const forkKinds = (owners: ReadonlyArray<{ personaId: string; applicationId: string }>) =>
+  Effect.runPromise(
+    Documents.use((documents) => documents.forkKinds(userId, owners)).pipe(
+      Effect.provide(
+        Documents.layer.pipe(
+          Layer.provide(Personas.layer),
+          Layer.provideMerge(Database.layer(env.DATABASE_URL)),
+        ),
+      ),
+    ),
+  );
+
+describe('forkKinds', () => {
+  it('says which kinds each Application has, leaving out one with none', async () => {
+    const persona = await personaWithResume('Backend');
+    const forked = await createApplication(persona);
+    const bare = await createApplication(persona);
+
+    await tailored(forked);
+
+    const kinds = await forkKinds([
+      { personaId: persona, applicationId: forked },
+      { personaId: persona, applicationId: bare },
+    ]);
+
+    expect([...kinds]).toEqual([[forked, new Set(['resume'])]]);
+  });
+
+  it("counts no stray, and no Fork of another user's Persona", async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+
+    await leaveStray(applicationId, former);
+
+    const other = await signUp(t);
+    const theirs = await personaWithResume('Theirs', other.cookie);
+    const theirApplication = await createApplication(theirs, other.cookie);
+
+    await tailored(theirApplication, other.cookie);
+
+    const kinds = await forkKinds([
+      { personaId: current, applicationId },
+      { personaId: theirs, applicationId: theirApplication },
+    ]);
+
+    expect(kinds.size).toBe(0);
+  });
+
+  it('answers an empty map for no Applications', async () => {
+    expect((await forkKinds([])).size).toBe(0);
+  });
+});
+
 describe('a stray', () => {
   it('is ignored by reading, editing and discarding', async () => {
     const current = await personaWithResume('Current');

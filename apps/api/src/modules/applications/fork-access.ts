@@ -12,6 +12,8 @@
 // - tailor (`forkToTailor`): as a change, but no Persona is `ApplicationHasNoPersona`, as there's
 //   nothing to tailor from.
 // - make Suggestions (`forkToSuggest`): as a change, with the Application's Job description.
+//
+// The Connector's reads of saved Applications, listed and one by one, are in ./connector-reads.ts.
 import { Effect } from 'effect';
 import {
   ApplicationHasNoPersona,
