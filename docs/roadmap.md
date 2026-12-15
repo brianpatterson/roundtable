@@ -1303,26 +1303,53 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      1. **`/mcp` and the read tools.** identity's `RequireConnectorToken` (the bearer looked up
         in `oauth_access_tokens` on every request, providing `ConnectorUser`), the connector
         module with `list_applications` and `get_application` (their schemas its own, not the
-        contract's: nothing in the browser calls `/mcp`), applications' `savedApplications` and
-        `savedApplication`, personas' `Documents.forkKinds`, and the per-user limit: 60 requests a
-        minute, every request counted, in memory (a §8 row for a second API process), a 429 with
-        `Retry-After` past it. A tool's expected failure is a tool error in English written for the
-        model, never in a catalog and never reported. Calls are logged with the tool, outcome,
-        duration and user id, never arguments or results.
-     2. **`suggest`, the prompt and the skill.** `suggest` (`{ applicationId, kind, suggestions }`)
-        tailors a Fork first when there's none and keeps it if `Suggestions.create` then fails, and
-        maps every error to a tool error that says what to do next. 30 `suggest` calls an hour per
-        user, in memory, past which it's a tool error saying when it resets. The guidance is one
-        English text in the module, served as the tools' descriptions, the prompt `tailor` (an
-        optional free-text `application` the model matches against `list_applications`) and the
-        skill `skill://roundtable/tailoring/SKILL.md`. `suggest` is annotated not read-only, not
-        destructive, not idempotent, closed-world.
-     3. **The web side.** A "Connect Claude" section on the account page, above Connected apps and
-        always shown: the `<origin>/mcp` URL with a copy button, the steps in claude.ai (name it
-        "Roundtable"), and a link to `/privacy`. The Suggestions panel's empty state, while the
-        Fork is editable and has nothing pending, says what to ask Claude and links there. The
-        panel's browser test through `/mcp`, with a Playwright fixture that inserts an access
-        token into `app_test` (`pg` as a web devDependency).
+        contract's: nothing in the browser calls `/mcp`), reading through applications'
+        `savedApplications` and `savedApplication` and personas' `Personas.list`, `Documents`
+        (`getFork`, `get` and the new `forkKinds`) and `Suggestions.list`. Every key naming a
+        document kind is spelled as `DocumentKind` is (`'cover-letter'`), as `suggest` will take it.
+        The per-user limit: 60 requests a minute, every request counted, in memory (in §8's
+        "Multiple API instances" row), a 429 with `Retry-After` past it. A tool's expected failure
+        is a tool error in English written for the model, never in a catalog and never reported.
+        Every call is logged, however it ends, with the tool, outcome, duration and user id, never
+        arguments or results.
+     2. **`suggest`, the MCP prompt and the MCP skill.**
+        - `suggest` takes `{ applicationId, kind, suggestions }`: `kind` a `DocumentKind`,
+          `suggestions` 1 to 10 of the contract's `NewSuggestion` (10 is the resume's pending cap)
+          inside the connector's own parameters. It calls, in order, applications'
+          `forkToTailor` (exported for it: `ApplicationNotFound`, `ApplicationSent`,
+          `ApplicationHasNoPersona`), personas' `Documents.tailor` (the Fork it has, or a new one;
+          `DocumentEmpty`, `TooManyVersions`), applications' `forkToSuggest` (the Job
+          description) and `Suggestions.create`, and maps every error to a tool error that says
+          what to do next. A Fork it tailored is kept if `create` then fails, and the error says
+          so.
+        - It answers `{ tailored, saved, pending, max, page }`: whether it tailored a Fork, how
+          many it saved, how many are now pending of the kind's `max`, and the Fork's own page,
+          `<origin>/applications/:id/documents/:kind`, where the user decides them.
+        - 30 `suggest` calls an hour per user, every call counted, in a sliding window in memory
+          like the minute's (§8's row grows to say so), past which it's a tool error saying how
+          many minutes until the next is allowed.
+        - The guidance is one English text in the module: `suggest`'s description (the read tools
+          keep their short ones), the MCP prompt `suggest` (an optional free-text `application`
+          the model matches against `list_applications`; not `tailor`, which in the glossary
+          means copying the draft into a Fork), and the MCP skill
+          `skill://roundtable/tailoring/SKILL.md`, which claude.ai doesn't list yet (ADR-0096),
+          so its check is the API tests and an MCP inspector.
+        - `suggest` is annotated not read-only, not destructive, not idempotent, closed-world.
+        - The `/privacy` page's sentence that a connected app "can't change anything else"
+          (`shell/en.ts`) says it can also tailor a Fork, as ADR-0096 says.
+     3. **The web side.**
+        - A "Connect Claude" section on the account page (`#connect-claude`), above Connected
+          apps and always shown: the `<origin>/mcp` URL with a Copy `Button`
+          (`navigator.clipboard`, no new design-system component), the steps in claude.ai
+          (Settings, Connectors, Add custom connector, name it "Roundtable", paste the URL; the
+          owner confirms the wording in review), and a link to `/privacy`.
+        - The Suggestions panel's empty state, once the list has loaded empty and while the Fork
+          is editable: what to ask Claude, and a link to `/account#connect-claude`.
+        - The panel's browser test through `/mcp`. Its token comes from a test-only listener that
+          `apps/api/test/browser-server.ts` starts beside the app on its own port: given a user's
+          id, it inserts a Connector token into `app_browser` the way `connectorToken` in
+          `apps/api/test/helpers.ts` does, sharing that code. Better Auth's storage format then
+          stays in the API's tests, and the web app gains no dependency.
    - **Later:** ADR-0096's eval records (the text of the owner's own Suggestions, as nullable
      columns on `suggestion_records`, filled only for `EVAL_RECORDS_USER_ID`; deferred 2026-12-11,
      so Suggestions decided before then keep none), evals from synthetic resumes and public

@@ -69,8 +69,11 @@ const unauthorized = (env: Env, tokenSent: boolean) => {
   const metadata = `${new URL(env.BETTER_AUTH_URL).origin}/.well-known/oauth-protected-resource/mcp`;
   const error = tokenSent ? 'error="invalid_token", ' : '';
 
+  // The body says what the header does: `invalid_token` only when a token was sent.
   return HttpServerResponse.jsonUnsafe(
-    { error: 'invalid_token', error_description: 'A Connector token is required.' },
+    tokenSent
+      ? { error: 'invalid_token', error_description: 'The Connector token is not valid.' }
+      : { error_description: 'A Connector token is required.' },
     {
       status: 401,
       headers: {

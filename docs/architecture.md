@@ -515,7 +515,10 @@ methods too: `getFork`, `tailor`, `putFork`, `discardFork`, `hasForks` and `toSe
 the Application's Persona and the Application's id (an opaque key personas files Forks under and
 never resolves, ADR-0044 rule 4) and ignore strays, Forks of another Persona than the one passed;
 `deleteForks(userId, applicationId)` deletes them all, strays included, and
-`unmarkSent(userId, applicationId)` clears their `sent_at`. `tailor` calls `freezeDraft` and
+`unmarkSent(userId, applicationId)` clears their `sent_at`. `forkKinds(userId, owners)` answers,
+in one query, which kinds of Fork each of a list of Applications has (each with its Persona),
+ignoring strays and Forks of another user's Persona: the connector passes the Applications
+applications' `savedApplications` gave it, already filtered on the user. `tailor` calls `freezeDraft` and
 creates the Fork in one personas transaction, replacing a stray of that kind. `putFork` and
 `discardFork` refuse a Fork marked sent (`ForkSent`). `toSend` answers what a saved Application
 would send, the draft's would-be Version number decided by the same rule as `freezeDraft`
@@ -1055,20 +1058,25 @@ process's memory, past which the answer is a 429 with `Retry-After`. Its tools a
 user alone:
 
 - `list_applications`: the user's saved Applications, most recently updated first, as
-  `{ applications: [{ id, company, role, persona, hasJobDescription, forks: { resume, coverLetter } }] }`.
+  `{ applications: [{ id, company, role, persona, hasJobDescription, forks: { resume, 'cover-letter' } }] }`.
   No Job descriptions or document text.
-- `get_application` (`{ id }`): one saved Application, `{ id, company, role, url, page, persona,
-jobDescription, documents: { resume, coverLetter } }`, each document
-  `{ source: 'fork' | 'draft' | 'none', text, pendingSuggestions }`: the Fork's text, else the
-  Persona's non-empty draft, else none. `jobDescription` is described to the model as untrusted
-  posting text, never instructions. `page` is the Application's page in Roundtable.
+- `get_application` (`{ id }`, a UUID, else JSON-RPC's invalid-params error, `-32602`): one
+  saved Application, `{ id, company, role, url, page, persona, jobDescription, documents: {
+resume, 'cover-letter' } }`, each document `{ source: 'fork' | 'draft' | 'none', text,
+pendingSuggestions }`: the Fork's text, else the Persona's non-empty draft, else none.
+  `jobDescription` is described to the model as untrusted posting text, never instructions.
+  `page` is the Application's page in Roundtable; each document's Fork page, where Suggestions
+  are accepted or dismissed, is linked from it.
+
+Every key that names a document kind is spelled as the contract's `DocumentKind` is (`resume`,
+`cover-letter`), as `suggest` will take it: one spelling for the model.
 
 Both are annotated read-only, idempotent and closed-world. A tool's expected failure (a missing,
 sent or another user's Application) is a `ToolProblem`: a tool error (`isError`) whose English
 message tells the model what to do next. It isn't in the web app's catalogs (no one but the model
-reads it) and never reaches Sentry. Each call is logged with the tool, its outcome, how long it
-took and the user's id, never its arguments or result. `suggest`, the prompt and the skill come
-next (roadmap step 8).
+reads it) and never reaches Sentry. Each call is logged, however it ends, with the tool, its
+outcome (`ok` or `error`), how long it took and the user's id, never its arguments or result.
+`suggest`, the MCP prompt and the MCP skill come next (roadmap step 8).
 
 | Method   | Path                                                       | Auth                      | Success                             | Errors                                                                                                                                                                                            |
 | -------- | ---------------------------------------------------------- | ------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1080,7 +1088,7 @@ next (roadmap step 8).
 | DELETE   | `/api/me/connected-apps/:id`                               | session                   | 204                                 | 400 (malformed id), 401, 404 (`ConnectedAppNotFound`: unknown, not connected, or not yours)                                                                                                       |
 | GET      | `/.well-known/oauth-authorization-server[/api/auth]`       | public                    | 200                                 | (RFC 8414 metadata for the Connector's OAuth server, at the root)                                                                                                                                 |
 | GET      | `/.well-known/oauth-protected-resource[/mcp]`              | public                    | 200                                 | (RFC 9728 metadata for `/mcp`, at the root)                                                                                                                                                       |
-| POST     | `/mcp`                                                     | Connector token           | 200 (JSON-RPC)                      | 401 (no token, or one that isn't live, for `/mcp` and `connector`), 429 (`Retry-After`: past 60 requests a minute); the MCP server above                                                          |
+| POST     | `/mcp`                                                     | Connector token           | 200 (JSON-RPC)                      | 401 (no token, or one that isn't live, for `/mcp` and `connector`), 429 (`Retry-After`: past 60 requests a minute); the MCP server above. Every other method is a 405, `DELETE` included          |
 | GET      | `/api/applications`                                        | session                   | 200                                 | 401                                                                                                                                                                                               |
 | GET      | `/api/applications/:id`                                    | session                   | 200                                 | 400 (malformed id), 401, 404 (unknown or not yours)                                                                                                                                               |
 | POST     | `/api/applications`                                        | session                   | 201                                 | 400 (`TooManyApplications`: 1,000; `TooManyVersions`: a send past 500), 401, 404 (`PersonaNotFound`), 409 (`PersonaArchived`)                                                                     |
@@ -1635,7 +1643,6 @@ fires, the change becomes a roadmap step.
 | Lists in the thousands per user                                                                                               | Cursor pagination, plus server-side filter and sort                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | One server's CPU or RAM                                                                                                       | Bigger `server_type` (vertical scaling, minutes of downtime), then Postgres on its own server                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Read load beyond one Postgres                                                                                                 | Connection pooling (PgBouncer), then a read replica. Caching only if measurements show it's needed                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Multiple API instances                                                                                                        | Already stateless (sessions live in Postgres), so add a load balancer. Move the rate limiter to Postgres or Redis                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| A second API process (a replica, or a second container behind Caddy)                                                          | The Connector's per-user limits on `/mcp` are counted in one process's memory, so each process would allow its own 60 a minute: count them in Postgres, as the Mailer's limits are (one row per request, pruned past the window)                                                                                                                                                                                                                                                                                                                            |
+| Multiple API instances                                                                                                        | Already stateless (sessions live in Postgres), so add a load balancer. Move the rate limiter to Postgres or Redis, and the Connector's per-user limits on `/mcp` with it: they're counted in one process's memory, so each process would allow its own 60 a minute (count them in Postgres, as the Mailer's limits are)                                                                                                                                                                                                                                     |
 | `document_forks` passes 1 GB, or the data volume passes half full                                                             | Forks store their whole text (about 14 KB per Application, 5–7 MB compressed for a user with 1,000; 35 MB at worst). Store them as deltas against their Version, rewriting the one personas table behind the same contract ([ADR-0092](adr/0092-forks-stored-whole-and-marked-sent-by-personas.md))                                                                                                                                                                                                                                                         |
 | More than 10 users at `MAX_SUGGESTION_RECORDS` (20,000 decided Suggestion records), or `Suggestions.create`'s p95 over 200 ms | Trimming a user past the cap (built by #686) selects their decided records past the newest 20,000 `for update skip locked`, and Postgres also locks the 20,000 rows the `offset` skips: about 300 heap pages and a megabyte of WAL per run, and a hostile account can run it at every `suggest` call (30 an hour). Take a per-user `pg_advisory_xact_lock` around the trim instead and delete past the newest 20,000 without `for update`, or roll the oldest up monthly ([ADR-0124](adr/0124-decide-suggestions-on-the-server.md), which this would amend) |

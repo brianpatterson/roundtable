@@ -1,0 +1,101 @@
+// What the Connector's tool calls leave behind (ADR-0096): one log line each, with the tool, its
+// outcome, how long it took and the user's id, never its arguments or result; and a tool error,
+// an expected outcome, reaches no one in Sentry. Its own file: one app per process may capture
+// Sentry events (`errorEvents`).
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { ErrorEvent } from '@sentry/node';
+import { Option, Schema } from 'effect';
+import { connectorToken, mcpSession, setupTestApp, signUp } from '#test/helpers';
+
+/** A marker no log line may contain: it's in the Job description and the resume. */
+const SECRET = 'marker-7f3a9c';
+
+const LogLine = Schema.fromJsonString(
+  Schema.Struct({
+    msg: Schema.String,
+    tool: Schema.optional(Schema.String),
+    outcome: Schema.optional(Schema.String),
+    ms: Schema.optional(Schema.Number),
+    userId: Schema.optional(Schema.String),
+  }),
+);
+
+const readLogLine = Schema.decodeUnknownOption(LogLine);
+
+describe("the Connector's tool calls", () => {
+  const lines: string[] = [];
+  const errorEvents: ErrorEvent[] = [];
+
+  const t = setupTestApp({ logStream: { write: (line) => void lines.push(line) }, errorEvents });
+
+  /** The log lines about tool calls. */
+  const toolCalls = () =>
+    lines.flatMap((line) => {
+      const entry = readLogLine(line);
+
+      return Option.isSome(entry) && entry.value.msg === 'Connector tool call' ? [entry.value] : [];
+    });
+
+  beforeAll(() => t.migrate());
+
+  beforeEach(async () => {
+    await t.reset();
+    lines.length = 0;
+    errorEvents.length = 0;
+  });
+
+  afterAll(() => t.close());
+
+  it('log one line each, ok or not, without arguments or results, and report no tool error', async () => {
+    const { cookie, user } = await signUp(t);
+
+    const persona = await t.inject({
+      method: 'POST',
+      url: '/api/personas',
+      payload: { name: 'Backend' },
+      headers: { cookie },
+    });
+
+    const personaId = persona.json<{ id: string }>().id;
+
+    await t.inject({
+      method: 'PUT',
+      url: `/api/personas/${personaId}/documents/resume`,
+      payload: { text: `Resume ${SECRET}`, revision: 0 },
+      headers: { cookie },
+    });
+
+    const created = await t.inject({
+      method: 'POST',
+      url: '/api/applications',
+      payload: { company: 'Acme', jobTitle: 'SWE', status: 'saved', personaId },
+      headers: { cookie },
+    });
+
+    const id = created.json<{ id: string }>().id;
+
+    await t.inject({
+      method: 'PUT',
+      url: `/api/applications/${id}/job-description`,
+      payload: { text: `Posting ${SECRET}` },
+      headers: { cookie },
+    });
+
+    const mcp = await mcpSession(t, await connectorToken(t, user.id));
+    const found = await mcp.tool('get_application', { id });
+    const missing = await mcp.tool('get_application', { id: crypto.randomUUID() });
+
+    expect(found.text).toContain(SECRET);
+    expect(missing.isError).toBe(true);
+
+    expect(toolCalls()).toEqual([
+      expect.objectContaining({ tool: 'get_application', outcome: 'ok', userId: user.id }),
+      expect.objectContaining({ tool: 'get_application', outcome: 'error', userId: user.id }),
+    ]);
+
+    for (const call of toolCalls()) expect(call.ms).toBeGreaterThanOrEqual(0);
+
+    expect(lines.join('\n')).not.toContain(SECRET);
+    expect(errorEvents).toEqual([]);
+  });
+});
