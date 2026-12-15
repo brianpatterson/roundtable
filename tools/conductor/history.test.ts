@@ -168,6 +168,7 @@ function inFlight(number: number, at: string, nightly: boolean): WorkItemState {
       open: true,
       closed: null,
       labels: ['ready', 'building'],
+      spec: false,
       ready: {
         by: nightly ? 'github-actions' : 'owner',
         at,

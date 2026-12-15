@@ -48,8 +48,9 @@ export interface RawWorkItem {
   /** The repository owner's login: the Owner, whose labels count as Approval. */
   readonly owner: string;
   /**
-   * The Ticket, or `null`: `{number, createdAt, author: {login}, timeline: [...], edits: [...],
-   * comments: [...]}`, where the timeline holds its labeled, unlabeled, renamed, closed and reopened
+   * The Ticket, or `null`: `{number, createdAt, author: {login}, subIssues, timeline: [...],
+   * edits: [...], comments: [...]}`, where `subIssues` is how many it has (absent from fixtures
+   * recorded before it was read), the timeline holds its labeled, unlabeled, renamed, closed and reopened
    * events, edits its description's `userContentEdits`, and comments the dispatcher's
    * (`<!-- factory-dispatch -->`) as `{user, created_at, body}`, cut to the marker and one line.
    */

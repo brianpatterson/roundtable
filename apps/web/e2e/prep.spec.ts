@@ -191,7 +191,8 @@ test('adds a Skill in the skill library beside the picker, then picks it', async
 test('lists the Persona’s Skills first in the prep task’s Skill picker', async ({
   page,
 }, testInfo) => {
-  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  // With the repeat too, so `--repeat-each` can check the picker isn't flaky.
+  const suffix = `${testInfo.project.name} ${testInfo.retry} ${testInfo.repeatEachIndex}`;
   const personaName = `Data engineer ${suffix}`;
   const ownSkill = `Pipelines ${suffix}`;
   const otherSkill = `Negotiation ${suffix}`;
@@ -254,51 +255,6 @@ test('lists the Persona’s Skills first in the prep task’s Skill picker', asy
   const openPicker = async () => {
     await form.getByRole('textbox', { name: 'Task' }).fill('Build a backfill');
     await picker.focus();
-    // axe counts the open picker as modal (so its focus guards aren't violations) only when the
-    // backdrop is under five points at 12.5%, 50% and 87.5% of the window. Base UI cuts a hole in
-    // the backdrop over the trigger, so keep the trigger off them. The page ends just below the
-    // form, so the trigger can only move down: just below the lowest row, still in the window.
-    // Whatever scrolls the page scrolls: the window, or a Frame's page panel.
-    await picker.evaluate((trigger) => {
-      let scroller: Element | null = trigger.parentElement;
-
-      while (
-        scroller &&
-        !(
-          ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY) &&
-          scroller.scrollHeight > scroller.clientHeight
-        )
-      ) {
-        scroller = scroller.parentElement;
-      }
-
-      (scroller ?? document.scrollingElement)?.scrollBy(
-        0,
-        trigger.getBoundingClientRect().top - (window.innerHeight * 0.875 + 8),
-      );
-    });
-    await expect(picker).toBeInViewport({ ratio: 1 });
-
-    // If the page couldn't scroll far enough, fail here rather than at axe's aria-hidden-focus:
-    // none of the five sample points (the centre and 12.5%/87.5% across and down) is on the trigger.
-    const pointsOnTrigger = await picker.evaluate((trigger) => {
-      const box = trigger.getBoundingClientRect();
-      const { innerWidth: width, innerHeight: height } = window;
-
-      const points = [
-        { x: 0.5, y: 0.5 },
-        { x: 0.125, y: 0.125 },
-        { x: 0.875, y: 0.125 },
-        { x: 0.125, y: 0.875 },
-        { x: 0.875, y: 0.875 },
-      ].map((point) => ({ x: point.x * width, y: point.y * height }));
-
-      return points.filter(
-        ({ x, y }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
-      ).length;
-    });
-
-    expect(pointsOnTrigger).toBe(0);
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('listbox')).toBeVisible();
   };

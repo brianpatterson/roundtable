@@ -325,7 +325,7 @@ const SUB_ISSUES = `query($owner: String!, $name: String!, $number: Int!, $curso
 }`;
 
 const ISSUE = `query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) { issue(number: $number) { number createdAt author { login } } }
+  repository(owner: $owner, name: $name) { issue(number: $number) { number createdAt author { login } subIssues { totalCount } } }
 }`;
 
 const ISSUE_TIMELINE = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
@@ -627,7 +627,10 @@ export async function listWorkItems(
   return [...items.values()].sort((a, b) => a.number - b.number);
 }
 
-/** An issue with its timeline: the Ticket's, or a Blocker's. */
+/**
+ * An issue with its timeline: the Ticket's, or a Blocker's. `subIssues` is how many it has: one with
+ * any that isn't a Retro is a Spec, which is never built itself.
+ */
 async function readIssue(github: GitHub, number: number): Promise<JsonObject> {
   const issue = (await graphql(github, ISSUE, { number }, `issue #${number}`)).field('issue');
   const timeline = await connection(github, ISSUE_TIMELINE, { number }, ['issue', 'timelineItems']);
@@ -636,6 +639,7 @@ async function readIssue(github: GitHub, number: number): Promise<JsonObject> {
     number: issue.field('number').number(),
     createdAt: issue.field('createdAt').text(),
     author: { login: issue.field('author').field('login').optionalText() },
+    subIssues: issue.field('subIssues').field('totalCount').number(),
     timeline,
   };
 }

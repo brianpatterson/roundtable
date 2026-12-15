@@ -104,6 +104,12 @@ export interface TicketState {
   readonly closed: Closure | null;
   /** Its labels at `at`. */
   readonly labels: readonly string[];
+  /**
+   * It has sub-issues (as GitHub shows it now) and isn't labeled `retro` at `at`: a Spec, whose
+   * Tickets get built, never the Spec itself. A Retro's findings are its sub-issues, and it may be
+   * built as one pull request.
+   */
+  readonly spec: boolean;
   /** Its `ready` label at `at`, and whether it's an Approval; `null` without one. */
   readonly ready: Ready | null;
   /**

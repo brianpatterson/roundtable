@@ -286,6 +286,7 @@ function answerGraphql(query: string, number: number): Answer {
         number,
         createdAt: time(issue.createdAt),
         author: { login: issue.author },
+        subIssues: { totalCount: 0 },
         title: 'User report: the private title',
         body: 'The private words of the report.',
       },

@@ -282,6 +282,7 @@ function ticketAt(
     open,
     closed: open ? null : closureOf(events, deployments, when),
     labels,
+    spec: ticket.subIssues > 0 && !labels.includes('retro'),
     ready: readyAt(ticket, events, labels, raw.owner, when),
     nightlyRun:
       labels.includes('mutation') && ticket.author === WORKFLOW && ready?.actor === WORKFLOW,
