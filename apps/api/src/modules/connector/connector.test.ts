@@ -262,6 +262,34 @@ describe('the per-user limits', () => {
     expect((await mcpPost(t, token, PING, sessions[0])).status).toBe(200);
   });
 
+  it('count an initialize that claims the stateless protocol in its header alone', async () => {
+    const token = await connectorToken(t, me.id);
+    const claimsStateless = () =>
+      t.fetchAs()(`${ORIGIN}/mcp`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'mcp-protocol-version': '2026-07-28',
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(INITIALIZE),
+      });
+
+    let opened = 0;
+
+    for (let i = 0; i <= MCP_NEW_SESSIONS_PER_TEN_MINUTES; i++) {
+      const res = await claimsStateless();
+
+      if (res.status === 200 && res.headers.get('mcp-session-id') !== null) opened++;
+      await res.text();
+    }
+
+    // The server opens a session for each, so the window must count them.
+    expect(opened).toBe(MCP_NEW_SESSIONS_PER_TEN_MINUTES);
+    expect((await claimsStateless()).status).toBe(429);
+  });
+
   it("don't count the stateless protocol's requests as new sessions", async () => {
     const token = await connectorToken(t, me.id);
 

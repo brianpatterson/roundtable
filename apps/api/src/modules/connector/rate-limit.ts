@@ -1,4 +1,4 @@
-import { Clock, Effect } from 'effect';
+import { Clock, Effect, Option, Schema } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { ConnectorUser } from '../identity/index.js';
 
@@ -18,9 +18,6 @@ export const MCP_NEW_SESSIONS_PER_TEN_MINUTES = 10;
 
 const MINUTE_MS = 60_000;
 const TEN_MINUTES_MS = 10 * MINUTE_MS;
-
-/** The one protocol revision without sessions: its requests never open one. */
-const STATELESS_PROTOCOL = '2026-07-28';
 
 /**
  * A sliding window per user: the times of their counted requests in the last `windowMs`. A user's
@@ -56,13 +53,50 @@ export function slidingWindow(limit: number, windowMs: number) {
 }
 
 /**
- * Whether `request` may open an MCP session: a POST with no `Mcp-Session-Id`, in a protocol that
- * has sessions. Read from the headers alone, so the body is left for the MCP server.
+ * An `initialize` that opens a session: one whose `_meta` claims no protocol version. With a
+ * claim it's the stateless protocol's, which opens none; its `MCP-Protocol-Version` header
+ * doesn't decide it, so it isn't read here.
  */
-const opensSession = (request: HttpServerRequest.HttpServerRequest) =>
-  request.method === 'POST' &&
-  request.headers['mcp-session-id'] === undefined &&
-  request.headers['mcp-protocol-version'] !== STATELESS_PROTOCOL;
+const SessionInitialize = Schema.Struct({
+  method: Schema.Literal('initialize'),
+  params: Schema.optional(
+    Schema.Struct({
+      _meta: Schema.optional(
+        Schema.Struct({
+          'io.modelcontextprotocol/protocolVersion': Schema.optional(Schema.Unknown),
+        }),
+      ),
+    }),
+  ),
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(
+      (message) => message.params?._meta?.['io.modelcontextprotocol/protocolVersion'] === undefined,
+    ),
+  ),
+);
+
+const isSessionInitialize = Schema.is(SessionInitialize);
+
+/**
+ * Whether `request` opens an MCP session: a POST with no `Mcp-Session-Id` whose body is (or, in
+ * a batch, holds) such an `initialize`. The body is read as the MCP server reads it,
+ * `request.text`, which the request caches, so the server still gets it.
+ */
+const opensSession = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
+  if (request.method !== 'POST' || request.headers['mcp-session-id'] !== undefined) return false;
+
+  const body = yield* request.text.pipe(
+    Effect.flatMap(Schema.decodeEffect(Schema.UnknownFromJsonString)),
+    Effect.option,
+  );
+
+  if (Option.isNone(body)) return false;
+
+  const messages = Array.isArray(body.value) ? body.value : [body.value];
+
+  return messages.some(isSessionInitialize);
+});
 
 /** A 429 with `Retry-After` in whole seconds, and a log line: a loop, or someone hostile. */
 const refuse = (userId: string, waitMs: number, limit: number, per: string) =>
@@ -104,7 +138,7 @@ export const LimitMcpRequests = HttpRouter.middleware()(
           return yield* refuse(user.id, waitMs, MCP_REQUESTS_PER_MINUTE, 'requests a minute');
         }
 
-        if (opensSession(request)) {
+        if (yield* opensSession(request)) {
           const sessionWaitMs = newSessions.take(user.id, now);
 
           if (sessionWaitMs > 0) {

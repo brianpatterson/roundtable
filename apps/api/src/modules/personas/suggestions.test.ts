@@ -1,29 +1,21 @@
 // Suggestions as personas keeps them (ADR-0124): `Suggestions.create`, called directly as the
-// Connector will, its Suggestion records and their cap, and the paths that expire them (sending,
-// Discard, deleting the Application, tailoring over a stray), driven through the API. The rules
-// they share with the web app are in test/suggestion-rules.test.ts.
+// Connector will, its Suggestion records and their cap. The paths that expire them (sending,
+// Discard, deleting the Application, tailoring over a stray) and the errors of the Fork they're on
+// are the Fork lifecycle's, in forks.test.ts. The rules they share with the web app are in
+// test/suggestion-rules.test.ts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, asc, count, eq, isNotNull, sql } from 'drizzle-orm';
 import { Effect, Layer, Schema } from 'effect';
 import {
-  ForkNotFound,
   ForkSent,
   MAX_PENDING_SUGGESTIONS,
-  MAX_VERSIONS,
-  TooManyVersions,
   type DocumentKind,
   type NewSuggestion,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
 import { env, seedSuggestions, setupTestApp, signUp, type Json } from '#test/helpers';
 import { Personas } from './personas.js';
-import {
-  documentForks,
-  documentVersions,
-  personas,
-  suggestionRecords,
-  suggestions,
-} from './schema.js';
+import { documentForks, suggestionRecords, suggestions } from './schema.js';
 import {
   JobQuoteNotFound,
   MAX_SUGGESTION_RECORDS,
@@ -145,42 +137,6 @@ const storedSuggestions = () => t.db.select().from(suggestions).orderBy(asc(sugg
 
 const storedRecords = () =>
   t.db.select().from(suggestionRecords).orderBy(asc(suggestionRecords.passageLength));
-
-/** Saves a Suggestion and its pending record directly, for a Fork `create` won't reach. */
-async function insertSuggestion(forkId: string, kind: DocumentKind) {
-  const [saved] = await t.db
-    .insert(suggestions)
-    .values({ forkId, passage: 'p', replacement: 'r', reason: 'why', newClaim: false, ordinal: 0 })
-    .returning();
-
-  if (!saved) throw new Error('insert returned no row');
-
-  await t.db.insert(suggestionRecords).values({
-    id: saved.id,
-    userId,
-    kind,
-    newClaim: false,
-    quotedJob: false,
-    passageLength: 1,
-    replacementLength: 1,
-    createdAt: saved.createdAt,
-  });
-
-  return saved.id;
-}
-
-/** Every record is closed `expired` with when, and no Suggestion is left. */
-async function expectAllExpired(howMany: number) {
-  expect(await storedSuggestions()).toEqual([]);
-
-  const records = await storedRecords();
-
-  expect(records).toHaveLength(howMany);
-
-  for (const record of records) {
-    expect(record).toMatchObject({ outcome: 'expired', decidedAt: expect.any(Date) });
-  }
-}
 
 describe('creating Suggestions', () => {
   it('saves them with ordinals 0–2 and pending records, and answers them in order', async () => {
@@ -359,64 +315,8 @@ describe('creating Suggestions', () => {
     );
   });
 
-  it('is ForkNotFound without a Fork of that kind, or with a stray only', async () => {
-    const { personaId, applicationId } = await forked();
-
-    expect(
-      Schema.is(ForkNotFound)(
-        await createError(
-          userId,
-          personaId,
-          applicationId,
-          [item('Shipped')],
-          null,
-          'cover-letter',
-        ),
-      ),
-    ).toBe(true);
-
-    // A cover letter Fork of another Persona: a stray, the only cover letter Fork it has.
-    await strayCoverLetter(applicationId);
-
-    expect(
-      Schema.is(ForkNotFound)(
-        await createError(userId, personaId, applicationId, [item('Stray')], null, 'cover-letter'),
-      ),
-    ).toBe(true);
-    expect(await storedSuggestions()).toEqual([]);
-  });
-
-  it('is ForkSent for a Fork marked sent', async () => {
-    const { personaId, applicationId, fork } = await forked();
-
-    await t.db
-      .update(documentForks)
-      .set({ sentAt: new Date() })
-      .where(eq(documentForks.id, fork.id));
-
-    expect(
-      Schema.is(ForkSent)(await createError(userId, personaId, applicationId, [item('Shipped')])),
-    ).toBe(true);
-    expect(await storedSuggestions()).toEqual([]);
-  });
-
-  it('is ForkNotFound for another user, with this user’s Persona and Application, saving nothing', async () => {
-    const { personaId, applicationId } = await forked();
-    const other = await signUp(t);
-
-    expect(
-      Schema.is(ForkNotFound)(
-        await createError(other.user.id, personaId, applicationId, [item('Shipped')]),
-      ),
-    ).toBe(true);
-    expect(
-      Schema.is(ForkNotFound)(
-        await createError(userId, crypto.randomUUID(), applicationId, [item('Shipped')]),
-      ),
-    ).toBe(true);
-    expect(await storedSuggestions()).toEqual([]);
-    expect(await storedRecords()).toEqual([]);
-  });
+  // Its Fork's errors (ForkNotFound, a stray, ForkSent, another user's Persona) are the Fork
+  // lifecycle's, in forks.test.ts.
 
   describe('which error comes first', () => {
     it('ForkSent before TooManySuggestions', async () => {
@@ -547,194 +447,3 @@ describe(`the records cap (${MAX_SUGGESTION_RECORDS} decided)`, () => {
     expect(decided?.count).toBe(MAX_SUGGESTION_RECORDS);
   });
 });
-
-describe('expiring Suggestions', () => {
-  it('Discard deletes the Fork’s Suggestions and closes their records expired', async () => {
-    const { personaId, applicationId } = await forked();
-
-    await seedSuggestions(userId, personaId, applicationId, 'resume', [
-      item('Shipped'),
-      item('Ada Lovelace'),
-    ]);
-
-    expect((await request('DELETE', forkUrl(applicationId, 'resume'))).statusCode).toBe(204);
-
-    await expectAllExpired(2);
-  });
-
-  it('Discard of a sent Fork is ForkSent and expires nothing', async () => {
-    const { applicationId, fork } = await forked();
-    const id = await insertSuggestion(fork.id, 'resume');
-
-    await t.db
-      .update(documentForks)
-      .set({ sentAt: new Date() })
-      .where(eq(documentForks.id, fork.id));
-
-    expect((await request('DELETE', forkUrl(applicationId, 'resume'))).statusCode).toBe(409);
-    expect((await storedSuggestions()).map((s) => s.id)).toEqual([id]);
-    expect(await storedRecords()).toEqual([expect.objectContaining({ outcome: null })]);
-  });
-
-  it('deleting the Application expires every Fork’s Suggestions, a stray’s included', async () => {
-    const { personaId, applicationId } = await forked();
-    const strayFork = await strayCoverLetter(applicationId);
-
-    await seedSuggestions(userId, personaId, applicationId, 'resume', [item('Shipped')]);
-    await insertSuggestion(strayFork, 'cover-letter');
-
-    expect((await request('DELETE', `/api/applications/${applicationId}`)).statusCode).toBe(204);
-
-    await expectAllExpired(2);
-  });
-
-  it('sending expires every Fork’s Suggestions, a stray’s included, and moving back to saved brings none back', async () => {
-    const { personaId, applicationId } = await forked();
-    const strayFork = await strayCoverLetter(applicationId);
-
-    await seedSuggestions(userId, personaId, applicationId, 'resume', [
-      item('Shipped'),
-      item('Ada Lovelace'),
-    ]);
-    await insertSuggestion(strayFork, 'cover-letter');
-
-    const sent = await request('PATCH', `/api/applications/${applicationId}`, {
-      status: 'applied',
-    });
-
-    expect(sent.statusCode).toBe(200);
-    await expectAllExpired(3);
-
-    const saved = await request('PATCH', `/api/applications/${applicationId}`, { status: 'saved' });
-
-    expect(saved.statusCode).toBe(200);
-    await expectAllExpired(3);
-  });
-
-  it('a send refused as TooManyVersions keeps the Suggestions and their records open', async () => {
-    const { personaId, applicationId } = await forked();
-
-    await seedSuggestions(userId, personaId, applicationId, 'resume', [
-      item('Shipped'),
-      item('Ada Lovelace'),
-    ]);
-    // The cover letter has no Version yet, so sending it would freeze one past the limit.
-    await fillVersionsTo(MAX_VERSIONS);
-
-    const sent = await request('PATCH', `/api/applications/${applicationId}`, {
-      status: 'applied',
-    });
-
-    expect(sent.statusCode).toBe(400);
-    expect(() => Schema.decodeUnknownSync(TooManyVersions)(sent.json())).not.toThrow();
-    expect(await storedSuggestions()).toHaveLength(2);
-
-    const records = await storedRecords();
-
-    expect(records).toHaveLength(2);
-
-    for (const record of records) {
-      expect(record).toMatchObject({ outcome: null, decidedAt: null });
-    }
-  });
-
-  it('tailoring over a stray expires the stray’s Suggestions', async () => {
-    const personaId = await persona();
-    const applicationId = await application(personaId);
-    const strayFork = await strayCoverLetter(applicationId);
-
-    await insertSuggestion(strayFork, 'cover-letter');
-    await tailor(applicationId, 'cover-letter');
-
-    await expectAllExpired(1);
-  });
-
-  it('a Discard while create holds the Fork waits, then closes every record expired', async () => {
-    const { personaId, applicationId, fork } = await forked();
-    let creatingNow: Promise<unknown> | undefined;
-    let discarding: ReturnType<typeof request> | undefined;
-
-    // The test holds the Fork's row; create queues on it first, then the Discard behind create.
-    await t.db.transaction(async (tx) => {
-      await tx.select().from(documentForks).where(eq(documentForks.id, fork.id)).for('update');
-
-      creatingNow = seedSuggestions(userId, personaId, applicationId, 'resume', [
-        item('Shipped'),
-        item('Ada Lovelace'),
-      ]);
-
-      await expect.poll(waitingForkLocks).toBe(1);
-
-      discarding = request('DELETE', forkUrl(applicationId, 'resume'));
-
-      await expect.poll(waitingForkLocks).toBe(2);
-    });
-
-    await expect(creatingNow).resolves.toHaveLength(2);
-    expect((await discarding)?.statusCode).toBe(204);
-    await expectAllExpired(2);
-  });
-});
-
-/** Seeds resume Versions of a new Persona until the user has `total`, across all their Personas. */
-async function fillVersionsTo(total: number) {
-  const filler = await persona('Filler');
-
-  const [have] = await t.db
-    .select({ n: count() })
-    .from(documentVersions)
-    .innerJoin(personas, eq(personas.id, documentVersions.personaId))
-    .where(eq(personas.userId, userId));
-
-  await t.db.insert(documentVersions).values(
-    Array.from({ length: total - (have?.n ?? 0) }, (_, i) => ({
-      personaId: filler,
-      kind: 'resume' as const,
-      number: i + 1,
-      text: `Filler ${i + 1}`,
-    })),
-  );
-}
-
-/** How many statements wait on another transaction's lock of a `document_forks` row. */
-async function waitingForkLocks() {
-  const { rows } = await t.db.$client.query<{ waiting: number }>(
-    `select count(*)::int as waiting from pg_stat_activity
-     where datname = current_database() and wait_event_type = 'Lock'
-       and query ilike '%from "document_forks"%for update%'`,
-  );
-
-  return rows[0]?.waiting;
-}
-
-/**
- * Leaves a stray: a cover letter Fork filed under the Application of a Persona that isn't its
- * own, as a Persona change racing a tailoring would. Answers its id.
- */
-async function strayCoverLetter(applicationId: string) {
-  const former = await persona('Former');
-
-  const version = await request(
-    'POST',
-    `/api/personas/${former}/documents/cover-letter/versions`,
-    {},
-  );
-
-  expect(version.statusCode).toBe(201);
-
-  const [stray] = await t.db
-    .insert(documentForks)
-    .values({
-      applicationId,
-      personaId: former,
-      versionId: version.json<{ id: string }>().id,
-      kind: 'cover-letter',
-      text: 'Stray text',
-      revision: 1,
-    })
-    .returning();
-
-  if (!stray) throw new Error('insert returned no row');
-
-  return stray.id;
-}
