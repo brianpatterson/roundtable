@@ -264,6 +264,7 @@ describe('the per-user limits', () => {
 
   it('count an initialize that claims the stateless protocol in its header alone', async () => {
     const token = await connectorToken(t, me.id);
+
     const claimsStateless = () =>
       t.fetchAs()(`${ORIGIN}/mcp`, {
         method: 'POST',

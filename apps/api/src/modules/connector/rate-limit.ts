@@ -52,42 +52,35 @@ export function slidingWindow(limit: number, windowMs: number) {
   };
 }
 
-/**
- * An `initialize` that opens a session: one whose `_meta` claims no protocol version. With a
- * claim it's the stateless protocol's, which opens none; its `MCP-Protocol-Version` header
- * doesn't decide it, so it isn't read here.
- */
-const SessionInitialize = Schema.Struct({
-  method: Schema.Literal('initialize'),
+const PROTOCOL_VERSION_CLAIM = 'io.modelcontextprotocol/protocolVersion';
+
+/** What of a JSON-RPC message says whether it opens a session; the MCP server reads the rest. */
+const Message = Schema.Struct({
+  method: Schema.optional(Schema.Unknown),
   params: Schema.optional(
     Schema.Struct({
       _meta: Schema.optional(
-        Schema.Struct({
-          'io.modelcontextprotocol/protocolVersion': Schema.optional(Schema.Unknown),
-        }),
+        Schema.Struct({ [PROTOCOL_VERSION_CLAIM]: Schema.optional(Schema.Unknown) }),
       ),
     }),
   ),
-}).pipe(
-  Schema.check(
-    Schema.makeFilter(
-      (message) => message.params?._meta?.['io.modelcontextprotocol/protocolVersion'] === undefined,
-    ),
-  ),
-);
+});
 
-const isSessionInitialize = Schema.is(SessionInitialize);
+/** A request's body: one message, or a batch of them. */
+const RequestBody = Schema.fromJsonString(Schema.Union([Message, Schema.Array(Message)]));
 
 /**
- * Whether `request` opens an MCP session: a POST with no `Mcp-Session-Id` whose body is (or, in
- * a batch, holds) such an `initialize`. The body is read as the MCP server reads it,
- * `request.text`, which the request caches, so the server still gets it.
+ * Whether `request` opens an MCP session: a POST with no `Mcp-Session-Id` whose body is (or, in a
+ * batch, holds) an `initialize` claiming no protocol version in its `_meta`. With a claim it's the
+ * stateless protocol's, which opens none; the `MCP-Protocol-Version` header doesn't decide it, so
+ * it isn't read. The body is read as the MCP server reads it, `request.text`, which the request
+ * caches, so the server still gets it; one this can't read opens nothing, as the server refuses it.
  */
 const opensSession = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
   if (request.method !== 'POST' || request.headers['mcp-session-id'] !== undefined) return false;
 
   const body = yield* request.text.pipe(
-    Effect.flatMap(Schema.decodeEffect(Schema.UnknownFromJsonString)),
+    Effect.flatMap(Schema.decodeEffect(RequestBody)),
     Effect.option,
   );
 
@@ -95,7 +88,11 @@ const opensSession = Effect.fnUntraced(function* (request: HttpServerRequest.Htt
 
   const messages = Array.isArray(body.value) ? body.value : [body.value];
 
-  return messages.some(isSessionInitialize);
+  return messages.some(
+    (message) =>
+      message.method === 'initialize' &&
+      message.params?._meta?.[PROTOCOL_VERSION_CLAIM] === undefined,
+  );
 });
 
 /** A 429 with `Retry-After` in whole seconds, and a log line: a loop, or someone hostile. */
