@@ -66,6 +66,11 @@ export const LimitMcpRequests = HttpRouter.middleware()(
         const waitMs = window.take(user.id, now);
 
         if (waitMs > 0) {
+          // A client that keeps hitting the limit is worth seeing: a loop, or someone hostile.
+          yield* Effect.logWarning('Connector rate limited').pipe(
+            Effect.annotateLogs({ limit: MCP_REQUESTS_PER_MINUTE, userId: user.id }),
+          );
+
           return HttpServerResponse.jsonUnsafe(
             {
               error: 'rate_limited',

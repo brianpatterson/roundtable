@@ -5,7 +5,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/node';
 import { Option, Schema } from 'effect';
-import { connectorToken, mcpSession, setupTestApp, signUp } from '#test/helpers';
+import { connectorToken, mcpPost, mcpSession, setupTestApp, signUp } from '#test/helpers';
+import { MCP_REQUESTS_PER_MINUTE } from './rate-limit.js';
 
 /** A marker no log line may contain: it's in the Job description and the resume. */
 const SECRET = 'marker-7f3a9c';
@@ -13,6 +14,7 @@ const SECRET = 'marker-7f3a9c';
 const LogLine = Schema.fromJsonString(
   Schema.Struct({
     msg: Schema.String,
+    limit: Schema.optional(Schema.Number),
     tool: Schema.optional(Schema.String),
     outcome: Schema.optional(Schema.String),
     ms: Schema.optional(Schema.Number),
@@ -28,13 +30,15 @@ describe("the Connector's tool calls", () => {
 
   const t = setupTestApp({ logStream: { write: (line) => void lines.push(line) }, errorEvents });
 
-  /** The log lines about tool calls. */
-  const toolCalls = () =>
+  /** The log lines whose message is `msg`. */
+  const logged = (msg: string) =>
     lines.flatMap((line) => {
       const entry = readLogLine(line);
 
-      return Option.isSome(entry) && entry.value.msg === 'Connector tool call' ? [entry.value] : [];
+      return Option.isSome(entry) && entry.value.msg === msg ? [entry.value] : [];
     });
+
+  const toolCalls = () => logged('Connector tool call');
 
   beforeAll(() => t.migrate());
 
@@ -97,5 +101,18 @@ describe("the Connector's tool calls", () => {
 
     expect(lines.join('\n')).not.toContain(SECRET);
     expect(errorEvents).toEqual([]);
+  });
+
+  it('log a request refused for the limit, with the user', async () => {
+    const { user } = await signUp(t);
+    const token = await connectorToken(t, user.id);
+
+    for (let i = 0; i <= MCP_REQUESTS_PER_MINUTE; i++) {
+      await (await mcpPost(t, token, { jsonrpc: '2.0', id: 1, method: 'ping' })).text();
+    }
+
+    expect(logged('Connector rate limited')).toEqual([
+      expect.objectContaining({ limit: MCP_REQUESTS_PER_MINUTE, userId: user.id }),
+    ]);
   });
 });

@@ -17,6 +17,7 @@ import {
   type Json,
   type RpcMessage,
 } from '#test/helpers';
+import { MAX_MCP_SESSIONS } from './connector.js';
 import { MCP_REQUESTS_PER_MINUTE, slidingWindow } from './rate-limit.js';
 
 const t = setupTestApp();
@@ -200,6 +201,34 @@ describe('the per-user limit', () => {
     const { user } = await signUp(t);
 
     expect((await ping(await connectorToken(t, user.id))).status).toBe(200);
+  });
+});
+
+describe('MCP sessions', () => {
+  it(`keeps at most ${MAX_MCP_SESSIONS}: the least recently used one goes first`, async () => {
+    // Spread over users, each under their own limit of a minute's requests.
+    const perUser = MCP_REQUESTS_PER_MINUTE - 1;
+    const sessions: { token: string; id: string }[] = [];
+
+    while (sessions.length <= MAX_MCP_SESSIONS) {
+      const { user } = await signUp(t);
+      const token = await connectorToken(t, user.id);
+
+      for (let i = 0; i < perUser && sessions.length <= MAX_MCP_SESSIONS; i++) {
+        const res = await mcpPost(t, token, INITIALIZE);
+
+        expect(res.status).toBe(200);
+        await res.text();
+        sessions.push({ token, id: res.headers.get('mcp-session-id') ?? '' });
+      }
+    }
+
+    const ping: RpcMessage = { jsonrpc: '2.0', id: 2, method: 'ping' };
+    const [oldest] = sessions;
+    const newest = sessions.at(-1);
+
+    expect((await mcpPost(t, newest?.token, ping, newest?.id)).status).toBe(200);
+    expect((await mcpPost(t, oldest?.token, ping, oldest?.id)).status).toBe(404);
   });
 });
 

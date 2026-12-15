@@ -1310,8 +1310,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         The per-user limit: 60 requests a minute, every request counted, in memory (in §8's
         "Multiple API instances" row), a 429 with `Retry-After` past it. A tool's expected failure
         is a tool error in English written for the model, never in a catalog and never reported.
-        Every call is logged, however it ends, with the tool, outcome, duration and user id, never
-        arguments or results.
+        Every call that reaches a tool is logged, however it ends, with the tool, outcome, duration
+        and user id, never arguments or results, and a request the limit refuses is logged with the
+        user's id. At most 200 MCP sessions are kept, all users together (`MAX_MCP_SESSIONS`, a §8
+        row for when Connected apps pass 100 users), since each holds its `initialize` request in
+        memory.
      2. **`suggest`, the MCP prompt and the MCP skill.**
         - `suggest` takes `{ applicationId, kind, suggestions }`: `kind` a `DocumentKind`,
           `suggestions` 1 to 10 of the contract's `NewSuggestion` (10 is the resume's pending cap)
@@ -1346,10 +1349,12 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         - The Suggestions panel's empty state, once the list has loaded empty and while the Fork
           is editable: what to ask Claude, and a link to `/account#connect-claude`.
         - The panel's browser test through `/mcp`. Its token comes from a test-only listener that
-          `apps/api/test/browser-server.ts` starts beside the app on its own port: given a user's
-          id, it inserts a Connector token into `app_browser` the way `connectorToken` in
-          `apps/api/test/helpers.ts` does, sharing that code. Better Auth's storage format then
-          stays in the API's tests, and the web app gains no dependency.
+          `apps/api/test/browser-server.ts` starts beside the app on its own port, bound to
+          `127.0.0.1`: given a user's id, it inserts a Connector token into `app_browser`.
+          `connectorToken` moves out of `apps/api/test/helpers.ts` (which loads the test
+          environment and the App) into a file of its own, `apps/api/test/connector-token.ts`,
+          taking a database pool, which both import. Better Auth's storage format then stays in
+          the API's tests, and the web app gains no dependency.
    - **Later:** ADR-0096's eval records (the text of the owner's own Suggestions, as nullable
      columns on `suggestion_records`, filled only for `EVAL_RECORDS_USER_ID`; deferred 2026-12-11,
      so Suggestions decided before then keep none), evals from synthetic resumes and public
