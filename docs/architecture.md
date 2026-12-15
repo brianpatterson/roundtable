@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-15_
 
 ## 1. What the system does
 
@@ -516,8 +516,14 @@ creates the Fork in one personas transaction, replacing a stray of that kind. `p
 would send, the draft's would-be Version number decided by the same rule as `freezeDraft`
 (`frozenAs`), and `findSent(userId, id)` resolves a sent Application's recorded id, a Fork's or a
 Version's. Applications checks the Application (the user's, saved, with a Persona) before calling
-any of them. The Fork helpers `documents.ts` and `suggestions.ts` share (`forkColumns`,
-`namedFork`, `forkOwner`) are in personas' internal `forks.ts`.
+any of them. A Fork's lifecycle is personas' internal `ForkLifecycle` service (`forks.ts`), which
+`Documents` and `Suggestions` both go through: `owner` checks the Persona is the user's
+(`ForkNotFound` if not); `change` checks the owner, then locks the Fork's row in a transaction of
+its own and answers `ForkNotFound` or `ForkSent` before the caller's change runs; `lockApplication`
+locks every Fork of an Application, strays included, in `DOCUMENT_KINDS` order; and `end` expires
+the locked Forks' Suggestions, then deletes them or marks them sent. It's the only code that
+selects `document_forks` `for update` or expires Suggestions, so a new path that ends a Fork can't
+skip the expiry or take the locks in another order.
 
 Suggestions ([ADR-0124](adr/0124-decide-suggestions-on-the-server.md)) are the `Suggestions`
 service (`suggestions.ts`), in `PersonasServices`. `create(userId, personaId, applicationId, kind,
@@ -526,10 +532,11 @@ Fork's text, a `jobQuote` in the Job description), and saves the Suggestions and
 records in one transaction; its errors (`TooManySuggestions`, `SuggestionDoesNotFit`,
 `JobQuoteNotFound`) are personas' own, since no route returns them yet. Only tests call it until
 the Connector does. Its decisions, `list`, `accept`, `acceptAll` and `dismiss`, are what
-applications' Suggestion routes call (section 5): each write locks the Fork's row (`for update`),
-then the Suggestions it decides, then closes their records (`accepted`, `accepted_all`,
-`dismissed`) in the same transaction. `discardFork`, `deleteForks`, `freezeForSend` and `tailor` (over a stray)
-expire a Fork's Suggestions through `expireSuggestions` before it's deleted or sent. The rules the
+applications' Suggestion routes call (section 5): each write locks the Fork's row
+(`ForkLifecycle.change`), then the Suggestions it decides, then closes their records (`accepted`,
+`accepted_all`, `dismissed`) in the same transaction. `discardFork`, `deleteForks`,
+`freezeForSend` and `tailor` (over a stray) end a Fork through `ForkLifecycle.end`, which expires
+its Suggestions before it's deleted or sent. The rules the
 web app shares, `fitsOnce`, `applySuggestion` and `planAcceptAll`, are in the contract's
 `personas.ts`.
 
@@ -987,7 +994,7 @@ erDiagram
   pending (`suggestion_records_decided_check`). Its `id` is its Suggestion's with no foreign key,
   so it outlives the Suggestion, the Fork and the Application; `user_id` goes with the account.
   Sending, Discard, deleting the Application and tailoring over a stray delete the Fork's
-  Suggestions through one function, `expireSuggestions`, which closes exactly their records
+  Suggestions through one entry point, personas' `ForkLifecycle.end`, which closes exactly their records
   `expired` in the same transaction. A user keeps at most 20,000 decided records: making
   Suggestions deletes the oldest past that (`MAX_SUGGESTION_RECORDS`), served by the index on
   `(user_id, decided_at)`. Every transaction writing either table locks the Fork's row first, then
