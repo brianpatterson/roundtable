@@ -1,4 +1,4 @@
-import { Duration, Effect, Exit, Option, Schema } from 'effect';
+import { Cause, Clock, Effect, Exit, Option, Schema } from 'effect';
 import { Tool, Toolkit } from 'effect/ai';
 import type { DocumentKind } from '@roundtable/contract';
 import type { Env } from '../../platform/config/env.js';
@@ -103,25 +103,38 @@ const notFound = new ToolProblem({
     'No saved Application with that id. Call list_applications for the ids of the saved ones: Applications already sent are not offered.',
 });
 
+/** A call's outcome as its log line gives it: cancelled when the client gave up on it. */
+const outcomeOf = <A>(exit: Exit.Exit<A, ToolProblem>) => {
+  if (Exit.isSuccess(exit)) return 'ok';
+
+  return Cause.hasInterruptsOnly(exit.cause) ? 'cancelled' : 'error';
+};
+
 /**
- * Logs each call, however it ends: the tool, its outcome, how long it took and for whom. Never its
- * arguments or result, which hold the user's resume and the posting.
+ * Logs each call, however it ends, cancelled included: the tool, its outcome, how long it took and
+ * for whom. Never its arguments or result, which hold the user's resume and the posting.
  */
 const logged = <A, R>(tool: string, call: Effect.Effect<A, ToolProblem, R>) =>
   Effect.gen(function* () {
     const user = yield* ConnectorUser;
-    const [took, exit] = yield* Effect.timed(Effect.exit(call));
+    const started = yield* Clock.currentTimeMillis;
 
-    yield* Effect.logInfo('Connector tool call').pipe(
-      Effect.annotateLogs({
-        tool,
-        outcome: Exit.isSuccess(exit) ? 'ok' : 'error',
-        ms: Duration.toMillis(took),
-        userId: user.id,
-      }),
+    return yield* call.pipe(
+      Effect.onExit((exit) =>
+        Clock.currentTimeMillis.pipe(
+          Effect.flatMap((ended) =>
+            Effect.logInfo('Connector tool call').pipe(
+              Effect.annotateLogs({
+                tool,
+                outcome: outcomeOf(exit),
+                ms: ended - started,
+                userId: user.id,
+              }),
+            ),
+          ),
+        ),
+      ),
     );
-
-    return yield* exit;
   });
 
 /** The tools' handlers, with the services they read through. */

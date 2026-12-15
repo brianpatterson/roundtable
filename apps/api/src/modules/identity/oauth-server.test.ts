@@ -623,16 +623,37 @@ describe("the Connector's OAuth server", () => {
 
     it('call /mcp as the user who consented, and a refreshed one does too', async () => {
       const { cookie } = await signUp(t);
-      const tokens = await connect(t, cookie);
-      const listed = await (await mcpSession(t, tokens.access_token)).tool('list_applications');
 
-      expect(listed).toMatchObject({ isError: false, structured: { applications: [] } });
+      const created = await t.inject({
+        method: 'POST',
+        url: '/api/applications',
+        headers: { cookie },
+        payload: { company: 'Consented', jobTitle: 'Engineer', status: 'saved' },
+      });
+
+      expect(created.statusCode).toBe(201);
+
+      // Someone else's Application, which neither token may list.
+      const other = await signUp(t);
+
+      await t.inject({
+        method: 'POST',
+        url: '/api/applications',
+        headers: { cookie: other.cookie },
+        payload: { company: 'Someone else', jobTitle: 'Engineer', status: 'saved' },
+      });
+
+      const tokens = await connect(t, cookie);
+
+      const companies = async (token: string) =>
+        JSON.stringify((await (await mcpSession(t, token)).tool('list_applications')).structured);
+
+      expect(await companies(tokens.access_token)).toContain('"company":"Consented"');
+      expect(await companies(tokens.access_token)).not.toContain('Someone else');
 
       const refreshed = readTokenAnswer(await (await refresh(t, tokens.refresh_token)).json());
 
-      expect(
-        (await (await mcpSession(t, refreshed.access_token)).tool('list_applications')).isError,
-      ).toBe(false);
+      expect(await companies(refreshed.access_token)).toContain('"company":"Consented"');
     });
   });
 
