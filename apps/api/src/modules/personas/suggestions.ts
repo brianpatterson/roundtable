@@ -1,8 +1,8 @@
 // Suggestions (GLOSSARY.md, ADR-0124): edits the user's Claude proposes to an Application's Fork,
 // each with a Suggestion record that keeps none of its text. Whose a Suggestion is is its Fork's,
 // and so its Persona's user: every lookup goes through the Fork with the Application's Persona
-// (`forks.ts`). Lock order, in every transaction that writes them: the Fork's row, then
-// `suggestions`, then `suggestion_records`; several Forks in `DOCUMENT_KINDS` order.
+// (`forks.ts`), and every write locks the Fork first through its `ForkLifecycle.change`, which
+// holds the lock order. Expiring Suggestions is part of ending a Fork, so it lives there too.
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { Context, Effect, ErrorReporter, Layer, Schema } from 'effect';
 import {
@@ -24,9 +24,8 @@ import {
   type Suggestion,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import { forkColumns, forkOwner, namedFork } from './forks.js';
+import { ForkLifecycle, forkColumns, namedFork } from './forks.js';
 import type { Transaction } from './library.js';
-import { Personas } from './personas.js';
 import { documentForks, suggestionRecords, suggestions } from './schema.js';
 
 /**
@@ -84,31 +83,6 @@ export const suggestionOrder = [
 ] as const;
 
 /**
- * Deletes every Suggestion of the Fork `forkId` and closes exactly their records as `expired`, in
- * `tx`, which must hold the Fork's row (`select … for update`, or the update that marks it sent).
- * Every path that deletes Suggestions unanswered or deletes Forks calls this first (ADR-0124).
- */
-export const expireSuggestions = (tx: Transaction, forkId: string) =>
-  Effect.gen(function* () {
-    const deleted = yield* tx
-      .delete(suggestions)
-      .where(eq(suggestions.forkId, forkId))
-      .returning({ id: suggestions.id });
-
-    if (deleted.length === 0) return;
-
-    yield* tx
-      .update(suggestionRecords)
-      .set({ outcome: 'expired', decidedAt: sql`now()` })
-      .where(
-        inArray(
-          suggestionRecords.id,
-          deleted.map(({ id }) => id),
-        ),
-      );
-  }).pipe(Effect.orDie);
-
-/**
  * Deletes the user's oldest decided records past `MAX_SUGGESTION_RECORDS`, in `tx`, without the
  * Fork's lock: no decision or expiry touches a decided record again. The rows are selected
  * `for update skip locked`, so a second transaction doing the same for the user finds them locked
@@ -137,31 +111,6 @@ const trimRecords = (tx: Transaction, userId: string) =>
 
     yield* tx.delete(suggestionRecords).where(inArray(suggestionRecords.id, pastTheCap));
   }).pipe(Effect.orDie);
-
-/**
- * Locks the Fork `namedFork` names, in `tx`, as every decision's first statement (ADR-0124), and
- * answers it: `ForkNotFound` if there's none, `ForkSent` if it's marked sent.
- */
-const lockUnsentFork = (
-  tx: Transaction,
-  personaId: string,
-  applicationId: string,
-  kind: DocumentKind,
-) =>
-  Effect.gen(function* () {
-    const [fork] = yield* tx
-      .select(forkColumns)
-      .from(documentForks)
-      .where(namedFork(personaId, applicationId, kind))
-      .for('update')
-      .pipe(Effect.orDie);
-
-    if (!fork) return yield* new ForkNotFound();
-
-    if (fork.sentAt) return yield* new ForkSent();
-
-    return fork;
-  });
 
 /**
  * Saves `text` as the Fork `forkId`'s next revision, in `tx`, which holds its row: a text save, so
@@ -322,7 +271,7 @@ export class Suggestions extends Context.Service<
     Suggestions,
     Effect.gen(function* () {
       const db = yield* Database;
-      const owned = yield* Personas;
+      const forks = yield* ForkLifecycle;
 
       return Suggestions.of({
         create: Effect.fn('Suggestions.create')(function* (
@@ -333,92 +282,86 @@ export class Suggestions extends Context.Service<
           jobDescription: string | null,
           items: ReadonlyArray<NewSuggestion>,
         ) {
-          yield* forkOwner(owned, userId, personaId);
+          // The Fork's row first, held until the end: a Discard, a send or another create on it
+          // waits, so the count below stays true until this commits.
+          return yield* forks.change(userId, personaId, applicationId, kind, (tx, fork) =>
+            Effect.gen(function* () {
+              const [pending] = yield* tx
+                .select({ count: count() })
+                .from(suggestions)
+                .where(eq(suggestions.forkId, fork.id))
+                .pipe(Effect.orDie);
 
-          return yield* db
-            .transaction((tx) =>
-              Effect.gen(function* () {
-                // The Fork's row first, held until the end: a Discard, a send or another create
-                // on it waits, so the count below stays true until this commits.
-                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
+              // Stryker disable next-line OptionalChaining: count(*) without group by always returns one row
+              const pendingCount = pending?.count ?? 0;
+              const max = MAX_PENDING_SUGGESTIONS[kind];
 
-                const [pending] = yield* tx
-                  .select({ count: count() })
-                  .from(suggestions)
-                  .where(eq(suggestions.forkId, fork.id))
-                  .pipe(Effect.orDie);
+              if (pendingCount + items.length > max) {
+                return yield* new TooManySuggestions({ max, pending: pendingCount });
+              }
 
-                // Stryker disable next-line OptionalChaining: count(*) without group by always returns one row
-                const pendingCount = pending?.count ?? 0;
-                const max = MAX_PENDING_SUGGESTIONS[kind];
-
-                if (pendingCount + items.length > max) {
-                  return yield* new TooManySuggestions({ max, pending: pendingCount });
+              for (const [index, item] of items.entries()) {
+                if (!fitsOnce(fork.text, item.passage)) {
+                  return yield* new SuggestionDoesNotFit({ index });
                 }
 
-                for (const [index, item] of items.entries()) {
-                  if (!fitsOnce(fork.text, item.passage)) {
-                    return yield* new SuggestionDoesNotFit({ index });
-                  }
-
-                  if (
-                    item.jobQuote !== undefined &&
-                    (jobDescription === null || !jobDescription.includes(item.jobQuote))
-                  ) {
-                    return yield* new JobQuoteNotFound({ index });
-                  }
+                if (
+                  item.jobQuote !== undefined &&
+                  (jobDescription === null || !jobDescription.includes(item.jobQuote))
+                ) {
+                  return yield* new JobQuoteNotFound({ index });
                 }
+              }
 
-                if (items.length === 0) return [];
+              if (items.length === 0) return [];
 
-                const saved = yield* tx
-                  .insert(suggestions)
-                  .values(
-                    items.map((item, ordinal) => ({
-                      forkId: fork.id,
-                      passage: item.passage,
-                      replacement: item.replacement,
-                      reason: item.reason,
-                      jobQuote: item.jobQuote ?? null,
-                      newClaim: item.newClaim,
-                      ordinal,
-                    })),
-                  )
-                  .returning(suggestionColumns)
-                  .pipe(Effect.orDie);
+              const saved = yield* tx
+                .insert(suggestions)
+                .values(
+                  items.map((item, ordinal) => ({
+                    forkId: fork.id,
+                    passage: item.passage,
+                    replacement: item.replacement,
+                    reason: item.reason,
+                    jobQuote: item.jobQuote ?? null,
+                    newClaim: item.newClaim,
+                    ordinal,
+                  })),
+                )
+                .returning(suggestionColumns)
+                .pipe(Effect.orDie);
 
-                yield* tx
-                  .insert(suggestionRecords)
-                  .values(
-                    saved.map((suggestion) => ({
-                      id: suggestion.id,
-                      userId,
-                      kind,
-                      newClaim: suggestion.newClaim,
-                      quotedJob: suggestion.jobQuote !== null,
-                      passageLength: suggestion.passage.length,
-                      replacementLength: suggestion.replacement.length,
-                      createdAt: suggestion.createdAt,
-                    })),
-                  )
-                  .pipe(Effect.orDie);
+              yield* tx
+                .insert(suggestionRecords)
+                .values(
+                  saved.map((suggestion) => ({
+                    id: suggestion.id,
+                    userId,
+                    kind,
+                    newClaim: suggestion.newClaim,
+                    quotedJob: suggestion.jobQuote !== null,
+                    passageLength: suggestion.passage.length,
+                    replacementLength: suggestion.replacement.length,
+                    createdAt: suggestion.createdAt,
+                  })),
+                )
+                .pipe(Effect.orDie);
 
-                yield* trimRecords(tx, userId);
+              yield* trimRecords(tx, userId);
 
-                return yield* tx
-                  .select(suggestionColumns)
-                  .from(suggestions)
-                  .where(
-                    inArray(
-                      suggestions.id,
-                      saved.map(({ id }) => id),
-                    ),
-                  )
-                  .orderBy(...suggestionOrder)
-                  .pipe(Effect.orDie);
-              }),
-            )
-            .pipe(Effect.catchTag('SqlError', Effect.die));
+              return yield* tx
+                .select(suggestionColumns)
+                .from(suggestions)
+                .where(
+                  inArray(
+                    suggestions.id,
+                    saved.map(({ id }) => id),
+                  ),
+                )
+                .orderBy(...suggestionOrder)
+                .pipe(Effect.orDie);
+            }),
+          );
         }),
 
         list: Effect.fn('Suggestions.list')(function* (
@@ -427,7 +370,7 @@ export class Suggestions extends Context.Service<
           applicationId: string,
           kind: DocumentKind,
         ) {
-          yield* forkOwner(owned, userId, personaId);
+          yield* forks.owner(userId, personaId);
 
           const [fork] = yield* db
             .select({ id: documentForks.id })
@@ -453,42 +396,36 @@ export class Suggestions extends Context.Service<
           suggestionId: string,
           revision: number,
         ) {
-          yield* forkOwner(owned, userId, personaId);
+          return yield* forks.change(userId, personaId, applicationId, kind, (tx, fork) =>
+            Effect.gen(function* () {
+              const [suggestion] = yield* tx
+                .select({ passage: suggestions.passage, replacement: suggestions.replacement })
+                .from(suggestions)
+                .where(and(eq(suggestions.id, suggestionId), eq(suggestions.forkId, fork.id)))
+                .for('update')
+                .pipe(Effect.orDie);
 
-          return yield* db
-            .transaction((tx) =>
-              Effect.gen(function* () {
-                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
+              if (!suggestion) return yield* new SuggestionNotFound();
 
-                const [suggestion] = yield* tx
-                  .select({ passage: suggestions.passage, replacement: suggestions.replacement })
-                  .from(suggestions)
-                  .where(and(eq(suggestions.id, suggestionId), eq(suggestions.forkId, fork.id)))
-                  .for('update')
-                  .pipe(Effect.orDie);
+              if (fork.revision !== revision) return yield* new DraftChanged();
 
-                if (!suggestion) return yield* new SuggestionNotFound();
+              if (!fitsOnce(fork.text, suggestion.passage)) {
+                return yield* new SuggestionNoLongerFits();
+              }
 
-                if (fork.revision !== revision) return yield* new DraftChanged();
+              const text = applySuggestion(fork.text, suggestion.passage, suggestion.replacement);
 
-                if (!fitsOnce(fork.text, suggestion.passage)) {
-                  return yield* new SuggestionNoLongerFits();
-                }
+              if (text.length > MAX_DOCUMENT_TEXT) {
+                return yield* new ForkTooLong({ max: MAX_DOCUMENT_TEXT });
+              }
 
-                const text = applySuggestion(fork.text, suggestion.passage, suggestion.replacement);
+              const saved = yield* saveForkText(tx, fork.id, text);
 
-                if (text.length > MAX_DOCUMENT_TEXT) {
-                  return yield* new ForkTooLong({ max: MAX_DOCUMENT_TEXT });
-                }
+              yield* decide(tx, fork.id, [suggestionId], 'accepted');
 
-                const saved = yield* saveForkText(tx, fork.id, text);
-
-                yield* decide(tx, fork.id, [suggestionId], 'accepted');
-
-                return saved;
-              }),
-            )
-            .pipe(Effect.catchTag('SqlError', Effect.die));
+              return saved;
+            }),
+          );
         }),
 
         acceptAll: Effect.fn('Suggestions.acceptAll')(function* (
@@ -500,48 +437,42 @@ export class Suggestions extends Context.Service<
           ids: readonly string[],
           includeNewClaims: boolean,
         ) {
-          yield* forkOwner(owned, userId, personaId);
+          return yield* forks.change(userId, personaId, applicationId, kind, (tx, fork) =>
+            Effect.gen(function* () {
+              if (fork.revision !== revision) return yield* new DraftChanged();
 
-          return yield* db
-            .transaction((tx) =>
-              Effect.gen(function* () {
-                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
+              // Only those the panel showed: one made since stays pending, unseen.
+              const named =
+                ids.length === 0
+                  ? []
+                  : yield* tx
+                      .select({
+                        id: suggestions.id,
+                        passage: suggestions.passage,
+                        replacement: suggestions.replacement,
+                        newClaim: suggestions.newClaim,
+                      })
+                      .from(suggestions)
+                      .where(
+                        and(eq(suggestions.forkId, fork.id), inArray(suggestions.id, [...ids])),
+                      )
+                      .orderBy(...suggestionOrder)
+                      .for('update')
+                      .pipe(Effect.orDie);
 
-                if (fork.revision !== revision) return yield* new DraftChanged();
+              const plan = planAcceptAll(fork.text, named, includeNewClaims);
 
-                // Only those the panel showed: one made since stays pending, unseen.
-                const named =
-                  ids.length === 0
-                    ? []
-                    : yield* tx
-                        .select({
-                          id: suggestions.id,
-                          passage: suggestions.passage,
-                          replacement: suggestions.replacement,
-                          newClaim: suggestions.newClaim,
-                        })
-                        .from(suggestions)
-                        .where(
-                          and(eq(suggestions.forkId, fork.id), inArray(suggestions.id, [...ids])),
-                        )
-                        .orderBy(...suggestionOrder)
-                        .for('update')
-                        .pipe(Effect.orDie);
+              if (plan.accepted.length === 0) {
+                return { fork, accepted: plan.accepted, skipped: plan.skipped };
+              }
 
-                const plan = planAcceptAll(fork.text, named, includeNewClaims);
+              const saved = yield* saveForkText(tx, fork.id, plan.text);
 
-                if (plan.accepted.length === 0) {
-                  return { fork, accepted: plan.accepted, skipped: plan.skipped };
-                }
+              yield* decide(tx, fork.id, plan.accepted, 'accepted_all');
 
-                const saved = yield* saveForkText(tx, fork.id, plan.text);
-
-                yield* decide(tx, fork.id, plan.accepted, 'accepted_all');
-
-                return { fork: saved, accepted: plan.accepted, skipped: plan.skipped };
-              }),
-            )
-            .pipe(Effect.catchTag('SqlError', Effect.die));
+              return { fork: saved, accepted: plan.accepted, skipped: plan.skipped };
+            }),
+          );
         }),
 
         dismiss: Effect.fn('Suggestions.dismiss')(function* (
@@ -551,28 +482,22 @@ export class Suggestions extends Context.Service<
           kind: DocumentKind,
           suggestionId: string,
         ) {
-          yield* forkOwner(owned, userId, personaId);
+          yield* forks.change(userId, personaId, applicationId, kind, (tx, fork) =>
+            Effect.gen(function* () {
+              const [suggestion] = yield* tx
+                .select({ id: suggestions.id })
+                .from(suggestions)
+                .where(and(eq(suggestions.id, suggestionId), eq(suggestions.forkId, fork.id)))
+                .for('update')
+                .pipe(Effect.orDie);
 
-          yield* db
-            .transaction((tx) =>
-              Effect.gen(function* () {
-                const fork = yield* lockUnsentFork(tx, personaId, applicationId, kind);
+              if (!suggestion) return yield* new SuggestionNotFound();
 
-                const [suggestion] = yield* tx
-                  .select({ id: suggestions.id })
-                  .from(suggestions)
-                  .where(and(eq(suggestions.id, suggestionId), eq(suggestions.forkId, fork.id)))
-                  .for('update')
-                  .pipe(Effect.orDie);
-
-                if (!suggestion) return yield* new SuggestionNotFound();
-
-                yield* decide(tx, fork.id, [suggestion.id], 'dismissed');
-              }),
-            )
-            .pipe(Effect.catchTag('SqlError', Effect.die));
+              yield* decide(tx, fork.id, [suggestion.id], 'dismissed');
+            }),
+          );
         }),
       });
     }),
-  );
+  ).pipe(Layer.provide(ForkLifecycle.layer));
 }

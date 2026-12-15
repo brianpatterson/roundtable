@@ -20,11 +20,10 @@ import {
   type VersionSummary,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import { forkColumns, forkOf, forkOwner, namedFork } from './forks.js';
+import { ForkLifecycle, forkColumns, keepUpdatedAt, namedFork } from './forks.js';
 import type { Reader, Transaction } from './library.js';
 import { Personas } from './personas.js';
 import { documentForks, documentVersions, documents, personas, suggestions } from './schema.js';
-import { expireSuggestions } from './suggestions.js';
 
 /** A Version's columns, as the contract's `Version` names them. */
 const versionColumns = {
@@ -52,12 +51,6 @@ const namedDocument = (personaId: string, kind: DocumentKind) =>
 
 const versionsOf = (personaId: string, kind: DocumentKind) =>
   and(eq(documentVersions.personaId, personaId), eq(documentVersions.kind, kind));
-
-/**
- * A Fork's `updatedAt` as it is: it's when its text was last saved, so marking it sent or unsent
- * doesn't move it.
- */
-const keepUpdatedAt = sql`${documentForks.updatedAt}`;
 
 /**
  * A Fork as `ApplicationDocument` names it, without its text: with the number of the Version it
@@ -368,6 +361,7 @@ export class Documents extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Database;
       const owned = yield* Personas;
+      const forks = yield* ForkLifecycle;
 
       const columns = {
         personaId: documents.personaId,
@@ -386,34 +380,6 @@ export class Documents extends Context.Service<
         and(
           eq(documentForks.applicationId, applicationId),
           inArray(documentForks.personaId, usersPersonas(userId)),
-        );
-
-      /**
-       * Locks every Fork of the user's filed under `applicationId`, strays included, one kind at a
-       * time in `DOCUMENT_KINDS` order, and expires each one's Suggestions (ADR-0124): for sending
-       * and deleting the Application, which leave none pending.
-       */
-      const expireApplicationsSuggestions = (
-        tx: Transaction,
-        userId: string,
-        applicationId: string,
-      ) =>
-        Effect.forEach(
-          DOCUMENT_KINDS,
-          (kind) =>
-            Effect.gen(function* () {
-              const locked = yield* tx
-                .select({ id: documentForks.id })
-                .from(documentForks)
-                .where(and(applicationsForks(userId, applicationId), eq(documentForks.kind, kind)))
-                .for('update')
-                .pipe(Effect.orDie);
-
-              yield* Effect.forEach(locked, ({ id }) => expireSuggestions(tx, id), {
-                discard: true,
-              });
-            }),
-          { discard: true },
         );
 
       return Documents.of({
@@ -538,21 +504,14 @@ export class Documents extends Context.Service<
                 // lock, the Fork, then the draft), so an edit, a discard or a new Suggestion waits
                 // for the send and then finds the Fork marked. A refused freeze
                 // (`TooManyVersions`) rolls back the Forks it marked and the Suggestions it expired.
-                yield* expireApplicationsSuggestions(tx, userId, applicationId);
+                const locked = yield* forks.lockApplication(tx, userId, applicationId);
+                const marked = yield* forks.end(tx, locked, { sentWith: personaId });
 
                 const sendKind = (kind: DocumentKind) =>
                   Effect.gen(function* () {
-                    const [marked] = yield* tx
-                      .update(documentForks)
-                      .set({
-                        sentAt: sql`coalesce(${documentForks.sentAt}, now())`,
-                        updatedAt: keepUpdatedAt,
-                      })
-                      .where(namedFork(personaId, applicationId, kind))
-                      .returning({ id: documentForks.id })
-                      .pipe(Effect.orDie);
+                    const fork = marked.find((sent) => sent.fork.kind === kind);
 
-                    if (marked) return marked.id;
+                    if (fork) return fork.fork.id;
 
                     const frozen = yield* freezeDraft(tx, userId, personaId, kind, null);
 
@@ -639,7 +598,7 @@ export class Documents extends Context.Service<
           applicationId: string,
           kind: DocumentKind,
         ) {
-          yield* forkOwner(owned, userId, personaId);
+          yield* forks.owner(userId, personaId);
 
           const fork = yield* findFork(db, personaId, applicationId, kind);
 
@@ -661,12 +620,9 @@ export class Documents extends Context.Service<
               Effect.gen(function* () {
                 yield* lockVersions(tx, userId);
 
-                const lockFork = tx
-                  .select({ personaId: documentForks.personaId, fork: forkColumns })
-                  .from(documentForks)
-                  .where(forkOf(applicationId, kind))
-                  .for('update')
-                  .pipe(Effect.orDie);
+                // The Application is the user's (applications checks it), so every Fork filed
+                // under it, a stray's included, is of one of the user's Personas.
+                const lockFork = forks.lockApplication(tx, userId, applicationId, [kind]);
 
                 const [existing] = yield* lockFork;
 
@@ -691,19 +647,9 @@ export class Documents extends Context.Service<
                   .returning(forkColumns)
                   .pipe(Effect.orDie);
 
-                // The stray is locked (`lockFork`), so its Suggestions expire first (ADR-0124).
-                const deleteFork = (id: string) =>
-                  Effect.gen(function* () {
-                    yield* expireSuggestions(tx, id);
-
-                    yield* tx
-                      .delete(documentForks)
-                      .where(eq(documentForks.id, id))
-                      .pipe(Effect.orDie);
-                  });
-
-                // A stray, left by a Persona change racing a tailoring: the new Fork replaces it.
-                if (existing) yield* deleteFork(existing.fork.id);
+                // A stray, left by a Persona change racing a tailoring: the new Fork replaces it,
+                // its Suggestions expired (ADR-0124).
+                if (existing) yield* forks.end(tx, [existing], 'delete');
 
                 // A tailoring at once inserts first: this one waits for it to commit, then reads
                 // what it left. Postgres re-reads committed rows for the select that follows.
@@ -717,7 +663,7 @@ export class Documents extends Context.Service<
                 if (raced?.personaId === personaId) return raced.fork;
 
                 // A tailoring of the Persona before a change, which committed a stray: replace it.
-                if (raced) yield* deleteFork(raced.fork.id);
+                if (raced) yield* forks.end(tx, [raced], 'delete');
 
                 const [replaced] = yield* insertFork;
 
@@ -744,7 +690,7 @@ export class Documents extends Context.Service<
           kind: DocumentKind,
           draft: PutDocument,
         ) {
-          yield* forkOwner(owned, userId, personaId);
+          yield* forks.owner(userId, personaId);
 
           // One statement that checks the revision and that it isn't sent as it writes, as a
           // draft's save does: one waiting on a send's lock finds it marked.
@@ -778,33 +724,11 @@ export class Documents extends Context.Service<
           applicationId: string,
           kind: DocumentKind,
         ) {
-          yield* forkOwner(owned, userId, personaId);
-
-          yield* db
-            .transaction((tx) =>
-              Effect.gen(function* () {
-                // The Fork's row first, so a new Suggestion on it waits, or this waits for it,
-                // and its Suggestions expire with it (ADR-0124).
-                const [fork] = yield* tx
-                  .select({ id: documentForks.id, sentAt: documentForks.sentAt })
-                  .from(documentForks)
-                  .where(namedFork(personaId, applicationId, kind))
-                  .for('update')
-                  .pipe(Effect.orDie);
-
-                if (!fork) return yield* new ForkNotFound();
-
-                if (fork.sentAt) return yield* new ForkSent();
-
-                yield* expireSuggestions(tx, fork.id);
-
-                yield* tx
-                  .delete(documentForks)
-                  .where(eq(documentForks.id, fork.id))
-                  .pipe(Effect.orDie);
-              }),
-            )
-            .pipe(Effect.catchTag('SqlError', Effect.die));
+          // The Fork's row first, so a new Suggestion on it waits, or this waits for it, and its
+          // Suggestions expire with it (ADR-0124).
+          yield* forks.change(userId, personaId, applicationId, kind, (tx, fork) =>
+            forks.end(tx, [{ personaId, fork }], 'delete'),
+          );
         }),
 
         hasForks: Effect.fn('Documents.hasForks')(function* (
@@ -838,17 +762,14 @@ export class Documents extends Context.Service<
           yield* db
             .transaction((tx) =>
               Effect.gen(function* () {
-                yield* expireApplicationsSuggestions(tx, userId, applicationId);
+                const locked = yield* forks.lockApplication(tx, userId, applicationId);
 
-                yield* tx
-                  .delete(documentForks)
-                  .where(applicationsForks(userId, applicationId))
-                  .pipe(Effect.orDie);
+                yield* forks.end(tx, locked, 'delete');
               }),
             )
             .pipe(Effect.catchTag('SqlError', Effect.die));
         }),
       });
     }),
-  );
+  ).pipe(Layer.provide(ForkLifecycle.layer));
 }
