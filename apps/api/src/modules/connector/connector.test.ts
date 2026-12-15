@@ -291,6 +291,42 @@ describe('the per-user limits', () => {
     expect((await claimsStateless()).status).toBe(429);
   });
 
+  // The session window skips an initialize claiming a version in its _meta, as the MCP server
+  // opens no session for one, whatever the version claimed: this pins that it doesn't.
+  it('open no session for an initialize claiming a version in its _meta', async () => {
+    const token = await connectorToken(t, me.id);
+
+    for (const version of ['2025-06-18', '2026-07-28']) {
+      for (let i = 0; i <= MCP_NEW_SESSIONS_PER_TEN_MINUTES; i++) {
+        const res = await t.fetchAs()(`${ORIGIN}/mcp`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            'mcp-protocol-version': version,
+            'mcp-method': 'initialize',
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            ...INITIALIZE,
+            params: {
+              protocolVersion: version,
+              capabilities: {},
+              clientInfo: { name: 'roundtable-test', version: '0' },
+              _meta: {
+                'io.modelcontextprotocol/protocolVersion': version,
+                'io.modelcontextprotocol/clientCapabilities': {},
+              },
+            },
+          }),
+        });
+
+        expect(res.headers.get('mcp-session-id')).toBeNull();
+        await res.text();
+      }
+    }
+  });
+
   it("don't count the stateless protocol's requests as new sessions", async () => {
     const token = await connectorToken(t, me.id);
 
