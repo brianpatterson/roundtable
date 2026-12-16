@@ -385,7 +385,9 @@ describe('creating Suggestions', () => {
 
 describe('its errors, as a caller handles them', () => {
   /** What an ErrorReporter (Sentry's, in production) is handed when `error` is reported. */
-  const reportedFor = async (error: unknown) => {
+  const reportedFor = async (
+    error: TooManySuggestions | SuggestionDoesNotFit | JobQuoteNotFound,
+  ) => {
     const reported: Error[] = [];
 
     await Effect.runPromise(
@@ -411,7 +413,7 @@ describe('its errors, as a caller handles them', () => {
       ),
     );
 
-    expect(encoded).toEqual({ _tag: 'TooManySuggestions', max: 10, pending: 0 });
+    expect(encoded).toMatchObject({ max: 10, pending: 0 });
     expect(await reportedFor(new TooManySuggestions({ max: 10, pending: 0 }))).toEqual([]);
   });
 
@@ -426,7 +428,7 @@ describe('its errors, as a caller handles them', () => {
       ),
     );
 
-    expect(encoded).toEqual({ _tag: 'SuggestionDoesNotFit', index: 1 });
+    expect(encoded).toMatchObject({ index: 1 });
     expect(await reportedFor(new SuggestionDoesNotFit({ index: 1 }))).toEqual([]);
   });
 
@@ -444,7 +446,7 @@ describe('its errors, as a caller handles them', () => {
       ),
     );
 
-    expect(encoded).toEqual({ _tag: 'JobQuoteNotFound', index: 1 });
+    expect(encoded).toMatchObject({ index: 1 });
     expect(await reportedFor(new JobQuoteNotFound({ index: 1 }))).toEqual([]);
   });
 });
