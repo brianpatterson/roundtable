@@ -330,7 +330,7 @@ describe('the per-user limits', () => {
     expect((await mcpPost(t, token, INITIALIZE)).status).toBe(200);
   });
 
-  /** A request to /mcp as `token`'s user, holding an `initialize`, built from `init`. */
+  /** A request to /mcp as `token`'s user with `init`'s method, session and body (an `initialize` unless given). */
   const initializeRequest = (
     token: string,
     init: { method: string; session?: string; body?: string },
