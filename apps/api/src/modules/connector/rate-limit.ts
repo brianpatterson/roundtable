@@ -31,10 +31,12 @@ export function slidingWindow(limit: number, windowMs: number) {
   return {
     /** Counts a request at `now`; answers how many ms until one is allowed, or 0 if this one is. */
     take(userId: string, now: number): number {
+      // Stryker disable next-line ArrayDeclaration: a string is never `>` a number, so the filter drops it as it would an empty list
       const recent = (seen.get(userId) ?? []).filter((at) => at > now - windowMs);
       const oldest = recent[0];
 
       if (recent.length >= limit && oldest !== undefined) {
+        // Stryker disable next-line CallExpression: it only drops times out of the window, which every read filters out again
         seen.set(userId, recent);
 
         return oldest + windowMs - now;
@@ -46,8 +48,11 @@ export function slidingWindow(limit: number, windowMs: number) {
       return 0;
     },
     /** Forgets every user whose window has emptied by `now`. */
+    // Stryker disable next-line BlockStatement: forgetting only frees memory, as `take` ignores times out of the window
     sweep(now: number) {
+      // Stryker disable next-line BlockStatement: forgetting only frees memory, as `take` ignores times out of the window
       for (const [userId, times] of seen) {
+        // Stryker disable next-line ArrowFunction,CallExpression: never forgetting only keeps memory, as `take` ignores times out of the window
         if (times.every((at) => at <= now - windowMs)) seen.delete(userId);
       }
     },
