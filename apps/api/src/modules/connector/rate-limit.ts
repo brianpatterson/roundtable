@@ -18,7 +18,15 @@ export const MCP_REQUESTS_PER_MINUTE = 60;
  */
 export const MCP_NEW_SESSIONS_PER_TEN_MINUTES = 10;
 
+/**
+ * `suggest` calls one user may make in any hour, every call counted, however it ends: each makes
+ * Suggestions the user has to decide, so a loop is bounded well below the minute's requests.
+ */
+export const SUGGEST_CALLS_PER_HOUR = 30;
+
 const MINUTE_MS = 60_000;
+
+const HOUR_MS = 60 * MINUTE_MS;
 const TEN_MINUTES_MS = 10 * MINUTE_MS;
 
 /**
@@ -97,16 +105,48 @@ const opensSession = Effect.fnUntraced(function* (request: HttpServerRequest.Htt
   );
 });
 
-/** A 429 with `Retry-After` in whole seconds, and a log line: a loop, or someone hostile. */
-const refuse = (userId: string, waitMs: number, limit: number, per: string) =>
-  Effect.logWarning('Connector rate limited').pipe(
-    Effect.annotateLogs({ limit, per, userId }),
-    Effect.as(
-      HttpServerResponse.jsonUnsafe(
-        { error: 'rate_limited', error_description: `More than ${limit} ${per}.` },
-        { status: 429, headers: { 'retry-after': String(Math.ceil(waitMs / 1000)) } },
-      ),
-    ),
+/**
+ * One of the Connector's per-user limits: `limit` in any `windowMs`, `per` naming it in its log
+ * line. Each call counts one for the user and answers how many ms until the next is allowed, 0 if
+ * this one is; a refusal is logged with the user, as a client that keeps hitting a limit (a loop,
+ * or someone hostile) is worth seeing. Users idle for a window are forgotten once a window.
+ */
+export function perUserLimit(limit: number, windowMs: number, per: string) {
+  const window = slidingWindow(limit, windowMs);
+  let lastSweep = 0;
+
+  const take = (userId: string) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+
+      if (now - lastSweep > windowMs) {
+        window.sweep(now);
+        lastSweep = now;
+      }
+
+      const waitMs = window.take(userId, now);
+
+      if (waitMs > 0) {
+        yield* Effect.logWarning('Connector rate limited').pipe(
+          Effect.annotateLogs({ limit, per, userId }),
+        );
+      }
+
+      return waitMs;
+    });
+
+  return { limit, per, take };
+}
+
+/** The 30 `suggest` calls an hour, shared by the user's sessions: `suggest` makes its own. */
+export const suggestCallLimit = () =>
+  perUserLimit(SUGGEST_CALLS_PER_HOUR, HOUR_MS, 'suggest calls an hour');
+
+/** A 429 with `Retry-After` in whole seconds. */
+const tooMany = (waitMs: number, limit: number, per: string) =>
+  HttpServerResponse.jsonUnsafe(
+    { error: 'rate_limited', error_description: `More than ${limit} ${per}.` },
+    { status: 429, headers: { 'retry-after': String(Math.ceil(waitMs / 1000)) } },
   );
 
 /**
@@ -115,39 +155,26 @@ const refuse = (userId: string, waitMs: number, limit: number, per: string) =>
  */
 export const LimitMcpRequests = HttpRouter.middleware()(
   Effect.sync(() => {
-    const requests = slidingWindow(MCP_REQUESTS_PER_MINUTE, MINUTE_MS);
-    const newSessions = slidingWindow(MCP_NEW_SESSIONS_PER_TEN_MINUTES, TEN_MINUTES_MS);
-    let lastSweep = 0;
+    const requests = perUserLimit(MCP_REQUESTS_PER_MINUTE, MINUTE_MS, 'requests a minute');
+
+    const newSessions = perUserLimit(
+      MCP_NEW_SESSIONS_PER_TEN_MINUTES,
+      TEN_MINUTES_MS,
+      'new sessions in 10 minutes',
+    );
 
     return (httpEffect) =>
       Effect.gen(function* () {
         const user = yield* ConnectorUser;
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const now = yield* Clock.currentTimeMillis;
+        const waitMs = yield* requests.take(user.id);
 
-        if (now - lastSweep > MINUTE_MS) {
-          requests.sweep(now);
-          newSessions.sweep(now);
-          lastSweep = now;
-        }
-
-        const waitMs = requests.take(user.id, now);
-
-        if (waitMs > 0) {
-          return yield* refuse(user.id, waitMs, MCP_REQUESTS_PER_MINUTE, 'requests a minute');
-        }
+        if (waitMs > 0) return tooMany(waitMs, requests.limit, requests.per);
 
         if (yield* opensSession(request)) {
-          const sessionWaitMs = newSessions.take(user.id, now);
+          const sessionWaitMs = yield* newSessions.take(user.id);
 
-          if (sessionWaitMs > 0) {
-            return yield* refuse(
-              user.id,
-              sessionWaitMs,
-              MCP_NEW_SESSIONS_PER_TEN_MINUTES,
-              'new sessions in 10 minutes',
-            );
-          }
+          if (sessionWaitMs > 0) return tooMany(sessionWaitMs, newSessions.limit, newSessions.per);
         }
 
         return yield* httpEffect;

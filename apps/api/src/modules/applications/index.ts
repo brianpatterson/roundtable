@@ -9,7 +9,7 @@ export {
   type SavedApplicationWithJob,
 } from './connector-reads.js';
 
-export { forkToSuggest, type ForkToSuggest } from './fork-access.js';
+export { forkToSuggest, forkToTailor, type ForkToSuggest } from './fork-access.js';
 
 export { ApplicationsLive } from './handlers.js';
 

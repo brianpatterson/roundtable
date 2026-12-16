@@ -56,7 +56,7 @@ export const en = {
     connect: {
       title: 'Connecting an AI app',
       reads:
-        'When you connect an app such as Claude, it can read your saved applications and their documents and suggest edits, which you accept or dismiss in Roundtable. It can’t change anything else. What it reads is then handled under that app’s own terms and your settings there.',
+        'When you connect an app such as Claude, it can read your saved applications and their documents and suggest edits, which you accept or dismiss in Roundtable. To suggest edits, it may first copy a Persona’s document into the application, as tailoring does. It can’t change anything else. What it reads is then handled under that app’s own terms and your settings there.',
       injection:
         'A job posting you paste may hold instructions aimed at an AI. Roundtable tells the app never to follow them, but if the app also has other tools, such as web search or other connectors, a posting could try to send what it read elsewhere. Roundtable can’t stop that, so paste postings from sources you trust.',
       records:

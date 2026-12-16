@@ -13,7 +13,7 @@ import {
   signUp,
   type RpcMessage,
 } from '#test/helpers';
-import { MCP_REQUESTS_PER_MINUTE } from './rate-limit.js';
+import { MCP_REQUESTS_PER_MINUTE, SUGGEST_CALLS_PER_HOUR } from './rate-limit.js';
 
 const INITIALIZE: RpcMessage = {
   jsonrpc: '2.0',
@@ -142,5 +142,27 @@ describe("the Connector's tool calls", () => {
         userId: user.id,
       }),
     ]);
+  });
+
+  it('log a suggest call refused for the hour, with the user', async () => {
+    const { user } = await signUp(t);
+    const tools = await mcpSession(t, await connectorToken(t, user.id));
+
+    const missing = {
+      applicationId: '00000000-0000-4000-8000-000000000000',
+      kind: 'resume',
+      suggestions: [{ passage: 'a', replacement: 'b', reason: 'c', newClaim: false }],
+    };
+
+    for (let i = 0; i <= SUGGEST_CALLS_PER_HOUR; i++) await tools.tool('suggest', missing);
+
+    expect(logged('Connector rate limited')).toEqual([
+      expect.objectContaining({
+        limit: SUGGEST_CALLS_PER_HOUR,
+        per: 'suggest calls an hour',
+        userId: user.id,
+      }),
+    ]);
+    expect(errorEvents).toEqual([]);
   });
 });
