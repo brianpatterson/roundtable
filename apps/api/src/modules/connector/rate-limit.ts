@@ -48,11 +48,8 @@ export function slidingWindow(limit: number, windowMs: number) {
       return 0;
     },
     /** Forgets every user whose window has emptied by `now`. */
-    // Stryker disable next-line BlockStatement: forgetting only frees memory, as `take` ignores times out of the window
     sweep(now: number) {
-      // Stryker disable next-line BlockStatement: forgetting only frees memory, as `take` ignores times out of the window
       for (const [userId, times] of seen) {
-        // Stryker disable next-line ArrowFunction,CallExpression: never forgetting only keeps memory, as `take` ignores times out of the window
         if (times.every((at) => at <= now - windowMs)) seen.delete(userId);
       }
     },

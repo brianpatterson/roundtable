@@ -452,6 +452,17 @@ describe('slidingWindow', () => {
     expect(window.take('u', 1000)).toBe(0);
   });
 
+  it('starts a forgotten user afresh when the clock steps back after the sweep', () => {
+    const window = slidingWindow(1, 1000);
+
+    window.take('u', 0);
+    // On the window's edge, the request at 0 has just left it.
+    window.sweep(1000);
+
+    // A wall clock can step back (an NTP correction): a user still remembered would wait 990 ms.
+    expect(window.take('u', 10)).toBe(0);
+  });
+
   it('keeps counting a user with a request still in their window through a sweep', () => {
     const window = slidingWindow(2, 1000);
 
