@@ -18,7 +18,15 @@ export const MCP_REQUESTS_PER_MINUTE = 60;
  */
 export const MCP_NEW_SESSIONS_PER_TEN_MINUTES = 10;
 
+/**
+ * `suggest` calls one user may make in any hour, every call counted, however it ends: each makes
+ * Suggestions the user has to decide, so a loop is bounded well below the minute's requests.
+ */
+export const SUGGEST_CALLS_PER_HOUR = 30;
+
 const MINUTE_MS = 60_000;
+
+export const HOUR_MS = 60 * MINUTE_MS;
 const TEN_MINUTES_MS = 10 * MINUTE_MS;
 
 /**

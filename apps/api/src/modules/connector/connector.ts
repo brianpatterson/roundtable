@@ -1,7 +1,8 @@
-import { Layer } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { McpProtocol, McpServer } from 'effect/ai';
 import type { Env } from '../../platform/config/env.js';
 import { RequireConnectorToken } from '../identity/index.js';
+import { SUGGESTING } from './guidance.js';
 import { LimitMcpRequests } from './rate-limit.js';
 import { ConnectorTools, ConnectorToolsLive } from './tools.js';
 
@@ -12,6 +13,43 @@ import { ConnectorTools, ConnectorToolsLive } from './tools.js';
  * about 50 MB on a 1 GB server. Many more connected users would raise it (docs/architecture.md §8).
  */
 export const MAX_MCP_SESSIONS = 200;
+
+/**
+ * The MCP prompt `suggest`: what a user picks in their client to start making Suggestions, with
+ * the guidance. `application` is free text the model matches against list_applications.
+ */
+const SuggestPrompt = McpServer.prompt({
+  name: 'suggest',
+  title: 'Suggest edits for an Application',
+  description:
+    "Make Suggestions on a saved Application's resume or cover letter, for the user to decide in Roundtable.",
+  parameters: {
+    application: Schema.optional(Schema.String).annotate({
+      description: 'Which Application, in your own words: a company or a role. Optional.',
+    }),
+  },
+  content: ({ application }) =>
+    Effect.succeed(
+      `${application === undefined ? 'Pick one of my saved Applications in Roundtable with me' : `Find my saved Application in Roundtable for: ${application}`}, then make Suggestions on its resume or cover letter, whichever I ask for or matters most.\n\n${SUGGESTING}`,
+    ),
+});
+
+/**
+ * The same guidance as an MCP skill (SEP-2640), for clients that load skills: claude.ai doesn't
+ * list them yet (ADR-0096).
+ */
+const TailoringSkill = McpServer.skill({
+  uri: 'skill://roundtable/tailoring/SKILL.md',
+  files: {
+    'SKILL.md': `---
+name: tailoring
+description: Make Suggestions on a saved Application's resume or cover letter in Roundtable, with its list_applications, get_application and suggest tools.
+---
+
+${SUGGESTING}
+`,
+  },
+});
 
 /**
  * The Connector's MCP server at /mcp (ADR-0096): its tools, behind identity's token check and
@@ -34,5 +72,9 @@ export const ConnectorLive = (env: Env) =>
       McpProtocol.v2025_06_18,
       McpProtocol.v2025_03_26,
     ],
-    registrations: McpServer.toolkit(ConnectorTools).pipe(Layer.provide(ConnectorToolsLive(env))),
+    registrations: Layer.mergeAll(
+      McpServer.toolkit(ConnectorTools).pipe(Layer.provide(ConnectorToolsLive(env))),
+      SuggestPrompt,
+      TailoringSkill,
+    ),
   }).pipe(Layer.provide(LimitMcpRequests.combine(RequireConnectorToken(env)).layer));
