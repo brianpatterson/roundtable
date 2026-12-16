@@ -334,6 +334,17 @@ describe('accepting a Suggestion', () => {
     expect(await suggestionRecords(t, [id])).toEqual([open(id)]);
   });
 
+  it(`accepts a Suggestion that leaves the text at exactly ${MAX_DOCUMENT_TEXT} characters`, async () => {
+    const mine = await forked({ text: `Ada ${'x'.repeat(MAX_DOCUMENT_TEXT - 13)}` });
+    const [id = ''] = await seed(mine, [item('Ada', { replacement: 'Ada Lovelace' })]);
+
+    const res = await request('POST', acceptUrl(mine.applicationId, id), { revision: 1 });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<ForkJson>()).toMatchObject({ revision: 2 });
+    expect(res.json<ForkJson>().text).toHaveLength(MAX_DOCUMENT_TEXT);
+  });
+
   it('saves a replacement holding $& and $$ exactly as written', async () => {
     const mine = await forked();
     const [id = ''] = await seed(mine, [item('Shipped', { replacement: 'Built $& for $$5' })]);

@@ -5,7 +5,7 @@
 // test/suggestion-rules.test.ts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, asc, count, eq, isNotNull, sql } from 'drizzle-orm';
-import { Effect, Layer, Schema } from 'effect';
+import { Cause, Effect, ErrorReporter, Layer, Schema } from 'effect';
 import {
   ForkSent,
   MAX_PENDING_SUGGESTIONS,
@@ -266,6 +266,14 @@ describe('creating Suggestions', () => {
     expect(await storedRecords()).toEqual([]);
   });
 
+  it('saves nothing and answers none for no items', async () => {
+    const { personaId, applicationId } = await forked();
+
+    expect(await Effect.runPromise(creating(userId, personaId, applicationId, []))).toEqual([]);
+    expect(await storedSuggestions()).toEqual([]);
+    expect(await storedRecords()).toEqual([]);
+  });
+
   it('takes a quote that occurs in the Job description more than once', async () => {
     const { personaId, applicationId } = await forked();
 
@@ -372,6 +380,74 @@ describe('creating Suggestions', () => {
         new SuggestionDoesNotFit({ index: 0 }),
       );
     });
+  });
+});
+
+describe('its errors, as a caller handles them', () => {
+  /** What an ErrorReporter (Sentry's, in production) is handed when `error` is reported. */
+  const reportedFor = async (
+    error: TooManySuggestions | SuggestionDoesNotFit | JobQuoteNotFound,
+  ) => {
+    const reported: Error[] = [];
+
+    await Effect.runPromise(
+      ErrorReporter.report(Cause.fail(error)).pipe(
+        Effect.provide(
+          ErrorReporter.layer([ErrorReporter.make(({ error }) => void reported.push(error))]),
+        ),
+      ),
+    );
+
+    return reported;
+  };
+
+  it('TooManySuggestions is caught by its tag, encodes with max and pending, and isn’t reported', async () => {
+    const { personaId, applicationId } = await forked();
+    const eleven = Array.from({ length: 11 }, () => item('Shipped'));
+
+    const encoded = await Effect.runPromise(
+      creating(userId, personaId, applicationId, eleven).pipe(
+        Effect.catchTag('TooManySuggestions', (error) =>
+          Effect.succeed(Schema.encodeSync(TooManySuggestions)(error)),
+        ),
+      ),
+    );
+
+    expect(encoded).toMatchObject({ max: 10, pending: 0 });
+    expect(await reportedFor(new TooManySuggestions({ max: 10, pending: 0 }))).toEqual([]);
+  });
+
+  it('SuggestionDoesNotFit is caught by its tag, encodes with its index, and isn’t reported', async () => {
+    const { personaId, applicationId } = await forked();
+
+    const encoded = await Effect.runPromise(
+      creating(userId, personaId, applicationId, [item('Shipped'), item('Not in it')]).pipe(
+        Effect.catchTag('SuggestionDoesNotFit', (error) =>
+          Effect.succeed(Schema.encodeSync(SuggestionDoesNotFit)(error)),
+        ),
+      ),
+    );
+
+    expect(encoded).toMatchObject({ index: 1 });
+    expect(await reportedFor(new SuggestionDoesNotFit({ index: 1 }))).toEqual([]);
+  });
+
+  it('JobQuoteNotFound is caught by its tag, encodes with its index, and isn’t reported', async () => {
+    const { personaId, applicationId } = await forked();
+
+    const encoded = await Effect.runPromise(
+      creating(userId, personaId, applicationId, [
+        item('Shipped'),
+        item('Ada Lovelace', { jobQuote: 'missing' }),
+      ]).pipe(
+        Effect.catchTag('JobQuoteNotFound', (error) =>
+          Effect.succeed(Schema.encodeSync(JobQuoteNotFound)(error)),
+        ),
+      ),
+    );
+
+    expect(encoded).toMatchObject({ index: 1 });
+    expect(await reportedFor(new JobQuoteNotFound({ index: 1 }))).toEqual([]);
   });
 });
 
