@@ -31,10 +31,12 @@ export function slidingWindow(limit: number, windowMs: number) {
   return {
     /** Counts a request at `now`; answers how many ms until one is allowed, or 0 if this one is. */
     take(userId: string, now: number): number {
+      // Stryker disable next-line ArrayDeclaration: a string is never `>` a number, so the filter drops it as it would an empty list
       const recent = (seen.get(userId) ?? []).filter((at) => at > now - windowMs);
       const oldest = recent[0];
 
       if (recent.length >= limit && oldest !== undefined) {
+        // Stryker disable next-line CallExpression: it only drops times out of the window, which every read filters out again
         seen.set(userId, recent);
 
         return oldest + windowMs - now;
