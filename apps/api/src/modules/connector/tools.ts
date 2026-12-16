@@ -12,7 +12,7 @@ import {
 import { ConnectorUser } from '../identity/index.js';
 import { Documents, Personas, Suggestions } from '../personas/index.js';
 import { SUGGESTING } from './guidance.js';
-import { HOUR_MS, SUGGEST_CALLS_PER_HOUR, slidingWindow } from './rate-limit.js';
+import { SUGGEST_CALLS_PER_HOUR, suggestCallLimit } from './rate-limit.js';
 
 // The Connector's tools (ADR-0096): what the user's own Claude may read of their saved
 // Applications, and the Suggestions it may make on them. Every tool acts for the token's `ConnectorUser` alone, and every read goes through
@@ -116,7 +116,8 @@ ${SUGGESTING}`,
     kind: Kind,
     suggestions: Schema.Array(NewSuggestion).check(
       Schema.isMinLength(1),
-      Schema.isMaxLength(MAX_PENDING_SUGGESTIONS.resume),
+      // The largest kind's cap: no call can save more than a Fork may hold pending.
+      Schema.isMaxLength(Math.max(...Object.values(MAX_PENDING_SUGGESTIONS))),
     ),
   }),
   success: Schema.Struct({
@@ -201,30 +202,14 @@ export const ConnectorToolsLive = (env: Env) =>
       const documents = yield* Documents;
       const suggestions = yield* Suggestions;
       const origin = new URL(env.BETTER_AUTH_URL).origin;
-      const suggestCalls = slidingWindow(SUGGEST_CALLS_PER_HOUR, HOUR_MS);
-      let lastSweep = 0;
+      const suggestCalls = suggestCallLimit();
 
       /** Counts a `suggest` call: past the hour's limit, a tool error, logged as the 429s are. */
       const countSuggestCall = (userId: string) =>
         Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-
-          if (now - lastSweep > HOUR_MS) {
-            suggestCalls.sweep(now);
-            lastSweep = now;
-          }
-
-          const waitMs = suggestCalls.take(userId, now);
+          const waitMs = yield* suggestCalls.take(userId);
 
           if (waitMs === 0) return;
-
-          yield* Effect.logWarning('Connector rate limited').pipe(
-            Effect.annotateLogs({
-              limit: SUGGEST_CALLS_PER_HOUR,
-              per: 'suggest calls an hour',
-              userId,
-            }),
-          );
 
           const minutes = Math.ceil(waitMs / 60_000);
 
@@ -407,7 +392,9 @@ export const ConnectorToolsLive = (env: Env) =>
 
               // A Persona change or a send racing this call: the model should look again.
               const changed = new ToolProblem({
-                message: `The Application changed while this ran: it was sent, or its Persona changed. Call get_application again before suggesting.${kept}`,
+                // What get_application finds then says what's there, so nothing of a tailored Fork.
+                message:
+                  'The Application changed while this ran: it was sent, or its Persona changed. Call get_application again before suggesting.',
               });
 
               const target = yield* forkToSuggest(db, user.id, applicationId).pipe(

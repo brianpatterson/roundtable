@@ -310,6 +310,19 @@ const PromptAnswer = Schema.Struct({
   messages: Schema.Array(Schema.Struct({ content: Schema.Struct({ text: Schema.String }) })),
 });
 
+const PromptList = Schema.Struct({
+  prompts: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      arguments: Schema.optional(
+        Schema.Array(
+          Schema.Struct({ name: Schema.String, required: Schema.optional(Schema.Boolean) }),
+        ),
+      ),
+    }),
+  ),
+});
+
 const ResourceAnswer = Schema.Struct({
   contents: Schema.Array(Schema.Struct({ uri: Schema.String, text: Schema.String })),
 });
@@ -356,6 +369,25 @@ describe('the guidance', () => {
 
     expect(text).toContain('Find my saved Application in Roundtable for: Acme');
     expect(text).toContain('Never invent experience');
+  });
+
+  it("lists the prompt's application as optional, and serves it without one", async () => {
+    const session = await mcpSession(t, await connectorToken(t, me.id));
+
+    const { prompts } = Schema.decodeUnknownSync(PromptList)(
+      (await session.call('prompts/list')).result,
+    );
+
+    expect(prompts.find((prompt) => prompt.name === 'suggest')?.arguments).toEqual([
+      expect.objectContaining({ name: 'application', required: false }),
+    ]);
+
+    const answer = await session.call('prompts/get', { name: 'suggest' });
+    const { messages } = Schema.decodeUnknownSync(PromptAnswer)(answer.result);
+
+    expect(messages.map((message) => message.content.text).join('')).toContain(
+      'Pick one of my saved Applications in Roundtable with me',
+    );
   });
 
   it('serves the MCP skill', async () => {

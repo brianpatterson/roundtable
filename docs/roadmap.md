@@ -1318,7 +1318,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         fast one user fills the 200, not how many they hold: sessions stay until evicted, so one
         user alone fills them in about 200 minutes, after which each new one evicts the least
         recently used idle session, whoever's, and its client initializes again.
-     2. ✅ **`suggest`, the MCP prompt and the MCP skill.**
+     2. **`suggest`, the MCP prompt and the MCP skill.**
         - `suggest` takes `{ applicationId, kind, suggestions }`: `kind` a `DocumentKind`,
           `suggestions` 1 to 10 of the contract's `NewSuggestion` (10 is the resume's pending cap)
           inside the connector's own parameters. It calls, in order, applications'
