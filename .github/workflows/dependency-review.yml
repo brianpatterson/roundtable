@@ -18,4 +18,8 @@ jobs:
         with:
           fail-on-severity: moderate
           deny-licenses: AGPL-1.0-or-later, GPL-2.0-or-later, GPL-3.0-or-later
+          # Dual-licensed packages we use under their permissive license, which the deny list flags
+          # because the expression names a GPL. Pinned to the version reviewed, so a bump is looked
+          # at again. jszip 3.10.2 is "MIT OR GPL-3.0-or-later", used under MIT (mammoth's, ADR-0126).
+          allow-dependencies-licenses: pkg:npm/jszip@3.10.2
           comment-summary-in-pr: on-failure
