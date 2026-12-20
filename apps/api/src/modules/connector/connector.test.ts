@@ -144,10 +144,48 @@ describe('/mcp without a valid token', () => {
     expect(res.headers.get('www-authenticate')).toBe(
       `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp", scope="connector"`,
     );
+    expect(await res.json()).toEqual({ error_description: 'A Connector token is required.' });
   });
 
   it('answers 401 invalid_token for a token it does not know', async () => {
     const res = await mcpPost(t, 'not-a-token', ping);
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toContain('error="invalid_token"');
+    expect(await res.json()).toEqual({
+      error: 'invalid_token',
+      error_description: 'The Connector token is not valid.',
+    });
+  });
+
+  /** A POST to /mcp with this exact `authorization` header. */
+  function pingWith(authorization: string) {
+    return t.fetchAs()(`${ORIGIN}/mcp`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': '2025-06-18',
+        authorization,
+      },
+      body: JSON.stringify(INITIALIZE),
+    });
+  }
+
+  it.each([
+    ['a scheme in any case', (token: string) => `bearer ${token}`],
+    ['more than one space after the scheme', (token: string) => `Bearer   ${token}`],
+  ])('accepts a live token with %s', async (_, header) => {
+    const res = await pingWith(header(await connectorToken(t, me.id)));
+
+    expect(res.status).toBe(200);
+  });
+
+  it.each([
+    ['after other text', (token: string) => `Basic Bearer ${token}`],
+    ['followed by other text', (token: string) => `Bearer ${token} extra`],
+  ])('answers 401 invalid_token for a live token %s', async (_, header) => {
+    const res = await pingWith(header(await connectorToken(t, me.id)));
 
     expect(res.status).toBe(401);
     expect(res.headers.get('www-authenticate')).toContain('error="invalid_token"');
