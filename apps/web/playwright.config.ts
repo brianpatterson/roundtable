@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
-import { API_LOG, AUTH_STATE, OUTPUT_DIR } from './e2e/paths';
+import { API_LOG, AUTH_STATE, CONNECTOR_TOKEN_PORT, OUTPUT_DIR } from './e2e/paths';
 
 // Browser tests (ADR-0065): Playwright against the built web app and the real API, on ports of
 // their own so they run beside `pnpm dev`. The API gets a fresh `app_browser` database each run.
@@ -64,6 +64,8 @@ export default defineConfig({
       env: {
         DATABASE_URL: databaseUrl.href,
         API_PORT: String(API_PORT),
+        // The test-only listener that issues Connector tokens, for the Suggestions panel's test.
+        CONNECTOR_TOKEN_PORT: String(CONNECTOR_TOKEN_PORT),
         // A test value, used only by this throwaway server.
         BETTER_AUTH_SECRET: 'browser-tests-only-secret-0123456789abcdef',
         BETTER_AUTH_URL: webUrl,

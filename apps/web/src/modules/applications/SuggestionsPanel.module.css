@@ -64,3 +64,9 @@
   align-items: flex-start;
   gap: var(--ds-space-2);
 }
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}

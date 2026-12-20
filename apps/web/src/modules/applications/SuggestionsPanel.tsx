@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   fitsOnce,
   planAcceptAll,
@@ -9,10 +9,11 @@ import {
   type Fork,
   type Suggestion,
 } from '@roundtable/contract';
-import { Button, Checkbox, Chip, Surface, useSnackbar } from '../../design-system';
+import { Button, Checkbox, Chip, Link, Surface, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { isUnauthorized } from '../../shared/api-errors';
 import { useErrorText } from '../../shared/i18n';
+import { useDocumentNames } from '../personas';
 import { isDraftChanged } from './errors';
 import {
   applicationDocumentsQueryKey,
@@ -77,8 +78,9 @@ function focusAfter(
  * The Suggestions (GLOSSARY.md, ADR-0124) of an editable Fork, above its editor: collapsed under
  * "Suggestions (N)", each card shows its change, why, what of the posting it echoes, and Accept
  * and Dismiss (only Dismiss once its passage no longer fits the editor's `text`); Accept all and
- * the Job description sit above and below them. Nothing shows while there are none, they're
- * loading or failed, or the Draft is `locked`.
+ * the Job description sit above and below them. Once they've loaded and there are none, it says
+ * what to ask Claude instead, with a link to where to connect it. Nothing shows while they're
+ * loading or failed, or once the Draft is `locked`.
  *
  * Each decision makes the editor read-only (`onDecidingChange`, which the page owns), saves it
  * first (`saveNow`, stopping if that fails), sends the decision from the cached Fork's revision,
@@ -87,6 +89,7 @@ function focusAfter(
  */
 export function SuggestionsPanel({
   applicationId,
+  company,
   kind,
   text,
   locked,
@@ -97,6 +100,8 @@ export function SuggestionsPanel({
   focusHeading,
 }: {
   readonly applicationId: string;
+  /** The Application's company, which the empty state's example request names. */
+  readonly company: string;
   readonly kind: DocumentKind;
   /** What the editor holds now, saved or not: what each card fits, and Accept all counts, against. */
   readonly text: string;
@@ -225,7 +230,10 @@ export function SuggestionsPanel({
 
   const shown = suggestions.data ?? [];
 
-  if (locked || shown.length === 0) return null;
+  if (locked) return null;
+
+  if (shown.length === 0)
+    return suggestions.isSuccess ? <NoSuggestions company={company} kind={kind} /> : null;
 
   const count = planAcceptAll(text, shown, includeNewClaims).accepted.length;
 
@@ -281,6 +289,31 @@ export function SuggestionsPanel({
         <PostingText applicationId={applicationId} />
       </div>
     </section>
+  );
+}
+
+/** While a Fork has no Suggestions: what to ask Claude for some, and where to connect it. */
+function NoSuggestions({
+  company,
+  kind,
+}: {
+  readonly company: string;
+  readonly kind: DocumentKind;
+}) {
+  const { t } = useTranslation('applications');
+  const name = useDocumentNames().kindInSentence(kind);
+
+  return (
+    <div className={styles.empty}>
+      <p className={styles.text}>{t('suggestionsPanel.empty', { document: name, company })}</p>
+      <p className={styles.text}>
+        <Trans
+          t={t}
+          i18nKey="suggestionsPanel.connect"
+          components={{ connect: <Link to="/account" hash="connect-claude" /> }}
+        />
+      </p>
+    </div>
   );
 }
 

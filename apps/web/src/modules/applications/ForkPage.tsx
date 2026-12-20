@@ -134,6 +134,7 @@ function ForkEditor(loaded: LoadedFork) {
     <LoadedForkPage {...loaded} headingRef={headingRef}>
       <SuggestionsPanel
         applicationId={application.id}
+        company={application.company}
         kind={fork.kind}
         text={state.text}
         locked={state.locked !== undefined}

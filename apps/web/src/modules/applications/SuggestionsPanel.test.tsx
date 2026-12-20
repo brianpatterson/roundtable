@@ -87,6 +87,9 @@ const findPanel = () => screen.findByRole('region', { name: /^Suggestions \(\d+\
 
 const queryPanel = () => screen.queryByRole('region', { name: /^Suggestions/ });
 
+/** The empty state: what to ask Claude, once the Suggestions have loaded and there are none. */
+const queryEmpty = () => screen.queryByText(/^No suggestions yet\./);
+
 /** Opens the panel, once it shows, and returns it. */
 const openPanel = async () => {
   const panel = await findPanel();
@@ -174,14 +177,34 @@ describe('SuggestionsPanel: when it shows', () => {
     ).toBeDefined();
   });
 
-  it('isn’t there when none are pending', async () => {
+  it('isn’t there when none are pending: what to ask Claude is, with a link to connect it', async () => {
     const { application } = seed();
 
     renderPage(application.id);
-    await editor();
-    await waitFor(() => expect(fake.received('applications.listSuggestions')).toHaveLength(1));
 
+    expect(
+      await screen.findByText(
+        'No suggestions yet. In Claude, ask “Suggest edits to my resume for Acme”, and they’ll show here for you to accept or dismiss.',
+      ),
+    ).toBeDefined();
     expect(queryPanel()).toBeNull();
+    expect(screen.getByRole('link', { name: 'Connect Claude' }).getAttribute('href')).toBe(
+      '/account#connect-claude',
+    );
+  });
+
+  it('says what to ask once the last one is decided', async () => {
+    const { application } = seed();
+
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Engineer' });
+    renderPage(application.id);
+    const panel = await openPanel();
+
+    expect(queryEmpty()).toBeNull();
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Dismiss' }));
+
+    expect(await screen.findByText(/^No suggestions yet\./)).toBeDefined();
   });
 
   it('isn’t there while they load, nor when they fail to', async () => {
@@ -208,6 +231,7 @@ describe('SuggestionsPanel: when it shows', () => {
     await waitFor(() => expect(fake.calls().at(-1)?.status).toBe(500));
 
     expect(queryPanel()).toBeNull();
+    expect(queryEmpty()).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -218,6 +242,7 @@ describe('SuggestionsPanel: when it shows', () => {
     await screen.findByRole('region', { name: 'Text' });
 
     expect(queryPanel()).toBeNull();
+    expect(queryEmpty()).toBeNull();
   });
 
   it('goes once the Draft is locked, sent in another tab', async () => {

@@ -99,6 +99,26 @@ export const en = {
   },
   accountPage: {
     title: 'Account',
+    connectClaude: {
+      title: 'Connect Claude',
+      intro:
+        'Add Roundtable to Claude as a connector, and Claude can read your saved applications and suggest edits to their documents, which you accept or dismiss here.',
+      url: 'Connector URL',
+      copy: 'Copy',
+      // The Copy button's accessible name says what it copies.
+      copyUrl: 'Copy the connector URL',
+      copied: 'Connector URL copied.',
+      copyFailed: 'Couldn’t copy the URL. Select it and copy it instead.',
+      // The steps in claude.ai, in order.
+      steps: {
+        settings: 'In Claude, open Settings, then Connectors.',
+        add: 'Choose Add custom connector.',
+        name: 'Name it Roundtable and paste the URL above.',
+        allow: 'When Claude asks, sign in to Roundtable and allow it.',
+      },
+      // `<privacy>` is the link to the privacy page.
+      privacy: 'Read <privacy>how Roundtable handles your data</privacy> before you connect it.',
+    },
     connectedApps: 'Connected apps',
     // How to connect, when nothing is.
     noApps:

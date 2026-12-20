@@ -188,6 +188,11 @@ export const en = {
     acceptedAndLeft:
       '$t(suggestionsPanel.accepted, {"count": {{accepted}} }), $t(suggestionsPanel.left, {"count": {{left}} })',
     textChanged: 'The text changed elsewhere, so it was reloaded. Look again before you decide.',
+    // While there are none: what to ask Claude, then, as a link, where to connect it.
+    empty:
+      'No suggestions yet. In Claude, ask “Suggest edits to my {{document}} for {{company}}”, and they’ll show here for you to accept or dismiss.',
+    // `<connect>` is the link to the account page's Connect Claude section.
+    connect: 'Not connected yet? <connect>Connect Claude</connect> from your account page.',
   },
   forkComparisonPage: {
     tailored: 'Tailored',
