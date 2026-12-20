@@ -71,12 +71,15 @@ PDF, stand:
 - **The print has a fixed `@page`**: the user's Paper size, with margins equal to a sheet's
   padding. The page measurements (`PAPER`, each size's width, height and margin in points) live in
   TypeScript in the design system, not in `--ds-*` tokens, because `@page` can't read CSS
-  variables in most browsers. Type sizes and spacing for paper are `--ds-*` print tokens.
+  variables in most browsers. Type sizes and spacing for paper are `--ds-*` print tokens in `pt`, with one print font
+  independent of the Theme (Arial), so the Word file names a font its reader has and a resume
+  doesn't carry Fantasy's look to the company.
 - **The preview is no longer the DOM that prints.** A design-system component draws sheets from
   `MarkdownDocument`'s rendered blocks (option 1 above). One unpaged `MarkdownDocument`, hidden on
   screen while sheets show, is what prints. The component marks that copy itself, and the print
   CSS keys on the mark rather than on `MarkdownDocument`'s class, so the sheets, which hold copies
-  of the same blocks, never print. Below about 600px of column the reflowed preview shows instead.
+  of the same blocks, never print. Below about 400px of column (a phone) the reflowed preview shows instead; the editor's
+  column, at most about 460px, gets sheets drawn at about 56%.
 - **A second renderer exists: the Word export.** It walks the same markdown-it tokens as
   `MarkdownDocument`, from one function the design system exports, with the same rules (a link
   becomes its text, an image its alt text, raw HTML plain text), and reads `PAPER` and the print

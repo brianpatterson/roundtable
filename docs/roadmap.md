@@ -1386,19 +1386,22 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
 
    **The tickets** (decided 2026-12-20), in build order, each shipping on its own:
 
-   | #   | Ticket                                                                                                                                                        | Blocked by |
-   | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-   | 01  | Preferences API (identity, so the owner's): the table, the contract, both endpoints, their typed-client calls and tests                                       | none       |
-   | 02  | Paper size in the web app: `usePreferences`, `useSetPaperSize`, `useAccountName`, the account menu's group                                                    | 01         |
-   | 03  | Import endpoint (personas API)                                                                                                                                | none       |
-   | 04  | Import in the web app: the browser tests under the CSP, `FileButton`, the Draft's changes, the shared turndown configuration, mammoth, the snackbar and alert | 03         |
-   | 05  | Paste conversion and the formatting bar                                                                                                                       | 04         |
-   | 06  | One template made for paper: the print tokens and hierarchy                                                                                                   | none       |
-   | 07  | Paged preview: `PAPER`, the sheets, the splitter, the fixed `@page`, the print mark, the narrow fallback                                                      | 02, 06     |
-   | 08  | Export: `markdownTokens`, `ExportMenu` in all three places, the Word writer, file names                                                                       | 07         |
+   | #   | Ticket                                                                                                                                | Blocked by |
+   | --- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+   | 01  | Preferences API (identity, so the owner's): the table, the contract, both endpoints, their typed-client calls and tests               | none       |
+   | 02  | Paper size in the web app (identity, so the owner's): `usePreferences`, `useSetPaperSize`, `useAccountName`, the account menu's group | 01         |
+   | 03  | Browser tests under production's CSP (`vite.config.ts` and `e2e/support.ts`, so the owner's)                                          | none       |
+   | 04  | Import endpoint (personas API)                                                                                                        | none       |
+   | 05  | Import in the web app: `FileButton`, the Draft's changes, the shared turndown configuration, mammoth, the snackbar and alert          | 03, 04     |
+   | 06  | Paste conversion and the formatting bar                                                                                               | 05         |
+   | 07  | One template made for paper: the print tokens, the print font and the hierarchy                                                       | none       |
+   | 08  | Paged preview: `PAPER`, the sheets, the splitter, the fixed `@page`, the print mark, the narrow fallback                              | 02, 07     |
+   | 09  | Export: `markdownTokens`, `ExportMenu` in all three places, the Word writer, file names                                               | 08         |
 
-   05 waits for 04 because it reuses the shared turndown configuration and edits the same
-   `DraftEditor`; 08 waits for 07 because both change the toolbars and 08 needs `PAPER`. The three
+   The owner builds 01, 02 and 03 by hand, as Tickets of the Batch (their paths are in
+   `.github/factory/owner-paths`). 05 waits for 03 so its converter runs under the CSP from its
+   first test; 06 waits for 05 because it reuses the shared turndown configuration and edits the
+   same `DraftEditor`; 09 waits for 08 because both change the toolbars and 09 needs `PAPER`. The three
    converters (mammoth, turndown with `@types/turndown`, and `docx`) are added to
    `apps/web/package.json` by the docs pull request, since the factory never adds a package
    (ADR-0050).
@@ -1408,9 +1411,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      Persona's too, as its draft can be saved. Through one new personas endpoint, so the import
      happens whole or not at all. In the browser, in this order:
      1. Check and convert the file first, so a refusal saves nothing. `accept` lists `.md`, `.txt`
-        and `.docx`; anything else, a file over 5 MB, one that won't open, and a result that is
-        empty, longer than 50,000 characters or holds a NUL are refused with a message. A `.txt`
-        is read as UTF-8 with a leading byte-order mark dropped; a UTF-16 one (Notepad's
+        and `.docx`, and the file's extension decides how it is read; anything else, a file over 5 MB, one that won't open, and a result that is
+        empty, longer than 50,000 characters or holds a NUL are refused with a message. A `.txt` or
+        `.md` is read as UTF-8 with a leading byte-order mark dropped; a UTF-16 one (Notepad's
         "Unicode") is decoded by its byte-order mark. From `.docx`, tables become Markdown tables,
         and Word's headers, footers and text boxes aren't read, which a notice after the import
         says, since many resumes keep the name and contact details in the header. The file is
@@ -1422,10 +1425,14 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         mid-import or is lost by it.
      3. `saveNow`, which resolves the revision the server now holds (`Promise<number | null>`:
         the current revision when nothing was waiting to save, null when it couldn't save; today
-        it resolves only true or false, so the ticket changes `Draft` and its callers).
+        it resolves only true or false, so the ticket changes `Draft` and its callers). A
+        never-saved Document is at revision 0, so callers compare with `null`, never test
+        truthiness.
      4. `POST /api/personas/:id/documents/:kind/import` with `{ text, revision, label }`, which
-        answers `{ document, version }`: the new `Document`, and the Version it froze or null.
-        The Draft then takes the new text and revision through a new `replace({ text, revision })`,
+        answers 200 with `{ document, version }`: the new `Document`, and the `VersionSummary` of
+        the Version it froze, or null. The Versions list is refetched after it.
+        The Draft then takes the new text and revision through a new `adopt({ text, revision })`
+        (not `replace`: `Drafts.replace` already means Copy to draft),
         which does what `reload` does once its GET answers (it sets the text, the revision and the
         query cache, and clears stopped, changed-elsewhere and locked), and the editor is editable
         again.
@@ -1433,9 +1440,10 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         Resume v3.", the name from `useDocumentNames().version` of the returned Version, so it
         matches every other place a Version is named; with no Version, only "Imported.". From a
         `.docx`, the notice that headers, footers and text boxes weren't read is an inline alert
-        above the editor the user dismisses, not a snackbar, which goes before it's read.
+        above the editor the user dismisses (an `Alert` holding a Dismiss button, as the
+        changed-elsewhere alert holds Reload), not a snackbar, which goes before it's read.
 
-     `label` is the personas catalog's "Before import" as the active catalog shows it, Fantasy's
+     `label` is required, and is the personas catalog's "Before import" as the active catalog shows it, Fantasy's
      included, stored in the user's language like a label they type. The endpoint is in
      `DocumentsApi`, behind `Authorization`. Its payload is `PutDocument`'s fields plus `label`
      as `CreateVersion`'s `VersionLabel` (private in `personas.ts` today, so the ticket exports
@@ -1445,10 +1453,14 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      freezes nothing; one matching the latest Version reuses it, which keeps its own label), then
      writes the draft with `put`'s revision-checked statement, so a first save racing it collides
      there. That statement is inline in `Documents.put` today and runs outside a transaction: the
-     ticket moves it into one helper that takes the transaction, which both `put` and the import
+     ticket moves it into one helper typed over `Reader` (`library.ts`), so it takes the
+     transaction from the import and the database from `put`, which stays one statement; both
      call, so "a lost race is `DraftChanged`" has one home. A `DraftChanged` or `TooManyVersions` rolls the freeze back. `DraftChanged` shows the
      existing `draftChanged` error and the editor's changed-elsewhere alert with Reload, never a
-     retry: after it the Draft stops saving. Tests: an import replaces the draft and freezes a
+     retry: after it the Draft stops saving. Since the POST runs outside the Draft, a new
+     `Draft.markChangedElsewhere()` puts it in that state; the alert is the only notice, with no
+     snackbar. The server refuses empty text no more than a save does: the browser's check in
+     step 1 is what refuses an empty file. Tests: an import replaces the draft and freezes a
      Version with the given label; a draft matching the latest Version freezes no new one; an
      empty draft freezes nothing; `DraftChanged` and `TooManyVersions` each leave the draft and
      the Version count as they were; a cross-user 404; a 401; and a text over 50,000 characters
@@ -1467,8 +1479,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        fill with backslashes (`1\.`, `C\+\+`).
      - **A formatting bar** on every Document editor (drafts and Forks): a new design-system
        component, not `DraftEditor`'s existing `Toolbar`. Its labels and shortcut hints are
-       props filled from the personas catalog. Buttons: Heading (Name `#`, Section `##`,
-       Subsection `###`), Bold, Italic, Bulleted list, Numbered list and Divider, with ⌘B/Ctrl+B
+       props filled from the personas catalog, the shortcut hints in two forms (⌘ and Ctrl) chosen
+       by platform. Buttons: Name (`#`), Section (`##`) and Subsection (`###`), three buttons
+       rather than one Heading menu, then Bold (`**`), Italic (`*`), Italic, Bulleted list, Numbered list and Divider, with ⌘B/Ctrl+B
        and ⌘I/Ctrl+I. No link or image buttons: `MarkdownDocument` renders neither as a link or
        an image. It is `role="toolbar"` with a name, moves focus between its buttons with the
        arrow keys (one Tab stop, as WAI-ARIA's toolbar pattern), gives `aria-keyshortcuts`,
@@ -1482,8 +1495,12 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        that rewrites the text in its own style would make Comparisons noisy and Suggestions stop
        fitting.
    - **One template made for paper:** print type tokens (`--ds-*`, as `--ds-color-print-ink` is)
-     of about 10.5 to 11pt body, tighter spacing, and a hierarchy where a `###` (the company)
-     reads above the bold title under it. Every Document prints with it, a Version sent before it
+     of 11pt body, tighter spacing, and a hierarchy where a `###` (the company) reads above the
+     bold title under it. Every print token is in `pt`, never a `font` shorthand, so the Word
+     writer can parse it. The print uses one font of its own, independent of the Theme
+     (`Arial, Helvetica, sans-serif`, which Windows and macOS both have, so the Word file names a
+     font its reader has): Fantasy's look stays on screen, and a resume doesn't carry it to the
+     company. Each Paper size's margin is 0.75in (54pt). Every Document prints with it, a Version sent before it
      included: re-downloading one later no longer matches what the company received, which is
      accepted. More templates to choose from stay out of scope.
    - **Paper size**, Letter (the default) or A4, per user, in identity's new preferences table:
@@ -1510,8 +1527,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        almost always ready before a Document shows. New exports from its `index.ts`:
        - `usePreferences()`, which answers nothing until the read does. Until then the paged
          preview shows the reflowed preview, Export's PDF and Word are disabled (Markdown, which
-         doesn't depend on Paper size, never is), and the menu's
-         Paper size group is disabled with nothing chosen. A failed read shows its error (through
+         doesn't depend on Paper size, never is), no page count shows, and the menu's Paper size
+         group is disabled with nothing chosen (so the design system's `MenuRadioGroup` allows no
+         value, in ticket 02). A failed read shows its error (through
          `useErrorText`) and only then falls back to Letter.
        - `useSetPaperSize()`, which works as `useSetTheme` does (a shared mutation key, the
          pending choice shown disabled, `errorSnackbar`), except that it writes the PATCH's answer
@@ -1523,10 +1541,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      - **Choosing it:** in the account menu, in its own group after Theme (Appearance is Mode,
        which is per browser). Its words come from `shell/en.ts`: the group's label and
        `paperSize`, a `Record<PaperSize, string>`, with Fantasy's overrides if `en.fantasy.ts`
-       renames it. The design system's sheet component takes its own `'letter' | 'a4'` prop and
-       never imports the contract.
-     - **Ownership:** it is identity code and an identity table, so its ticket and migration go to
-       the owner, as ADR-0103's did. `docs/architecture.md` changes in four places, plus its "Last
+       renames it. The design system exports its own `PaperSize` type beside `PAPER`, as it exports
+       `Theme` beside `THEMES`; the shell's catalog and the sheets use it, and neither imports the
+       contract. `PaperSize` arrives in ticket 02, which needs it first, and `PAPER` in ticket 08.
+     - **Ownership:** it is identity code and an identity table, so its tickets (01 and 02) and
+       migration go to the owner, as ADR-0103's did. `docs/architecture.md` changes in four places, plus its "Last
        updated" date:
        - identity's `me` group in the module diagram;
        - the Modules table's identity row: the table, both endpoints and the three hooks;
@@ -1534,7 +1553,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        - the shell's list of the menu's items, which also lacks Account today.
    - **Paged preview** everywhere a Document is shown (the editor, a Version, a Fork, a sent
      Document). A new design-system component draws sheets of the user's Paper size from
-     `MarkdownDocument`'s rendered blocks, scaled to the column, with a page count. The count's
+     `MarkdownDocument`'s rendered blocks, cloning its rendered nodes into the sheets (so
+     `MarkdownDocument` stays the one place that renders HTML), scaled to the column, with a page
+     count. The count's
      words ("Page 1 of 2") are a required prop, a function of page and count, filled from a
      personas catalog key with `{{page}}` and `{{count}}`.
      - **What prints:** one unpaged `MarkdownDocument`, hidden on screen while sheets show, is
@@ -1547,9 +1568,14 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        sheet's padding, so the browser's page breaks land where the sheets' do.
      - **On screen**, the sheets use the print tokens of "One template made for paper", so the
        preview looks like the paper.
-     - **Narrow columns:** when the preview's own column is narrower than about 600px (a phone,
-       or a narrow window beside the editor), a sheet would shrink the text to about 4px. The
-       ordinary reflowed preview shows instead, with only the page count.
+     - **Narrow columns:** when the preview's own column is narrower than about 400px (a phone,
+       or a narrow window beside the editor), a sheet would shrink the text below about 7px. The
+       ordinary reflowed preview shows instead, with only the page count (still measured at the
+       sheet's width, off screen), and that visible copy is the one that prints. The threshold is
+       400px, not 600px, because the editor's preview column is at most about 460px (the Corporate
+       frame caps the page at 1000px and the editor splits it in two): there a Letter sheet is
+       drawn at about 56%, 11pt text at about 8px, which shows the layout at a glance while the
+       text is read in the editor (decided 2026-12-20).
      - **The splitter:** our own. It fills a sheet with the rendered blocks, splitting a list
        between its items, and starts the next sheet when a block doesn't fit. A table is one
        block, like a paragraph, and the print CSS keeps it whole (`break-inside: avoid`). A block taller
@@ -1557,7 +1583,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        which is accepted. The print CSS keeps the same units whole (no break inside an item,
        `break-after: avoid` on headings), within ADR-0081's accepted browser differences
        (Firefox honours `break-after: avoid` loosely). It measures once web fonts are ready
-       (`document.fonts.ready`) and again after a pause in typing. Not Paged.js (heavy, takes
+       (`document.fonts.ready`) and again 500ms after typing pauses. Not Paged.js (heavy, takes
        over the page) or guide lines (wrong once a block moves).
      - **Accessibility:** the sheets are one labelled region, not separate documents, and the
        page count isn't announced on every keystroke. Browser tests cover both the sheets and
@@ -1566,7 +1592,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      and Markdown. Those are three places: `DraftEditor`'s toolbar (drafts and Forks),
      `ReadOnlyDocument` (a sent Fork) and `VersionPage`'s copy of the toolbar's markup. One
      `ExportMenu`, exported from personas' `index.ts`, replaces Download PDF in all three, and
-     `VersionPage` uses the shared toolbar instead of its copy.
+     `VersionPage` uses the shared toolbar instead of its copy. The design system's `MenuItem`
+     gains `disabled`. What an editor exports is its current text, not the last save. The "Save
+     it as a PDF" hint shows after choosing PDF. `docs/architecture.md`'s design-system paragraph
+     (markdown-it's one importer, the print dialog's paper size) and its routes' Download PDF
+     mentions change with tickets 08 and 09.
      - **The Word file** follows the template's sizes and the user's Paper size. It maps `#` to
        `###` to Word's Heading 1 to 3 (deeper headings to Heading 3) and lists to real Word
        lists, so applicant tracking systems read the structure. A blockquote becomes an indented
@@ -1584,7 +1614,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        name; a Version opened from an Application's sent Documents has no company, since its
        page doesn't know the Application. Characters illegal in a file name (`/ \ : * ? " < >
 |`) and control characters become `-`, spaces collapse, leading and trailing dots and
-       spaces go, and Windows' reserved names (`CON`, `NUL`, …) get a `-` after them. Each part is
+       spaces go, and a whole name that is one of Windows' reserved names (`CON`, `NUL`, …) gets a
+       `-` after it. Each part is
        capped at 60 characters, and an empty part is left out.
      - **The PDF** gets the same name by setting `document.title` for the print and restoring it
        on `afterprint`, since `window.print()` doesn't wait everywhere (iOS Safari).
@@ -1596,10 +1627,13 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        `turndown-plugin-gfm`, which has had no release in years.
      - **The CSP:** each converter must run under production's CSP (`apps/web/Caddyfile`: no
        `'unsafe-eval'`). The browser tests serve the production build with `vite preview`, without
-       Caddy's headers, so ticket 04, before its first converter, makes `vite.config.ts` give
+       Caddy's headers, so ticket 03, before the first converter, makes `vite.config.ts` give
        `preview` the `Content-Security-Policy` read from the Caddyfile's line (one home for the
-       policy; a failed read fails the build) and adds a Playwright fixture that fails any test
-       whose page reports a `securitypolicyviolation`. The Import, paste and Export browser tests
+       policy; a failed read fails the build). An automatic fixture in `e2e/support.ts` fails any
+       test whose page reports a `securitypolicyviolation`; all 19 specs import `test` from
+       `support.ts` instead of `@playwright/test`, and an Oxlint `no-restricted-imports` rule
+       refuses `test` from `@playwright/test` in `e2e/`, so a new spec can't leave the check
+       out. The Import, paste and Export browser tests
        then prove each converter runs under it.
      - **Not on the server:** rendering with headless Chromium was weighed and rejected again.
        On the 1 GB droplet it fits one render at a time beside Postgres and the API, and two at
