@@ -52,7 +52,9 @@ const ApplicationDocument = Schema.Struct({
   text: Schema.NullOr(Schema.String).annotate({
     description: 'The Markdown text, exactly as stored: quote passages from it exactly.',
   }),
+  // Stryker disable next-line ObjectLiteral: a Number's JSON Schema is an anyOf that drops its description, so tools/list is the same either way
   pendingSuggestions: Schema.Number.annotate({
+    // Stryker disable next-line StringLiteral: a Number's JSON Schema is an anyOf that drops its description, so tools/list is the same either way
     description: 'Suggestions on the Fork the user has not decided yet.',
   }),
 });
@@ -83,6 +85,7 @@ const ListApplications = Tool.make('list_applications', {
   // Structured results are objects in MCP, so the list is a field.
   success: Schema.Struct({ applications: Schema.Array(ListedApplication) }),
   failure: ToolProblem,
+  // Stryker disable next-line ArrayDeclaration: Tool.make reads dependencies only in its types, never at run time
   dependencies: [ConnectorUser],
 })
   .annotate(Tool.Readonly, true)
@@ -96,6 +99,7 @@ const GetApplication = Tool.make('get_application', {
   parameters: Schema.Struct({ id: ApplicationId }),
   success: ApplicationDetail,
   failure: ToolProblem,
+  // Stryker disable next-line ArrayDeclaration: Tool.make reads dependencies only in its types, never at run time
   dependencies: [ConnectorUser],
 })
   .annotate(Tool.Readonly, true)
