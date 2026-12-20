@@ -57,7 +57,8 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Import** _(planned)_: replacing a Persona's Document draft with the text of a file the user
   picks (Markdown, plain text or Word), converted to Markdown. The draft is first saved as a
   Version, labeled as an import, unless it's empty or matches the latest Version, so an import can
-  be undone; if the draft changes during the import, or the file can't be read, nothing changes.
+  be undone; if the draft changes during the import, the file can't be read, or there's no room
+  for another Version, nothing changes.
   Never into a Fork.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
