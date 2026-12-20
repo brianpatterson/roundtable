@@ -126,6 +126,21 @@ const hold = (endpoint: Parameters<typeof fake.on>[0]) => {
 const valueOf = (element: HTMLElement) =>
   element instanceof HTMLTextAreaElement ? element.value : undefined;
 
+/** Once a decision is over, the page's Discard is on again. */
+const decisionOver = () =>
+  waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Discard' })).toHaveProperty('disabled', false),
+  );
+
+/** Fails if more than `already` alerts show within a moment. */
+const noMoreAlerts = async (already = 0) => {
+  await expect(
+    waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(already), {
+      timeout: 300,
+    }),
+  ).rejects.toThrow();
+};
+
 describe('SuggestionsPanel: when it shows', () => {
   it('shows above the editor, collapsed, headed by how many are pending', async () => {
     const { application } = seed();
@@ -521,6 +536,131 @@ describe('SuggestionsPanel: Accept and Dismiss', () => {
     );
     expect(fake.received('applications.listSuggestions').length).toBeGreaterThan(1);
     expect((await editor()).hasAttribute('readonly')).toBe(false);
+  });
+});
+
+describe('SuggestionsPanel: what a decision leaves behind', () => {
+  it('sends the next decision from the revision an Accept answered, even when the text fails to reload', async () => {
+    const { application } = seed();
+
+    seedThree(application.id);
+    renderPage(application.id);
+    await openPanel();
+    fake.on('applications.getFork', serverError);
+    await userEvent.click(
+      within(cards()[0] ?? document.body).getByRole('button', { name: 'Accept' }),
+    );
+
+    await screen.findByRole('alert');
+    await decisionOver();
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    fake.off('applications.getFork');
+    await userEvent.click(
+      within(cards()[0] ?? document.body).getByRole('button', { name: 'Accept' }),
+    );
+
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(fake.received('applications.acceptSuggestion')).toEqual([
+      { revision: 1 },
+      { revision: 2 },
+    ]);
+  });
+
+  it('sends the next decision from the revision Accept all answered, even when the text fails to reload', async () => {
+    const { application } = seed();
+
+    seedThree(application.id);
+    renderPage(application.id);
+    await openPanel();
+    fake.on('applications.getFork', serverError);
+    await userEvent.click(acceptAll());
+
+    await screen.findByRole('alert');
+    await decisionOver();
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    fake.off('applications.getFork');
+    await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
+
+    await waitFor(() => expect(queryPanel()).toBeNull());
+    expect(fake.received('applications.acceptSuggestion')).toEqual([{ revision: 2 }]);
+  });
+
+  it('asks again only for the Suggestions, not the Application or its Fork', async () => {
+    const { application } = seed();
+
+    seedThree(application.id);
+    renderPage(application.id);
+    await openPanel();
+
+    const before = {
+      application: fake.received('applications.get').length,
+      fork: fake.received('applications.getFork').length,
+      suggestions: fake.received('applications.listSuggestions').length,
+    };
+
+    await userEvent.click(
+      within(cards()[1] ?? document.body).getByRole('button', { name: 'Dismiss' }),
+    );
+
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    await decisionOver();
+    expect({
+      application: fake.received('applications.get').length,
+      fork: fake.received('applications.getFork').length,
+      suggestions: fake.received('applications.listSuggestions').length,
+    }).toEqual({ ...before, suggestions: before.suggestions + 1 });
+  });
+
+  it('shows no snackbar of its own when the session has ended', async () => {
+    const { application } = seed();
+
+    seedThree(application.id);
+    renderPage(application.id);
+    await openPanel();
+    fake.endSession();
+    await userEvent.click(
+      within(cards()[0] ?? document.body).getByRole('button', { name: 'Dismiss' }),
+    );
+
+    await waitFor(() => expect(fake.calls().map((call) => call.status)).toContain(401));
+    await decisionOver();
+    await noMoreAlerts();
+  });
+
+  it('goes quietly when the save before an Accept finds the Draft locked', async () => {
+    const { application } = seed();
+
+    seedThree(application.id);
+    renderPage(application.id);
+    await openPanel();
+    fake.changeApplication(application.id, { status: 'applied' });
+    await userEvent.type(await editor(), '!');
+    await userEvent.click(
+      within(cards()[0] ?? document.body).getByRole('button', { name: 'Accept' }),
+    );
+
+    await waitFor(() => expect(queryPanel()).toBeNull());
+    await decisionOver();
+    expect(fake.received('applications.acceptSuggestion')).toEqual([]);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await noMoreAlerts(1);
+  });
+
+  it('goes quietly when the save before Accept all finds the Draft locked', async () => {
+    const { application } = seed();
+
+    seedThree(application.id);
+    renderPage(application.id);
+    await openPanel();
+    fake.changeApplication(application.id, { status: 'applied' });
+    await userEvent.type(await editor(), '!');
+    await userEvent.click(acceptAll());
+
+    await waitFor(() => expect(queryPanel()).toBeNull());
+    await decisionOver();
+    expect(fake.received('applications.acceptAllSuggestions')).toEqual([]);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await noMoreAlerts(1);
   });
 });
 
