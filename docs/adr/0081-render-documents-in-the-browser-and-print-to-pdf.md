@@ -1,6 +1,8 @@
 # 0081. Render Documents in the browser with raw HTML off, and make their PDFs with the browser's print
 
-- **Status:** Accepted
+- **Status:** Accepted; the unfixed `@page`, the preview as the page that prints, and the one
+  renderer are superseded by
+  [ADR-0126](0126-paged-documents-browser-conversion-and-user-preferences.md)
 - **Date:** 2026-11-28
 
 ## Context
