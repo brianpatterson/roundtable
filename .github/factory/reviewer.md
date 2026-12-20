@@ -81,6 +81,13 @@ the owner always merges.
    "like" some other code, and when the diff repeats a function's shape elsewhere in the module:
    #279 wrote a second "which migration holds this failed statement" lookup beside #278's, with
    different matching, and no review flagged it (retro #281).
+   So is a module that works out a fact about another module's data from that module's calls,
+   rather than asking it: whether a call created something (read before, guessed after), which
+   of its records is current, a count it could return, or the address of its page. The owner
+   should answer it, inside its own transaction where a race could change the answer. The
+   connector guessed `tailored` from a read outside `Documents.tailor`, copied personas' "the
+   Fork, else the draft" rule, and wrote identity's `/account#connect-claude` by hand; reviews
+   graded one a nit and missed the others, and #751 moved all three back.
 5. **Security**, against the OWASP Top 10:2025 in the next section. Go through every category
    for every change; most won't apply, and saying which do is part of the review.
 6. **Mutation tickets** (a ticket labeled `mutation`, [ADR-0051](../../docs/adr/0051-nightly-mutation-tickets.md)).
