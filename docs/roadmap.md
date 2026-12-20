@@ -1317,23 +1317,33 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
    docs pull request adds one ADR for the converters in the browser, the Word export as a second
    renderer, and the fixed `@page`, superseding ADR-0081 in part (its row: "Accepted; the `@page`
    clause superseded by NNNN", as 0006's is):
-   - **Import** from a Document's page (`accept`: `.md`, `.txt`, `.docx`; `.txt` read as UTF-8;
-     anything else refused with a message): the file replaces the draft. In order: save the
-     editor's pending change (`saveNow`), convert, freeze the stored draft as a Version labeled
-     from the personas catalog ("Before import", stored in the user's language like a label they
-     type), then replace the draft from that frozen revision. If the draft changed in between
-     (`DraftChanged`), refuse ("the draft changed in another tab; try again"), never retry: a
-     retry could overwrite text no Version holds. Refused, the draft untouched and no Version
-     saved, for a file over 5 MB, one that won't open, a result over 50,000 characters, or
-     `TooManyVersions`. An empty draft saves no Version. Only a Persona's Document, never a Fork.
-     From `.docx`: images are dropped (mammoth would inline them as base64), tables become
-     Markdown tables, and Word's headers, footers and text boxes aren't read, which a notice after
-     the import says, since many resumes keep the name and contact details in the header.
+   - **Import** from a Document's page (`accept`: `.md`, `.txt`, `.docx`; anything else refused
+     with a message): the file replaces the draft, through one new personas endpoint so it
+     happens whole or not at all. The browser saves the editor's pending change (`saveNow`),
+     converts the file, and sends `POST /api/personas/:id/documents/:kind/import` with
+     `{ text, revision, label }`: `revision` is the one `saveNow` returned, and `label` comes from
+     the personas catalog ("Before import"), stored in the user's language like a label they type.
+     In one transaction, personas checks the revision, freezes the draft as a Version with that
+     label, and replaces the draft. A draft that changed since (`DraftChanged`: "the draft changed
+     in another tab; try again", never retried) or `TooManyVersions` refuses the import with
+     nothing created. An empty draft freezes nothing, and one that matches the latest Version
+     reuses it, which keeps its own label (`freezeDraft`). The text is checked in the browser
+     before it's sent, and the endpoint takes `PutDocument`'s checks too (at most 50,000
+     characters, no NUL), so a file over 5 MB, one that won't open, or a result too long is refused
+     before anything is saved. A `.txt` is read as UTF-8 with a leading byte-order mark dropped;
+     a UTF-16 one (Notepad's "Unicode") is decoded by its byte-order mark, and text that still
+     holds a NUL is refused as unreadable. Only a Persona's Document, never a Fork. From `.docx`:
+     tables become Markdown tables, and Word's headers, footers and text boxes aren't read, which
+     a notice after the import says, since many resumes keep the name and contact details in the
+     header.
    - **Writing without knowing Markdown:**
      - **Paste** converts the clipboard's HTML to Markdown only when it carries structure (Word's
        or Google Docs' markers, headings, lists, bold), so headings and bullets survive; anything
        else, Markdown copied from a code editor included, pastes as plain text, unescaped. ⇧⌘V
-       (Ctrl+Shift+V) stays a plain paste.
+       (Ctrl+Shift+V) stays a plain paste. Paste and import share one HTML-to-Markdown
+       configuration that keeps only what `MarkdownDocument` renders: an image becomes its alt
+       text and a link its text, so no base64 picture or `file:///` path from the clipboard ends
+       up in a draft, its Versions, its Forks or what the Connector reads.
      - **A formatting bar** on every Document editor (drafts and Forks), a new design-system
        component (not `DraftEditor`'s existing `Toolbar`), its labels and shortcut hints props
        filled from the personas catalog: Heading (Name `#`, Section `##`, Subsection `###`),
@@ -1357,8 +1367,9 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      and sets a fixed `@page` of that size for print.
    - **Paged preview** everywhere a Document is shown (the editor, a Version, a Fork, a sent
      Document): sheets of the user's Paper size, scaled to the column, with "Page 1 of 2" (a
-     catalog key with `{{page}}` and `{{count}}`). Below about 600px wide a sheet would shrink the
-     text to about 4px, so a phone shows the ordinary reflowed preview with only the page count.
+     catalog key with `{{page}}` and `{{count}}`). When the preview's own column is narrower than
+     about 600px (a phone, or a narrow window beside the editor), a sheet would shrink the text to
+     about 4px, so it shows the ordinary reflowed preview with only the page count.
      Our own splitter fills a sheet with the rendered blocks, a list split between its items, and
      starts the next when one doesn't fit; the print CSS keeps the same units whole (no break
      inside an item, `break-after: avoid` on headings), so the PDF breaks where the preview does,
@@ -1378,9 +1389,13 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      spaces go, each part is capped at 60 characters, and an empty part is left out. The PDF gets
      the same name by setting `document.title` for the print and restoring it after.
    - **All conversion in the browser**, each converter downloaded only when first used (mammoth
-     for `.docx` in, turndown with its table rule for paste and import, `docx` for `.docx` out;
-     each in `docs/dependencies.md`), so a file never leaves the user's machine until it's
-     Markdown and the API gains only the Paper size. Rendering on the server with headless
+     for `.docx` in, turndown for paste and import, `docx` for `.docx` out; each in
+     `docs/dependencies.md`), so a file never leaves the user's machine until it's Markdown and
+     the API gains only the Paper size and the import endpoint. Tables use a short rule of our own
+     in that shared configuration, not `turndown-plugin-gfm`, which has had no release in years. Each converter must run under
+     production's CSP (`apps/web/Caddyfile`: no `'unsafe-eval'`), checked by importing a `.docx`,
+     exporting one and pasting from Word in a production build with no CSP violation in the
+     console. Rendering on the server with headless
      Chromium was weighed and rejected again: on the 1 GB droplet it fits one render at a time
      beside Postgres and the API, and two at once could take the site down, for a download step
      the print dialog already covers.
