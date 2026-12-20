@@ -1392,7 +1392,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
    | 02  | Paper size in the web app (identity, so the owner's): `usePreferences`, `useSetPaperSize`, `useAccountName`, the account menu's group | 01         |
    | 03  | Browser tests under production's CSP (`vite.config.ts` and `e2e/support.ts`, so the owner's)                                          | none       |
    | 04  | Import endpoint (personas API)                                                                                                        | none       |
-   | 05  | Import in the web app: `FileButton`, the Draft's changes, the shared turndown configuration, mammoth, the snackbar and alert          | 03, 04     |
+   | 05  | Import in the web app: `FileButton`, the import flow, the shared turndown configuration, mammoth, the snackbar and alert              | 03, 04     |
    | 06  | Paste conversion and the formatting bar                                                                                               | 05         |
    | 07  | One template made for paper: the print tokens, the print font and the hierarchy                                                       | none       |
    | 08  | Paged preview: `PAPER`, the sheets, the splitter, the fixed `@page`, the print mark, the narrow fallback                              | 02, 07     |
@@ -1424,28 +1424,27 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         none.
      2. Make the editor read-only (`DraftEditor`'s `readOnly`), so no keystroke autosaves
         mid-import or is lost by it.
-     3. `saveNow`, which resolves the revision the server now holds (`Promise<number | null>`:
-        the current revision when nothing was waiting to save, null when it couldn't save; today
-        it resolves only true or false, so the ticket changes `Draft` and its callers). A
-        never-saved Document is at revision 0, so callers compare with `null`, never test
-        truthiness.
-     4. `POST /api/personas/:id/documents/:kind/import` with `{ text, revision, label }`, which
-        answers 200 with `{ document, version }`: the new `Document`, and the `VersionSummary` of
-        the Version it froze, or null. The Versions list is refetched after it.
-        The Draft then takes the new text and revision through a new `adopt({ text, revision })`
-        (not `replace`: `Drafts.replace` already means Copy to draft),
-        which does what `reload` does once its GET answers (it sets the text, the revision and the
-        query cache, and clears stopped, changed-elsewhere and locked), and the editor is editable
-        again.
+     3. `saveNow`. If it answers false, the import ends there, silently: the Draft has already
+        said why through `onSaveFailed`, as Save version and the Suggestions panel rely on.
+     4. `POST /api/personas/:id/documents/:kind/import` with `{ text, revision, label }`, the
+        revision read from the cached Document (`documentQueryKey`), which the Draft keeps current
+        on every save. It answers 200 with `{ document, version }`: the new `Document`, and the
+        `VersionSummary` of the Version holding the previous draft, which is the one it froze or,
+        when the draft matched the latest Version, that reused Version; null only for an empty
+        draft. The page puts `document` in the cache (`setQueryData`), calls the Draft's
+        `reload()`, refetches the Versions list, and makes the editor editable again. This is the
+        Suggestions panel's flow (`SuggestionsPanel.tsx`: read-only, `saveNow`, the cached
+        revision, the write, `setQueryData`, `reload`), and the Draft doesn't change (decided
+        2026-12-20, over a `saveNow` that answered the revision and a Draft method taking the
+        answer, which would have saved one GET).
      5. Tell the user. A snackbar after every import: "Imported. Your previous draft is saved as
         Resume v3.", the name from `useDocumentNames().version` of the returned Version, so it
         matches every other place a Version is named; with no Version, only "Imported.". From a
         `.docx`, the notice that headers, footers and text boxes weren't read is an inline alert
         above the editor the user dismisses (an `Alert` holding a Dismiss button, as the
         changed-elsewhere alert holds Reload), not a snackbar, which goes before it's read.
-     6. On any other failure nothing is saved and the editor is editable again: `saveNow`
-        resolving `null`, the POST answering `TooManyVersions`, or the request failing outright
-        (a network failure, a 5xx) each show their error as a snackbar through `useErrorText`.
+     6. On the POST's other failures nothing is saved and the editor is editable again:
+        `TooManyVersions`, or the request failing outright (a network failure, a 5xx), each show their error as a snackbar through `useErrorText`.
         The ticket's tests include `TooManyVersions` in the browser, leaving the draft as it was
         and the editor editable.
 
@@ -1461,13 +1460,12 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      there. That statement is inline in `Documents.put` today and runs outside a transaction: the
      ticket moves it into one helper typed over `Reader` (`library.ts`), so it takes the
      transaction from the import and the database from `put`, which stays one statement; both
-     call, so "a lost race is `DraftChanged`" has one home. A `DraftChanged` or `TooManyVersions` rolls the freeze back. `DraftChanged` shows the
-     existing `draftChanged` error and the editor's changed-elsewhere alert with Reload, never a
-     retry: after it the Draft stops saving. Since the POST runs outside the Draft, a new
-     `Draft.markChangedElsewhere()` puts it in that state; the alert is the only notice, with no
-     snackbar. The server refuses empty text no more than a save does: the browser's check in
+     call, so "a lost race is `DraftChanged`" has one home. A `DraftChanged` or `TooManyVersions` rolls the freeze back. On `DraftChanged` the page
+     answers as the Suggestions panel does: it calls `reload()`, so the editor shows the text the
+     server holds, and a snackbar from the personas catalog says nothing was imported because the
+     draft changed elsewhere. Never a retry: the user sees the other text before importing again. The server refuses empty text no more than a save does: the browser's check in
      step 1 is what refuses an empty file. Tests: an import replaces the draft and freezes a
-     Version with the given label; a draft matching the latest Version freezes no new one; an
+     Version with the given label; a draft matching the latest Version freezes no new one and answers that Version; an
      empty draft freezes nothing; `DraftChanged` and `TooManyVersions` each leave the draft and
      the Version count as they were; a cross-user 404; a 401; and a text over 50,000 characters
      is a 400. `docs/architecture.md`
