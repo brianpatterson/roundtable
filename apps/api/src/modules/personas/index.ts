@@ -11,7 +11,7 @@ import { Personas } from './personas.js';
 import { Skills } from './skills.js';
 import { Suggestions } from './suggestions.js';
 
-export { Documents } from './documents.js';
+export { Documents, NO_TEXT } from './documents.js';
 
 export { Personas } from './personas.js';
 

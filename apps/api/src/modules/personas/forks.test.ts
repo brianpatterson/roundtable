@@ -204,6 +204,48 @@ const forkKinds = (owners: ReadonlyArray<{ personaId: string; applicationId: str
     ),
   );
 
+/** `Documents.tailor` for the signed-in user's resume, as the Connector's `suggest` calls it. */
+const tailorResume = (personaId: string, applicationId: string) =>
+  Effect.runPromise(
+    Documents.use((documents) => documents.tailor(userId, personaId, applicationId, 'resume')).pipe(
+      Effect.provide(
+        Documents.layer.pipe(
+          Layer.provide(Personas.layer),
+          Layer.provideMerge(Database.layer(env.DATABASE_URL)),
+        ),
+      ),
+    ),
+  );
+
+describe('whether a tailoring made its Fork', () => {
+  it('says so for a new Fork, and not for the one the Application already has', async () => {
+    const personaId = await personaWithResume('Backend');
+    const applicationId = await createApplication(personaId);
+
+    const made = await tailorResume(personaId, applicationId);
+    const again = await tailorResume(personaId, applicationId);
+
+    expect(made.tailored).toBe(true);
+    expect(again).toEqual({ fork: made.fork, tailored: false });
+  });
+
+  it('says so for the Fork that replaces a stray', async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+
+    await leaveStray(applicationId, former);
+
+    const replaced = await tailorResume(current, applicationId);
+
+    expect(replaced.tailored).toBe(true);
+    expect(replaced.fork.text).toBe("Current's resume");
+    expect(await storedForks(applicationId)).toEqual([
+      expect.objectContaining({ id: replaced.fork.id, personaId: current }),
+    ]);
+  });
+});
+
 describe('forkKinds', () => {
   it('says which kinds each Application has, leaving out one with none', async () => {
     const persona = await personaWithResume('Backend');
@@ -372,6 +414,44 @@ describe('two tailorings of one Persona at once', () => {
     expect(await storedForks(applicationId)).toEqual([
       expect.objectContaining({ id: first?.id, personaId }),
     ]);
+  });
+
+  it('the one that waited says it made none', async () => {
+    const personaId = await personaWithResume('Backend');
+    const applicationId = await createApplication(personaId);
+
+    const source = await request(
+      'POST',
+      `/api/personas/${personaId}/documents/resume/versions`,
+      {},
+    );
+
+    let tailoring: ReturnType<typeof tailorResume> | undefined;
+
+    const first = await t.db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(documentForks)
+        .values({
+          applicationId,
+          personaId,
+          versionId: source.json<{ id: string }>().id,
+          kind: 'resume',
+          text: "Backend's resume",
+          revision: 1,
+        })
+        .returning();
+
+      tailoring = tailorResume(personaId, applicationId);
+
+      await expect.poll(waitingInserts).toBe(1);
+
+      return inserted;
+    });
+
+    expect(await tailoring).toEqual({
+      fork: expect.objectContaining({ id: first?.id }),
+      tailored: false,
+    });
   });
 });
 

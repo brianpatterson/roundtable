@@ -364,6 +364,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
               // The Application's Persona was the user's when it was picked, and Personas are
               // never deleted.
               Effect.catchTag('PersonaNotFound', Effect.die),
+              Effect.map(({ fork }) => fork),
             );
         }),
 

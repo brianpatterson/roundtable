@@ -362,7 +362,7 @@ export async function seedSuggestions(
     ),
   );
 
-  return [...created];
+  return [...created.saved];
 }
 
 /** A Suggestion record as a test reads it: its outcome and when it was decided, null while pending. */

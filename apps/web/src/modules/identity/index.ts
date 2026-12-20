@@ -7,6 +7,9 @@ export { AuthGate, type SignedIn } from './AuthGate';
 // The account page, with the apps connected as the Connector (ADR-0097): the shell routes /account.
 export { AccountPage } from './AccountPage';
 
+// A link to the account page's Connect Claude section, which applications' Suggestions panel shows.
+export { ConnectClaudeLink } from './connect-claude-link';
+
 export { sessionEnded } from './session-ended';
 
 // The account's Theme: the shell's account menu sets it, and applies it from the session.

@@ -5,6 +5,7 @@ import { Alert, Button, Page, SectionHeader, Surface, useSnackbar } from '../../
 import { useErrorText } from '../../shared/i18n';
 import styles from './AccountPage.module.css';
 import { clientName } from './clients';
+import { CONNECT_CLAUDE } from './connect-claude-link';
 import { useConnectedApps, useDisconnectApp } from './connected-apps';
 
 interface ConnectedAppItemProps {
@@ -42,9 +43,6 @@ function ConnectedAppItem({ app, onDisconnected }: ConnectedAppItemProps) {
 
 /** The steps in claude.ai, in order, by their keys under `accountPage.connectClaude.steps`. */
 const STEPS = ['settings', 'add', 'name', 'allow'] as const;
-
-/** The section's id, which the Suggestions panel's empty state links to (`/account#connect-claude`). */
-const CONNECT_CLAUDE = 'connect-claude';
 
 /**
  * How to connect Claude (ADR-0096): the Connector's URL, `<origin>/mcp`, with Copy, the steps in
