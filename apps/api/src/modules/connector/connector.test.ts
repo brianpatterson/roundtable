@@ -537,6 +537,16 @@ describe('tools/list', () => {
       },
       required: ['id', 'company', 'role', 'url', 'page', 'persona', 'jobDescription', 'documents'],
     });
+
+    // Pins the claim behind tools.ts's disables on pendingSuggestions: Effect writes a Number as
+    // an anyOf and drops its description. If a bump starts keeping it, this fails, and the
+    // disables give way to asserting the description here.
+    expect(get?.outputSchema).toHaveProperty(
+      ['properties', 'documents', 'properties', 'resume', 'properties', 'pendingSuggestions'],
+      {
+        anyOf: [{ type: 'number' }, { type: 'string', enum: ['Infinity', '-Infinity', 'NaN'] }],
+      },
+    );
   });
 });
 
