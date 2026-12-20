@@ -621,15 +621,37 @@ describe('tools/list', () => {
       required: ['id', 'company', 'role', 'url', 'page', 'persona', 'jobDescription', 'documents'],
     });
 
-    // Pins the claim behind tools.ts's disables on pendingSuggestions: Effect writes a Number as
-    // an anyOf and drops its description. If a bump starts keeping it, this fails, and the
-    // disables give way to asserting the description here.
     expect(get?.outputSchema).toHaveProperty(
       ['properties', 'documents', 'properties', 'resume', 'properties', 'pendingSuggestions'],
-      {
-        anyOf: [{ type: 'number' }, { type: 'string', enum: ['Infinity', '-Infinity', 'NaN'] }],
-      },
+      { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: described },
     );
+  });
+
+  // Effect writes a `Schema.Number` as an anyOf that also allows "NaN" and "Infinity", and drops
+  // its description there: the model never read four counts' descriptions (#746).
+  it("gives the model every tool's numbers as plain numbers, which keep their descriptions", async () => {
+    const mcp = await session();
+    const { tools } = readToolSchemas((await mcp.call('tools/list')).result);
+
+    // The anyOf's other branch, which only a Schema.Number writes.
+    const lossy = tools.filter((tool) =>
+      JSON.stringify([tool.inputSchema, tool.outputSchema]).includes(
+        '"enum":["Infinity","-Infinity","NaN"]',
+      ),
+    );
+
+    expect(lossy.map(({ name }) => name)).toEqual([]);
+
+    const suggest = tools.find(({ name }) => name === 'suggest');
+
+    for (const count of ['saved', 'pending', 'max']) {
+      expect(suggest?.outputSchema).toHaveProperty(['properties', count], {
+        type: 'integer',
+        minimum: 0,
+        maximum: Number.MAX_SAFE_INTEGER,
+        description: expect.stringMatching(/\w/),
+      });
+    }
   });
 });
 

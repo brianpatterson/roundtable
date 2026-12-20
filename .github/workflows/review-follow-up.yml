@@ -1,5 +1,6 @@
 # Files the minor findings a merged pull request's factory review still lists as one follow-up
-# ticket, labeled `review-follow-up` for the owner to read and label `ready` (ADR-0101). No agent
+# ticket, labeled `review-follow-up` for the owner to read and label `ready` (ADR-0101), and its
+# **Follow-ups** as a second one (ADR-0125). No agent
 # runs here: file-review-follow-up.sh reads the review comment and opens the issue. One from a pull
 # request into an open Batch joins the Batch as a sub-issue of its Spec, as an architecture
 # finding does (join-batch.sh, ADR-0095), so it builds where its code is.

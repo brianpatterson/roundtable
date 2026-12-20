@@ -7,7 +7,12 @@
 # (`1. **minor** (no ticket):`, the mark bold or not): not worth a ticket of its own (ADR-0107).
 # The ticket counts them, and the review still lists them.
 #
-# The ticket gets the `review-follow-up` label, not `ready`: the review is a model's text about the
+# The review's **Follow-ups** (what the reviewer found that the pull request shouldn't change: another
+# change, or a §8 row to add) are filed too, as a second issue of their own, so none is lost when the
+# owner merges (ADR-0125). Whether each is worth building
+# stays the owner's call (retro #422): they label it `ready` or close it.
+#
+# Each ticket gets the `review-follow-up` label, not `ready`: the review is a model's text about the
 # pull request's code, so the owner reads it and labels it `ready` before the factory builds it.
 #
 #   GITHUB_REPOSITORY  owner/name
@@ -28,6 +33,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$GITHUB_REPOSITORY
 marker='<!-- factory-review -->'
 title="Review follow-ups from #$PR"
+suggested_title="Follow-ups suggested by the review of #$PR"
 
 # The review is the first of the workflow's comments that opens with the marker (post-review.sh,
 # merge-gates.sh): anyone can comment on a pull request in a public repository.
@@ -57,10 +63,19 @@ findings=$(awk '
   /^[^[:space:]]/ { keep = 0 }
   keep && /[^[:space:]]/ { print }
 ' <<<"$section")
-[ -n "$findings" ] || {
-  echo "#$PR's review lists no minor findings worth a ticket ($unfiled marked no ticket): nothing to file."
-  exit 0
-}
+# The **Follow-ups** bullets, each with the lines that continue it, renumbered.
+suggested=$(awk '
+  /^\*\*Follow-ups\*\*/ { inside = 1; next }
+  inside && (/^\*\*[A-Z]/ || /^#/ || /^<sub>/) { inside = 0 }
+  !inside { next }
+  /^[-*] / { n++; sub(/^[-*] /, ""); print n ". " $0; keep = 1; next }
+  /^[^[:space:]]/ { keep = 0 }
+  keep && /[^[:space:]]/ { print }
+' <<<"$review")
+[ -n "$findings" ] ||
+  echo "#$PR's review lists no minor findings worth a ticket ($unfiled marked no ticket)."
+[ -n "$suggested" ] || echo "#$PR's review lists no Follow-ups."
+[ -n "$findings$suggested" ] || { echo "Nothing to file."; exit 0; }
 note=''
 [ "$unfiled" -eq 0 ] ||
   note=$(printf ' It also listed %s marked (no ticket), not filed here ([ADR-0107](%s/%s/blob/main/docs/adr/0107-file-only-minor-findings-worth-a-ticket.md)): see its review.' \
@@ -69,8 +84,11 @@ note=''
 # A rerun files nothing twice. Before the first ticket the label doesn't exist yet, and the list
 # is empty.
 existing=$("$GH" issue list -R "$repo" --label review-follow-up --state all --limit 1000 --json number,title)
-filed=$(jq -r --arg t "$title" '[.[] | select(.title == $t) | .number] | first // empty' <<<"$existing")
-[ -z "$filed" ] || { echo "#$PR's follow-ups are already #$filed."; exit 0; }
+filed_as() { jq -r --arg t "$1" '[.[] | select(.title == $t) | .number] | first // empty' <<<"$existing"; }
+filed=$(filed_as "$title")
+[ -z "$filed" ] || [ -z "$findings" ] || { echo "#$PR's follow-ups are already #$filed."; findings=''; }
+filed=$(filed_as "$suggested_title")
+[ -z "$filed" ] || [ -z "$suggested" ] || { echo "#$PR's suggested follow-ups are already #$filed."; suggested=''; }
 
 # A pull request into an open Batch: its code reaches main only with the Batch, so the ticket builds
 # on the Batch branch, as a Ticket of its Spec. A Batch already merged files standalone.
@@ -86,12 +104,27 @@ fi
 body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) still listed these minor findings when it merged. Each is a change the reviewer asked for that needn'"'"'t have held up the merge ([ADR-0101](%s/%s/blob/main/docs/adr/0101-review-findings-get-fixed.md)).%s Paths and lines are as of that commit: the code may have moved.%s\n\n### Findings\n\n%s\n\n### Acceptance criteria\n\n- Given each finding above, then the change it asks for is made, or the pull request says why the finding is wrong, with `file:line`, as a rework would.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the findings name.\n\n### Out of scope\n\nAnything the findings don'"'"'t name.\n\n### Docs impact\n\nWhat the findings name, if any.\n\n<sub>Filed when #%s merged (ADR-0101). The findings are the reviewer agent'"'"'s, so read them first: label this `ready` to have the factory build it, or close it as not planned.</sub>\n' \
   "$PR" "${SHA:0:7}" "${GITHUB_SERVER_URL:-https://github.com}" "$repo" "$note" "$batch_note" "$findings" "$PR")
 
+# They're another change than the pull request's, so they never join its Batch. But the code they
+# name is on the Batch branch until the Batch merges: built on main before then, it isn't there.
+suggested_note=''
+[ -z "$spec" ] ||
+  suggested_note=$(printf '\n\nFiled from a pull request into batch/%s: the code these name is on that branch until its Batch merges, so label this `ready` only after it has.' "$spec")
+# shellcheck disable=SC2016 # backticks are Markdown
+suggested_body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) listed these under **Follow-ups**: what it found that the pull request shouldn'"'"'t change, because it'"'"'s another change or a scale the architecture'"'"'s §8 should record. They aren'"'"'t findings, so nothing fixed them before the merge. Paths and lines are as of that commit: the code may have moved.%s\n\n### Follow-ups\n\n%s\n\n### Acceptance criteria\n\n- Given each follow-up above that the owner keeps, then the change it names is made, or the pull request says why it'"'"'s wrong, with `file:line`.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the follow-ups name.\n\n### Out of scope\n\nAnything the follow-ups don'"'"'t name, and any the owner struck out.\n\n### Docs impact\n\nWhat the follow-ups name, if any.\n\n<sub>Filed when #%s merged. The follow-ups are the reviewer agent'"'"'s suggestions, so read them first: strike out what you don'"'"'t want and label this `ready` to have the factory build the rest, or close it as not planned.</sub>\n' \
+  "$PR" "${SHA:0:7}" "$suggested_note" "$suggested" "$PR")
+
 if [ "${DRY_RUN:-}" = true ]; then
-  printf '%s\n\n%s\n' "$title" "$body"
+  [ -z "$findings" ] || printf '%s\n\n%s\n' "$title" "$body"
+  [ -z "$suggested" ] || printf '%s\n\n%s\n' "$suggested_title" "$suggested_body"
   exit 0
 fi
+[ -n "$findings$suggested" ] || exit 0
 "$GH" label create review-follow-up -R "$repo" --force --color C5DEF5 \
-  --description "Minor findings still open when a pull request merged (ADR-0101)" >/dev/null
+  --description "Minor findings and Follow-ups from a merged pull request's review (ADR-0101, ADR-0125)" >/dev/null
+if [ -n "$suggested" ]; then
+  "$GH" issue create -R "$repo" --title "$suggested_title" --label review-follow-up --body "$suggested_body"
+fi
+[ -n "$findings" ] || exit 0
 url=$("$GH" issue create -R "$repo" --title "$title" --label review-follow-up --body "$body")
 echo "$url"
 # A failed link prints join-batch.sh's ::error:: naming the issue and the Spec, and fails the run.

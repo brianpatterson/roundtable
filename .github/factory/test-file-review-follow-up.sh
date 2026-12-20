@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Checks which minor findings a merged pull request's review files as a follow-up ticket
-# (ADR-0101), against a stand-in gh that answers from canned comments and issues and logs every
-# call that changes something. Run from anywhere: .github/factory/test-file-review-follow-up.sh
+# Checks which minor findings (ADR-0101) and which Follow-ups a merged pull request's review files,
+# against a stand-in gh that answers from canned comments and issues and logs every call that
+# changes something. Run from anywhere: .github/factory/test-file-review-follow-up.sh
 # shellcheck source=.github/factory/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
@@ -15,11 +15,14 @@ fake_gh <<'ROUTES'
 ROUTES
 
 head=2222222bbbb
-review() { # review <sha> <findings...>: a review comment of commit <sha>
-  local sha=$1
+# review <sha> <findings...>: a review comment of commit <sha>, with $FOLLOWUPS (lines) as its
+# **Follow-ups** when set.
+review() {
+  local sha=$1 followups=''
   shift
-  printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\nWhat it does.\n\n**Findings**\n%s\n\n**Follow-ups**\n- **Split it**: `c.ts:3` a follow-up, not a finding.\n\n**OWASP Top 10**\n- A01 - Broken Access Control: nothing found.\n\n<sub>Commit %s, reviewed by the factory'"'"'s reviewer agent (ADR-0026). It never approves; the owner merges.</sub>\n' \
-    "$(printf '%s\n' "$@")" "$sha"
+  [ -z "${FOLLOWUPS:-}" ] || followups=$(printf '**Follow-ups**\n%s' "$FOLLOWUPS")$'\n\n'
+  printf '<!-- factory-review -->\n### Factory review: ✅ Ready for you\n\nWhat it does.\n\n**Findings**\n%s\n\n%s**OWASP Top 10**\n- A01 - Broken Access Control: nothing found.\n\n<sub>Commit %s, reviewed by the factory'"'"'s reviewer agent (ADR-0026). It never approves; the owner merges.</sub>\n' \
+    "$(printf '%s\n' "$@")" "$followups" "$sha"
 }
 comment() { jq -nc --arg b "$1" --arg u "${2:-github-actions[bot]}" '{user: {login: $u}, body: $b}'; }
 
@@ -90,6 +93,31 @@ expect_in "it says where they are" "$out" "#40"
 
 run other-pr '[{"number": 41, "title": "Review follow-ups from #50"}]' "$(comment "$(review "$head" '1. **minor**: `b.ts:2` x.')")"
 expect "another pull request's ticket doesn't count" 1 "$(created)"
+
+# A review's Follow-ups: filed as an issue of their own, apart from the minor findings, so none is
+# lost when the pull request merges; the owner decides which to build.
+split=$'- **Split it**: `c.ts:3` a follow-up, not a finding.\n  Move it to its own module.\n- **A §8 row**: `docs/architecture.md:9` when users pass 100.'
+run followups-alone '[]' "$(comment "$(FOLLOWUPS=$split review "$head" 'None.')")"
+expect "Follow-ups alone: one issue" 1 "$(created)"
+expect_in "titled for them" "$calls" "--title Follow-ups suggested by the review of #5 --label review-follow-up --body"
+expect_in "the first, renumbered, with its continuation" "$calls" $'1. **Split it**: `c.ts:3` a follow-up, not a finding.\n  Move it to its own module.'
+expect_in "the second, renumbered" "$calls" $'2. **A §8 row**: `docs/architecture.md:9` when users pass 100.'
+case "$calls" in *"--label ready"* | *"OWASP"* | *"A01"*) fail "Follow-ups wait for the owner, and the OWASP list isn't one: [$calls]" ;; esac
+
+run followups-and-minor '[]' "$(comment "$(FOLLOWUPS=$split review "$head" '1. **minor**: `b.ts:2` leaks a timer.')")"
+expect "Follow-ups beside a minor finding: two issues" 2 "$(created)"
+expect_in "the findings' issue" "$calls" "--title Review follow-ups from #5"
+case "$(grep -A3 'Review follow-ups from #5' <<<"$calls")" in *"Split it"*) fail "the findings' issue holds no Follow-ups: [$calls]" ;; esac
+
+run followups-again '[{"number": 42, "title": "Follow-ups suggested by the review of #5"}]' \
+  "$(comment "$(FOLLOWUPS=$split review "$head" '1. **minor**: `b.ts:2` x.')")"
+expect "a rerun files the Follow-ups once" 1 "$(created)"
+expect_in "and says where they are" "$out" "#42"
+
+BASE_REF=batch/541 SPEC_STATE=OPEN run followups-batch '[]' "$(comment "$(FOLLOWUPS=$split review "$head" 'None.')")"
+case "$calls" in *sub_issues*) fail "Follow-ups are another change: they never join the Batch: [$calls]" ;; esac
+expect_in "but say their code is on the Batch branch until it merges" "$calls" \
+  "Filed from a pull request into batch/541: the code these name is on that branch until its Batch merges"
 
 # A pull request into a Batch whose Spec is open: the ticket joins the Batch as a sub-issue of the
 # Spec, so it builds on batch/<spec>, where the code its findings name is (retro #582).

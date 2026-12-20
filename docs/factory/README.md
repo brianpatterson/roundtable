@@ -109,7 +109,9 @@ current state as a whole.
   ([ADR-0101](../adr/0101-review-findings-get-fixed.md)), all but those the reviewer marked
   `(no ticket)` ([ADR-0107](../adr/0107-file-only-minor-findings-worth-a-ticket.md)). One from a pull
   request into an open Batch joins it as a sub-issue of the Spec (`.github/factory/join-batch.sh`), so
-  it builds on the Batch branch, where its code is.
+  it builds on the Batch branch, where its code is. Its review's **Follow-ups** go in a second
+  `review-follow-up` issue of their own, which never joins a Batch
+  ([ADR-0125](../adr/0125-file-the-reviews-follow-ups.md)).
 - Review, Rework and the sweeper set the `factory` commit status through
   `.github/factory/factory-status.sh`: pending while the factory works on a commit, success when
   it's the owner's turn ([ADR-0063](../adr/0063-factory-status-check.md)).

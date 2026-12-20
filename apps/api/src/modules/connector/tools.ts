@@ -44,6 +44,12 @@ const ListedApplication = Schema.Struct({
   forks: Schema.Struct({ resume: Schema.Boolean, 'cover-letter': Schema.Boolean }),
 });
 
+/**
+ * A count, as the model reads it. A `Schema.Number` reaches `tools/list` as an `anyOf` that also
+ * allows "NaN" and "Infinity", and Effect drops its description there, so the model never reads it.
+ */
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
 const ApplicationDocument = Schema.Struct({
   source: Schema.Literals(['fork', 'draft', 'none']).annotate({
     description:
@@ -52,9 +58,7 @@ const ApplicationDocument = Schema.Struct({
   text: Schema.NullOr(Schema.String).annotate({
     description: 'The Markdown text, exactly as stored: quote passages from it exactly.',
   }),
-  // Stryker disable next-line ObjectLiteral: a Number's JSON Schema is an anyOf that drops its description, so tools/list is the same either way
-  pendingSuggestions: Schema.Number.annotate({
-    // Stryker disable next-line StringLiteral: a Number's JSON Schema is an anyOf that drops its description, so tools/list is the same either way
+  pendingSuggestions: Count.annotate({
     description: 'Suggestions on the Fork the user has not decided yet.',
   }),
 });
@@ -128,11 +132,11 @@ ${SUGGESTING}`,
     tailored: Schema.Boolean.annotate({
       description: "Whether this call made the document's Fork, from the Persona's draft.",
     }),
-    saved: Schema.Number.annotate({ description: 'How many Suggestions this call saved.' }),
-    pending: Schema.Number.annotate({
+    saved: Count.annotate({ description: 'How many Suggestions this call saved.' }),
+    pending: Count.annotate({
       description: "How many of the document's Suggestions now wait for the user.",
     }),
-    max: Schema.Number.annotate({ description: 'The most that may be pending at once.' }),
+    max: Count.annotate({ description: 'The most that may be pending at once.' }),
     page: Schema.String.annotate({
       description:
         "The document's page in Roundtable, where the user decides them: give it to them.",
