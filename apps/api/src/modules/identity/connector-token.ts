@@ -28,6 +28,7 @@ const verifyBearer = Effect.fn('ConnectorToken.verify')(function* (
   env: Env,
   authorization: string | undefined,
 ) {
+  // Stryker disable next-line StringLiteral: no header and any other text that isn't "Bearer <token>" are both no match
   const match = /^Bearer\s+(\S+)$/i.exec(authorization ?? '');
 
   if (!match?.[1]) return Option.none<string>();
@@ -53,6 +54,7 @@ const verifyBearer = Effect.fn('ConnectorToken.verify')(function* (
   if (
     !row?.userId ||
     !row.scopes.includes(CONNECTOR_SCOPE) ||
+    // Stryker disable next-line ArrayDeclaration: any list without the /mcp resource is refused, empty or not
     !(row.resources ?? []).includes(connectorResource(env))
   ) {
     return Option.none<string>();
