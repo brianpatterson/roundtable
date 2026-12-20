@@ -34,8 +34,8 @@ English ones; the term itself never changes, in the code or in an error message.
   its access at once. Signing out of Roundtable, or removing the connector in Claude, doesn't.
 - **Connector**: Roundtable as a custom connector in the user's own Claude (claude.ai
   or Claude Desktop), which they connect by signing in to Roundtable and can disconnect from the
-  app. Through it their Claude reads their Applications and _(planned)_ makes Suggestions,
-  tailoring a Fork first when the Application has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
+  app. Through it their Claude reads their Applications and makes Suggestions, tailoring a
+  Fork first when the Application has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only

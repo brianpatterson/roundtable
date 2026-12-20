@@ -420,9 +420,14 @@ describe('tools/list', () => {
     const { result } = await mcp.call('tools/list');
     const { tools } = readToolList(result);
 
-    expect(tools.map((tool) => tool.name).sort()).toEqual(['get_application', 'list_applications']);
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'get_application',
+      'list_applications',
+      'suggest',
+    ]);
 
-    for (const tool of tools) {
+    // suggest writes; its own annotations are in suggest.test.ts.
+    for (const tool of tools.filter(({ name }) => name !== 'suggest')) {
       expect(tool.annotations).toMatchObject({
         readOnlyHint: true,
         destructiveHint: false,

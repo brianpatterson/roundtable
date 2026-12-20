@@ -1,14 +1,21 @@
 import { Cause, Clock, Effect, Exit, Option, Schema } from 'effect';
 import { Tool, Toolkit } from 'effect/ai';
-import type { DocumentKind } from '@roundtable/contract';
+import { MAX_PENDING_SUGGESTIONS, NewSuggestion, type DocumentKind } from '@roundtable/contract';
 import type { Env } from '../../platform/config/env.js';
 import { Database } from '../../platform/database/effect.js';
-import { savedApplication, savedApplications } from '../applications/index.js';
+import {
+  forkToSuggest,
+  forkToTailor,
+  savedApplication,
+  savedApplications,
+} from '../applications/index.js';
 import { ConnectorUser } from '../identity/index.js';
 import { Documents, Personas, Suggestions } from '../personas/index.js';
+import { SUGGESTING } from './guidance.js';
+import { SUGGEST_CALLS_PER_HOUR, suggestCallLimit } from './rate-limit.js';
 
 // The Connector's tools (ADR-0096): what the user's own Claude may read of their saved
-// Applications. Every tool acts for the token's `ConnectorUser` alone, and every read goes through
+// Applications, and the Suggestions it may make on them. Every tool acts for the token's `ConnectorUser` alone, and every read goes through
 // the module that owns the rows. Their schemas live here, not in packages/contract: nothing in the
 // browser calls /mcp.
 
@@ -96,12 +103,61 @@ const GetApplication = Tool.make('get_application', {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
 
-export const ConnectorTools = Toolkit.make(ListApplications, GetApplication);
+const Kind = Schema.Literals(['resume', 'cover-letter']).annotate({
+  description: 'Which document: the resume or the cover letter.',
+});
+
+const Suggest = Tool.make('suggest', {
+  description: `Propose Suggestions for one document of a saved Application, for the user to accept or dismiss in Roundtable. If the Application has no Fork of that document yet, it tailors one from the Persona's draft first (tailored: true), so get_application's draft text is what passages must match.
+
+${SUGGESTING}`,
+  parameters: Schema.Struct({
+    applicationId: ApplicationId,
+    kind: Kind,
+    suggestions: Schema.Array(NewSuggestion).check(
+      Schema.isMinLength(1),
+      // The largest kind's cap: no call can save more than a Fork may hold pending.
+      Schema.isMaxLength(Math.max(...Object.values(MAX_PENDING_SUGGESTIONS))),
+    ),
+  }),
+  success: Schema.Struct({
+    tailored: Schema.Boolean.annotate({
+      description: "Whether this call made the document's Fork, from the Persona's draft.",
+    }),
+    saved: Schema.Number.annotate({ description: 'How many Suggestions this call saved.' }),
+    pending: Schema.Number.annotate({
+      description: "How many of the document's Suggestions now wait for the user.",
+    }),
+    max: Schema.Number.annotate({ description: 'The most that may be pending at once.' }),
+    page: Schema.String.annotate({
+      description:
+        "The document's page in Roundtable, where the user decides them: give it to them.",
+    }),
+  }),
+  failure: ToolProblem,
+  dependencies: [ConnectorUser],
+})
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false);
+
+export const ConnectorTools = Toolkit.make(ListApplications, GetApplication, Suggest);
 
 const notFound = new ToolProblem({
   message:
     'No saved Application with that id. Call list_applications for the ids of the saved ones: Applications already sent are not offered.',
 });
+
+/** A document kind as a sentence names it. */
+const KIND_NAMES: Record<DocumentKind, string> = {
+  resume: 'resume',
+  'cover-letter': 'cover letter',
+};
+
+/** `suggest`'s answer when a Fork it tailored stays: the model should know its text is now there. */
+const KEPT_FORK =
+  " The Fork this call tailored from the Persona's draft was kept, so get_application now shows its text.";
 
 /** A call's outcome as its log line gives it: cancelled when the client gave up on it. */
 const outcomeOf = <A>(exit: Exit.Exit<A, ToolProblem>) => {
@@ -146,6 +202,21 @@ export const ConnectorToolsLive = (env: Env) =>
       const documents = yield* Documents;
       const suggestions = yield* Suggestions;
       const origin = new URL(env.BETTER_AUTH_URL).origin;
+      const suggestCalls = suggestCallLimit();
+
+      /** Counts a `suggest` call: past the hour's limit, a tool error, logged as the 429s are. */
+      const countSuggestCall = (userId: string) =>
+        Effect.gen(function* () {
+          const waitMs = yield* suggestCalls.take(userId);
+
+          if (waitMs === 0) return;
+
+          const minutes = Math.ceil(waitMs / 60_000);
+
+          return yield* new ToolProblem({
+            message: `More than ${SUGGEST_CALLS_PER_HOUR} suggest calls in an hour. The next is allowed in ${minutes} minute${minutes === 1 ? '' : 's'}: tell the user, and don't retry before then.`,
+          });
+        });
 
       /** The user's Personas' names, by id, archived ones included. */
       const personaNames = (userId: string) =>
@@ -263,6 +334,121 @@ export const ConnectorToolsLive = (env: Env) =>
                     : (names.get(application.personaId) ?? null),
                 jobDescription: application.jobDescription,
                 documents: { resume, 'cover-letter': coverLetter },
+              };
+            }),
+          ),
+
+        suggest: ({ applicationId, kind, suggestions: items }) =>
+          logged(
+            'suggest',
+            Effect.gen(function* () {
+              const user = yield* ConnectorUser;
+              const name = KIND_NAMES[kind];
+
+              yield* countSuggestCall(user.id);
+
+              const owner = yield* forkToTailor(db, user.id, applicationId).pipe(
+                Effect.catchTags({
+                  ApplicationNotFound: () => Effect.fail(notFound),
+                  ApplicationSent: () => Effect.fail(notFound),
+                  ApplicationHasNoPersona: () =>
+                    Effect.fail(
+                      new ToolProblem({
+                        message:
+                          'This Application has no Persona, so it has no documents to suggest on. Ask the user to pick a Persona for it in Roundtable, then try again.',
+                      }),
+                    ),
+                }),
+              );
+
+              const existing = yield* documents
+                .getFork(owner.userId, owner.personaId, owner.applicationId, kind)
+                .pipe(Effect.option);
+
+              yield* documents
+                .tailor(owner.userId, owner.personaId, owner.applicationId, kind)
+                .pipe(
+                  Effect.catchTags({
+                    // The Application's Persona was the user's when it was picked, and Personas are
+                    // never deleted.
+                    PersonaNotFound: Effect.die,
+                    DocumentEmpty: () =>
+                      Effect.fail(
+                        new ToolProblem({
+                          message: `The Persona's ${name} is empty, so there is nothing to suggest on. Ask the user to write it in Roundtable first.`,
+                        }),
+                      ),
+                    TooManyVersions: () =>
+                      Effect.fail(
+                        new ToolProblem({
+                          message: `The user has too many saved Versions to tailor a ${name} for this Application. Ask them to delete some Versions in Roundtable, then try again.`,
+                        }),
+                      ),
+                  }),
+                );
+
+              const tailored = Option.isNone(existing);
+              const kept = tailored ? KEPT_FORK : '';
+
+              // A Persona change or a send racing this call: the model should look again.
+              const changed = new ToolProblem({
+                // What get_application finds then says what's there, so nothing of a tailored Fork.
+                message:
+                  'The Application changed while this ran: it was sent, or its Persona changed. Call get_application again before suggesting.',
+              });
+
+              const target = yield* forkToSuggest(db, user.id, applicationId).pipe(
+                Effect.catchTags({
+                  ApplicationNotFound: () => Effect.fail(changed),
+                  ApplicationSent: () => Effect.fail(changed),
+                  ForkNotFound: () => Effect.fail(changed),
+                }),
+              );
+
+              const created = yield* suggestions
+                .create(
+                  target.userId,
+                  target.personaId,
+                  target.applicationId,
+                  kind,
+                  target.jobDescription,
+                  items,
+                )
+                .pipe(
+                  Effect.catchTags({
+                    ForkNotFound: () => Effect.fail(changed),
+                    ForkSent: () => Effect.fail(changed),
+                    TooManySuggestions: ({ max, pending }) =>
+                      Effect.fail(
+                        new ToolProblem({
+                          message: `Nothing was saved: the ${name} already has ${pending} pending Suggestions of at most ${max}, so send at most ${Math.max(max - pending, 0)}, or ask the user to decide some at ${origin}/applications/${applicationId}/documents/${kind}.${kept}`,
+                        }),
+                      ),
+                    SuggestionDoesNotFit: ({ index }) =>
+                      Effect.fail(
+                        new ToolProblem({
+                          message: `Nothing was saved: suggestion ${index + 1}'s passage doesn't occur exactly once in the ${name}'s text. Copy it exactly from get_application's text, long enough to be unique.${kept}`,
+                        }),
+                      ),
+                    JobQuoteNotFound: ({ index }) =>
+                      Effect.fail(
+                        new ToolProblem({
+                          message: `Nothing was saved: suggestion ${index + 1}'s jobQuote isn't in the job description word for word (or none is saved). Copy it exactly, or leave jobQuote out.${kept}`,
+                        }),
+                      ),
+                  }),
+                );
+
+              const pending = yield* suggestions
+                .list(target.userId, target.personaId, target.applicationId, kind)
+                .pipe(Effect.orElseSucceed(() => created));
+
+              return {
+                tailored,
+                saved: created.length,
+                pending: pending.length,
+                max: MAX_PENDING_SUGGESTIONS[kind],
+                page: `${origin}/applications/${applicationId}/documents/${kind}`,
               };
             }),
           ),
