@@ -9,10 +9,11 @@ import {
   type Fork,
   type Suggestion,
 } from '@roundtable/contract';
-import { Button, Checkbox, Chip, Link, Surface, useSnackbar } from '../../design-system';
+import { Button, Checkbox, Chip, Surface, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { isUnauthorized } from '../../shared/api-errors';
 import { useErrorText } from '../../shared/i18n';
+import { ConnectClaudeLink } from '../identity';
 import { useDocumentNames } from '../personas';
 import { isDraftChanged } from './errors';
 import {
@@ -310,7 +311,7 @@ function NoSuggestions({
         <Trans
           t={t}
           i18nKey="suggestionsPanel.connect"
-          components={{ connect: <Link to="/account" hash="connect-claude" /> }}
+          components={{ connect: <ConnectClaudeLink /> }}
         />
       </p>
     </div>
