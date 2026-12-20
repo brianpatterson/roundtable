@@ -26,7 +26,8 @@
 #     Without one, it's the Owner's;
 #   - if a removed line held a test or an assertion (`$removed`), CI's run on the head also left
 #     `killed-set-kept` (its `killed-set` job, a check run the first condition waits for): every mutant the base's tests detect, the head's still do (ADR-0083).
-#     Without it, it's the Owner's;
+#     Without it, it's the Owner's, and the comment says so apart when the job left
+#     `killed-set-timeout` instead (Stryker ran out of time, so there is no verdict either way);
 #   - the head's combined commit status is success (the `factory` status says it's the Owner's turn);
 #   - the reviewer's latest comment (github-actions[bot]'s `factory-review`) opens with the ✅ Ready
 #     heading post-review.sh writes, and names the head commit;
@@ -107,7 +108,7 @@ The factory won't merge this Mutation pull request itself: $reason. It's yours t
 }
 
 decide() {
-  local number=$1 pr sha branch ticket state labels files changed gained outside flagged removes behind checks failed status review mergeable runs reports kept title source disables verified
+  local number=$1 pr sha branch ticket state labels files changed gained outside flagged removes behind checks failed status review mergeable runs reports kept timedout title source disables verified
 
   pr=$("$GH" api "repos/$repo/pulls/$number")
   sha=$(jq -r .head.sha <<<"$pr")
@@ -203,8 +204,13 @@ decide() {
     --jq '.workflow_runs[] | select(.name == "CI") | .id')
   reports=$(artifacts mutation-check "$runs")
   kept=$(artifacts killed-set-kept "$runs")
+  timedout=$(artifacts killed-set-timeout "$runs")
   if [ "$reports" -eq 0 ]; then
     to_owner "$number" "$sha" "CI's Stryker run on the ticket's file left no report, so nothing checked its mutants"
+    return 0
+  fi
+  if [ -n "$removes" ] && [ "$kept" -eq 0 ] && [ "$timedout" -gt 0 ]; then
+    to_owner "$number" "$sha" "a removed line held a test or an assertion, in $removes, and CI's killed-set check ran out of time before it reached a verdict: Stryker didn't finish in 23 minutes"
     return 0
   fi
   if [ -n "$removes" ] && [ "$kept" -eq 0 ]; then

@@ -471,7 +471,7 @@ jobs:
             # shellcheck disable=SC2086 # a checked list of paths
             git restore --source="$BASE" -- $TESTS
             timeout --kill-after=30s 23m pnpm --filter "@roundtable/$APP" test:mutation --mutate "$REMAINING" --force ||
-              { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 23 minutes: no killed-set verdict."; exit "$s"; }
+              { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || { echo "::warning::Stryker didn't finish in 23 minutes: no killed-set verdict."; echo "timedout=true" >>"$GITHUB_OUTPUT"; }; exit "$s"; }
             mv "apps/$APP/reports/mutation/mutation.json" "$RUNNER_TEMP/killed-set/run.json"
             reports+=("$RUNNER_TEMP/killed-set/run.json")
           fi
@@ -499,7 +499,7 @@ jobs:
           report="apps/$APP/reports/mutation/mutation.json"
           rm -rf .stryker-tmp "$report"
           timeout --kill-after=30s 23m pnpm --filter "@roundtable/$APP" test:mutation --mutate "$MUTATE" --force ||
-            { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || echo "::warning::Stryker didn't finish in 23 minutes: no killed-set verdict."; exit "$s"; }
+            { s=$?; [ "$s" != 124 ] && [ "$s" != 137 ] || { echo "::warning::Stryker didn't finish in 23 minutes: no killed-set verdict."; echo "timedout=true" >>"$GITHUB_OUTPUT"; }; exit "$s"; }
           cp "$report" "$RUNNER_TEMP/killed-set/head.json"
       - name: Compare what the two runs detect
         id: killed-compare
@@ -515,6 +515,17 @@ jobs:
           node killed-set.mjs compare base.json head.json | tee verdict.txt "$GITHUB_STEP_SUMMARY"
           # A comparator that printed nothing passed nothing.
           grep -q "still detect all" verdict.txt
+      # Stryker ran out of time on one side, so there's no verdict: mutation-merge.sh then says so
+      # in its hand-over, apart from a verdict that found a lost mutant.
+      - name: Record that Stryker ran out of time
+        if: ${{ !cancelled() && (steps.killed-base.outputs.timedout == 'true' || steps.killed-head.outputs.timedout == 'true') }}
+        run: echo "Stryker didn't finish in 23 minutes." >"$RUNNER_TEMP/killed-set-timeout.txt"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && (steps.killed-base.outputs.timedout == 'true' || steps.killed-head.outputs.timedout == 'true') }}
+        with:
+          name: killed-set-timeout
+          path: ${{ runner.temp }}/killed-set-timeout.txt
+          retention-days: 14
       # Uploaded only when nothing was lost: mutation-merge.sh reads its presence as the verdict.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && steps.killed-compare.outcome == 'success' }}

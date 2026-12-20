@@ -167,6 +167,11 @@ output=$(run 16)
 expect_in "a removed assertion without the killed-set verdict is the Owner's" "$output" \
   "#16: the Owner's (a removed line held a test or an assertion, in \`apps/web/src/modules/a/A.test.tsx\`, and CI's killed-set check didn't show"
 case "$output" in *"#16: merge"*) fail "it merged a removed assertion with no verdict" ;; esac
+edit artifacts-816.json '.artifacts += [{name:"killed-set-timeout",expired:false}]'
+output=$(run 16)
+expect_in "a killed-set check that ran out of time says so" "$output" \
+  "#16: the Owner's (a removed line held a test or an assertion, in \`apps/web/src/modules/a/A.test.tsx\`, and CI's killed-set check ran out of time"
+edit artifacts-816.json 'del(.artifacts[] | select(.name == "killed-set-timeout"))'
 edit artifacts-816.json '.artifacts += [{name:"killed-set-kept",expired:false}]'
 expect_in "with the verdict it merges" "$(run 16)" "#16: merge (s16"
 edit artifacts-816.json '.artifacts[1].expired = true'
