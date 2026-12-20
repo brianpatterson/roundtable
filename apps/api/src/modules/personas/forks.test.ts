@@ -24,6 +24,7 @@ import {
 import { Database } from '../../platform/database/effect.js';
 import { env, seedSuggestions, setupTestApp, signUp, type Json } from '#test/helpers';
 import { Documents } from './documents.js';
+import { ForkLifecycle, type Ending } from './forks.js';
 import { Personas } from './personas.js';
 import {
   documentForks,
@@ -904,5 +905,64 @@ describe('ending a Fork expires its Suggestions', () => {
     await expect(creatingNow).resolves.toHaveLength(2);
     expect((await discarding)?.statusCode).toBe(204);
     await expectAllExpired(2);
+  });
+});
+
+/**
+ * Locks every Fork of the Application with `ForkLifecycle.lockApplication` and ends them as
+ * `ending` says, in one transaction, as Documents does: answers what `end` answers.
+ */
+const endApplicationsForks = (applicationId: string, ending: Ending) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const db = yield* Database;
+      const forks = yield* ForkLifecycle;
+
+      return yield* db.transaction((tx) =>
+        Effect.gen(function* () {
+          const locked = yield* forks.lockApplication(tx, userId, applicationId);
+
+          return yield* forks.end(tx, locked, ending);
+        }),
+      );
+    }).pipe(
+      Effect.orDie,
+      Effect.provide(
+        ForkLifecycle.layer.pipe(
+          Layer.provide(Personas.layer),
+          Layer.provideMerge(Database.layer(env.DATABASE_URL)),
+        ),
+      ),
+    ),
+  );
+
+describe('ending an Application’s Forks', () => {
+  it('answers no Forks when deleting them, strays included', async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+    await leaveStray(applicationId, former);
+    await coverLetterFork(current, applicationId);
+
+    expect(await endApplicationsForks(applicationId, 'delete')).toEqual([]);
+    expect(await storedForks(applicationId)).toEqual([]);
+  });
+
+  it('answers the Persona’s Forks it marked sent when sending, and leaves the stray unmarked', async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+    const stray = await leaveStray(applicationId, former);
+    const fork = await coverLetterFork(current, applicationId);
+
+    expect(await endApplicationsForks(applicationId, { sentWith: current })).toEqual([
+      {
+        personaId: current,
+        fork: expect.objectContaining({ id: fork.id, sentAt: expect.any(Date) }),
+      },
+    ]);
+    expect(await storedForks(applicationId)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: stray?.id, sentAt: null })]),
+    );
   });
 });
