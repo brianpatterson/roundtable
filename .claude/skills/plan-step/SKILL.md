@@ -77,6 +77,10 @@ grades minor and the factory builds wrong anyway:
   that sees only one of them.
 - Does every rule two tickets share have exactly one home?
 - Is every value that crosses a ticket boundary given its exact shape?
+- For each library or protocol the step adopts, what does it keep in memory per user, connection
+  or session, who decides when one is made, and what bounds it? Answer from its source, not its
+  docs (a subagent reads it). A limit counts what the library decides, never a guess at it from
+  request headers. #736 met Effect's `McpServer` sessions only in review, one round at a time.
 
 Done when the owner confirms you share the design, including how it splits into tickets and which
 decisions get an ADR (the domain-modeling skill's three tests).
@@ -104,7 +108,8 @@ the ADRs there.
    > "First: is the ticket ready?" test. You'll build roadmap step `<step>` of `docs/roadmap.md`
    > from what this branch says (`git diff origin/main...HEAD` is the new design; read the docs in
    > full, and the code they touch). Don't build anything. For each piece of the step, say which
-   > modules, files, endpoints, tables, routes and tests you'd write. Then list every place you had
+   > modules, files, endpoints, tables, routes and tests you'd write, and every piece of state
+   > held in memory with what bounds it. Then list every place you had
    > to guess, chose between two readings, found two docs that disagree, or met a term the
    > glossary doesn't define, each with the file and line, the readings, and which you'd pick.
 
