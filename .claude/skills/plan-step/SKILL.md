@@ -50,6 +50,7 @@ found, recommend **building by hand** when any of these hold:
 Tell the owner which hold and the facts behind each; the choice is theirs. A hand build skips
 sections 4–6 (Draft the batch, File, Label). It still grills (section 2) and lands every decision
 in the docs (section 3), but in the hand-built pull requests rather than a docs PR of their own,
+each built as section 3a says,
 and its roadmap entry says "Built by hand rather than as a factory Spec (<date>): <reason>".
 
 Done when the owner has chosen a spec or a hand build.
@@ -139,8 +140,25 @@ Done when the owner says it's merged and `gh pr view` shows `MERGED`.
 
 After a hand build, write the same docs (glossary, ADRs, roadmap, §8 rows), with the same cold
 read and review, but commit them in the first hand-built pull request instead of opening this
-one, add the roadmap's "Built by hand" entry, and stop: sections 4–6 (Draft the batch, File,
-Label) don't apply. Done when that pull request is open with the docs in it.
+one, add the roadmap's "Built by hand" entry, and go to section 3a: sections 4–6 (Draft the
+batch, File, Label) don't apply. Done when that pull request is open with the docs in it.
+
+## 3a. Build by hand
+
+Each hand-built pull request gets what the factory's build would, before it's pushed:
+
+1. **Review it.** Section 3.6's loop on the branch: the reviewer's instructions in a fresh
+   subagent each round, up to three, with the owner choosing fix, defer or decline.
+2. **Mutate what it adds.** `pnpm --filter @roundtable/api test:mutation --mutate <files> --force`
+   on the API files it adds or rewrites (the web's the same with `@roundtable/web`). Kill each
+   survivor with a test, or name it equivalent in the description (ADR-0068), so the nightly run
+   doesn't file a Mutation ticket for it.
+3. **Its checks by hand.** Its description's **Check by hand** list is the owner's to run on
+   production. Its roadmap item gets its ✅ with the date of that check, "(#<pr>, deployed and
+   checked <date>)", and the step's own ✅ once every item has one.
+
+The description lists the review rounds and the Stryker result. Its review's **Follow-ups** are
+filed for the owner when it merges, as any pull request's are.
 
 ## 4. Draft the batch
 
