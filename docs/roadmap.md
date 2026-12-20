@@ -1411,7 +1411,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      Persona's too, as its draft can be saved. Through one new personas endpoint, so the import
      happens whole or not at all. In the browser, in this order:
      1. Check and convert the file first, so a refusal saves nothing. `accept` lists `.md`, `.txt`
-        and `.docx`, and the file's extension decides how it is read; anything else, a file over 5 MB, one that won't open, and a result that is
+        and `.docx`, and the file's extension, compared without regard to case (`Resume.DOCX` is a `.docx`), decides
+        how it is read; anything else, a file over 5 MB, one that won't open, and a result that is
         empty, longer than 50,000 characters or holds a NUL are refused with a message. A `.txt` or
         `.md` is read as UTF-8 with a leading byte-order mark dropped; a UTF-16 one (Notepad's
         "Unicode") is decoded by its byte-order mark. From `.docx`, tables become Markdown tables,
@@ -1442,6 +1443,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         `.docx`, the notice that headers, footers and text boxes weren't read is an inline alert
         above the editor the user dismisses (an `Alert` holding a Dismiss button, as the
         changed-elsewhere alert holds Reload), not a snackbar, which goes before it's read.
+     6. On any other failure nothing is saved and the editor is editable again: `saveNow`
+        resolving `null`, the POST answering `TooManyVersions`, or the request failing outright
+        (a network failure, a 5xx) each show their error as a snackbar through `useErrorText`.
+        The ticket's tests include `TooManyVersions` in the browser, leaving the draft as it was
+        and the editor editable.
 
      `label` is required, and is the personas catalog's "Before import" as the active catalog shows it, Fantasy's
      included, stored in the user's language like a label they type. The endpoint is in
@@ -1606,11 +1612,14 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        lists, so applicant tracking systems read the structure. A blockquote becomes an indented
        paragraph, code a monospaced one, `---` a bottom border, and a table a Word table. Links become
        their text, images their alt text and raw HTML plain text, as `MarkdownDocument` renders
-       them: it walks the same markdown-it tokens with the same rules, so ADR-0081's two
-       renderers agree and the file holds no link or fetched picture the user never saw. The
-       markdown-it instance and its rules are private to `MarkdownDocument.tsx` today: the ticket
-       moves them beside it into a `markdownTokens(text)` the design system exports, from which
-       `MarkdownDocument` renders too. The Word writer lives in personas and reads `PAPER`, and
+       them, so ADR-0081's two renderers agree and the file holds no link or fetched picture the
+       user never saw. The markdown-it instance and its rules are private to
+       `MarkdownDocument.tsx` today, applied only by its HTML renderer, while markdown-it's raw
+       tokens still carry a link's `href` and an image's `src`. The ticket moves them beside it
+       into a `markdownTokens(text)` the design system exports, which returns the tokens with the
+       rules already applied: a link unwrapped to its text, an image replaced by its alt text, a
+       fence without its info string. `MarkdownDocument` renders those tokens, and the Word
+       writer only maps their structure, so the rules have one home. The Word writer lives in personas and reads `PAPER`, and
        the print tokens through `getComputedStyle` when it exports, so each size has one home.
      - **File names** are built by one function in personas, which owns the Document names: the
        account's name, the kind from the personas catalog and, on a Fork's page (which passes
@@ -1627,16 +1636,24 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      for `.docx` in, turndown for paste and import, `docx` for `.docx` out. Each goes in
      `docs/dependencies.md`, with any `@types` package it needs. A file never leaves the user's
      machine until it's Markdown, and the API gains only the preferences and the import endpoints.
+     - **A converter that won't load:** these are the app's first chunks loaded on demand, and a
+       deploy removes the old ones, while Caddy answers a missing file with `index.html`, so a
+       tab opened before a deploy can fail to load one. A paste whose converter fails to load
+       inserts the clipboard's plain text, read during the event before the converter is awaited,
+       so nothing pasted is lost. Import and Export show their own message, "Couldn't load this.
+       Reload the page.", never "the file won't open". The editor starts loading turndown when it
+       mounts, so a paste rarely waits for it.
      - **Tables** use a short rule of our own in the shared configuration, not
        `turndown-plugin-gfm`, which has had no release in years.
      - **The CSP:** each converter must run under production's CSP (`apps/web/Caddyfile`: no
        `'unsafe-eval'`). The browser tests serve the production build with `vite preview`, without
        Caddy's headers, so ticket 03, before the first converter, makes `vite.config.ts` give
        `preview` the `Content-Security-Policy` read from the Caddyfile's line (one home for the
-       policy; a failed read fails the build). An automatic fixture in `e2e/support.ts` fails any
+       policy; a failed read fails the build), and updates that file's comment saying the browser
+       tests run without the CSP. An automatic fixture in `e2e/support.ts` fails any
        test whose page reports a `securitypolicyviolation`. The 17 specs and `auth.setup.ts` import
        `test` from `support.ts` instead of `@playwright/test`, so all of them run under it, and an
-       Oxlint `no-restricted-imports` rule refuses `test` from `@playwright/test` in `e2e/`, so a
+       Oxlint `eslint/no-restricted-imports` rule refuses `test` from `@playwright/test` in `e2e/`, so a
        new spec can't leave the check out. `support.ts` itself, which extends Playwright's `test`,
        is the rule's one exception. The Import, paste and Export browser tests
        then prove each converter runs under it.

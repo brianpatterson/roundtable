@@ -63,7 +63,9 @@ Production is one 1 GB droplet ([ADR-0012](0012-hosting-single-vps.md)), and its
 when first used: mammoth for `.docx` in, turndown for paste and Import (with one shared
 configuration and a table rule of our own), `docx` for `.docx` out. The API gains only the
 preferences endpoints and one Import endpoint, which receives Markdown. Every browser test runs
-under production's CSP, read from the Caddyfile, so a converter that needs `eval` fails in CI.
+under production's CSP, read from the Caddyfile, so a converter that needs `eval` fails in CI. A
+converter that fails to load (a tab open across a deploy) never loses what the user pasted, which
+then goes in as plain text.
 
 **This supersedes three parts of ADR-0081**; its renderer with raw HTML off, and its print to
 PDF, stand:
@@ -82,8 +84,9 @@ PDF, stand:
   only for measuring is `aria-hidden` and `inert`, so a screen reader reads the Document once. Below about 400px of column (a phone) the reflowed preview shows instead; the editor's
   column, at most about 460px, gets sheets drawn at about 56%.
 - **A second renderer exists: the Word export.** It walks the same markdown-it tokens as
-  `MarkdownDocument`, from one function the design system exports, with the same rules (a link
-  becomes its text, an image its alt text, raw HTML plain text), and reads `PAPER` and the print
+  `MarkdownDocument`, from one function the design system exports, which applies the rules before
+  either sees a token (a link becomes its text, an image its alt text, raw HTML plain text), so
+  they have one home; it reads `PAPER` and the print
   tokens. So the two renderers agree on what a Document holds, though not pixel for pixel on how
   it looks, which is accepted.
 
