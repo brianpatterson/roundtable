@@ -67,6 +67,7 @@ function focusAfter(
 
   const card =
     shown.slice(at).find((s) => pending.has(s.id)) ??
+    // Stryker disable next-line MethodExpression: none from `at` on is pending here, so the last pending one of all is the last before it
     shown.slice(0, at).findLast((s) => pending.has(s.id));
 
   return card ? { on: 'card', id: card.id } : acceptAll;
@@ -200,6 +201,7 @@ export function SuggestionsPanel({
         ]);
       }
 
+      // Stryker disable next-line StringLiteral: onSettled tells only 'unsaved' apart, so any other outcome reads the same
       return 'sent';
     },
     onMutate: () => onDecidingChange(true),
