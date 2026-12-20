@@ -1356,8 +1356,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      writes the draft with `put`'s revision-checked statement, so a first save racing it collides
      there. A `DraftChanged` or `TooManyVersions` rolls the freeze back. `DraftChanged` shows the
      existing `draftChanged` error and the editor's changed-elsewhere alert with Reload, never a
-     retry: after it the Draft stops saving. Tests: a cross-user 404, a 401, a text over 50,000
-     characters is a 400, and the freeze rolled back on `DraftChanged`. `docs/architecture.md`
+     retry: after it the Draft stops saving. Tests: an import replaces the draft and freezes a
+     Version with the given label; a draft matching the latest Version freezes no new one; an
+     empty draft freezes nothing; `DraftChanged` and `TooManyVersions` each leave the draft and
+     the Version count as they were; a cross-user 404; a 401; and a text over 50,000 characters
+     is a 400. `docs/architecture.md`
      gains the endpoint.
 
    - **Writing without knowing Markdown:**
@@ -1401,8 +1404,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      - **The contract**, in `identity.ts`'s `me` group (behind `Authorization`, for the
        `CurrentUser` only): `PaperSize` (`Schema.Literals(['letter', 'a4'])`), `Preferences`
        (`{ paperSize }`) and `UpdatePreferences` (the same fields, each optional, refusing an empty
-       object with "At least one field is required" as `UpdateApplication` does, and checked with
-       `isFreeOfNul`). `getPreferences` is `GET /api/me/preferences`, answering `Preferences` with
+       object with "At least one field is required" as `UpdateApplication` does). `getPreferences` is `GET /api/me/preferences`, answering `Preferences` with
        the defaults filled in. `updatePreferences` is `PATCH /api/me/preferences`, which upserts
        the row and answers the whole `Preferences`, so two tabs changing different settings never
        undo each other. Each gets a typed-client method and a `client.test.ts` case, as
@@ -1462,7 +1464,10 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      - **The Word file** follows the template's sizes and the user's Paper size. It maps `#` to
        `###` to Word's Heading 1 to 3 (deeper headings to Heading 3) and lists to real Word
        lists, so applicant tracking systems read the structure. A blockquote becomes an indented
-       paragraph, code a monospaced one, `---` a bottom border, and a table a Word table.
+       paragraph, code a monospaced one, `---` a bottom border, and a table a Word table. Links become
+       their text, images their alt text and raw HTML plain text, as `MarkdownDocument` renders
+       them: it walks the same markdown-it tokens with the same rules, so ADR-0081's two
+       renderers agree and the file holds no link or fetched picture the user never saw.
      - **File names** are built by one function in personas, which owns the Document names: the
        account's name, the kind from the personas catalog and, on a Fork's page (which passes
        it), the company, joined with " - ": `Jane Doe - Resume - Acme.docx`. Never the Persona's
