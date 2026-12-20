@@ -323,8 +323,8 @@ lower than your markers can't make the review ready. The review:
   something this pull request should change.
 - **Follow-ups**: what you found that this pull request shouldn't change, because the ticket rules
   it out (a tests-only mutation ticket can't fix the page it tests), it's another change, or it
-  only matters at a scale §8 should record (see "The scale to review at"). Each is a bullet the owner can file as a ticket: a short title in bold, `file:line`, what's wrong and
-  what would fix it. They aren't findings, so they start no rework. Omit it when there's nothing.
+  only matters at a scale §8 should record (see "The scale to review at"). Each is a bullet filed for the owner when the pull request merges (ADR-0125), so it must stand as
+  a ticket: a short title in bold, `file:line`, what's wrong and what would fix it. They aren't findings, so they start no rework. Omit it when there's nothing.
 - **Check by hand**: what the owner should try that CI can't. Omit it when there's nothing.
 
 Be specific and brief. Every finding must point at code you read. Don't pad, and don't praise.
