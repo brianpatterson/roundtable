@@ -1,5 +1,4 @@
 import type { ErrorEvent } from '@sentry/node';
-import { createHash } from 'node:crypto';
 import { Effect, Layer, Redacted, Schema } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { HttpApi } from 'effect/http-api';
@@ -20,6 +19,10 @@ import { GitHubIssues, type NewIssue, type OpenedIssue } from '../src/modules/su
 import { loadEnv, type Env } from '../src/platform/config/env.js';
 import { scrubEvent } from '../src/platform/observability/error-tracking.js';
 import { createLogger } from '../src/platform/observability/logging.js';
+import {
+  connectorToken as storeConnectorToken,
+  type ConnectorTokenOptions as StoredTokenOptions,
+} from './connector-token.js';
 import { testDatabaseUrl } from './test-database.js';
 
 export const env = loadEnv({
@@ -437,57 +440,27 @@ export async function signUp(t: TestApp, email?: string, password?: string) {
   };
 }
 
-/** The Connector's client the tokens below are issued to: a stand-in for claude.ai's. */
-const CONNECTOR_TEST_CLIENT = 'https://connector-test.example/client-metadata';
-
-export interface ConnectorTokenOptions {
-  /** Default: an hour from now. */
-  readonly expiresAt?: Date;
-  readonly revoked?: boolean;
-  /** Default: `connector` and `offline_access`, as the OAuth server grants. */
-  readonly scopes?: readonly string[];
+export interface ConnectorTokenOptions extends StoredTokenOptions {
   /** Default: this app's `<origin>/mcp`. */
   readonly resource?: string;
 }
 
 /**
- * A Connector access token for user `userId`, inserted the way the OAuth server stores one (its
- * SHA-256, base64url), so a test can call /mcp without the authorize, consent and token round
- * trip, which identity's oauth-server.test.ts covers. Written with SQL: identity's tables are its own.
+ * A Connector access token for user `userId`, stored in the test database as the OAuth server
+ * stores one (`connector-token.ts`), so a test can call /mcp without the authorize, consent and
+ * token round trip, which identity's oauth-server.test.ts covers.
  */
-export async function connectorToken(
+export const connectorToken = (
   t: TestApp,
   userId: string,
-  options: ConnectorTokenOptions = {},
-): Promise<string> {
-  const token = crypto.randomUUID().replaceAll('-', '');
-  const hashed = createHash('sha256').update(token).digest('base64url');
-
-  await t.db.$client.query(
-    `insert into oauth_clients (id, client_id, redirect_uris, created_at, updated_at)
-     values ($1, $1, array['https://connector-test.example/callback'], now(), now())
-     on conflict (client_id) do nothing`,
-    [CONNECTOR_TEST_CLIENT],
+  { resource, ...options }: ConnectorTokenOptions = {},
+): Promise<string> =>
+  storeConnectorToken(
+    t.db.$client,
+    userId,
+    resource ?? `${new URL(env.BETTER_AUTH_URL).origin}/mcp`,
+    options,
   );
-
-  await t.db.$client.query(
-    `insert into oauth_access_tokens
-       (id, token, client_id, user_id, resources, scopes, expires_at, created_at, revoked)
-     values ($1, $2, $3, $4, $5, $6, $7, now(), $8)`,
-    [
-      crypto.randomUUID(),
-      hashed,
-      CONNECTOR_TEST_CLIENT,
-      userId,
-      [options.resource ?? `${new URL(env.BETTER_AUTH_URL).origin}/mcp`],
-      options.scopes ?? ['connector', 'offline_access'],
-      options.expiresAt ?? new Date(Date.now() + 3_600_000),
-      options.revoked ? new Date() : null,
-    ],
-  );
-
-  return token;
-}
 
 /** A JSON-RPC message an MCP client sends: a request with an `id`, or a notification without. */
 export interface RpcMessage {
