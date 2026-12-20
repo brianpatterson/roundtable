@@ -1095,7 +1095,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        or its Persona's draft with Tailor) while saved, and what was sent after.
      - **Later:** forking an older Version, updating a Fork onto a newer Version, and grouping by
        Version or Fork in analytics.
-6. **Analytics v1** (built after step 8 and the UX rework): pass rate and average self-rating per
+6. **Analytics v1** (built after step 8, the UX rework and step 9): pass rate and average self-rating per
    interview type, with the count of rounds behind each.
 7. **Calendar**: an ICS feed to subscribe to from Google or Apple Calendar (its secret URL and
    revocation designed first), then a month grid if the agenda isn't enough.
@@ -1369,6 +1369,192 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      so Suggestions decided before then keep none), evals from synthetic resumes and public
      postings, Suggestions from users who bring an API key instead, other users' text records only
      with their opt-in, and a Fantasy label for Suggestions (waiting on a name, 2026-12-11).
+
+9. **Import, export and paged preview** (designed 2026-12-14; built before step 6; terms in
+   `GLOSSARY.md`: Import, Export, Paper size). A Document is Markdown, which most users don't
+   write: text pasted from a Word resume loses its headings and bullets, and the one template,
+   sized for a screen, prints a two-page resume on almost three Letter pages. Tried on a real
+   resume (2026-12-14): converted from `.docx` to Markdown, every heading, bullet and bold title
+   survived; the template was the weak part. A factory Spec, planned with `/plan-step`. Its docs
+   pull request adds one ADR that:
+   - supersedes three parts of ADR-0081, named in its README row ("Accepted; partly superseded
+     by NNNN", as 0006's is): the print has a fixed `@page`; the preview is no longer the DOM that
+     prints, but sheets drawn from it; and a second renderer, the Word export, exists beside the
+     browser's;
+   - records that import, paste and export convert in the browser;
+   - takes ADR-0103's option 3, as its Consequences ask before a second per-user setting:
+     preferences get a table of identity's own, and Paper size is its first column. The Theme
+     stays on `users`, as ADR-0103 decided: it comes with the session so the first frame paints
+     in it, which is the one thing a second read can't do. Paper size isn't needed until a
+     Document shows. ADR-0103 itself stands.
+
+   The pieces:
+   - **Import** from a Document's page, a Persona's draft only, never a Fork; an archived
+     Persona's too, as its draft can be saved. Through one new personas endpoint, so the import
+     happens whole or not at all. In the browser, in this order:
+     1. Check and convert the file first, so a refusal saves nothing. `accept` lists `.md`, `.txt`
+        and `.docx`; anything else, a file over 5 MB, one that won't open, and a result that is
+        empty, longer than 50,000 characters or holds a NUL are refused with a message. A `.txt`
+        is read as UTF-8 with a leading byte-order mark dropped; a UTF-16 one (Notepad's
+        "Unicode") is decoded by its byte-order mark. From `.docx`, tables become Markdown tables,
+        and Word's headers, footers and text boxes aren't read, which a notice after the import
+        says, since many resumes keep the name and contact details in the header.
+     2. Make the editor read-only (`DraftEditor`'s `readOnly`), so no keystroke autosaves
+        mid-import or is lost by it.
+     3. `saveNow`, which resolves the revision the server now holds, or null when it couldn't save
+        (today it resolves only true or false, so the ticket changes `Draft`).
+     4. `POST /api/personas/:id/documents/:kind/import` with `{ text, revision, label }`, which
+        answers `{ document, version }`: the new `Document`, and the Version it froze or null.
+        The Draft then takes the new text and revision, as `reload` does, and the editor is
+        editable again.
+
+     `label` is the personas catalog's "Before import" as the active catalog shows it, Fantasy's
+     included, stored in the user's language like a label they type. The endpoint is in
+     `DocumentsApi`, behind `Authorization`. Its payload is `PutDocument`'s fields plus `label`
+     as `CreateVersion`'s `VersionLabel`, checked with `isFreeOfNul`. Its errors are
+     `PersonaNotFound`, `DraftChanged` and `TooManyVersions`, each already in `client/errors.ts`.
+     In one transaction, personas takes `lockVersions`, then `freezeDraft` (an empty draft
+     freezes nothing; one matching the latest Version reuses it, which keeps its own label), then
+     writes the draft with `put`'s revision-checked statement, so a first save racing it collides
+     there. A `DraftChanged` or `TooManyVersions` rolls the freeze back. `DraftChanged` shows the
+     existing `draftChanged` error and the editor's changed-elsewhere alert with Reload, never a
+     retry: after it the Draft stops saving. Tests: an import replaces the draft and freezes a
+     Version with the given label; a draft matching the latest Version freezes no new one; an
+     empty draft freezes nothing; `DraftChanged` and `TooManyVersions` each leave the draft and
+     the Version count as they were; a cross-user 404; a 401; and a text over 50,000 characters
+     is a 400. `docs/architecture.md`
+     gains the endpoint.
+
+   - **Writing without knowing Markdown:**
+     - **Paste** converts the clipboard's HTML to Markdown only when it carries structure (Word's
+       or Google Docs' markers, headings, lists, bold), so headings and bullets survive; anything
+       else, Markdown copied from a code editor included, pastes as plain text. ⇧⌘V
+       (Ctrl+Shift+V) stays a plain paste. Paste and import share one HTML-to-Markdown
+       configuration. It keeps only what `MarkdownDocument` renders: an image becomes its alt
+       text and a link its text, so no base64 picture or `file:///` path from the clipboard ends
+       up in a draft, its Versions, its Forks or what the Connector reads. It also narrows
+       turndown's escaping to what would otherwise change the Markdown, so plain text doesn't
+       fill with backslashes (`1\.`, `C\+\+`).
+     - **A formatting bar** on every Document editor (drafts and Forks): a new design-system
+       component, not `DraftEditor`'s existing `Toolbar`. Its labels and shortcut hints are
+       props filled from the personas catalog. Buttons: Heading (Name `#`, Section `##`,
+       Subsection `###`), Bold, Italic, Bulleted list, Numbered list and Divider, with ⌘B/Ctrl+B
+       and ⌘I/Ctrl+I. No link or image buttons: `MarkdownDocument` renders neither as a link or
+       an image. It is `role="toolbar"` with a name, moves focus between its buttons with the
+       arrow keys (one Tab stop, as WAI-ARIA's toolbar pattern), gives `aria-keyshortcuts`,
+       wraps at a phone's width, and is disabled whenever the editor is read-only.
+     - **Inserting**, from the bar or a converted paste (which cancels the browser's own paste),
+       goes through `document.execCommand('insertText')`, falling back to `setRangeText`, so the
+       browser's undo still works. An insertion that would take the text past 50,000 characters
+       is refused with a message: the `TextArea`'s `maxLength` limits only typing and native
+       paste.
+     - **Later**, if these aren't enough: a WYSIWYG editor that keeps Markdown underneath. One
+       that rewrites the text in its own style would make Comparisons noisy and Suggestions stop
+       fitting.
+   - **One template made for paper:** print type tokens (`--ds-*`, as `--ds-color-print-ink` is)
+     of about 10.5 to 11pt body, tighter spacing, and a hierarchy where a `###` (the company)
+     reads above the bold title under it. Every Document prints with it, a Version sent before it
+     included: re-downloading one later no longer matches what the company received, which is
+     accepted. More templates to choose from stay out of scope.
+   - **Paper size**, Letter (the default) or A4, per user, in identity's new preferences table:
+     - **The table:** `user_preferences`, one row per user at most, keyed by `user_id` (a foreign
+       key to `users`, deleted with it), with the shared `timestamps` and a nullable `paper_size`,
+       `text().$type<PaperSize>()` as `users.theme` is, with a check constraint on its two values.
+       No row, or null, is Letter; a PATCH stores the literal. No row means every default, so no
+       backfill and no change to how tests or the browser tests' setup create users: a new table,
+       free to migrate. A later setting is a nullable column on it, with its default in code.
+     - **The contract**, in `identity.ts`'s `me` group (behind `Authorization`, for the
+       `CurrentUser` only): `PaperSize` (`Schema.Literals(['letter', 'a4'])`), `Preferences`
+       (`{ paperSize }`) and `UpdatePreferences` (the same fields, each optional, refusing an empty
+       object with "At least one field is required" as `UpdateApplication` does). `getPreferences` is `GET /api/me/preferences`, answering `Preferences` with
+       the defaults filled in. `updatePreferences` is `PATCH /api/me/preferences`, which upserts
+       the row and answers the whole `Preferences`, so two tabs changing different settings never
+       undo each other. Each gets a typed-client method and a `client.test.ts` case, as
+       `setTheme` has. No new errors. Tests: a 401 signed out; a 400 for a value outside the
+       literal and for an empty body; defaults with no row; a patch that leaves an unnamed
+       setting as it was; one user's change leaving another's as it was; and the row going when
+       the account is deleted.
+     - **The web app:** identity owns the preferences query, keyed without a user id since
+       `AuthGate` clears the cache when a session ends, and prefetches it once signed in, so it is
+       almost always ready before a Document shows. New exports from its `index.ts`:
+       - `usePreferences()`, which answers nothing until the read does. Until then the paged
+         preview shows the reflowed preview, Export and Download PDF are disabled, and the menu's
+         Paper size group is disabled with nothing chosen. A failed read shows its error (through
+         `useErrorText`) and only then falls back to Letter.
+       - `useSetPaperSize()`, which works as `useSetTheme` does: a shared mutation key, the
+         pending choice shown disabled, `errorSnackbar`, and the PATCH's answer written into the
+         query (`setQueryData`, never optimistic).
+       - `useAccountName()`, a hook over the session's name (`SignedIn` already has `userName`, and
+         doesn't change), which personas reads for file names. Applications' Fork page goes through
+         personas' editor.
+     - **Choosing it:** in the account menu, in its own group after Theme (Appearance is Mode,
+       which is per browser). Its words come from `shell/en.ts`: the group's label and
+       `paperSize`, a `Record<PaperSize, string>`, with Fantasy's overrides if `en.fantasy.ts`
+       renames it. The design system's sheet component takes its own `'letter' | 'a4'` prop and
+       never imports the contract.
+     - **Ownership:** it is identity code and an identity table, so its ticket and migration go to
+       the owner, as ADR-0103's did. `docs/architecture.md` changes in four places, plus its "Last
+       updated" date:
+       - identity's `me` group in the module diagram;
+       - the Modules table's identity row: the table, both endpoints and the three hooks;
+       - the account menu's description;
+       - the shell's list of the menu's items, which also lacks Account today.
+   - **Paged preview** everywhere a Document is shown (the editor, a Version, a Fork, a sent
+     Document). A new design-system component draws sheets of the user's Paper size from
+     `MarkdownDocument`'s rendered blocks, scaled to the column, with a page count. The count's
+     words ("Page 1 of 2") are a required prop, a function of page and count, filled from a
+     personas catalog key with `{{page}}` and `{{count}}`.
+     - **What prints:** one unpaged `MarkdownDocument`, hidden on screen while sheets show, is
+       what prints. The sheets are hidden in print. The `@page` margins equal a sheet's padding,
+       so the browser's page breaks land where the sheets' do.
+     - **Narrow columns:** when the preview's own column is narrower than about 600px (a phone,
+       or a narrow window beside the editor), a sheet would shrink the text to about 4px. The
+       ordinary reflowed preview shows instead, with only the page count.
+     - **The splitter:** our own. It fills a sheet with the rendered blocks, splitting a list
+       between its items, and starts the next sheet when a block doesn't fit. A block taller
+       than a sheet starts a sheet of its own and makes it taller, and the PDF breaks inside it,
+       which is accepted. The print CSS keeps the same units whole (no break inside an item,
+       `break-after: avoid` on headings), within ADR-0081's accepted browser differences
+       (Firefox honours `break-after: avoid` loosely). It measures once web fonts are ready
+       (`document.fonts.ready`) and again after a pause in typing. Not Paged.js (heavy, takes
+       over the page) or guide lines (wrong once a block moves).
+     - **Accessibility:** the sheets are one labelled region, not separate documents, and the
+       page count isn't announced on every keystroke. Browser tests cover both the sheets and
+       the narrow preview through `checkLooks`, at desktop and phone sizes.
+   - **Export** wherever Download PDF is today: PDF (the browser's print, as now), Word (`.docx`)
+     and Markdown.
+     - **The Word file** follows the template's sizes and the user's Paper size. It maps `#` to
+       `###` to Word's Heading 1 to 3 (deeper headings to Heading 3) and lists to real Word
+       lists, so applicant tracking systems read the structure. A blockquote becomes an indented
+       paragraph, code a monospaced one, `---` a bottom border, and a table a Word table. Links become
+       their text, images their alt text and raw HTML plain text, as `MarkdownDocument` renders
+       them: it walks the same markdown-it tokens with the same rules, so ADR-0081's two
+       renderers agree and the file holds no link or fetched picture the user never saw.
+     - **File names** are built by one function in personas, which owns the Document names: the
+       account's name, the kind from the personas catalog and, on a Fork's page (which passes
+       it), the company, joined with " - ": `Jane Doe - Resume - Acme.docx`. Never the Persona's
+       name; a Version opened from an Application's sent Documents has no company, since its
+       page doesn't know the Application. Characters illegal in a file name (`/ \ : * ? " < >
+|`) and control characters become `-`, spaces collapse, leading and trailing dots and
+       spaces go, and Windows' reserved names (`CON`, `NUL`, …) get a `-` after them. Each part is
+       capped at 60 characters, and an empty part is left out.
+     - **The PDF** gets the same name by setting `document.title` for the print and restoring it
+       on `afterprint`, since `window.print()` doesn't wait everywhere (iOS Safari).
+   - **All conversion in the browser**, each converter downloaded only when first used: mammoth
+     for `.docx` in, turndown for paste and import, `docx` for `.docx` out. Each goes in
+     `docs/dependencies.md`, with any `@types` package it needs. A file never leaves the user's
+     machine until it's Markdown, and the API gains only the preferences and the import endpoints.
+     - **Tables** use a short rule of our own in the shared configuration, not
+       `turndown-plugin-gfm`, which has had no release in years.
+     - **The CSP:** each converter must run under production's CSP (`apps/web/Caddyfile`: no
+       `'unsafe-eval'`). Check it by importing a `.docx`, exporting one and pasting from Word in
+       a production build, with no CSP violation in the console.
+     - **Not on the server:** rendering with headless Chromium was weighed and rejected again.
+       On the 1 GB droplet it fits one render at a time beside Postgres and the API, and two at
+       once could take the site down, for a download step the print dialog already covers.
+   - **Later:** PDF import, by the user's Claude through the Connector reading the PDF and writing
+     the Markdown. Today the Connector writes only Suggestions on a Fork, and the tailoring that
+     makes one (ADR-0096, as ADR-0124 amends it), so this needs an ADR of its own widening that.
 
 ## Observability: seeing production
 
