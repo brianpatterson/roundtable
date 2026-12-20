@@ -363,6 +363,57 @@ describe('the per-user limits', () => {
         await res.text();
       }
     }
+
+    // Nor does the window count them.
+    expect((await mcpPost(t, token, INITIALIZE)).status).toBe(200);
+  });
+
+  /** A request to /mcp as `token`'s user with `init`'s method, session and body (an `initialize` unless given). */
+  const initializeRequest = (
+    token: string,
+    init: { method: string; session?: string; body?: string },
+  ) =>
+    t.fetchAs()(`${ORIGIN}/mcp`, {
+      method: init.method,
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': '2025-06-18',
+        ...(init.session && { 'mcp-session-id': init.session }),
+        authorization: `Bearer ${token}`,
+      },
+      body: init.body ?? JSON.stringify(INITIALIZE),
+    });
+
+  // None of these opens a session, so a user sending them can still open their own.
+  it.each([
+    ['an initialize on an open session', (session: string) => ({ method: 'POST', session })],
+    ['an initialize that is not a POST', () => ({ method: 'DELETE' })],
+    ['a body that is not JSON', () => ({ method: 'POST', body: '{"method":"initialize"' })],
+    [
+      'an initialize whose _meta is not an object',
+      () => ({
+        method: 'POST',
+        body: JSON.stringify({ ...INITIALIZE, params: { ...INITIALIZE.params, _meta: 'x' } }),
+      }),
+    ],
+    [
+      'an initialize whose params are not an object',
+      () => ({ method: 'POST', body: JSON.stringify({ ...INITIALIZE, params: 'x' }) }),
+    ],
+  ])("don't count %s as a new session", async (_, init) => {
+    const token = await connectorToken(t, me.id);
+    const session = await openSession(token);
+
+    for (let i = 0; i < MCP_NEW_SESSIONS_PER_TEN_MINUTES; i++) {
+      const res = await initializeRequest(token, init(session));
+
+      // Answered or refused by the MCP server: neither limited (429) nor failed reading it (500).
+      expect(res.status).toBeLessThan(429);
+      await res.text();
+    }
+
+    expect((await mcpPost(t, token, INITIALIZE)).status).toBe(200);
   });
 
   it("don't count the stateless protocol's requests as new sessions", async () => {
@@ -437,6 +488,38 @@ describe('slidingWindow', () => {
     window.sweep(1000);
 
     expect(window.take('u', 1000)).toBe(0);
+  });
+
+  it('starts a forgotten user afresh when the clock steps back after the sweep', () => {
+    const window = slidingWindow(1, 1000);
+
+    window.take('u', 0);
+    // On the window's edge, the request at 0 has just left it.
+    window.sweep(1000);
+
+    // A wall clock can step back (an NTP correction): a user still remembered would wait 990 ms.
+    expect(window.take('u', 10)).toBe(0);
+  });
+
+  it('keeps counting a user with a request still in their window through a sweep', () => {
+    const window = slidingWindow(2, 1000);
+
+    window.take('u', 0);
+    window.take('u', 600);
+    // Only the request at 0 has left the window: the one at 600 still counts.
+    window.sweep(1000);
+    window.take('u', 1000);
+
+    expect(window.take('u', 1100)).toBe(500);
+  });
+
+  it('keeps counting a user whose every request is in their window through a sweep', () => {
+    const window = slidingWindow(1, 1000);
+
+    window.take('u', 0);
+    window.sweep(500);
+
+    expect(window.take('u', 500)).toBe(500);
   });
 });
 
