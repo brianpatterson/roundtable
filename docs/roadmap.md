@@ -1320,9 +1320,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      prints, but sheets drawn from it; and a second renderer, the Word export, exists beside the
      browser's;
    - records that import, paste and export convert in the browser;
-   - revisits ADR-0103's option 3 (a preferences table of identity's own), as its Consequences
-     ask before a second per-user setting, and decides where Paper size lives. The rest of this
-     step says "Paper size" and is the same either way.
+   - takes ADR-0103's option 3, as its Consequences ask before a second per-user setting:
+     preferences get a table of identity's own, and Paper size is its first column. The Theme
+     stays on `users`, as ADR-0103 decided: it comes with the session so the first frame paints
+     in it, which is the one thing a second read can't do. Paper size isn't needed until a
+     Document shows. ADR-0103 itself stands.
 
    The pieces:
    - **Import** from a Document's page, a Persona's draft only, never a Fork; an archived
@@ -1389,14 +1391,25 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      reads above the bold title under it. Every Document prints with it, a Version sent before it
      included: re-downloading one later no longer matches what the company received, which is
      accepted. More templates to choose from stay out of scope.
-   - **Paper size:** Letter (the default) or A4, per user, owned by identity. Better Auth returns
-     it with the session but refuses it on sign-up and update-user, as the Theme
-     (ADR-0103). It is set through `PUT /api/me/paper-size` and `useSetPaperSize()`, and chosen in
-     the account menu, in its own group after Theme (Appearance is Mode, which is per browser).
-     The session's value is decoded with Effect Schema, falling back to Letter, and joins
-     `SignedIn` beside the user's name. identity's `index.ts` exports `usePaperSize()` and
-     `useAccountName()`, which personas reads (applications' Fork page goes through personas'
-     editor). The identity ticket and its migration go to the owner, as ADR-0103's did.
+   - **Paper size**, Letter (the default) or A4, per user, in identity's new preferences table:
+     - **The table:** `user_preferences`, one row per user at most, keyed by `user_id` (a foreign
+       key to `users`, deleted with it), with a nullable `paper_size` (null is Letter). No row
+       means every default, so no backfill: a new table, free to migrate. A later setting is a
+       nullable column on it, with its default in code.
+     - **The API**, in identity's `me` group behind `Authorization`, for the `CurrentUser` only:
+       `GET /api/me/preferences` answers `Preferences`, `{ paperSize: 'letter' | 'a4' }`, with
+       the defaults filled in. `PATCH /api/me/preferences` takes the same fields, each optional,
+       upserts the row and answers the whole `Preferences`, so two tabs changing different
+       settings never undo each other. Tests: a 401 signed out, a 400 for a value outside the
+       literal, defaults with no row, a patch that leaves an unnamed setting as it was, and one
+       user's change leaving another's as it was.
+     - **The web app:** identity owns the query key. Its `index.ts` exports `usePreferences()`,
+       which reads Letter while loading or on failure, and `useSetPaperSize()`, plus
+       `useAccountName()` from the session, which personas reads for file names (applications'
+       Fork page goes through personas' editor). Paper size is chosen in the account menu, in its
+       own group after Theme. Appearance is Mode, which is per browser.
+     - **Ownership:** it is identity code and an identity table, so its ticket and migration go to
+       the owner, as ADR-0103's did. `docs/architecture.md` gains the table and both endpoints.
    - **Paged preview** everywhere a Document is shown (the editor, a Version, a Fork, a sent
      Document). A new design-system component draws sheets of the user's Paper size from
      `MarkdownDocument`'s rendered blocks, scaled to the column, with a page count. The count's
@@ -1438,7 +1451,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
    - **All conversion in the browser**, each converter downloaded only when first used: mammoth
      for `.docx` in, turndown for paste and import, `docx` for `.docx` out. Each goes in
      `docs/dependencies.md`, with any `@types` package it needs. A file never leaves the user's
-     machine until it's Markdown, and the API gains only the Paper size and the import endpoint.
+     machine until it's Markdown, and the API gains only the preferences and the import endpoints.
      - **Tables** use a short rule of our own in the shared configuration, not
        `turndown-plugin-gfm`, which has had no release in years.
      - **The CSP:** each converter must run under production's CSP (`apps/web/Caddyfile`: no
