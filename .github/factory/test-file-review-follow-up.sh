@@ -116,6 +116,8 @@ expect_in "and says where they are" "$out" "#42"
 
 BASE_REF=batch/541 SPEC_STATE=OPEN run followups-batch '[]' "$(comment "$(FOLLOWUPS=$split review "$head" 'None.')")"
 case "$calls" in *sub_issues*) fail "Follow-ups are another change: they never join the Batch: [$calls]" ;; esac
+expect_in "but say their code is on the Batch branch until it merges" "$calls" \
+  "Filed from a pull request into batch/541: the code these name is on that branch until its Batch merges"
 
 # A pull request into a Batch whose Spec is open: the ticket joins the Batch as a sub-issue of the
 # Spec, so it builds on batch/<spec>, where the code its findings name is (retro #582).

@@ -26,8 +26,8 @@
 #     Without one, it's the Owner's;
 #   - if a removed line held a test or an assertion (`$removed`), CI's run on the head also left
 #     `killed-set-kept` (its `killed-set` job, a check run the first condition waits for): every mutant the base's tests detect, the head's still do (ADR-0083).
-#     Without it, it's the Owner's, and the comment says so apart when the job left
-#     `killed-set-timeout` instead (Stryker ran out of time, so there is no verdict either way);
+#     Without it, it's the Owner's. When the job left `killed-set-timeout` in its place, the comment
+#     says Stryker ran out of time, so there is no verdict either way;
 #   - the head's combined commit status is success (the `factory` status says it's the Owner's turn);
 #   - the reviewer's latest comment (github-actions[bot]'s `factory-review`) opens with the ✅ Ready
 #     heading post-review.sh writes, and names the head commit;

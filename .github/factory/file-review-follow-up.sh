@@ -104,10 +104,14 @@ fi
 body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) still listed these minor findings when it merged. Each is a change the reviewer asked for that needn'"'"'t have held up the merge ([ADR-0101](%s/%s/blob/main/docs/adr/0101-review-findings-get-fixed.md)).%s Paths and lines are as of that commit: the code may have moved.%s\n\n### Findings\n\n%s\n\n### Acceptance criteria\n\n- Given each finding above, then the change it asks for is made, or the pull request says why the finding is wrong, with `file:line`, as a rework would.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the findings name.\n\n### Out of scope\n\nAnything the findings don'"'"'t name.\n\n### Docs impact\n\nWhat the findings name, if any.\n\n<sub>Filed when #%s merged (ADR-0101). The findings are the reviewer agent'"'"'s, so read them first: label this `ready` to have the factory build it, or close it as not planned.</sub>\n' \
   "$PR" "${SHA:0:7}" "${GITHUB_SERVER_URL:-https://github.com}" "$repo" "$note" "$batch_note" "$findings" "$PR")
 
-# They're another change than the pull request's, so they never join its Batch.
+# They're another change than the pull request's, so they never join its Batch. But the code they
+# name is on the Batch branch until the Batch merges: built on main before then, it isn't there.
+suggested_note=''
+[ -z "$spec" ] ||
+  suggested_note=$(printf '\n\nFiled from a pull request into batch/%s: the code these name is on that branch until its Batch merges, so label this `ready` only after it has.' "$spec")
 # shellcheck disable=SC2016 # backticks are Markdown
-suggested_body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) listed these under **Follow-ups**: what it found that the pull request shouldn'"'"'t change, because it'"'"'s another change or a scale the architecture'"'"'s §8 should record. They aren'"'"'t findings, so nothing fixed them before the merge. Paths and lines are as of that commit: the code may have moved.\n\n### Follow-ups\n\n%s\n\n### Acceptance criteria\n\n- Given each follow-up above that the owner keeps, then the change it names is made, or the pull request says why it'"'"'s wrong, with `file:line`.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the follow-ups name.\n\n### Out of scope\n\nAnything the follow-ups don'"'"'t name, and any the owner struck out.\n\n### Docs impact\n\nWhat the follow-ups name, if any.\n\n<sub>Filed when #%s merged. The follow-ups are the reviewer agent'"'"'s suggestions, so read them first: strike out what you don'"'"'t want and label this `ready` to have the factory build the rest, or close it as not planned.</sub>\n' \
-  "$PR" "${SHA:0:7}" "$suggested" "$PR")
+suggested_body=$(printf '### Problem\n\nThe factory review of #%s (commit %s) listed these under **Follow-ups**: what it found that the pull request shouldn'"'"'t change, because it'"'"'s another change or a scale the architecture'"'"'s §8 should record. They aren'"'"'t findings, so nothing fixed them before the merge. Paths and lines are as of that commit: the code may have moved.%s\n\n### Follow-ups\n\n%s\n\n### Acceptance criteria\n\n- Given each follow-up above that the owner keeps, then the change it names is made, or the pull request says why it'"'"'s wrong, with `file:line`.\n- Given `pnpm check`, then it passes.\n\n### Modules touched\n\nThose the follow-ups name.\n\n### Out of scope\n\nAnything the follow-ups don'"'"'t name, and any the owner struck out.\n\n### Docs impact\n\nWhat the follow-ups name, if any.\n\n<sub>Filed when #%s merged. The follow-ups are the reviewer agent'"'"'s suggestions, so read them first: strike out what you don'"'"'t want and label this `ready` to have the factory build the rest, or close it as not planned.</sub>\n' \
+  "$PR" "${SHA:0:7}" "$suggested_note" "$suggested" "$PR")
 
 if [ "${DRY_RUN:-}" = true ]; then
   [ -z "$findings" ] || printf '%s\n\n%s\n' "$title" "$body"
@@ -116,7 +120,7 @@ if [ "${DRY_RUN:-}" = true ]; then
 fi
 [ -n "$findings$suggested" ] || exit 0
 "$GH" label create review-follow-up -R "$repo" --force --color C5DEF5 \
-  --description "Minor findings still open when a pull request merged (ADR-0101)" >/dev/null
+  --description "Minor findings and Follow-ups from a merged pull request's review (ADR-0101, ADR-0125)" >/dev/null
 if [ -n "$suggested" ]; then
   "$GH" issue create -R "$repo" --title "$suggested_title" --label review-follow-up --body "$suggested_body"
 fi
