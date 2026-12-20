@@ -67,6 +67,9 @@ export interface ApplicationText {
   readonly pendingSuggestions: number;
 }
 
+/** An Application's document with no text: no Persona, or neither a Fork nor a non-empty draft. */
+export const NO_TEXT: ApplicationText = { source: 'none', text: null, pendingSuggestions: 0 };
+
 /**
  * A Fork as `ApplicationDocument` names it, without its text: with the number of the Version it
  * was tailored from and how many Suggestions it has pending. Selected from `document_forks`
@@ -650,9 +653,7 @@ export class Documents extends Context.Service<
 
           const textOf = (kind: DocumentKind) =>
             Effect.map(sourceOf(db, personaId, applicationId, kind), (found): ApplicationText => {
-              if (found.source === 'none') {
-                return { source: 'none', text: null, pendingSuggestions: 0 };
-              }
+              if (found.source === 'none') return NO_TEXT;
 
               return {
                 source: found.source,

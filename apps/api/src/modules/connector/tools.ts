@@ -10,7 +10,7 @@ import {
   savedApplications,
 } from '../applications/index.js';
 import { ConnectorUser } from '../identity/index.js';
-import { Documents, Personas, Suggestions } from '../personas/index.js';
+import { Documents, NO_TEXT, Personas, Suggestions } from '../personas/index.js';
 import { SUGGESTING } from './guidance.js';
 import { SUGGEST_CALLS_PER_HOUR, suggestCallLimit } from './rate-limit.js';
 
@@ -230,9 +230,7 @@ export const ConnectorToolsLive = (env: Env) =>
 
       /** The Application's documents as `get_application` shows them: none without a Persona. */
       const documentsOf = (userId: string, personaId: string | null, applicationId: string) => {
-        const none = { source: 'none', text: null, pendingSuggestions: 0 } as const;
-
-        if (personaId === null) return Effect.succeed({ resume: none, 'cover-letter': none });
+        if (personaId === null) return Effect.succeed({ resume: NO_TEXT, 'cover-letter': NO_TEXT });
 
         return documents.textsFor(userId, personaId, applicationId).pipe(
           // The Application's Persona was the user's when it was picked, and Personas are never
