@@ -1393,23 +1393,48 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      accepted. More templates to choose from stay out of scope.
    - **Paper size**, Letter (the default) or A4, per user, in identity's new preferences table:
      - **The table:** `user_preferences`, one row per user at most, keyed by `user_id` (a foreign
-       key to `users`, deleted with it), with a nullable `paper_size` (null is Letter). No row
-       means every default, so no backfill: a new table, free to migrate. A later setting is a
-       nullable column on it, with its default in code.
-     - **The API**, in identity's `me` group behind `Authorization`, for the `CurrentUser` only:
-       `GET /api/me/preferences` answers `Preferences`, `{ paperSize: 'letter' | 'a4' }`, with
-       the defaults filled in. `PATCH /api/me/preferences` takes the same fields, each optional,
-       upserts the row and answers the whole `Preferences`, so two tabs changing different
-       settings never undo each other. Tests: a 401 signed out, a 400 for a value outside the
-       literal, defaults with no row, a patch that leaves an unnamed setting as it was, and one
-       user's change leaving another's as it was.
-     - **The web app:** identity owns the query key. Its `index.ts` exports `usePreferences()`,
-       which reads Letter while loading or on failure, and `useSetPaperSize()`, plus
-       `useAccountName()` from the session, which personas reads for file names (applications'
-       Fork page goes through personas' editor). Paper size is chosen in the account menu, in its
-       own group after Theme. Appearance is Mode, which is per browser.
+       key to `users`, deleted with it), with the shared `timestamps` and a nullable `paper_size`,
+       `text().$type<PaperSize>()` as `users.theme` is, with a check constraint on its two values.
+       No row, or null, is Letter; a PATCH stores the literal. No row means every default, so no
+       backfill and no change to how tests or the browser tests' setup create users: a new table,
+       free to migrate. A later setting is a nullable column on it, with its default in code.
+     - **The contract**, in `identity.ts`'s `me` group (behind `Authorization`, for the
+       `CurrentUser` only): `PaperSize` (`Schema.Literals(['letter', 'a4'])`), `Preferences`
+       (`{ paperSize }`) and `UpdatePreferences` (the same fields, each optional, refusing an empty
+       object with "At least one field is required" as `UpdateApplication` does, and checked with
+       `isFreeOfNul`). `getPreferences` is `GET /api/me/preferences`, answering `Preferences` with
+       the defaults filled in. `updatePreferences` is `PATCH /api/me/preferences`, which upserts
+       the row and answers the whole `Preferences`, so two tabs changing different settings never
+       undo each other. Each gets a typed-client method and a `client.test.ts` case, as
+       `setTheme` has. No new errors. Tests: a 401 signed out; a 400 for a value outside the
+       literal and for an empty body; defaults with no row; a patch that leaves an unnamed
+       setting as it was; one user's change leaving another's as it was; and the row going when
+       the account is deleted.
+     - **The web app:** identity owns the preferences query, keyed without a user id since
+       `AuthGate` clears the cache when a session ends, and prefetches it once signed in, so it is
+       almost always ready before a Document shows. New exports from its `index.ts`:
+       - `usePreferences()`, which answers nothing until the read does. Until then the paged
+         preview shows the reflowed preview, Export and Download PDF are disabled, and the menu's
+         Paper size group is disabled with nothing chosen. A failed read shows its error (through
+         `useErrorText`) and only then falls back to Letter.
+       - `useSetPaperSize()`, which works as `useSetTheme` does: a shared mutation key, the
+         pending choice shown disabled, `errorSnackbar`, and the PATCH's answer written into the
+         query (`setQueryData`, never optimistic).
+       - `useAccountName()`, a hook over the session's name (`SignedIn` already has `userName`, and
+         doesn't change), which personas reads for file names. Applications' Fork page goes through
+         personas' editor.
+     - **Choosing it:** in the account menu, in its own group after Theme (Appearance is Mode,
+       which is per browser). Its words come from `shell/en.ts`: the group's label and
+       `paperSize`, a `Record<PaperSize, string>`, with Fantasy's overrides if `en.fantasy.ts`
+       renames it. The design system's sheet component takes its own `'letter' | 'a4'` prop and
+       never imports the contract.
      - **Ownership:** it is identity code and an identity table, so its ticket and migration go to
-       the owner, as ADR-0103's did. `docs/architecture.md` gains the table and both endpoints.
+       the owner, as ADR-0103's did. `docs/architecture.md` changes in four places, plus its "Last
+       updated" date:
+       - identity's `me` group in the module diagram;
+       - the Modules table's identity row: the table, both endpoints and the three hooks;
+       - the account menu's description;
+       - the shell's list of the menu's items, which also lacks Account today.
    - **Paged preview** everywhere a Document is shown (the editor, a Version, a Fork, a sent
      Document). A new design-system component draws sheets of the user's Paper size from
      `MarkdownDocument`'s rendered blocks, scaled to the column, with a page count. The count's
