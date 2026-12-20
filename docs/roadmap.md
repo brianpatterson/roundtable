@@ -1481,7 +1481,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        component, not `DraftEditor`'s existing `Toolbar`. Its labels and shortcut hints are
        props filled from the personas catalog, the shortcut hints in two forms (⌘ and Ctrl) chosen
        by platform. Buttons: Name (`#`), Section (`##`) and Subsection (`###`), three buttons
-       rather than one Heading menu, then Bold (`**`), Italic (`*`), Italic, Bulleted list, Numbered list and Divider, with ⌘B/Ctrl+B
+       rather than one Heading menu, then Bold (`**`), Italic (`*`), Bulleted list, Numbered list and Divider, with ⌘B/Ctrl+B
        and ⌘I/Ctrl+I. No link or image buttons: `MarkdownDocument` renders neither as a link or
        an image. It is `role="toolbar"` with a name, moves focus between its buttons with the
        arrow keys (one Tab stop, as WAI-ARIA's toolbar pattern), gives `aria-keyshortcuts`,
@@ -1566,6 +1566,10 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        the design system exports: each Paper size's width, height and margin in points, in
        TypeScript because `@page` can't read CSS variables in most browsers. The margins equal a
        sheet's padding, so the browser's page breaks land where the sheets' do.
+     - **Hidden copies:** a screen reader reads the Document once. The print copy is
+       `display: none` on screen and shown only in `@media print`; the copy the narrow preview
+       measures off screen is `aria-hidden` and `inert`; the one copy read is the visible one (the sheets, or the narrow preview's
+       reflowed text; see Accessibility).
      - **On screen**, the sheets use the print tokens of "One template made for paper", so the
        preview looks like the paper.
      - **Narrow columns:** when the preview's own column is narrower than about 400px (a phone,
@@ -1630,10 +1634,11 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        Caddy's headers, so ticket 03, before the first converter, makes `vite.config.ts` give
        `preview` the `Content-Security-Policy` read from the Caddyfile's line (one home for the
        policy; a failed read fails the build). An automatic fixture in `e2e/support.ts` fails any
-       test whose page reports a `securitypolicyviolation`; all 19 specs import `test` from
-       `support.ts` instead of `@playwright/test`, and an Oxlint `no-restricted-imports` rule
-       refuses `test` from `@playwright/test` in `e2e/`, so a new spec can't leave the check
-       out. The Import, paste and Export browser tests
+       test whose page reports a `securitypolicyviolation`. The 17 specs and `auth.setup.ts` import
+       `test` from `support.ts` instead of `@playwright/test`, so all of them run under it, and an
+       Oxlint `no-restricted-imports` rule refuses `test` from `@playwright/test` in `e2e/`, so a
+       new spec can't leave the check out. `support.ts` itself, which extends Playwright's `test`,
+       is the rule's one exception. The Import, paste and Export browser tests
        then prove each converter runs under it.
      - **Not on the server:** rendering with headless Chromium was weighed and rejected again.
        On the 1 GB droplet it fits one render at a time beside Postgres and the API, and two at

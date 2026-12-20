@@ -78,7 +78,8 @@ PDF, stand:
   `MarkdownDocument`'s rendered blocks (option 1 above). One unpaged `MarkdownDocument`, hidden on
   screen while sheets show, is what prints. The component marks that copy itself, and the print
   CSS keys on the mark rather than on `MarkdownDocument`'s class, so the sheets, which hold copies
-  of the same blocks, never print. Below about 400px of column (a phone) the reflowed preview shows instead; the editor's
+  of the same blocks, never print. On screen that copy is `display: none`, and any copy kept
+  only for measuring is `aria-hidden` and `inert`, so a screen reader reads the Document once. Below about 400px of column (a phone) the reflowed preview shows instead; the editor's
   column, at most about 460px, gets sheets drawn at about 56%.
 - **A second renderer exists: the Word export.** It walks the same markdown-it tokens as
   `MarkdownDocument`, from one function the design system exports, with the same rules (a link
