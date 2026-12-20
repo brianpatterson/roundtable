@@ -58,6 +58,15 @@ const namedDocument = (personaId: string, kind: DocumentKind) =>
 const versionsOf = (personaId: string, kind: DocumentKind) =>
   and(eq(documentVersions.personaId, personaId), eq(documentVersions.kind, kind));
 
+/** An Application's document as `textsFor` reads it: where its text comes from, and the text. */
+export interface ApplicationText {
+  readonly source: 'fork' | 'draft' | 'none';
+  /** Null for none. */
+  readonly text: string | null;
+  /** The Fork's pending Suggestions; 0 without a Fork. */
+  readonly pendingSuggestions: number;
+}
+
 /**
  * A Fork as `ApplicationDocument` names it, without its text: with the number of the Version it
  * was tailored from and how many Suggestions it has pending. Selected from `document_forks`
@@ -81,8 +90,7 @@ const forkSummaryColumns = {
 
 /**
  * The Fork `where` names, if there is one, as `ApplicationDocument` names it, read through
- * `reader`. `where` may also filter on its Persona: `findSent` and `toSend` both read through it,
- * so the two can't drift.
+ * `reader`. `where` may also filter on its Persona, as `findSent`'s does.
  */
 const findForkSummary = (reader: Reader, where: SQL | undefined) =>
   reader
@@ -111,6 +119,33 @@ const findFork = (
       Effect.orDie,
       Effect.map(([fork]) => fork),
     );
+
+/**
+ * Where the Application's document of `kind`, with the Persona `personaId`, takes its text from:
+ * its Fork, with the text; else the Persona's draft, if it isn't empty; else none. `toSend` and
+ * `textsFor` both decide through it, so what the Connector reads is what a send would record.
+ */
+const sourceOf = (reader: Reader, personaId: string, applicationId: string, kind: DocumentKind) =>
+  Effect.gen(function* () {
+    const [fork] = yield* reader
+      .select({ ...forkSummaryColumns, text: documentForks.text })
+      .from(documentForks)
+      .innerJoin(documentVersions, eq(documentVersions.id, documentForks.versionId))
+      .where(namedFork(personaId, applicationId, kind))
+      .pipe(Effect.orDie);
+
+    if (fork) return { source: 'fork' as const, fork: fork.fork, text: fork.text };
+
+    const [draft] = yield* reader
+      .select({ text: documents.text })
+      .from(documents)
+      .where(namedDocument(personaId, kind))
+      .pipe(Effect.orDie);
+
+    if (!draft || draft.text === '') return { source: 'none' as const };
+
+    return { source: 'draft' as const, text: draft.text };
+  });
 
 /**
  * What freezing a draft's `text` makes of it (GLOSSARY.md), given the Document's latest Version,
@@ -298,6 +333,17 @@ export class Documents extends Context.Service<
       personaId: string,
       applicationId: string,
     ) => Effect.Effect<readonly ApplicationDocument[], PersonaNotFound>;
+    /**
+     * The text of each of the saved Application `applicationId`'s documents, with the user's
+     * Persona `personaId`, by kind: for the Connector's `get_application`. Each is taken from
+     * where `toSend` would send it (its Fork; else the non-empty draft; else none), with how many
+     * Suggestions wait on the Fork (0 without one).
+     */
+    readonly textsFor: (
+      userId: string,
+      personaId: string,
+      applicationId: string,
+    ) => Effect.Effect<Record<DocumentKind, ApplicationText>, PersonaNotFound>;
 
     // Forks (GLOSSARY.md, ADR-0092): an Application's own copy of a Version of its Persona's
     // Document. Only applications calls these, after checking the Application is the user's: it
@@ -319,14 +365,18 @@ export class Documents extends Context.Service<
      * which replaces a stray of that kind, expiring its Suggestions. An empty draft is `DocumentEmpty`, and a new Version past
      * the user's `MAX_VERSIONS` is `TooManyVersions`: either way, nothing changes.
      * Two at once create one Fork, and both answer it. One at once of another Persona, before a
-     * Persona change, leaves a stray that this one replaces.
+     * Persona change, leaves a stray that this one replaces. `tailored` says whether this call
+     * made the Fork it answers: of two at once, only the one that made it says so.
      */
     readonly tailor: (
       userId: string,
       personaId: string,
       applicationId: string,
       kind: DocumentKind,
-    ) => Effect.Effect<Fork, PersonaNotFound | DocumentEmpty | TooManyVersions>;
+    ) => Effect.Effect<
+      { readonly fork: Fork; readonly tailored: boolean },
+      PersonaNotFound | DocumentEmpty | TooManyVersions
+    >;
     /**
      * Saves the Fork as `revision + 1`, if it's at `revision`; at any other, `DraftChanged` and it's
      * unchanged. Of two saves from the same revision, exactly one succeeds. A Fork marked sent is
@@ -570,19 +620,14 @@ export class Documents extends Context.Service<
 
           const toSendKind = (kind: DocumentKind) =>
             Effect.gen(function* () {
-              const fork = yield* findForkSummary(db, namedFork(personaId, applicationId, kind));
+              const found = yield* sourceOf(db, personaId, applicationId, kind);
 
-              if (fork) return fork;
+              if (found.source === 'fork')
+                return { kind, source: 'fork' as const, fork: found.fork };
 
-              const [draft] = yield* db
-                .select({ text: documents.text })
-                .from(documents)
-                .where(namedDocument(personaId, kind))
-                .pipe(Effect.orDie);
+              if (found.source === 'none') return { kind, source: 'none' as const };
 
-              if (!draft || draft.text === '') return { kind, source: 'none' as const };
-
-              const frozen = yield* frozenAs(db, personaId, kind, draft.text);
+              const frozen = yield* frozenAs(db, personaId, kind, found.text);
 
               return {
                 kind,
@@ -594,6 +639,32 @@ export class Documents extends Context.Service<
             });
 
           return yield* Effect.forEach(DOCUMENT_KINDS, toSendKind);
+        }),
+
+        textsFor: Effect.fn('Documents.textsFor')(function* (
+          userId: string,
+          personaId: string,
+          applicationId: string,
+        ) {
+          yield* owned.findOwned(userId, personaId);
+
+          const textOf = (kind: DocumentKind) =>
+            Effect.map(sourceOf(db, personaId, applicationId, kind), (found): ApplicationText => {
+              if (found.source === 'none') {
+                return { source: 'none', text: null, pendingSuggestions: 0 };
+              }
+
+              return {
+                source: found.source,
+                text: found.text,
+                pendingSuggestions: found.source === 'fork' ? found.fork.pendingSuggestions : 0,
+              };
+            });
+
+          const resume = yield* textOf('resume');
+          const coverLetter = yield* textOf('cover-letter');
+
+          return { resume, 'cover-letter': coverLetter };
         }),
 
         getFork: Effect.fn('Documents.getFork')(function* (
@@ -630,7 +701,9 @@ export class Documents extends Context.Service<
 
                 const [existing] = yield* lockFork;
 
-                if (existing?.personaId === personaId) return existing.fork;
+                if (existing?.personaId === personaId) {
+                  return { fork: existing.fork, tailored: false };
+                }
 
                 const version = yield* freezeDraft(tx, userId, personaId, kind, null);
 
@@ -659,12 +732,12 @@ export class Documents extends Context.Service<
                 // what it left. Postgres re-reads committed rows for the select that follows.
                 const [created] = yield* insertFork;
 
-                if (created) return created;
+                if (created) return { fork: created, tailored: true };
 
                 const [raced] = yield* lockFork;
 
                 // A tailoring of this Persona: both answer its Fork.
-                if (raced?.personaId === personaId) return raced.fork;
+                if (raced?.personaId === personaId) return { fork: raced.fork, tailored: false };
 
                 // A tailoring of the Persona before a change, which committed a stray: replace it.
                 if (raced) yield* forks.end(tx, [raced], 'delete');
@@ -677,7 +750,7 @@ export class Documents extends Context.Service<
                   return yield* Effect.die(new Error('tailorings at once left no Fork to answer'));
                 }
 
-                return replaced;
+                return { fork: replaced, tailored: true };
               }),
             )
             .pipe(Effect.catchTag('SqlError', Effect.die));

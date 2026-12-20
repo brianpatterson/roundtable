@@ -1,4 +1,4 @@
-import { Cause, Clock, Effect, Exit, Option, Schema } from 'effect';
+import { Cause, Clock, Effect, Exit, Schema } from 'effect';
 import { Tool, Toolkit } from 'effect/ai';
 import { MAX_PENDING_SUGGESTIONS, NewSuggestion, type DocumentKind } from '@roundtable/contract';
 import type { Env } from '../../platform/config/env.js';
@@ -228,42 +228,18 @@ export const ConnectorToolsLive = (env: Env) =>
           .list(userId)
           .pipe(Effect.map((all) => new Map(all.map((persona) => [persona.id, persona.name]))));
 
-      /** One kind's document as `get_application` shows it. */
-      const documentOf = (
-        userId: string,
-        personaId: string | null,
-        applicationId: string,
-        kind: DocumentKind,
-      ) =>
-        Effect.gen(function* () {
-          const none = { source: 'none', text: null, pendingSuggestions: 0 } as const;
+      /** The Application's documents as `get_application` shows them: none without a Persona. */
+      const documentsOf = (userId: string, personaId: string | null, applicationId: string) => {
+        const none = { source: 'none', text: null, pendingSuggestions: 0 } as const;
 
-          if (personaId === null) return none;
+        if (personaId === null) return Effect.succeed({ resume: none, 'cover-letter': none });
 
-          const fork = yield* documents
-            .getFork(userId, personaId, applicationId, kind)
-            .pipe(Effect.option);
-
-          if (Option.isSome(fork)) {
-            const pending = yield* suggestions
-              .list(userId, personaId, applicationId, kind)
-              .pipe(Effect.orElseSucceed(() => []));
-
-            return {
-              source: 'fork',
-              text: fork.value.text,
-              pendingSuggestions: pending.length,
-            } as const;
-          }
-
-          const draft = yield* documents
-            .get(userId, personaId, kind)
-            .pipe(Effect.orElseSucceed(() => undefined));
-
-          if (!draft || draft.text.length === 0) return none;
-
-          return { source: 'draft', text: draft.text, pendingSuggestions: 0 } as const;
-        });
+        return documents.textsFor(userId, personaId, applicationId).pipe(
+          // The Application's Persona was the user's when it was picked, and Personas are never
+          // deleted.
+          Effect.catchTag('PersonaNotFound', Effect.die),
+        );
+      };
 
       return {
         list_applications: () =>
@@ -311,20 +287,7 @@ export const ConnectorToolsLive = (env: Env) =>
               );
 
               const names = yield* personaNames(user.id);
-
-              const resume = yield* documentOf(
-                user.id,
-                application.personaId,
-                application.id,
-                'resume',
-              );
-
-              const coverLetter = yield* documentOf(
-                user.id,
-                application.personaId,
-                application.id,
-                'cover-letter',
-              );
+              const texts = yield* documentsOf(user.id, application.personaId, application.id);
 
               return {
                 id: application.id,
@@ -337,7 +300,7 @@ export const ConnectorToolsLive = (env: Env) =>
                     ? null
                     : (names.get(application.personaId) ?? null),
                 jobDescription: application.jobDescription,
-                documents: { resume, 'cover-letter': coverLetter },
+                documents: texts,
               };
             }),
           ),
@@ -365,11 +328,7 @@ export const ConnectorToolsLive = (env: Env) =>
                 }),
               );
 
-              const existing = yield* documents
-                .getFork(owner.userId, owner.personaId, owner.applicationId, kind)
-                .pipe(Effect.option);
-
-              yield* documents
+              const { tailored } = yield* documents
                 .tailor(owner.userId, owner.personaId, owner.applicationId, kind)
                 .pipe(
                   Effect.catchTags({
@@ -391,7 +350,6 @@ export const ConnectorToolsLive = (env: Env) =>
                   }),
                 );
 
-              const tailored = Option.isNone(existing);
               const kept = tailored ? KEPT_FORK : '';
 
               // A Persona change or a send racing this call: the model should look again.
@@ -443,14 +401,10 @@ export const ConnectorToolsLive = (env: Env) =>
                   }),
                 );
 
-              const pending = yield* suggestions
-                .list(target.userId, target.personaId, target.applicationId, kind)
-                .pipe(Effect.orElseSucceed(() => created));
-
               return {
                 tailored,
-                saved: created.length,
-                pending: pending.length,
+                saved: created.saved.length,
+                pending: created.pending,
                 max: MAX_PENDING_SUGGESTIONS[kind],
                 page: `${origin}/applications/${applicationId}/documents/${kind}`,
               };

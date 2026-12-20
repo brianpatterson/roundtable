@@ -269,9 +269,31 @@ describe('creating Suggestions', () => {
   it('saves nothing and answers none for no items', async () => {
     const { personaId, applicationId } = await forked();
 
-    expect(await Effect.runPromise(creating(userId, personaId, applicationId, []))).toEqual([]);
+    expect(await Effect.runPromise(creating(userId, personaId, applicationId, []))).toEqual({
+      saved: [],
+      pending: 0,
+    });
     expect(await storedSuggestions()).toEqual([]);
     expect(await storedRecords()).toEqual([]);
+  });
+
+  it('answers how many are pending once it has saved, those already pending included', async () => {
+    const { personaId, applicationId } = await forked();
+
+    await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Ada Lovelace'),
+      item('Shipped'),
+    ]);
+
+    const created = await Effect.runPromise(
+      creating(userId, personaId, applicationId, [item('Led a team of five.')]),
+    );
+
+    expect(created.saved).toHaveLength(1);
+    expect(created.pending).toBe(3);
+    expect((await Effect.runPromise(creating(userId, personaId, applicationId, []))).pending).toBe(
+      3,
+    );
   });
 
   it('takes a quote that occurs in the Job description more than once', async () => {

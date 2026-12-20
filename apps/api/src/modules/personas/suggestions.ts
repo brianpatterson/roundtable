@@ -175,8 +175,9 @@ export class Suggestions extends Context.Service<
     /**
      * Saves `items` as pending Suggestions on the Application `applicationId`'s Fork of `kind`, of
      * the user's Persona `personaId` (the Application's), each with its pending record, in one
-     * transaction, and answers them in Suggestion order. `jobDescription` is the Application's, or
-     * null for none.
+     * transaction. Answers them in Suggestion order as `saved`, and as `pending` how many the Fork
+     * then has pending, these included, as counted under its lock. `jobDescription` is the
+     * Application's, or null for none.
      *
      * The caller decodes `items` with the contract's `NewSuggestion` (the Connector, as the
      * HttpApi does for routes), and checks the Application is the user's and saved: personas can't
@@ -197,7 +198,7 @@ export class Suggestions extends Context.Service<
       jobDescription: string | null,
       items: ReadonlyArray<NewSuggestion>,
     ) => Effect.Effect<
-      readonly Suggestion[],
+      { readonly saved: readonly Suggestion[]; readonly pending: number },
       ForkNotFound | ForkSent | TooManySuggestions | SuggestionDoesNotFit | JobQuoteNotFound
     >;
     /**
@@ -313,7 +314,7 @@ export class Suggestions extends Context.Service<
                 }
               }
 
-              if (items.length === 0) return [];
+              if (items.length === 0) return { saved: [], pending: pendingCount };
 
               const saved = yield* tx
                 .insert(suggestions)
@@ -349,7 +350,7 @@ export class Suggestions extends Context.Service<
 
               yield* trimRecords(tx, userId);
 
-              return yield* tx
+              const ordered = yield* tx
                 .select(suggestionColumns)
                 .from(suggestions)
                 .where(
@@ -360,6 +361,8 @@ export class Suggestions extends Context.Service<
                 )
                 .orderBy(...suggestionOrder)
                 .pipe(Effect.orDie);
+
+              return { saved: ordered, pending: pendingCount + ordered.length };
             }),
           );
         }),
