@@ -201,7 +201,7 @@ jobs:
 
       - name: Implement
         id: claude
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           # Commands the agent runs get no Anthropic credentials and no OIDC or runtime tokens
           # (ADR-0029); `gh` keeps its token. Requires ./.github/actions/isolate-agent. It also
@@ -471,7 +471,7 @@ jobs:
 
       - name: Implement
         id: claude
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' # ADR-0029, as in implement
         with:
@@ -854,7 +854,7 @@ jobs:
       - name: Fix CI
         if: steps.current.outputs.stale != 'true'
         id: claude
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' # ADR-0029, as in the implement job
         with:
@@ -1000,7 +1000,7 @@ jobs:
 
       - name: Answer
         id: claude
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' # ADR-0029, as in implement
         with:
