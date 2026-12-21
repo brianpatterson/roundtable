@@ -47,6 +47,16 @@ describe('the preview’s Content-Security-Policy', () => {
     ['an unquoted value', "Content-Security-Policy default-src 'self'", /no quoted value/],
     ['an empty value', 'Content-Security-Policy ""', /no quoted value/],
     [
+      'text before its quotes',
+      'Content-Security-Policy x "default-src \'self\'"',
+      /no quoted value/,
+    ],
+    [
+      'text after its quotes',
+      'Content-Security-Policy "default-src \'self\'" x',
+      /no quoted value/,
+    ],
+    [
       'its value wrapped onto the next line',
       'Content-Security-Policy\n"default-src \'self\'"',
       /has 0/,
@@ -54,6 +64,12 @@ describe('the preview’s Content-Security-Policy', () => {
   ])('refuses a Caddyfile with %s, naming it', (_, text, message) => {
     expect(() => cspFromCaddyfile(text)).toThrow(/apps\/web\/Caddyfile/);
     expect(() => cspFromCaddyfile(text)).toThrow(message);
+  });
+
+  it('reads a value set apart by several spaces or tabs', () => {
+    expect(cspFromCaddyfile('Content-Security-Policy \t  "default-src \'self\'"')).toBe(
+      "default-src 'self'",
+    );
   });
 
   it('skips a commented-out line', () => {
