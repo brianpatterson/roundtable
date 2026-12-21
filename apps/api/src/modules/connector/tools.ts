@@ -239,6 +239,7 @@ export const ConnectorToolsLive = (env: Env) =>
         return documents.textsFor(userId, personaId, applicationId).pipe(
           // The Application's Persona was the user's when it was picked, and Personas are never
           // deleted.
+          // Stryker disable next-line StringLiteral: an uncaught PersonaNotFound isn't ToolProblem, so the call answers the same internal error as the defect
           Effect.catchTag('PersonaNotFound', Effect.die),
         );
       };
