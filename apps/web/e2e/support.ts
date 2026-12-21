@@ -1,7 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page, type TestInfo } from '@playwright/test';
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
 import { Schema } from 'effect';
 // themes.ts itself, not the design system's index.ts: that pulls in React components and CSS,
 // which Playwright's loader can't import. The one place outside the design system that does.
@@ -23,47 +29,59 @@ const decodeCspViolation = Schema.decodeUnknownSync(Schema.fromJsonString(CspVio
 const REPORT_CSP_VIOLATION = 'roundtableReportCspViolation';
 
 /**
+ * Listens for the Content-Security-Policy's refusals in every page of `context`, from the next
+ * page loaded on. Returns what reads them: it lets each open page run one more task first, since
+ * the event is dispatched as a task and one from the last step can still be on its way.
+ */
+export async function watchContentSecurityPolicy(
+  context: BrowserContext,
+): Promise<() => Promise<CspViolation[]>> {
+  // Kept as the page sent them, and decoded when read: a report that doesn't decode then fails
+  // the test, where an error in the binding would only reach the page, unheard.
+  const reports: string[] = [];
+
+  await context.exposeBinding(REPORT_CSP_VIOLATION, (_source, json: string) => {
+    reports.push(json);
+  });
+  // A string, not a function: the browser runs it as it is, before any of the page's own.
+  await context.addInitScript({
+    content: `document.addEventListener('securitypolicyviolation', (event) => {
+      window.${REPORT_CSP_VIOLATION}(JSON.stringify({
+        directive: event.violatedDirective,
+        blocked: event.blockedURI,
+        source: event.sourceFile,
+      }));
+    });`,
+  });
+
+  return async () => {
+    // A page still navigating throws ("Execution context was destroyed"); its old document's
+    // pending tasks went with it, so there's nothing more to wait for.
+    for (const page of context.pages()) {
+      if (!page.isClosed()) {
+        await page.evaluate(() => new Promise((done) => setTimeout(done))).catch(() => false);
+      }
+    }
+
+    return reports.map((report) => decodeCspViolation(report));
+  };
+}
+
+/**
  * Every browser test, run under the Content-Security-Policy production sends: `vite preview`
  * serves it from the Caddyfile (vite.config.ts), and an automatic fixture fails any test whose
- * pages report a `securitypolicyviolation`, naming each refusal. Specs import `test` and `expect`
- * from here, never from `@playwright/test` (an Oxlint rule says so), so none can leave it out.
+ * pages report a `securitypolicyviolation`, naming each refusal (csp.spec.ts tests what it
+ * reads). Specs import `test` and `expect` from here, never from `@playwright/test` (an Oxlint
+ * rule says so), so none can leave it out.
  */
 export const test = base.extend<{ contentSecurityPolicy: void }>({
   contentSecurityPolicy: [
     async ({ context }, use) => {
-      // Kept as the page sent them, and decoded after the test: a report that doesn't decode then
-      // fails the test, where an error in the binding would only reach the page, unheard.
-      const reports: string[] = [];
-
-      await context.exposeBinding(REPORT_CSP_VIOLATION, (_source, json: string) => {
-        reports.push(json);
-      });
-      // A string, not a function: the browser runs it as it is, before any of the page's own.
-      await context.addInitScript({
-        content: `document.addEventListener('securitypolicyviolation', (event) => {
-          window.${REPORT_CSP_VIOLATION}(JSON.stringify({
-            directive: event.violatedDirective,
-            blocked: event.blockedURI,
-            source: event.sourceFile,
-          }));
-        });`,
-      });
+      const violations = await watchContentSecurityPolicy(context);
 
       await use();
 
-      // The event is dispatched as a task, so one from the test's last step can still be on its
-      // way: let each open page run a task before reading what arrived.
-      // A page still navigating throws ("Execution context was destroyed"); its old document's
-      // pending tasks went with it, so there's nothing more to wait for.
-      for (const page of context.pages()) {
-        if (!page.isClosed()) {
-          await page.evaluate(() => new Promise((done) => setTimeout(done))).catch(() => false);
-        }
-      }
-
-      const violations: CspViolation[] = reports.map((report) => decodeCspViolation(report));
-
-      expect(violations, "refused by production's Content-Security-Policy").toEqual([]);
+      expect(await violations(), "refused by production's Content-Security-Policy").toEqual([]);
     },
     { auto: true },
   ],
