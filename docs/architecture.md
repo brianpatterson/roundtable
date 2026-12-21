@@ -328,7 +328,13 @@ words marked (`diffWordsWithSpace`) in a `<del>` or an `<ins>` and announced as 
 template ([ADR-0081](adr/0081-render-documents-in-the-browser-and-print-to-pdf.md)): the only importer of `markdown-it` and
 the only `dangerouslySetInnerHTML` in the app, configured to render no raw HTML, link, image or
 URL attribute, since the user's text is shown inside our origin. Its print CSS makes it the only
-thing a printed page holds, black on white, at whatever paper size the print dialog picks. Base UI gives
+thing a printed page holds, black on white, at whatever paper size the print dialog picks. On paper it
+is set in a normal resume's type, whatever the Theme: the print tokens in `tokens.css`
+(`--ds-print-*`, [ADR-0126](adr/0126-paged-documents-browser-conversion-and-user-preferences.md)),
+Arial at 11pt with each heading size and space one `pt` value, so the Word writer can read them
+with `getComputedStyle`. Its `paper` prop draws it on screen in that same paper look, for the
+paged sheets; one set of element rules reads local properties that the screen look, `paper` and
+print each set. Base UI gives
 each component its behavior (keyboard, focus, ARIA, menu positioning) and CSS Modules our own
 look ([ADR-0112](adr/0112-a-theme-chooses-its-layout.md)). Corporate is on the system font stack
 and loads no web font; Fantasy's faces (Alegreya, Cinzel, Alegreya SC) are self-hosted from

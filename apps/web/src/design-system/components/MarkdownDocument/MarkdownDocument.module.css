@@ -1,10 +1,39 @@
 /* The one Document template (ADR-0081): what the preview shows is what the PDF holds. Markdown
-   gives bare elements, so this styles them inside the article. */
+   gives bare elements, so this styles them inside the article.
+
+   It has two looks, the screen's and the paper's (ADR-0126), and one set of element rules: the
+   rules read the local `--doc-*` properties below, which `.document` sets from the screen tokens
+   and both `.paper` and the print block set from the print tokens. A `font` value carries its
+   element's size and weight together, so the module never sets a size on its own. */
 .document {
+  /* The screen's look */
+  --doc-ink: var(--ds-color-on-surface);
+  --doc-paper: transparent;
+  --doc-quote-ink: var(--ds-color-on-surface-variant);
+  --doc-rule: var(--ds-color-outline-variant);
+  --doc-code-fill: var(--ds-color-surface-container);
+  --doc-code-edge: none;
+  --doc-font: var(--ds-type-body-large);
+  --doc-h1-font: var(--ds-type-headline-small);
+  --doc-h2-font: var(--ds-type-title-large);
+  --doc-h3-font: var(--ds-type-title-medium);
+  --doc-h1-margin-top: var(--ds-space-6);
+  --doc-h1-margin-bottom: var(--ds-space-3);
+  --doc-h2-margin-top: var(--ds-space-6);
+  --doc-h2-margin-bottom: var(--ds-space-2);
+  --doc-h3-margin-top: var(--ds-space-4);
+  --doc-h3-margin-bottom: var(--ds-space-2);
+  --doc-block-space: var(--ds-space-3);
+  --doc-hr-space: var(--ds-space-4);
+  --doc-list-indent: var(--ds-space-6);
+  --doc-quote-indent: var(--ds-space-4);
+  --doc-list-item-space: 0;
+
   box-sizing: border-box;
   max-width: 100%;
-  color: var(--ds-color-on-surface);
-  font: var(--ds-type-body-large);
+  background: var(--doc-paper);
+  color: var(--doc-ink);
+  font: var(--doc-font);
   overflow-wrap: anywhere;
 
   & > :first-child {
@@ -16,21 +45,21 @@
   }
 
   & h1 {
-    margin: var(--ds-space-6) 0 var(--ds-space-3);
-    font: var(--ds-type-headline-small);
+    margin: var(--doc-h1-margin-top) 0 var(--doc-h1-margin-bottom);
+    font: var(--doc-h1-font);
   }
 
   & h2 {
-    margin: var(--ds-space-6) 0 var(--ds-space-2);
-    font: var(--ds-type-title-large);
+    margin: var(--doc-h2-margin-top) 0 var(--doc-h2-margin-bottom);
+    font: var(--doc-h2-font);
   }
 
   & h3,
   & h4,
   & h5,
   & h6 {
-    margin: var(--ds-space-4) 0 var(--ds-space-2);
-    font: var(--ds-type-title-medium);
+    margin: var(--doc-h3-margin-top) 0 var(--doc-h3-margin-bottom);
+    font: var(--doc-h3-font);
   }
 
   & p,
@@ -39,12 +68,16 @@
   & blockquote,
   & pre,
   & table {
-    margin: 0 0 var(--ds-space-3);
+    margin: 0 0 var(--doc-block-space);
   }
 
   & ul,
   & ol {
-    padding-inline-start: var(--ds-space-6);
+    padding-inline-start: var(--doc-list-indent);
+  }
+
+  & li + li {
+    margin-top: var(--doc-list-item-space);
   }
 
   & li > p {
@@ -52,9 +85,9 @@
   }
 
   & blockquote {
-    padding-inline-start: var(--ds-space-4);
-    border-inline-start: var(--ds-space-1) solid var(--ds-color-outline-variant);
-    color: var(--ds-color-on-surface-variant);
+    padding-inline-start: var(--doc-quote-indent);
+    border-inline-start: var(--ds-space-1) solid var(--doc-rule);
+    color: var(--doc-quote-ink);
   }
 
   & code {
@@ -63,16 +96,17 @@
 
   & pre {
     padding: var(--ds-space-3);
+    border: var(--doc-code-edge);
     border-radius: var(--ds-shape-small);
-    background: var(--ds-color-surface-container);
+    background: var(--doc-code-fill);
     overflow-x: auto;
     white-space: pre-wrap;
   }
 
   & hr {
-    margin: var(--ds-space-4) 0;
+    margin: var(--doc-hr-space) 0;
     border: none;
-    border-top: 1px solid var(--ds-color-outline-variant);
+    border-top: 1px solid var(--doc-rule);
   }
 
   & table {
@@ -82,17 +116,47 @@
   & th,
   & td {
     padding: var(--ds-space-1) var(--ds-space-3);
-    border: 1px solid var(--ds-color-outline-variant);
+    border: 1px solid var(--doc-rule);
     text-align: start;
   }
 }
 
+/* The paper's look on screen, as it prints, whatever the Theme and Mode: a paper sheet's. The same
+   assignments as the print block's below, which can't share its selector. Headings are bold with
+   `normal` line height there: no token holds a weight. */
+.paper {
+  --doc-ink: var(--ds-color-print-ink);
+  --doc-paper: var(--ds-color-print-paper);
+  --doc-quote-ink: var(--ds-color-print-ink);
+  --doc-rule: var(--ds-color-print-ink);
+  --doc-code-fill: var(--ds-color-print-paper);
+  --doc-code-edge: 1px solid var(--ds-color-print-ink);
+  --doc-font: 400 var(--ds-print-font-size-body) / var(--ds-print-line-height-body)
+    var(--ds-print-font-family);
+  --doc-h1-font: 700 var(--ds-print-font-size-name) / normal var(--ds-print-font-family);
+  --doc-h2-font: 700 var(--ds-print-font-size-section) / normal var(--ds-print-font-family);
+  --doc-h3-font: 700 var(--ds-print-font-size-subsection) / normal var(--ds-print-font-family);
+  --doc-h1-margin-top: 0;
+  --doc-h1-margin-bottom: var(--ds-print-space-block);
+  --doc-h2-margin-top: var(--ds-print-space-section);
+  --doc-h2-margin-bottom: var(--ds-print-space-block);
+  --doc-h3-margin-top: var(--ds-print-space-subsection);
+  --doc-h3-margin-bottom: var(--ds-print-space-block);
+  --doc-block-space: var(--ds-print-space-block);
+  --doc-hr-space: var(--ds-print-space-section);
+  --doc-list-indent: var(--ds-print-indent-list);
+  --doc-quote-indent: var(--ds-print-indent-list);
+  --doc-list-item-space: var(--ds-print-space-list-item);
+
+  color-scheme: light;
+}
+
 /* Printing a Document is `window.print()` on its page: only the article prints, at the paper's
-   full width, black on white whatever the theme. No `@page` size, so the print dialog's Letter or
-   A4 applies. Everything that isn't the article or holds it is hidden; what holds it gives up its
-   own box (padding, width, layout), so the article fills the page. A SPA keeps this stylesheet
-   once loaded, so every rule outside the article applies only while a document is on the page:
-   any other page prints as it is. */
+   full width, in the paper's look whatever the theme. No `@page` size, so the print dialog's
+   Letter or A4 applies. Everything that isn't the article or holds it is hidden; what holds it
+   gives up its own box (padding, width, layout), so the article fills the page. A SPA keeps this
+   stylesheet once loaded, so every rule outside the article applies only while a document is on
+   the page: any other page prints as it is. */
 @media print {
   :global(body):has(.document) {
     background: var(--ds-color-print-paper);
@@ -107,27 +171,33 @@
   }
 
   .document {
+    --doc-ink: var(--ds-color-print-ink);
+    --doc-paper: var(--ds-color-print-paper);
+    --doc-quote-ink: var(--ds-color-print-ink);
+    --doc-rule: var(--ds-color-print-ink);
+    --doc-code-fill: var(--ds-color-print-paper);
+    --doc-code-edge: 1px solid var(--ds-color-print-ink);
+    --doc-font: 400 var(--ds-print-font-size-body) / var(--ds-print-line-height-body)
+      var(--ds-print-font-family);
+    --doc-h1-font: 700 var(--ds-print-font-size-name) / normal var(--ds-print-font-family);
+    --doc-h2-font: 700 var(--ds-print-font-size-section) / normal var(--ds-print-font-family);
+    --doc-h3-font: 700 var(--ds-print-font-size-subsection) / normal var(--ds-print-font-family);
+    --doc-h1-margin-top: 0;
+    --doc-h1-margin-bottom: var(--ds-print-space-block);
+    --doc-h2-margin-top: var(--ds-print-space-section);
+    --doc-h2-margin-bottom: var(--ds-print-space-block);
+    --doc-h3-margin-top: var(--ds-print-space-subsection);
+    --doc-h3-margin-bottom: var(--ds-print-space-block);
+    --doc-block-space: var(--ds-print-space-block);
+    --doc-hr-space: var(--ds-print-space-section);
+    --doc-list-indent: var(--ds-print-indent-list);
+    --doc-quote-indent: var(--ds-print-indent-list);
+    --doc-list-item-space: var(--ds-print-space-list-item);
+
     width: 100%;
     max-width: none;
     margin: 0;
     padding: 0;
-    background: var(--ds-color-print-paper);
-    color: var(--ds-color-print-ink);
-
-    & blockquote {
-      color: var(--ds-color-print-ink);
-      border-color: var(--ds-color-print-ink);
-    }
-
-    & pre {
-      background: var(--ds-color-print-paper);
-      border: 1px solid var(--ds-color-print-ink);
-    }
-
-    & hr,
-    & th,
-    & td {
-      border-color: var(--ds-color-print-ink);
-    }
+    color-scheme: light;
   }
 }
