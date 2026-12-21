@@ -1,6 +1,6 @@
 // Covers: applications, personas
-import { expect, test, type Page } from '@playwright/test';
-import { checkLooks } from './support';
+import type { Page } from '@playwright/test';
+import { checkLooks, expect, test } from './support';
 
 /**
  * A saved Application at `company`, made as a new Persona whose resume is written, with its resume

@@ -1,6 +1,5 @@
 // Covers: applications, personas
-import { expect, test } from '@playwright/test';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 test('sends an application with a Persona’s resume and opens it from the application’s page', async ({
   page,

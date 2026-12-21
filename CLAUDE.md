@@ -44,6 +44,9 @@ each module is what a future service or microfrontend would become.
     each project (desktop, phone) in a job of its own.
     Each spec's first line is `// Covers: <module>[, <module>…]`, the folders it exercises under
     `modules/` (or `shell`), its own first: the review then sees its screenshots when they change.
+    Specs import `test` and `expect` from `e2e/support.ts`, never `@playwright/test` (Oxlint
+    refuses it): its `test` fails any test whose page breaks production's Content-Security-Policy
+    (read from the Caddyfile).
 - `packages/contract` (`@roundtable/contract`): the API contract, consumed as TS source, one file
   per module. `src/index.ts` composes the Effect `HttpApi` (endpoints, schemas, errors);
   `src/client/` (`@roundtable/contract/client`) is the typed client generated from it, which the

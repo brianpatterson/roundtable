@@ -87,7 +87,8 @@ export default defineConfig({
       },
     },
     {
-      // The production build, served the way Caddy serves it, minus Caddy's headers.
+      // The production build, served the way Caddy serves it, with its Content-Security-Policy
+      // (vite.config.ts reads it from the Caddyfile) but none of Caddy's other headers.
       command: `pnpm exec vite build && pnpm exec vite preview --port ${WEB_PORT} --strictPort`,
       url: webUrl,
       reuseExistingServer: false,

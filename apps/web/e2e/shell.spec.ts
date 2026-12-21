@@ -1,6 +1,5 @@
 // Covers: shell
-import { expect, test } from '@playwright/test';
-import { checkLooks, openNavigation } from './support';
+import { checkLooks, expect, openNavigation, test } from './support';
 
 // The frame around every signed-in page (UX rework step 1): the top app bar, the navigation
 // drawer (beside the page on a wide screen, modal from the menu button on a phone) and the

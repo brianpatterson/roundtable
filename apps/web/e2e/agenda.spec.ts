@@ -1,6 +1,5 @@
 // Covers: applications
-import { expect, test } from '@playwright/test';
-import { checkLooks, closeNavigation, openNavigation } from './support';
+import { checkLooks, closeNavigation, expect, openNavigation, test } from './support';
 
 const MS_PER_DAY = 86_400_000;
 

@@ -1,6 +1,5 @@
 // Covers: personas
-import { expect, test } from '@playwright/test';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 test('adds, renames, archives and restores a Skill in the skill library dialog', async ({
   page,

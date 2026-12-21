@@ -1,6 +1,5 @@
 // Covers: applications
-import { expect, test } from '@playwright/test';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 test('adds, edits and clears an Application’s Job description', async ({ page }, testInfo) => {
   // Each project and each retry adds its own, so no attempt finds another's rows (the database
