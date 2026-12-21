@@ -37,7 +37,7 @@
     "@roundtable/contract": "workspace:*",
     "@tanstack/react-query": "^5.108.8",
     "@tanstack/react-router": "^1.171.0",
-    "better-auth": "1.7.30",
+    "better-auth": "1.7.31",
     "diff": "^9.0.0",
     "docx": "^9.18.0",
     "i18next": "^27.2.15",
