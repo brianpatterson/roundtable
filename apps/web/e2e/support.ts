@@ -31,10 +31,12 @@ const REPORT_CSP_VIOLATION = 'roundtableReportCspViolation';
 export const test = base.extend<{ contentSecurityPolicy: void }>({
   contentSecurityPolicy: [
     async ({ context }, use) => {
-      const violations: CspViolation[] = [];
+      // Kept as the page sent them, and decoded after the test: a report that doesn't decode then
+      // fails the test, where an error in the binding would only reach the page, unheard.
+      const reports: string[] = [];
 
       await context.exposeBinding(REPORT_CSP_VIOLATION, (_source, json: string) => {
-        violations.push(decodeCspViolation(json));
+        reports.push(json);
       });
       // A string, not a function: the browser runs it as it is, before any of the page's own.
       await context.addInitScript({
@@ -51,9 +53,15 @@ export const test = base.extend<{ contentSecurityPolicy: void }>({
 
       // The event is dispatched as a task, so one from the test's last step can still be on its
       // way: let each open page run a task before reading what arrived.
+      // A page still navigating throws ("Execution context was destroyed"); its old document's
+      // pending tasks went with it, so there's nothing more to wait for.
       for (const page of context.pages()) {
-        if (!page.isClosed()) await page.evaluate(() => new Promise((done) => setTimeout(done)));
+        if (!page.isClosed()) {
+          await page.evaluate(() => new Promise((done) => setTimeout(done))).catch(() => false);
+        }
       }
+
+      const violations: CspViolation[] = reports.map((report) => decodeCspViolation(report));
 
       expect(violations, "refused by production's Content-Security-Policy").toEqual([]);
     },
