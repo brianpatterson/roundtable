@@ -1825,6 +1825,26 @@ export function createFakeApi() {
       overrides.set(endpoint, override);
     },
 
+    /**
+     * Holds `endpoint`'s requests until the returned function is called, then answers them with
+     * `answer`, or from memory without one. Requests after the release are answered at once.
+     */
+    hold(endpoint: Endpoint, answer?: () => Response): () => void {
+      let release = () => {};
+
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+
+      overrides.set(endpoint, async () => {
+        await held;
+
+        return answer?.();
+      });
+
+      return () => release();
+    },
+
     /** Drops `endpoint`'s override: it answers from memory again. */
     off(endpoint: Endpoint) {
       overrides.delete(endpoint);

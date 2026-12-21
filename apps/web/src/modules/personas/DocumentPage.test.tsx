@@ -62,24 +62,6 @@ const renderPage = (
   };
 };
 
-// Holds an endpoint's answers until `release` is called.
-const hold = () => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  return {
-    release,
-    override: async () => {
-      await held;
-
-      return undefined;
-    },
-  };
-};
-
 // The same page following the user from one Document to another, as the router keeps it mounted.
 function SwitchingDocuments({ personaId }: { readonly personaId: string }) {
   const [kind, setKind] = useState('resume');
@@ -135,13 +117,11 @@ describe('DocumentPage: not found', () => {
   it('says the Document is not found once the Personas lack it, without waiting for the draft', async () => {
     fake.seedPersona();
 
-    const draft = hold();
-
-    fake.on('documents.get', draft.override);
+    const releaseDraft = fake.hold('documents.get');
     renderPage(MISSING_ID, 'resume');
 
     expect(await screen.findByRole('heading', { name: 'Document not found' })).toBeDefined();
-    draft.release();
+    releaseDraft();
   });
 
   it('says the Document is not found when the API doesn’t find the Persona', async () => {
@@ -175,23 +155,19 @@ describe('DocumentPage: not found', () => {
   it('reads Loading… under a Document heading and the way back while the Personas load', async () => {
     fake.seedPersona();
 
-    const personas = hold();
-
-    fake.on('personas.list', personas.override);
+    const releasePersonas = fake.hold('personas.list');
     renderPage(MISSING_ID, 'resume');
 
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Document' })).toBeDefined();
     expect(screen.getByRole('region', { name: 'Document' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Back to my personas' })).toBeDefined();
-    personas.release();
+    releasePersonas();
   });
 
   it('leads back to the Persona while the draft loads, once the Persona is known', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
-    const draft = hold();
-
-    fake.on('documents.get', draft.override);
+    const releaseDraft = fake.hold('documents.get');
     renderPage(persona.id, 'resume');
 
     const back = await screen.findByRole('link', { name: 'Back to Backend engineer' });
@@ -202,7 +178,7 @@ describe('DocumentPage: not found', () => {
     expect(screen.getByRole('heading', { name: 'Document' })).toBeDefined();
     expect(screen.getByText('Loading…')).toBeDefined();
 
-    draft.release();
+    releaseDraft();
     expect(await screen.findByRole('heading', { name: 'Resume · Backend engineer' })).toBeDefined();
   });
 });
@@ -324,14 +300,12 @@ describe('DocumentPage: autosave', () => {
 
   it('says “Saving…” while the save is sent', async () => {
     const persona = fake.seedPersona();
-    const put = hold();
-
-    fake.on('documents.put', put.override);
+    const releasePut = fake.hold('documents.put');
     renderPage(persona.id, 'resume');
     await userEvent.type(await editor(), 'Ada');
 
     await waitFor(() => expect(saveStatus().textContent).toBe('Saving…'), SAVED);
-    put.release();
+    releasePut();
     await waitFor(() => expect(saveStatus().textContent).toBe('Saved'));
   });
 
@@ -414,12 +388,10 @@ describe('DocumentPage: changed elsewhere', () => {
 
     const alert = await screen.findByRole('alert', {}, SAVED);
     const reload = within(alert).getByRole('button', { name: 'Reload' });
-    const latest = hold();
-
-    fake.on('documents.get', latest.override);
+    const releaseLatest = fake.hold('documents.get');
     await userEvent.click(reload);
     await userEvent.click(reload);
-    latest.release();
+    releaseLatest();
 
     await waitFor(() => expect(field).toHaveProperty('value', 'From the other tab'));
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
@@ -436,12 +408,10 @@ describe('DocumentPage: changed elsewhere', () => {
     await userEvent.type(field, 'Mine');
 
     const alert = await screen.findByRole('alert', {}, SAVED);
-    const latest = hold();
-
-    fake.on('documents.get', latest.override);
+    const releaseLatest = fake.hold('documents.get');
     await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
     leave();
-    latest.release();
+    releaseLatest();
 
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(queryClient.getQueryData(documentQueryKey(persona.id, 'resume'))).toMatchObject({
@@ -464,11 +434,10 @@ describe('DocumentPage: leaving', () => {
 
   it('opens the Document again from the save sent as it closed, once that save lands', async () => {
     const persona = fake.seedPersona();
-    const put = hold();
     const { unmount, queryClient } = renderPage(persona.id, 'resume');
 
     await userEvent.type(await editor(), 'Ada');
-    fake.on('documents.put', put.override);
+    const releasePut = fake.hold('documents.put');
     unmount();
     await waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
 
@@ -476,7 +445,7 @@ describe('DocumentPage: leaving', () => {
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
 
-    put.release();
+    releasePut();
 
     const field = await editor();
 
@@ -673,17 +642,15 @@ describe('DocumentPage: Versions', () => {
 
   it('saves one Version however often Save version is pressed while it waits', async () => {
     const persona = fake.seedPersona();
-    const created = hold();
-
     fake.seedDocument(persona.id, 'resume', 'First');
-    fake.on('documents.createVersion', created.override);
+    const releaseCreated = fake.hold('documents.createVersion');
 
     const { queryClient } = renderPage(persona.id, 'resume');
 
     await screen.findByText('No versions yet.');
     await userEvent.click(saveVersion());
     await userEvent.click(saveVersion());
-    created.release();
+    releaseCreated();
 
     expect(await screen.findByText('Saved as v1')).toBeDefined();
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));

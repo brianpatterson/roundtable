@@ -264,17 +264,7 @@ describe('useNewApplicationDialog', () => {
   });
 
   it('disables its buttons while the request is pending, and Escape doesn’t close it', async () => {
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('applications.create', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.create');
     renderOpener();
     const dialog = await openDialog();
 

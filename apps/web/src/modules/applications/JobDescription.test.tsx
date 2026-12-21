@@ -55,23 +55,6 @@ const openDialog = async (button: 'Add' | 'Edit') => {
 const field = (dialog: HTMLElement) =>
   within(dialog).getByRole('textbox', { name: 'Job description' });
 
-/** Holds `endpoint`'s answers until `release` is called. */
-const hold = (endpoint: 'applications.getJobDescription' | 'applications.putJobDescription') => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  fake.on(endpoint, async () => {
-    await held;
-
-    return undefined;
-  });
-
-  return () => release();
-};
-
 /** Submits the dialog's form the way Enter in a field would, whatever its buttons allow. */
 const submit = (dialog: HTMLElement) => {
   const form = field(dialog).closest('form');
@@ -123,17 +106,7 @@ describe('JobDescription', () => {
   });
 
   it('reads Loading… and offers no button until the Job description comes', async () => {
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('applications.getJobDescription', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.getJobDescription');
     await renderPage();
 
     expect(within(section()).getByText('Loading…')).toBeDefined();
@@ -346,7 +319,7 @@ describe('JobDescription', () => {
   });
 
   it('sends a save once, though its form is submitted again while it’s on its way', async () => {
-    const release = hold('applications.putJobDescription');
+    const release = fake.hold('applications.putJobDescription');
 
     await renderPage();
 
@@ -375,7 +348,7 @@ describe('JobDescription', () => {
     await userEvent.type(field(dialog), ' changed');
 
     // As when the cache is cleared (a session that ends): the section has no data for a while.
-    const release = hold('applications.getJobDescription');
+    const release = fake.hold('applications.getJobDescription');
 
     let reset = Promise.resolve();
 

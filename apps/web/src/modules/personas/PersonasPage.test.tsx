@@ -71,26 +71,6 @@ function PersonasAndPersona() {
 }
 
 /**
- * An override that holds a request until `release` is called, then answers with `answer`, or
- * from memory without one.
- */
-const hold = (answer?: () => Response) => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const override = async () => {
-    await held;
-
-    return answer?.();
-  };
-
-  return { override, release };
-};
-
-/**
  * Renders the page without waiting for the Personas, for a test of what shows before they load.
  * `queryClient` stands in for the app's, and `ui` for what else shows with the page.
  */
@@ -182,9 +162,7 @@ describe('PersonasPage: loading', () => {
   it('shows loading, and no list, until the Personas arrive', async () => {
     fake.seedPersona({ name: 'Manager' });
 
-    const { override, release } = hold();
-
-    fake.on('personas.list', override);
+    const release = fake.hold('personas.list');
     renderLoading();
 
     expect(await screen.findByText('Loading…')).toBeDefined();
@@ -209,9 +187,7 @@ describe('PersonasPage: loading', () => {
   });
 
   it('shows New persona while the Personas load and when they fail', async () => {
-    const { override, release } = hold(serverError);
-
-    fake.on('personas.list', override);
+    const release = fake.hold('personas.list', serverError);
     renderLoading();
 
     expect(await screen.findByText('Loading…')).toBeDefined();
@@ -337,9 +313,7 @@ describe('PersonasPage: adding', () => {
 
   it('opens the new Persona’s page only once the list has it', async () => {
     const router = await renderPage();
-    const { override, release } = hold();
-
-    fake.on('personas.list', override);
+    const release = fake.hold('personas.list');
     await addPersona('Manager');
     await waitFor(() => expect(fake.received('personas.list')).toHaveLength(2));
 
@@ -398,9 +372,7 @@ describe('PersonasPage: adding', () => {
   });
 
   it('disables its buttons while the Persona is being added, and Escape doesn’t close it', async () => {
-    const { override, release } = hold();
-
-    fake.on('personas.create', override);
+    const release = fake.hold('personas.create');
     const router = await renderPage();
 
     const dialog = await openDialog();
@@ -546,9 +518,7 @@ describe('PersonasPage: adding', () => {
   it('sends nothing once the Personas arrive at the limit, though a name was typed before', async () => {
     for (let i = 0; i < MAX_PERSONAS; i += 1) fake.seedPersona({ name: `Persona ${i}` });
 
-    const { override, release } = hold();
-
-    fake.on('personas.list', override);
+    const release = fake.hold('personas.list');
     renderLoading();
     expect(await screen.findByText('Loading…')).toBeDefined();
 
@@ -582,9 +552,7 @@ describe('PersonasPage: adding', () => {
   it('offers the field before the Personas load, with the API’s limit error under it', async () => {
     for (let i = 0; i < MAX_PERSONAS; i += 1) fake.seedPersona({ name: `Persona ${i}` });
 
-    const { override } = hold();
-
-    fake.on('personas.list', override);
+    fake.hold('personas.list');
     fake.on('personas.create', () => Response.json({ _tag: 'TooManyPersonas' }, { status: 400 }));
     renderLoading();
     expect(await screen.findByText('Loading…')).toBeDefined();

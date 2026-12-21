@@ -109,23 +109,6 @@ const includeNewClaims = () => screen.getByRole('checkbox', { name: 'Include new
 const statusSnackbar = async () =>
   (await screen.findByRole('dialog', { hidden: true })).textContent ?? '';
 
-/** Holds `endpoint`'s answer until the returned release is called. */
-const hold = (endpoint: Parameters<typeof fake.on>[0]) => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  fake.on(endpoint, async () => {
-    await held;
-
-    return undefined;
-  });
-
-  return () => release();
-};
-
 const valueOf = (element: HTMLElement) =>
   element instanceof HTMLTextAreaElement ? element.value : undefined;
 
@@ -212,17 +195,7 @@ describe('SuggestionsPanel: when it shows', () => {
 
     seedThree(application.id);
 
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('applications.listSuggestions', async () => {
-      await held;
-
-      return serverError();
-    });
+    const release = fake.hold('applications.listSuggestions', serverError);
     renderPage(application.id);
     await editor();
     expect(queryPanel()).toBeNull();
@@ -701,7 +674,7 @@ describe('SuggestionsPanel: while a decision is in flight', () => {
 
     await userEvent.type(field, '!');
 
-    const release = hold('applications.putFork');
+    const release = fake.hold('applications.putFork');
 
     await userEvent.click(
       within(cards()[0] ?? document.body).getByRole('button', { name: 'Accept' }),

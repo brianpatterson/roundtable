@@ -203,8 +203,9 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
   invariant before any type assertion, parse input with Effect Schema instead of passing
   `unknown` or `object` around, and let `pnpm lint:fix` add blank lines. Update the plugin only through the
   `install-anti-slop` skill.
-- TypeScript 7 (the native Go port, `^7.0`). Vite, Vitest, tsx and esbuild strip types
-  themselves and Oxlint has no type-aware rules on. Two tools use the compiler: `tsc`, and
+- TypeScript 7 (the native Go port), pinned exactly in the root `package.json` so a minor
+  release can't arrive before `@effect/tsgo` supports it: never give it a range. Vite, Vitest, tsx
+  and esbuild strip types themselves and Oxlint has no type-aware rules on. Two tools use the compiler: `tsc`, and
   `@effect/tsgo` (`check:effect`), which ships Effect-patched builds **for specific TypeScript
   versions**. Upgrade TypeScript only to a version `@effect/tsgo`'s release supports (its README
   lists them), and check the same before adding another compiler-based tool.
@@ -224,7 +225,8 @@ The API is moving to Effect 4 ([ADR-0022](docs/adr/0022-effect-for-the-api.md), 
 ([findings](docs/research/2026-11-effect-spike.md)):
 
 - **Versions:** `effect` and `@effect/*` are pinned exactly and upgraded together (Dependabot's
-  `effect` group). `effect/http-api` and `@effect/vitest` are marked unstable: a bump may need code
+  `effect` group), except `@effect/tsgo`, which moves with `typescript` in a group of its own
+  (see TypeScript 7 under Conventions). `effect/http-api` and `@effect/vitest` are marked unstable: a bump may need code
   changes, so read its diff.
 - **Errors:** define them with `Schema.TaggedError`. Handle them with `Effect.catchTag`,
   `catchTags` or `Match`, never by comparing or switching on `_tag`, and never build a `{ _tag }`

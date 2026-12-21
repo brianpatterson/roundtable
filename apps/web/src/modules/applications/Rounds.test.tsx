@@ -184,26 +184,6 @@ const openScheduleDialog = async (name: string) => {
   return dialog;
 };
 
-/**
- * An override that holds a request until `release` is called, then answers with `answer`, or
- * from memory without one.
- */
-const hold = (answer?: () => Response) => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const override = async () => {
-    await held;
-
-    return answer?.();
-  };
-
-  return { override, release };
-};
-
 /** The page's Rounds section. */
 const roundsRegion = () => screen.getByRole('region', { name: 'Rounds' });
 
@@ -320,9 +300,7 @@ describe('Rounds on an application’s page', () => {
   });
 
   it('disables both buttons while the Round is being added, and stays open on Escape', async () => {
-    const { override, release } = hold();
-
-    fake.on('applications.createRound', override);
+    const release = fake.hold('applications.createRound');
     await renderPage();
 
     const dialog = await openAddDialog();
@@ -459,9 +437,7 @@ describe('Rounds on an application’s page', () => {
   });
 
   it('shows the Rounds are loading until the server answers', async () => {
-    const { override, release } = hold();
-
-    fake.on('applications.listRounds', override);
+    const release = fake.hold('applications.listRounds');
     await renderPage();
 
     expect(within(roundsRegion()).getByText('Loading rounds…')).toBeDefined();
@@ -1480,9 +1456,7 @@ describe('a Round’s Outcome', () => {
     await renderPage();
     await listed();
 
-    const { override, release: answer } = hold();
-
-    fake.on('applications.setRoundOutcome', override);
+    const answer = fake.hold('applications.setRoundOutcome');
 
     await pickOutcome('Coding 1', 'Passed');
 

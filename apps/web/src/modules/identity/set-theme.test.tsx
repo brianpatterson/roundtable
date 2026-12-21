@@ -11,19 +11,6 @@ import { ada, fakeSource } from './testing';
 // reads back is a fake source the test drives, so each way the session can settle is one test.
 const fake = setUpFakeApi();
 
-/** Holds `PUT /api/me/theme` until the test lets it answer. */
-const holdSetTheme = () => {
-  let answer: () => void = () => {};
-
-  const answered = new Promise<undefined>((resolve) => {
-    answer = () => resolve(undefined);
-  });
-
-  fake.on('me.setTheme', () => answered);
-
-  return () => answer();
-};
-
 /** `useSetTheme` over a fake session, with the query client it shares between mounts. */
 function setUp() {
   const session = fakeSource();
@@ -51,7 +38,7 @@ function setUp() {
 
 describe('useSetTheme', () => {
   it('stays pending, across a menu closed and opened again, until the session holds the Theme', async () => {
-    const release = holdSetTheme();
+    const release = fake.hold('me.setTheme');
     const { session, mount, outcome } = setUp();
     const menu = mount();
 
