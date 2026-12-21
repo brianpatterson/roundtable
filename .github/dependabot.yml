@@ -34,14 +34,6 @@ updates:
         patterns: ['better-auth', '@better-auth/*']
       npm-minor-and-patch:
         update-types: [minor, patch]
-    ignore:
-      # oxlint 1.97.0 crashes JS plugins that call getNodeByRangeIndex inside `declare module`
-      # (oxc-project/oxc#30960, fixed upstream but unreleased), which fails Lint through the
-      # vendored anti-slop rules. Held at 1.96.0 in #672; drop this once 1.98.0 ships.
-      - dependency-name: oxlint
-        versions: ['1.97.0']
-      - dependency-name: '@oxlint/plugins'
-        versions: ['1.97.0']
 
   - package-ecosystem: github-actions
     directory: /
