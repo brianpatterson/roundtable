@@ -7,13 +7,15 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
+  PAPER_SIZES,
   THEMES,
   useMode,
   useTheme,
   type Mode,
+  type PaperSize,
   type Theme,
 } from '../../design-system';
-import { useSetTheme } from '../../modules/identity';
+import { usePreferences, useSetPaperSize, useSetTheme } from '../../modules/identity';
 import { LOOKS } from '../look';
 import styles from './AccountMenu.module.css';
 
@@ -33,7 +35,7 @@ export interface AccountMenuItemsProps {
 }
 
 /**
- * The account menu's items, the same in every Frame: who is signed in, the Mode and the Theme,
+ * The account menu's items, the same in every Frame: who is signed in, the Mode, the Theme and the Paper size,
  * the account page, Report a problem and Sign out. The signed-in shell builds them; a Frame puts them in a `Menu`
  * under its own trigger.
  *
@@ -42,6 +44,11 @@ export interface AccountMenuItemsProps {
  * the shell applies it from the refetched session, the Frame changes (closing this menu with the
  * old one) and focus moves to the new Frame's account button. If it fails, the group shows the
  * Theme there still is, and the shell's snackbar the error.
+ *
+ * The Paper size (ADR-0126) is the account's too, set the same way (identity's
+ * `useSetPaperSize`). Nothing is checked, and the group is disabled, until the preferences are
+ * read; if that read failed, Letter is checked and choosing still works. The read's error is
+ * shown where the Paper size is used, not here.
  */
 export function AccountMenuItems({
   name,
@@ -54,6 +61,8 @@ export function AccountMenuItems({
   const { mode, setMode } = useMode();
   const { theme } = useTheme();
   const { setTheme, pending } = useSetTheme();
+  const { paperSize } = usePreferences();
+  const paperSizeChange = useSetPaperSize();
 
   return (
     <>
@@ -88,6 +97,18 @@ export function AccountMenuItems({
             </MenuRadioItem>
           );
         })}
+      </MenuRadioGroup>
+      <MenuRadioGroup
+        label={t('paperSizeChoice')}
+        value={paperSizeChange.pending ?? paperSize ?? null}
+        onValueChange={(next: PaperSize) => paperSizeChange.setPaperSize(next)}
+        disabled={paperSize === undefined || paperSizeChange.pending !== null}
+      >
+        {PAPER_SIZES.map((value) => (
+          <MenuRadioItem key={value} value={value}>
+            {t(`paperSize.${value}`)}
+          </MenuRadioItem>
+        ))}
       </MenuRadioGroup>
       <MenuSeparator />
       <MenuItem icon={<UserRound size={20} />} onClick={onAccount}>

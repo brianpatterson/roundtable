@@ -109,6 +109,12 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
     );
   }
 
+  if (pathname === '/api/me/preferences') {
+    preferenceReads += 1;
+
+    return Promise.resolve(Response.json({ paperSize: 'a4' }));
+  }
+
   if (pathname === '/api/auth-config') return Promise.resolve(Response.json({ providers }));
 
   if (pathname === '/api/auth/sign-in/social') {
@@ -129,6 +135,9 @@ let providers: string[];
 /** The JSON body of each social sign-in request. */
 let socialSignIns: string[];
 
+/** How many times the preferences were read. */
+let preferenceReads: number;
+
 /** What the gate last gave its children. */
 let lastSignedIn: SignedIn | undefined;
 
@@ -143,6 +152,7 @@ beforeEach(() => {
   signOutAnswered = Promise.resolve();
   providers = [];
   socialSignIns = [];
+  preferenceReads = 0;
   lastSignedIn = undefined;
   vi.stubGlobal('fetch', fakeServer());
 });
@@ -226,6 +236,32 @@ describe('AuthGate: what it shows', () => {
 
     await screen.findByText('Signed in as Ada');
     expect(lastSignedIn?.theme).toBe(theme ?? null);
+  });
+
+  it('reads the preferences once signed in, though nothing shown asks for them, and again after signing in again', async () => {
+    laterSessions = [null, signedInAgain];
+    const { sessionEnded, queryClient } = await renderGate();
+
+    expect(await screen.findByText('Signed in as Ada')).toBeDefined();
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData(['identity', 'preferences'])).toEqual({ paperSize: 'a4' }),
+    );
+    expect(preferenceReads).toBe(1);
+
+    act(() => sessionEnded());
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeDefined();
+    expect(queryClient.getQueryData(['identity', 'preferences'])).toBeUndefined();
+    await settle();
+    expect(preferenceReads).toBe(1);
+
+    await vi.waitFor(() => expect(sessionChecks).toBe(2));
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com');
+    await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByText('Signed in as Ada')).toBeDefined();
+    await vi.waitFor(() => expect(preferenceReads).toBe(2));
+    expect(queryClient.getQueryData(['identity', 'preferences'])).toEqual({ paperSize: 'a4' });
   });
 
   it('shows the sign-in page inside the frame', async () => {

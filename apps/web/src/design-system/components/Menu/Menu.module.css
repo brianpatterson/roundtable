@@ -60,6 +60,12 @@
   outline: none;
   user-select: none;
 
+  /* A mouse needs no touch-sized target: denser rows keep a long menu (the account menu) within a
+     720 px window. */
+  @media (pointer: fine) {
+    min-height: 40px;
+  }
+
   &[data-highlighted] {
     background: color-mix(in srgb, var(--ds-color-on-surface) var(--ds-state-hover), transparent);
   }

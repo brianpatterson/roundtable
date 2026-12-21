@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { authClient } from './auth-client';
 import { ConnectPage } from './ConnectPage';
+import { prefetchPreferences } from './preferences';
 import { ResetPasswordPage } from './ResetPasswordPage';
 import { useSession, useSessionState } from './session';
 import { onSessionEnded } from './session-ended';
@@ -77,6 +78,13 @@ export function AuthGate({
       }),
     [sessionId, ended, signingOut, queryClient],
   );
+
+  // Each signed-in session reads the preferences straight away, without waiting for them, so the
+  // Paper size is almost always known before a Document shows. A sign-in after the cache was
+  // cleared reads them again.
+  useEffect(() => {
+    if (sessionId !== undefined) void prefetchPreferences(queryClient);
+  }, [sessionId, queryClient]);
 
   // Once per expired session, however many requests failed: Better Auth then forgets it too.
   useEffect(() => {
