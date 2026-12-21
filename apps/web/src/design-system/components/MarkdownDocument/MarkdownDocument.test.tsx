@@ -185,6 +185,29 @@ describe('MarkdownDocument', () => {
     expect(paper.join('\n')).not.toMatch(/--ds-(type|space|font-family)\b/);
   });
 
+  it('puts each of the paper’s spaces and indents where the print tokens say', () => {
+    const rules = documentCss.replaceAll(/\/\*[\s\S]*?\*\//g, '');
+    const paper = rules.slice(rules.indexOf('.paper {'), rules.indexOf('@media print'));
+
+    const spaces = [
+      ...paper.matchAll(/(--doc-[\w-]+(?:margin|space|indent)[\w-]*):\s*([^;]+);/g),
+    ].map(([, name, value]) => [name, value]);
+
+    expect(Object.fromEntries(spaces)).toEqual({
+      '--doc-h1-margin-top': '0',
+      '--doc-h1-margin-bottom': 'var(--ds-print-space-block)',
+      '--doc-h2-margin-top': 'var(--ds-print-space-section)',
+      '--doc-h2-margin-bottom': 'var(--ds-print-space-block)',
+      '--doc-h3-margin-top': 'var(--ds-print-space-subsection)',
+      '--doc-h3-margin-bottom': 'var(--ds-print-space-block)',
+      '--doc-block-space': 'var(--ds-print-space-block)',
+      '--doc-hr-space': 'var(--ds-print-space-section)',
+      '--doc-list-indent': 'var(--ds-print-indent-list)',
+      '--doc-quote-indent': 'var(--ds-print-indent-list)',
+      '--doc-list-item-space': 'var(--ds-print-space-list-item)',
+    });
+  });
+
   it('gives each print token but the family one size in points, in the base theme only', () => {
     const print = [...tokensCss.matchAll(/(--ds-print-[\w-]+):\s*([^;]+);/g)];
 
