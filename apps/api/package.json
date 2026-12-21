@@ -18,9 +18,9 @@
   },
   "devDependencies": {
     "@effect/vitest": "4.2.1",
-    "@stryker-mutator/api": "10.1.1",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.1.1",
+    "@stryker-mutator/api": "10.2.0",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "1.0.0-rc.6",
     "esbuild": "^0.28.2",
@@ -28,9 +28,9 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@better-auth/cimd": "1.7.30",
-    "@better-auth/mcp": "1.7.30",
-    "@better-auth/oauth-provider": "1.7.30",
+    "@better-auth/cimd": "1.7.31",
+    "@better-auth/mcp": "1.7.31",
+    "@better-auth/oauth-provider": "1.7.31",
     "@effect/platform-node": "4.2.1",
     "@effect/sql-pg": "4.2.1",
     "@roundtable/contract": "workspace:*",
