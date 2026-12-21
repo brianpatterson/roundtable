@@ -91,6 +91,7 @@ import {
   type ThemeChoice,
   type UpdateApplication,
   type UpdatePersona,
+  type UpdatePreferences,
   type UpdatePrepTask,
   type UpdateSkill,
   type Version,
@@ -208,6 +209,8 @@ export interface Received {
   'system.health': object;
   'identity.authConfig': object;
   'me.setTheme': ThemeChoice;
+  'me.getPreferences': object;
+  'me.updatePreferences': UpdatePreferences;
   'me.listConnectedApps': object;
   'me.disconnectApp': Params;
   'applications.list': object;
@@ -520,6 +523,20 @@ export function createFakeApi() {
 
               return { theme: payload.theme };
             }),
+          ),
+        )
+        .handle('getPreferences', () =>
+          answer(
+            'me.getPreferences',
+            {},
+            Effect.sync(() => ({ paperSize: 'letter' as const })),
+          ),
+        )
+        .handle('updatePreferences', ({ payload }) =>
+          answer(
+            'me.updatePreferences',
+            payload,
+            Effect.sync(() => ({ paperSize: payload.paperSize ?? 'letter' })),
           ),
         )
         .handle('listConnectedApps', () =>

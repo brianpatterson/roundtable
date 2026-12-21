@@ -29,6 +29,7 @@ import {
   type ThemeChoice,
   type UpdateApplication,
   type UpdatePersona,
+  type UpdatePreferences,
   type UpdatePrepTask,
   type UpdateSkill,
 } from '../index.js';
@@ -66,6 +67,9 @@ export function makeApiClient(options: ApiClientOptions) {
   return {
     authConfig: () => run((client) => client.identity.authConfig()),
     setTheme: (payload: ThemeChoice) => run((client) => client.me.setTheme({ payload })),
+    getPreferences: () => run((client) => client.me.getPreferences()),
+    updatePreferences: (payload: UpdatePreferences) =>
+      run((client) => client.me.updatePreferences({ payload })),
     listConnectedApps: () => run((client) => client.me.listConnectedApps()),
     disconnectApp: (id: string) => run((client) => client.me.disconnectApp({ params: { id } })),
     listApplications: () => run((client) => client.applications.list()),
