@@ -62,7 +62,8 @@ export function MenuSeparator() {
 export interface MenuRadioGroupProps<Value extends string> {
   /** Names the group, shown above its items: "Appearance". */
   readonly label: string;
-  readonly value: Value;
+  /** The checked item's value, or null for none checked (a choice not yet known, say). */
+  readonly value: Value | null;
   readonly onValueChange: (value: Value) => void;
   /** Ignores choices, e.g. while the last one is being saved. */
   readonly disabled?: boolean;

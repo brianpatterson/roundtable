@@ -15,6 +15,10 @@ export { sessionEnded } from './session-ended';
 // The account's Theme: the shell's account menu sets it, and applies it from the session.
 export { useSetTheme } from './set-theme';
 
+// The account's preferences (ADR-0126): the account menu reads and sets the Paper size, the paged
+// preview and Export read it; Export names its files with the account's name.
+export { useAccountName, usePreferences, useSetPaperSize } from './preferences';
+
 // Its words, which the shell assembles with every other module's (ADR-0102).
 export { en } from './en';
 

@@ -77,6 +77,7 @@ import {
   type DocumentKind,
   type Fork,
   type ImportDocument,
+  type PaperSize,
   type Persona,
   type PutDocument,
   type PutJobDescription,
@@ -306,6 +307,8 @@ export function createFakeApi() {
   let jobDescriptions = new Map<string, string>();
   /** Ada's account, kept across sign-out and sign-in: what `user` is while she's signed in. */
   let account: FakeUser = ADA;
+  /** The account's stored Paper size: Letter, as the API answers for a user with no row. */
+  let paperSize: PaperSize = 'letter';
   let user: FakeUser | null = account;
   let protectedCallsLeft = Number.POSITIVE_INFINITY;
   let sessionNumber = 1;
@@ -529,14 +532,18 @@ export function createFakeApi() {
           answer(
             'me.getPreferences',
             {},
-            Effect.sync(() => ({ paperSize: 'letter' as const })),
+            Effect.sync(() => ({ paperSize })),
           ),
         )
         .handle('updatePreferences', ({ payload }) =>
           answer(
             'me.updatePreferences',
             payload,
-            Effect.sync(() => ({ paperSize: payload.paperSize ?? 'letter' })),
+            Effect.sync(() => {
+              paperSize = payload.paperSize ?? paperSize;
+
+              return { paperSize };
+            }),
           ),
         )
         .handle('listConnectedApps', () =>
@@ -1896,6 +1903,11 @@ export function createFakeApi() {
       if (user) user = account;
     },
 
+    /** Gives the account a Paper size, as `PATCH /api/me/preferences` would, without the call. */
+    seedPaperSize(size: PaperSize) {
+      paperSize = size;
+    },
+
     /** Signs the user out on the server: Better Auth's session answers null, the API 401. */
     endSession() {
       user = null;
@@ -1925,6 +1937,7 @@ export function createFakeApi() {
       connectedApps = [];
       jobDescriptions = new Map();
       account = ADA;
+      paperSize = 'letter';
       user = account;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
       sessionNumber = 1;

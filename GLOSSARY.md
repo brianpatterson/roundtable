@@ -79,7 +79,7 @@ English ones; the term itself never changes, in the code or in an error message.
   a rejection fails the latest pending ones. Often known days later, and a rejection after
   several same-day Rounds fails them all. An inferred Outcome is shown as such until the user
   sets one. Compare Self-rating.
-- **Paper size** _(planned)_: Letter (the default) or A4, chosen per user, like the Theme, and kept
+- **Paper size**: Letter (the default) or A4, chosen per user, like the Theme, and kept
   with the user's other preferences rather than their session. A
   Document's preview is drawn as sheets of that size, with its page count, and its PDF prints on
   it, so the pages match.
