@@ -748,6 +748,31 @@ describe('a prep task', () => {
     );
   });
 
+  it('reads "Edit" and "Delete" on its buttons', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    expect(
+      within(taskItem('Task 1')).getByRole('button', { name: 'Edit task Task 1' }).textContent,
+    ).toBe('Edit');
+    expect(
+      within(taskItem('Task 1')).getByRole('button', { name: 'Delete task Task 1' }).textContent,
+    ).toBe('Delete');
+  });
+
+  it('is edited in a dialog that says what it changes', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    const dialog = await openEdit('Task 1');
+    const describedBy = dialog.getAttribute('aria-describedby');
+
+    expect(describedBy).not.toBeNull();
+    expect(document.getElementById(describedBy ?? '')?.textContent).toBe(
+      'What to do, and the Skill it practices.',
+    );
+  });
+
   it('keeps the dialog open with what was entered when an edit fails', async () => {
     seedRound([task(1)]);
     fake.on('applications.updatePrepTask', serverError);
