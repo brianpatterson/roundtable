@@ -76,7 +76,9 @@ const hold = (endpoint: 'applications.getJobDescription' | 'applications.putJobD
 const submit = (dialog: HTMLElement) => {
   const form = field(dialog).closest('form');
 
-  if (form) fireEvent.submit(form);
+  if (!form) throw new Error('The Job description field is not inside a form');
+
+  fireEvent.submit(form);
 };
 
 /** What a text field holds. */
