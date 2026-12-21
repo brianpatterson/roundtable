@@ -24,12 +24,12 @@
     "check": "pnpm lint && pnpm check:format && pnpm typecheck && pnpm check:effect && pnpm check:deps && pnpm check:adrs && pnpm check:boundaries && pnpm check:scripts && pnpm test && pnpm check:migrations"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.76.2",
-    "@oxlint/plugins": "1.96.0",
+    "@effect/tsgo": "0.78.0",
+    "@oxlint/plugins": "1.98.0",
     "@types/node": "^26.6.12",
-    "oxlint": "1.96.0",
-    "prettier": "^3.10.2",
-    "typescript": "^7.0.2"
+    "oxlint": "1.98.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
   },
   "packageManager": "pnpm@12.16.1"
 }
