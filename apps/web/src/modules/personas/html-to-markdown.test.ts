@@ -64,6 +64,14 @@ describe('loadHtmlToMarkdown', () => {
     expect(markdown).toBe('| Skill | Years |\n| --- | --- |\n| **Go** | a \\| b c |');
   });
 
+  it('keeps a backslash beside a | in a cell, in text and in code', async () => {
+    const markdown = await convert(
+      '<table><tr><td>Head</td></tr><tr><td>a\\|b <code>c\\|d</code></td></tr></table>',
+    );
+
+    expect(rendered(markdown)).toMatch(/^Head\s+a\\\|b c\\\|d$/);
+  });
+
   it('keeps the rows of a table with merged cells as they come', async () => {
     const markdown = await convert(
       '<table><thead><tr><th colspan="2">Both</th></tr></thead>' +
@@ -86,7 +94,8 @@ describe('loadHtmlToMarkdown', () => {
     ['> Quote', '\\> Quote'],
     ['*word*', '\\*word\\*'],
   ])('escapes the paragraph %j only where Markdown would change it', async (text, expected) => {
-    const markdown = await convert(`<p>${text.replace('&', '&amp;').replace('>', '&gt;')}</p>`);
+    const html = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const markdown = await convert(`<p>${html}</p>`);
 
     expect(markdown).toBe(expected);
     expect(rendered(markdown)).toBe(text);
