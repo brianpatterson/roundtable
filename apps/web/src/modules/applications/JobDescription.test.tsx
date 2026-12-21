@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { APPLICATION_STATUSES, MAX_JOB_DESCRIPTION } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { ApplicationPage } from './ApplicationPage';
-import { applicationsQueryKey } from './queries';
+import { applicationsQueryKey, jobDescriptionQueryKey } from './queries';
 
 // The Job description on the application's page, through the real typed client and the in-memory
 // API.
@@ -54,6 +54,30 @@ const openDialog = async (button: 'Add' | 'Edit') => {
 
 const field = (dialog: HTMLElement) =>
   within(dialog).getByRole('textbox', { name: 'Job description' });
+
+/** Holds `endpoint`'s answers until `release` is called. */
+const hold = (endpoint: 'applications.getJobDescription' | 'applications.putJobDescription') => {
+  let release = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  fake.on(endpoint, async () => {
+    await held;
+
+    return undefined;
+  });
+
+  return () => release();
+};
+
+/** Submits the dialog's form the way Enter in a field would, whatever its buttons allow. */
+const submit = (dialog: HTMLElement) => {
+  const form = field(dialog).closest('form');
+
+  if (form) fireEvent.submit(form);
+};
 
 /** What a text field holds. */
 const valueOf = (element: HTMLElement) =>
@@ -291,5 +315,80 @@ describe('JobDescription', () => {
     const behind = screen.getByRole('region', { name: 'Job description', hidden: true });
 
     expect(within(behind).getByText('No job description yet.')).toBeDefined();
+  });
+
+  it('says in the dialog what the Job description is for, read out with its title', async () => {
+    await renderPage();
+
+    const dialog = await openDialog('Add');
+    const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
+
+    expect(description?.textContent).toBe(
+      'The posting’s text, kept here once it’s taken down. Clear it to remove it.',
+    );
+  });
+
+  it('sends nothing when its form is submitted with text over the limit', async () => {
+    await renderPage();
+
+    const dialog = await openDialog('Add');
+
+    await userEvent.click(field(dialog));
+    await userEvent.paste('x'.repeat(MAX_JOB_DESCRIPTION + 1));
+    submit(dialog);
+
+    // Something that is sent would close the dialog: let it answer first.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.received('applications.putJobDescription')).toEqual([]);
+  });
+
+  it('sends a save once, though its form is submitted again while it’s on its way', async () => {
+    const release = hold('applications.putJobDescription');
+
+    await renderPage();
+
+    const dialog = await openDialog('Add');
+
+    await userEvent.type(field(dialog), 'Backend engineer');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(
+        true,
+      ),
+    );
+    submit(dialog);
+
+    release();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.received('applications.putJobDescription')).toEqual([{ text: 'Backend engineer' }]);
+  });
+
+  it('keeps the dialog and what was typed while the Job description is asked again from scratch', async () => {
+    fake.seedJobDescription(ACME_ID, 'Old posting');
+
+    const queryClient = await renderPage();
+    const dialog = await openDialog('Edit');
+
+    await userEvent.type(field(dialog), ' changed');
+
+    // As when the cache is cleared (a session that ends): the section has no data for a while.
+    const release = hold('applications.getJobDescription');
+
+    let reset = Promise.resolve();
+
+    act(() => {
+      reset = queryClient.resetQueries({ queryKey: jobDescriptionQueryKey(ACME_ID) });
+    });
+
+    const behind = screen.getByRole('region', { name: 'Job description', hidden: true });
+
+    expect(await within(behind).findByText('Loading…')).toBeDefined();
+    expect(valueOf(field(dialog))).toBe('Old posting changed');
+
+    release();
+    await reset;
+    expect(await within(behind).findByText('Old posting')).toBeDefined();
+    expect(valueOf(field(dialog))).toBe('Old posting changed');
   });
 });
