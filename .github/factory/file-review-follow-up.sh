@@ -81,10 +81,15 @@ note=''
   note=$(printf ' It also listed %s marked (no ticket), not filed here ([ADR-0107](%s/%s/blob/main/docs/adr/0107-file-only-minor-findings-worth-a-ticket.md)): see its review.' \
     "$unfiled" "${GITHUB_SERVER_URL:-https://github.com}" "$repo")
 
-# A rerun files nothing twice. Before the first ticket the label doesn't exist yet, and the list
-# is empty.
-existing=$("$GH" issue list -R "$repo" --label review-follow-up --state all --limit 1000 --json number,title)
-filed_as() { jq -r --arg t "$1" '[.[] | select(.title == $t) | .number] | first // empty' <<<"$existing"; }
+# A rerun files nothing twice. Each title is searched for on its own, so the lookup finds it
+# however many `review-follow-up` issues there are (listing them all stopped at a limit). GitHub's
+# title search is fuzzy, so the exact match is checked here. Before the first ticket the label
+# doesn't exist yet, and the search finds nothing.
+filed_as() {
+  "$GH" issue list -R "$repo" --label review-follow-up --state all --search "\"$1\" in:title" \
+    --limit 20 --json number,title |
+    jq -r --arg t "$1" '[.[] | select(.title == $t) | .number] | first // empty'
+}
 filed=$(filed_as "$title")
 [ -z "$filed" ] || [ -z "$findings" ] || { echo "#$PR's follow-ups are already #$filed."; findings=''; }
 filed=$(filed_as "$suggested_title")

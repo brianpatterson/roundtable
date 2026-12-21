@@ -7,7 +7,9 @@
 
 fake_gh <<'ROUTES'
   "api repos/o/r/issues/5/comments"*) answer comments.json ;;
-  "issue list -R o/r --label review-follow-up"*) answer issues.json ;;
+  "issue list -R o/r --label review-follow-up --state all --search \"Review follow-ups from #5\" in:title"* | \
+    "issue list -R o/r --label review-follow-up --state all --search \"Follow-ups suggested by the review of #5\" in:title"*)
+    answer issues.json ;;
   "issue create"*) record; echo https://github.com/o/r/issues/90 ;;
   "issue view 541 -R o/r --json state"*) answer spec-state.json ;;
   "api repos/o/r/issues/90 "*) echo 7090 ;;
@@ -93,6 +95,7 @@ expect_in "it says where they are" "$out" "#40"
 
 run other-pr '[{"number": 41, "title": "Review follow-ups from #50"}]' "$(comment "$(review "$head" '1. **minor**: `b.ts:2` x.')")"
 expect "another pull request's ticket doesn't count" 1 "$(created)"
+case "$calls" in *"issue list"*) fail "the rerun check searches each title, never lists every issue: [$calls]" ;; esac
 
 # A review's Follow-ups: filed as an issue of their own, apart from the minor findings, so none is
 # lost when the pull request merges; the owner decides which to build.
