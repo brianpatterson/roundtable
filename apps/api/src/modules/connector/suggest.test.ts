@@ -1,8 +1,9 @@
 // The Connector's `suggest` tool (ADR-0096) and the guidance served with it, the MCP prompt
-// `suggest` and the MCP skill: what it saves, the Fork it tailors first, each tool error, the
-// hour's limit, and that it acts for the token's user alone. Its log line is in
+// `suggest` and the MCP skill: what it saves, the Fork it tailors first, each tool error (those of
+// a change racing the call included), the hour's limit, and that it acts for the token's user
+// alone. Its log line is in
 // connector-logging.test.ts.
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Schema } from 'effect';
 import { MAX_PENDING_SUGGESTIONS, MAX_VERSIONS, type DocumentKind } from '@roundtable/contract';
 import { connectorToken, env, mcpSession, setupTestApp, signUp, type Json } from '#test/helpers';
@@ -277,6 +278,49 @@ describe('suggest', () => {
     expect(await pendingOn(id, 'cover-letter')).toBe(5);
   });
 
+  it("asks for the resume when the Persona's is empty", async () => {
+    const id = await application({ personaId: await persona({ 'cover-letter': 'Dear Acme,' }) });
+    const answer = await suggest({ applicationId: id, kind: 'resume', suggestions: [LEAD] });
+
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain("The Persona's resume is empty");
+  });
+
+  it('says how many more fit when some are pending, without a word about a Fork it kept', async () => {
+    const letter = 'Dear Acme,\none two three four five six';
+    const id = await application({ personaId: await persona({ 'cover-letter': letter }) });
+
+    const louder = (words: string[]) =>
+      words.map((word) => ({
+        passage: word,
+        replacement: word.toUpperCase(),
+        reason: 'Louder.',
+        newClaim: false,
+      }));
+
+    const first = await suggest({
+      applicationId: id,
+      kind: 'cover-letter',
+      suggestions: louder(['one', 'two', 'three']),
+    });
+
+    expect(first.structured).toMatchObject({ saved: 3, pending: 3 });
+
+    // The Fork was tailored by the first call, so this one keeps nothing of its own to mention.
+    const over = await suggest({
+      applicationId: id,
+      kind: 'cover-letter',
+      suggestions: louder(['four', 'five', 'six']),
+    });
+
+    expect(over.isError).toBe(true);
+    expect(over.text).toContain(
+      `the cover letter already has 3 pending Suggestions of at most 5, so send at most 2, or ask the user to decide some at ${ORIGIN}/applications/${id}/documents/cover-letter.`,
+    );
+    expect(over.text).toMatch(/documents\/cover-letter\.\W*$/);
+    expect(await pendingOn(id, 'cover-letter')).toBe(3);
+  });
+
   it(`refuses the ${SUGGEST_CALLS_PER_HOUR + 1}th call in an hour, every call counted`, async () => {
     const session = await mcpSession(t, await connectorToken(t, me.id));
 
@@ -304,6 +348,141 @@ describe('suggest', () => {
       'No saved Application',
     );
   });
+
+  it('says "1 minute" when the next call is allowed within the minute', async () => {
+    const token = await connectorToken(t, me.id, {
+      expiresAt: new Date(Date.now() + 2 * 60 * 60_000),
+    });
+
+    const session = await mcpSession(t, token);
+
+    const missing = {
+      applicationId: '00000000-0000-4000-8000-000000000000',
+      kind: 'resume',
+      suggestions: [LEAD],
+    };
+
+    // The clock stands still for the hour's calls, then jumps to half a minute before the first
+    // leaves the hour.
+    const start = Date.now();
+
+    vi.useFakeTimers({ toFake: ['Date'], now: start });
+
+    try {
+      for (let i = 0; i < SUGGEST_CALLS_PER_HOUR; i++) await session.tool('suggest', missing);
+
+      vi.setSystemTime(start + 60 * 60_000 - 30_000);
+
+      const refused = await session.tool('suggest', missing);
+
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain('The next is allowed in 1 minute:');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+/** Waits until a query naming `table` waits on a lock. */
+async function waitForLockOn(table: string) {
+  for (let tries = 0; tries < 500; tries++) {
+    const { rows } = await t.db.$client.query<{ waiting: number }>(
+      `select count(*)::int as waiting from pg_stat_activity
+       where datname = current_database() and wait_event_type = 'Lock' and query like $1`,
+      [`%"${table}"%`],
+    );
+
+    if ((rows[0]?.waiting ?? 0) > 0) return;
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+
+  throw new Error(`no query on ${table} waited on a lock`);
+}
+
+/** A connection to the test database holding `table` in a transaction, until `release` commits it. */
+async function lockTable(table: string) {
+  const client = await t.db.$client.connect();
+  let held = true;
+
+  await client.query('begin');
+  await client.query(`lock table ${table} in access exclusive mode`);
+
+  return {
+    query: (sql: string, params: unknown[]) => client.query(sql, params),
+    async release() {
+      if (!held) return;
+
+      held = false;
+
+      try {
+        await client.query('commit');
+      } finally {
+        client.release();
+      }
+    },
+  };
+}
+
+// A send, a Persona change or a Discard can land while `suggest` runs. Each test holds a table the
+// call is about to read, makes the change, then lets the call go on, so it finds the change.
+describe('suggest, when the Application changes while it runs', () => {
+  const CHANGED = 'The Application changed while this ran';
+
+  it.each([
+    ['is sent', `update applications set status = 'applied' where id = $1`],
+    ['is deleted', 'delete from applications where id = $1'],
+    ['loses its Persona', 'update applications set persona_id = null where id = $1'],
+  ])('asks the model to look again when it %s during the tailoring', async (_, change) => {
+    const id = await application({ personaId: await persona() });
+    const forks = await lockTable('document_forks');
+    let call: ReturnType<typeof suggest> | undefined;
+
+    try {
+      call = suggest({ applicationId: id, kind: 'resume', suggestions: [LEAD] });
+      await waitForLockOn('document_forks');
+      await forks.query(change, [id]);
+    } finally {
+      await forks.release();
+    }
+
+    const answer = await call;
+
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain(CHANGED);
+    expect(await pendingOn(id)).toBe(0);
+  });
+
+  it.each([
+    ['is discarded', 'delete from document_forks where application_id = $1'],
+    ['is marked sent', 'update document_forks set sent_at = now() where application_id = $1'],
+  ])(
+    'asks the model to look again when its Fork %s before the Suggestions are saved',
+    async (_, change) => {
+      const id = await application({ personaId: await persona() });
+      const forks = await lockTable('document_forks');
+      let applications: Awaited<ReturnType<typeof lockTable>> | undefined;
+      let call: ReturnType<typeof suggest> | undefined;
+
+      try {
+        // Held in the tailoring first, then, once its Fork is saved, in reading the Application again.
+        call = suggest({ applicationId: id, kind: 'resume', suggestions: [LEAD] });
+        await waitForLockOn('document_forks');
+        applications = await lockTable('applications');
+        await forks.release();
+        await waitForLockOn('applications');
+        await applications.query(change, [id]);
+      } finally {
+        await forks.release();
+        await applications?.release();
+      }
+
+      const answer = await call;
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain(CHANGED);
+    },
+  );
 });
 
 const PromptAnswer = Schema.Struct({
@@ -349,6 +528,17 @@ const ToolList = Schema.Struct({
   ),
 });
 
+const ToolSchemas = Schema.Struct({
+  tools: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      description: Schema.String,
+      inputSchema: Schema.Unknown,
+      outputSchema: Schema.Unknown,
+    }),
+  ),
+});
+
 describe('the guidance', () => {
   it('lists suggest as writing, but not destructively', async () => {
     const session = await mcpSession(t, await connectorToken(t, me.id));
@@ -359,6 +549,32 @@ describe('the guidance', () => {
       destructiveHint: false,
       idempotentHint: false,
       openWorldHint: false,
+    });
+  });
+
+  it('describes suggest, the most Suggestions it takes and its results to the model', async () => {
+    const session = await mcpSession(t, await connectorToken(t, me.id));
+
+    const { tools } = Schema.decodeUnknownSync(ToolSchemas)(
+      (await session.call('tools/list')).result,
+    );
+
+    const tool = tools.find(({ name }) => name === 'suggest');
+    const described = { description: expect.stringMatching(/\w/) };
+
+    // Its own words, then the guidance.
+    expect(tool?.description).toContain('Propose Suggestions for one document');
+    expect(tool?.description).toContain('Never invent experience');
+
+    // As many as the resume, the kind that holds the most, may have pending.
+    expect(tool?.inputSchema).toMatchObject({
+      properties: {
+        suggestions: { minItems: 1, maxItems: MAX_PENDING_SUGGESTIONS.resume },
+      },
+    });
+
+    expect(tool?.outputSchema).toMatchObject({
+      properties: { tailored: described, page: described },
     });
   });
 

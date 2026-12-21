@@ -236,6 +236,14 @@ describe("the Connector's tool calls", () => {
         userId: user.id,
       }),
     ]);
+
+    // Each call, the refused one included, is logged as suggest's.
+    expect(toolCalls()).toHaveLength(SUGGEST_CALLS_PER_HOUR + 1);
+    expect(toolCalls()).toEqual(
+      Array.from({ length: SUGGEST_CALLS_PER_HOUR + 1 }, () =>
+        expect.objectContaining({ tool: 'suggest', outcome: 'error', userId: user.id }),
+      ),
+    );
     expect(errorEvents).toEqual([]);
   });
 });
