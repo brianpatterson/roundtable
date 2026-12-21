@@ -237,7 +237,7 @@
             "paths": [
               {
                 "name": "@playwright/test",
-                "importNames": ["test", "expect"],
+                "importNames": ["default", "test", "expect"],
                 "message": "Import test and expect from ./support: its test runs every browser test under production's Content-Security-Policy."
               }
             ]
