@@ -1,6 +1,6 @@
 // Covers: personas
-import { expect, test, type Page } from '@playwright/test';
-import { checkLooks } from './support';
+import type { Page } from '@playwright/test';
+import { checkLooks, expect, test } from './support';
 
 /** Where the line removed and the line added sit: beside each other, or one above the other. */
 async function expectLayout(page: Page) {

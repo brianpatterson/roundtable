@@ -1,12 +1,67 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test as base, type Page, type TestInfo } from '@playwright/test';
 import { Schema } from 'effect';
 // themes.ts itself, not the design system's index.ts: that pulls in React components and CSS,
 // which Playwright's loader can't import. The one place outside the design system that does.
 import { isAvailableTheme, THEMES, type Theme } from '../src/design-system/theme/themes';
 import { API_LOG, SCREENSHOTS_DIR } from './paths';
+
+/** What the page told us of one refusal by the Content-Security-Policy. */
+const CspViolation = Schema.Struct({
+  directive: Schema.String,
+  blocked: Schema.String,
+  source: Schema.String,
+});
+
+type CspViolation = typeof CspViolation.Type;
+
+const decodeCspViolation = Schema.decodeUnknownSync(Schema.fromJsonString(CspViolation));
+
+/** The binding each page reports a refusal through, as JSON. */
+const REPORT_CSP_VIOLATION = 'roundtableReportCspViolation';
+
+/**
+ * Every browser test, run under the Content-Security-Policy production sends: `vite preview`
+ * serves it from the Caddyfile (vite.config.ts), and an automatic fixture fails any test whose
+ * pages report a `securitypolicyviolation`, naming each refusal. Specs import `test` and `expect`
+ * from here, never from `@playwright/test` (an Oxlint rule says so), so none can leave it out.
+ */
+export const test = base.extend<{ contentSecurityPolicy: void }>({
+  contentSecurityPolicy: [
+    async ({ context }, use) => {
+      const violations: CspViolation[] = [];
+
+      await context.exposeBinding(REPORT_CSP_VIOLATION, (_source, json: string) => {
+        violations.push(decodeCspViolation(json));
+      });
+      // A string, not a function: the browser runs it as it is, before any of the page's own.
+      await context.addInitScript({
+        content: `document.addEventListener('securitypolicyviolation', (event) => {
+          window.${REPORT_CSP_VIOLATION}(JSON.stringify({
+            directive: event.violatedDirective,
+            blocked: event.blockedURI,
+            source: event.sourceFile,
+          }));
+        });`,
+      });
+
+      await use();
+
+      // The event is dispatched as a task, so one from the test's last step can still be on its
+      // way: let each open page run a task before reading what arrived.
+      for (const page of context.pages()) {
+        if (!page.isClosed()) await page.evaluate(() => new Promise((done) => setTimeout(done)));
+      }
+
+      expect(violations, "refused by production's Content-Security-Policy").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
 
 const MODES = ['light', 'dark'] as const;
 
@@ -106,7 +161,7 @@ async function inEveryLook(
   reopen: Reopen | undefined,
   look: (theme: Theme, mode: Mode) => Promise<void>,
 ) {
-  const info = test.info();
+  const info = base.info();
 
   // 0 is no timeout at all (`--timeout 0`, or `--debug`): leave it that way.
   if (info.timeout > 0) info.setTimeout(info.timeout + TIME_PER_THEME_MS * THEMES.length);
@@ -186,7 +241,7 @@ export async function screenshotThemes(
 export async function checkLooks(page: Page, testInfo: TestInfo, name: string, reopen?: Reopen) {
   await inEveryLook(page, reopen, async (theme, mode) => {
     await screenshotLook(page, testInfo, name, theme, mode);
-    await test.step(`axe, ${theme} ${mode}`, () => expectAccessibleNow(page));
+    await base.step(`axe, ${theme} ${mode}`, () => expectAccessibleNow(page));
   });
 }
 
@@ -268,7 +323,7 @@ async function screenshotWhole(page: Page, file: string) {
  */
 export async function expectAccessible(page: Page, reopen?: Reopen) {
   await inEveryLook(page, reopen, (theme, mode) =>
-    test.step(`axe, ${theme} ${mode}`, () => expectAccessibleNow(page)),
+    base.step(`axe, ${theme} ${mode}`, () => expectAccessibleNow(page)),
   );
 }
 

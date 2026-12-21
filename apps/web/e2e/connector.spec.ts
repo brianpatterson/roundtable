@@ -1,6 +1,5 @@
 // Covers: identity, shell
-import { expect, test } from '@playwright/test';
-import { cacheTheme, checkLooks } from './support';
+import { cacheTheme, checkLooks, expect, test } from './support';
 
 // The Connector's pages (ADR-0097): the consent page an app's request opens, the account page's
 // Connected apps, and the public privacy page.

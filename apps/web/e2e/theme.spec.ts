@@ -1,6 +1,5 @@
 // Covers: shell, identity
-import { expect, test } from '@playwright/test';
-import { openNavigation, closeNavigation, signUp } from './support';
+import { closeNavigation, expect, openNavigation, signUp, test } from './support';
 
 // The Theme choice (UX rework step 5, piece 5a). Every other test's account is Corporate
 // (`auth.setup.ts`), and their screenshots and axe scans show every Theme by rewriting the session

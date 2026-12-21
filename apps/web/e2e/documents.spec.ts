@@ -1,6 +1,5 @@
 // Covers: personas
-import { expect, test } from '@playwright/test';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as text', async ({
   page,

@@ -1,6 +1,6 @@
 // Covers: shell
-import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, openNavigation, showTheme } from './support';
+import type { Page } from '@playwright/test';
+import { expect, expectAccessible, openNavigation, showTheme, test } from './support';
 
 // Fantasy's Frame (ADR-0112) where it moves and where it floats: the Scenes under reduced motion,
 // and the dock over the page panel's bottom edge. The shared account is Corporate, so each test
