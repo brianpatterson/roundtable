@@ -421,6 +421,10 @@ describe('the per-user limits', () => {
   it.each([
     ['an initialize on an open session', (session: string) => ({ method: 'POST', session })],
     ['an initialize that is not a POST', () => ({ method: 'DELETE' })],
+    [
+      'a POST with no session that is not an initialize',
+      () => ({ method: 'POST', body: JSON.stringify(PING) }),
+    ],
     ['a body that is not JSON', () => ({ method: 'POST', body: '{"method":"initialize"' })],
     [
       'an initialize whose _meta is not an object',
