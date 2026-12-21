@@ -314,9 +314,15 @@ const PromptList = Schema.Struct({
   prompts: Schema.Array(
     Schema.Struct({
       name: Schema.String,
+      title: Schema.optional(Schema.String),
+      description: Schema.optional(Schema.String),
       arguments: Schema.optional(
         Schema.Array(
-          Schema.Struct({ name: Schema.String, required: Schema.optional(Schema.Boolean) }),
+          Schema.Struct({
+            name: Schema.String,
+            description: Schema.optional(Schema.String),
+            required: Schema.optional(Schema.Boolean),
+          }),
         ),
       ),
     }),
@@ -388,6 +394,24 @@ describe('the guidance', () => {
     expect(messages.map((message) => message.content.text).join('')).toContain(
       'Pick one of my saved Applications in Roundtable with me',
     );
+  });
+
+  // A client shows these when the user picks a prompt and fills in its argument.
+  it('lists the prompt with a title and description, and describes its application', async () => {
+    const session = await mcpSession(t, await connectorToken(t, me.id));
+
+    const { prompts } = Schema.decodeUnknownSync(PromptList)(
+      (await session.call('prompts/list')).result,
+    );
+
+    const described = expect.stringMatching(/\w/);
+
+    expect(prompts.find((prompt) => prompt.name === 'suggest')).toEqual({
+      name: 'suggest',
+      title: described,
+      description: described,
+      arguments: [{ name: 'application', description: described, required: false }],
+    });
   });
 
   it('serves the MCP skill', async () => {

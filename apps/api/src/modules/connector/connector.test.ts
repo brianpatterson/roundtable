@@ -218,6 +218,18 @@ describe('/mcp without a valid token', () => {
   });
 });
 
+describe('initialize', () => {
+  // A client shows the server's name and version; with no SENTRY_RELEASE (the test env has
+  // none), the version is the development build's.
+  it('names the server roundtable, at the dev version outside a release', async () => {
+    const res = await mcpPost(t, await connectorToken(t, me.id), INITIALIZE);
+
+    expect((await rpcAnswer(res)).result).toMatchObject({
+      serverInfo: { name: 'roundtable', version: 'dev' },
+    });
+  });
+});
+
 /** `list_applications` in the stateless protocol (2026-07-28): no session, the metadata it requires. */
 function statelessListApplications(token: string) {
   return t.fetchAs()(`${ORIGIN}/mcp`, {
