@@ -76,6 +76,7 @@ import {
   type Document,
   type DocumentKind,
   type Fork,
+  type ImportDocument,
   type Persona,
   type PutDocument,
   type PutJobDescription,
@@ -248,6 +249,7 @@ export interface Received {
   'personas.removeSkill': PersonaSkillParams;
   'documents.get': DocumentParams;
   'documents.put': PutDocument;
+  'documents.importDraft': ImportDocument;
   'documents.createVersion': CreateVersion;
   'documents.listVersions': DocumentParams;
   'versions.get': Params;
@@ -1386,6 +1388,38 @@ export function createFakeApi() {
               ];
 
               return saved;
+            }),
+          ),
+
+        // Like the API: freezes the draft, then saves the text, or neither on a stale revision.
+        importDraft: ({ params, payload }) =>
+          answer(
+            'documents.importDraft',
+            payload,
+            Effect.gen(function* () {
+              const stored = yield* findDocument(params);
+
+              if (stored.revision !== payload.revision) return yield* new DraftChanged();
+
+              const frozen = freeze(params, payload.label ? payload.label : null);
+
+              const document: Document = {
+                ...stored,
+                text: payload.text,
+                revision: stored.revision + 1,
+                updatedAt: new Date(),
+              };
+
+              documents = [
+                ...documents.filter((d) => d.personaId !== params.id || d.kind !== params.kind),
+                document,
+              ];
+
+              if (!frozen) return { document, version: null };
+
+              const { text: _text, ...version } = frozen;
+
+              return { document, version };
             }),
           ),
 

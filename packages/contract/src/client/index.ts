@@ -20,6 +20,7 @@ import {
   type CreateSkill,
   type CreateVersion,
   type DocumentKind,
+  type ImportDocument,
   type PutDocument,
   type PutJobDescription,
   type RoundOutcome,
@@ -154,6 +155,14 @@ export function makeApiClient(options: ApiClientOptions) {
     /** Saves the draft from `payload.revision`; a save made since elsewhere is `DraftChanged`. */
     putDocument: (personaId: string, kind: DocumentKind, payload: PutDocument) =>
       run((client) => client.documents.put({ params: { id: personaId, kind }, payload })),
+    /**
+     * Imports a file's text into the draft: freezes the draft as a Version labeled
+     * `payload.label`, then saves `payload.text` from `payload.revision`, whole or not at all.
+     * Answers the saved draft and the Version (null when the draft was empty). A save made since
+     * elsewhere is `DraftChanged`; a new Version past the limit is `TooManyVersions`.
+     */
+    importDocument: (personaId: string, kind: DocumentKind, payload: ImportDocument) =>
+      run((client) => client.documents.importDraft({ params: { id: personaId, kind }, payload })),
     /**
      * Freezes the Document's draft as its next Version, or answers with the latest one if the
      * draft hasn't changed since; an empty draft is `DocumentEmpty`.

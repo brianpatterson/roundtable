@@ -438,6 +438,36 @@ describe('what the contract accepts', () => {
     else expect(exit).toEqual(Exit.succeed(decoded));
   });
 
+  // An Import: a save's text and revision, with a required label, trimmed like a Version's.
+  const importCases = {
+    'empty text': [
+      { text: '', revision: 0, label: '' },
+      { text: '', revision: 0, label: '' },
+    ],
+    'trims the label': [
+      { text: 'Ada', revision: 3, label: ' Before import ' },
+      { text: 'Ada', revision: 3, label: 'Before import' },
+    ],
+    'no label': [{ text: 'Ada', revision: 0 }, false],
+    'a null label': [{ text: 'Ada', revision: 0, label: null }, false],
+    'label too long': [
+      { text: 'Ada', revision: 0, label: long(contract.MAX_VERSION_LABEL + 1) },
+      false,
+    ],
+    'text too long': [
+      { text: long(contract.MAX_DOCUMENT_TEXT + 1), revision: 0, label: '' },
+      false,
+    ],
+    'no revision': [{ text: 'Ada', label: '' }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(importCases))('import: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.ImportDocument)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
   it('encodes a Version’s label trimmed, as the typed client sends it', () => {
     expect(Schema.encodeUnknownExit(contract.CreateVersion)({ label: ' Acme ' })).toEqual(
       Exit.succeed({ label: 'Acme' }),
