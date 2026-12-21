@@ -55,6 +55,12 @@
   gap: var(--ds-space-3);
   min-height: 48px;
   padding: 0 var(--ds-space-4) 0 var(--ds-space-3);
+
+  /* A mouse needs no touch-sized target: denser rows keep a long menu (the account menu) within a
+     720 px window. */
+  @media (pointer: fine) {
+    min-height: 40px;
+  }
   font: var(--ds-type-label-large);
   cursor: default;
   outline: none;
