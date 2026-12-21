@@ -365,6 +365,40 @@ describe('the web client', () => {
     await expect(api.getVersion(crypto.randomUUID())).rejects.toThrow('Version not found.');
   });
 
+  it('imports into a draft, answering the Version it froze or none, and says when another tab changed it', async () => {
+    const persona = await api.createPersona({ name: 'Backend engineer' });
+
+    const first = await api.importDocument(persona.id, 'resume', {
+      text: 'Ada',
+      revision: 0,
+      label: 'Before import',
+    });
+
+    expect(first.version).toBeNull();
+    expect(first.document).toMatchObject({ text: 'Ada', revision: 1 });
+    expect(first.document.updatedAt).toBeInstanceOf(Date);
+
+    const second = await api.importDocument(persona.id, 'resume', {
+      text: 'Lovelace',
+      revision: 1,
+      label: ' Before import ',
+    });
+
+    expect(second.document).toMatchObject({ text: 'Lovelace', revision: 2 });
+    expect(second.version).toMatchObject({
+      personaId: persona.id,
+      kind: 'resume',
+      number: 1,
+      label: 'Before import',
+    });
+    expect(second.version?.createdAt).toBeInstanceOf(Date);
+    expect(await api.listVersions(persona.id, 'resume')).toEqual([second.version]);
+
+    await expect(
+      api.importDocument(persona.id, 'resume', { text: 'Stale', revision: 1, label: '' }),
+    ).rejects.toThrow('This document changed in another tab or device. Reload to see the latest.');
+  });
+
   it('lists what an Application sends, and tailors, reads, saves and discards its Fork, and says when it’s gone or sent', async () => {
     const persona = await api.createPersona({ name: 'Backend engineer' });
 

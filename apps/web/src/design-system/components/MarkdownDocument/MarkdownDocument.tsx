@@ -28,16 +28,21 @@ markdown.renderer.rules.fence = (tokens, idx) =>
 export interface MarkdownDocumentProps {
   /** The Document's Markdown. Empty renders an empty `article`: the page shows its own placeholder. */
   readonly text: string;
+  /**
+   * Draws it on screen as it prints: the print tokens' type and spacing, black on white, whatever
+   * the Theme and Mode (ADR-0126). Without it, it's drawn in the Theme's look.
+   */
+  readonly paper?: boolean;
 }
 
 /**
  * A Document rendered from its Markdown: the preview while writing and, when the page is printed,
- * the only thing on the paper, at its full width and in black on white.
+ * the only thing on the paper, at its full width, in the paper's type and in black on white.
  */
-export function MarkdownDocument({ text }: MarkdownDocumentProps) {
+export function MarkdownDocument({ text, paper = false }: MarkdownDocumentProps) {
   return (
     <article
-      className={styles.document}
+      className={paper ? `${styles.document} ${styles.paper}` : styles.document}
       // SAFETY: `markdown` is configured with `html: false` and `linkify: false`, and its link,
       // image and fence rules render only text, so the HTML holds no element the user wrote, no
       // `a`, `img` or script, and no attribute with a URL in it.

@@ -1,5 +1,5 @@
 // Covers: personas
-import { checkLooks, expect, test } from './support';
+import { checkLooks, expect, screenshotThemes, showTheme, test } from './support';
 
 test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as text', async ({
   page,
@@ -47,6 +47,62 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
   await page.getByRole('link', { name: `Back to ${personaName}` }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
+});
+
+test('prints a resume in the paper’s type and sizes, whatever the Theme', async ({
+  page,
+}, testInfo) => {
+  const personaName = `Printer ${testInfo.project.name} ${testInfo.retry}`;
+
+  await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
+
+  const field = page.getByRole('textbox', { name: 'Persona name' });
+
+  await field.fill(personaName);
+  await field.press('Enter');
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
+  await page.getByRole('list', { name: 'Documents' }).getByRole('link', { name: 'Resume' }).click();
+
+  // In print, the article is all that shows: what holds it gives up its box.
+  const article = page.getByRole('article');
+
+  await page
+    .getByRole('textbox', { name: 'Resume' })
+    .fill('# Ada Lovelace\n\n### Analytical Engines\n\n**Analyst**\n\nWrote the first program.');
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+
+  // Under Fantasy, whose own type is a serif: the print is in the paper's.
+  await showTheme(page, 'fantasy');
+  await page.emulateMedia({ media: 'print' });
+
+  const look = (role: 'h1' | 'h3' | 'p') =>
+    article
+      .locator(role)
+      .first()
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+
+        return { family: style.fontFamily, size: style.fontSize, weight: style.fontWeight };
+      });
+
+  const name = await look('h1');
+  const company = await look('h3');
+  const body = await look('p');
+
+  for (const { family } of [name, company, body]) {
+    expect(family).toMatch(/^Arial\b/);
+  }
+
+  // 20pt, 12pt and 11pt.
+  expect(parseFloat(name.size)).toBeCloseTo(26.67, 1);
+  expect(parseFloat(company.size)).toBeCloseTo(16, 1);
+  expect(parseFloat(body.size)).toBeCloseTo(14.67, 1);
+  expect(company.weight).toBe('700');
+  await expect(article.getByText('Analyst', { exact: true })).toHaveCSS('font-weight', '700');
+
+  await screenshotThemes(page, testInfo, 'document-printed');
+  await page.emulateMedia({ media: null });
 });
 
 test('saves Versions of a resume, opens the first and copies it back to the draft', async ({
