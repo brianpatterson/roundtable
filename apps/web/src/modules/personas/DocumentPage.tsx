@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   MAX_VERSION_LABEL,
@@ -10,21 +11,30 @@ import {
   type Persona,
   type VersionSummary,
 } from '@roundtable/contract';
-import { Alert, Button, Link, Page, TextField, useSnackbar } from '../../design-system';
+import { Alert, Button, FileButton, Link, Page, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
+import { isUnauthorized } from '../../shared/api-errors';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { BackToPersona, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { DraftEditor } from './DraftEditor';
-import { isPersonaNotFound } from './errors';
-import { useDocument, usePersonas, useVersions, versionsQueryKey } from './queries';
+import { isDraftChanged, isPersonaNotFound } from './errors';
+import { readImportFile } from './import-file';
+import {
+  documentQueryKey,
+  useDocument,
+  usePersonas,
+  useVersions,
+  versionsQueryKey,
+} from './queries';
 import { useDraft, useDraftSaving } from './useDraft';
 
 /**
  * A Persona's Document (GLOSSARY.md): its draft in Markdown beside a preview, autosaved a second
- * after the user stops typing (`draft.ts`), and printed to a PDF by the browser. The shell passes the URL's id and
+ * after the user stops typing (`draft.ts`), replaced by Import from a `.docx`, `.md` or `.txt` file
+ * (the previous draft kept as a Version), and printed to a PDF by the browser. The shell passes the URL's id and
  * kind; an unknown kind, a malformed id, a missing Persona and another user's all show "not found".
  * An archived Persona's Documents open and save as usual.
  */
@@ -102,13 +112,83 @@ function DocumentEditor({
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
   const showSnackbar = useSnackbar();
+  const queryClient = useQueryClient();
   const names = useDocumentNames();
   const name = names.kind(kind);
   const nameInSentence = names.kindInSentence(kind);
+  const importButton = useRef<HTMLButtonElement>(null);
+  // Import is off from the file's choosing to its end; the editor is read-only from its first save.
+  const [importing, setImporting] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
+  // What a `.docx` leaves behind, said until dismissed or another import replaces it.
+  const [docxNotice, setDocxNotice] = useState(false);
 
   // Every save is the Draft's (`draft.ts`); the editor shows its state and tells it what changed.
   const { draft, state } = useDraft(initial, {
     onSaveFailed: (error) => showSnackbar(errorText(error)),
+  });
+
+  /**
+   * Import (GLOSSARY.md): the file read in the browser, the editor's pending change saved, then the
+   * draft replaced from the cached revision, the previous one frozen as a Version, as a decision on
+   * a Suggestion does (`SuggestionsPanel.tsx`). A draft changed elsewhere meanwhile is reloaded and
+   * nothing is imported.
+   */
+  const importFile = useMutation({
+    mutationFn: async (file: File) => {
+      const read = await readImportFile(file, t);
+
+      if (!read.ok) {
+        showSnackbar(read.message);
+
+        return;
+      }
+
+      setReadOnly(true);
+
+      // A failed save has said why already, and so has autosave stopping.
+      if (!(await draft.saveNow())) return;
+
+      const documentKey = documentQueryKey(persona.id, kind);
+      const revision = queryClient.getQueryData<Document>(documentKey)?.revision ?? 0;
+
+      try {
+        const answer = await api.importDocument(persona.id, kind, {
+          text: read.text,
+          revision,
+          label: t('documentPage.importLabel'),
+        });
+
+        queryClient.setQueryData(documentKey, answer.document);
+        await draft.reload();
+        await queryClient.invalidateQueries({ queryKey: versionsQueryKey(persona.id, kind) });
+        setDocxNotice(read.fromDocx);
+        showSnackbar(
+          answer.version === null
+            ? t('documentPage.importedNothingFrozen')
+            : t('documentPage.imported', { version: names.version(answer.version) }),
+          'status',
+        );
+      } catch (error) {
+        if (!(error instanceof Error) || !isDraftChanged(error)) throw error;
+
+        await draft.reload();
+        showSnackbar(t('documentPage.importChangedElsewhere', { name: nameInSentence }));
+      }
+    },
+    onMutate: () => setImporting(true),
+    onError: (error) => {
+      // An ended session returns to sign-in, through the shell's mutation cache.
+      if (!isUnauthorized(error)) showSnackbar(errorText(error));
+    },
+    onSettled: () => {
+      // The button is enabled again before focus goes back to it.
+      flushSync(() => {
+        setImporting(false);
+        setReadOnly(false);
+      });
+      importButton.current?.focus();
+    },
   });
 
   return (
@@ -116,7 +196,32 @@ function DocumentEditor({
       title={t('documentPage.heading', { kind: name, persona: persona.name })}
       back={<BackToPersona persona={persona} />}
     >
-      <DraftEditor draft={draft} state={state} name={name} nameInSentence={nameInSentence} />
+      {docxNotice && (
+        <Alert tone="info">
+          {t('documentPage.docxNotice')}{' '}
+          <Button variant="outlined" onClick={() => setDocxNotice(false)}>
+            {t('documentPage.dismiss')}
+          </Button>
+        </Alert>
+      )}
+      <DraftEditor
+        draft={draft}
+        state={state}
+        name={name}
+        nameInSentence={nameInSentence}
+        readOnly={readOnly}
+        actions={
+          <FileButton
+            ref={importButton}
+            label={t('documentPage.import')}
+            accept=".docx,.md,.txt"
+            disabled={importing}
+            onFile={(file) => {
+              if (!importFile.isPending) importFile.mutate(file);
+            }}
+          />
+        }
+      />
       <DocumentVersions
         persona={persona}
         kind={kind}

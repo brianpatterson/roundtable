@@ -45,6 +45,17 @@ export const en = {
     printHint: 'In the print dialog, choose “Save as PDF”.',
     // A Document's text as it prints, read-only.
     text: 'Text',
+    // A converter's chunk wouldn't load (a tab open across a deploy): Import and Export.
+    loadFailed: "Couldn't load this. Reload the page.",
+  },
+  // Why a file picked for Import is refused (`import-file.ts`).
+  importFile: {
+    wrongType: 'Choose a .docx, .md or .txt file.',
+    tooBig: 'This file is over 5 MB.',
+    unreadable: "Couldn't open this file.",
+    empty: 'This file has no text.',
+    tooLong: 'This file has more than {{max, number}} characters.',
+    notText: "This file isn't a text document.",
   },
   documents: {
     versionName: '{{kind}} v{{number}}',
@@ -113,6 +124,15 @@ export const en = {
     historyEntry: 'v{{number}} · {{date}}',
     historyEntryLabelled: 'v{{number}} · {{label}} · {{date}}',
     compareWith: 'Compare with v{{number}}',
+    import: 'Import',
+    // The label of the Version an Import freezes the previous draft as.
+    importLabel: 'Before import',
+    imported: 'Imported. Your previous draft is saved as {{version}}.',
+    importedNothingFrozen: 'Imported.',
+    importChangedElsewhere: 'Nothing was imported: this {{name}} changed elsewhere.',
+    docxNotice:
+      "Headers, footers and text boxes in the file weren't imported. Check that your name and contact details came through.",
+    dismiss: 'Dismiss',
   },
   draftEditor: {
     changedElsewhere:

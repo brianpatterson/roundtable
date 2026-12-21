@@ -69,6 +69,10 @@ export default defineConfig({
     setupFiles: ['./src/test-setup.ts'],
     // The browser tests run under Playwright (`pnpm test:browser`), not Vitest.
     exclude: [...configDefaults.exclude, 'e2e/**'],
+    // The app is built with mammoth's browser files (its package's `browser` field), which read the
+    // `arrayBuffer` Import passes; Node's, which a test would get, read only a path or a Buffer.
+    // Its prebuilt browser bundle is the same code.
+    alias: [{ find: /^mammoth$/, replacement: 'mammoth/mammoth.browser.js' }],
     // Vitest replaces CSS with stubs; let `?raw` imports through, so a test can read a stylesheet.
     css: { include: [/\.css\?raw$/] },
   },
