@@ -278,6 +278,51 @@ describe('sending an Application at the limit', () => {
   });
 });
 
+describe('importing at the limit', () => {
+  const importUrl = (personaId: string, kind: DocumentKind) =>
+    `${documentUrl(personaId, kind)}/import`;
+
+  it('refuses an import that would freeze a changed draft, leaving the draft unchanged', async () => {
+    const personaId = await createPersona('Backend');
+
+    await write(personaId, 'resume', 'Old');
+    await fillTo(MAX_VERSIONS);
+
+    const before = (await request('GET', documentUrl(personaId, 'resume'))).json<{
+      revision: number;
+    }>();
+
+    expectTooManyVersions(
+      await request('POST', importUrl(personaId, 'resume'), {
+        text: 'New',
+        revision: before.revision,
+        label: 'Before import',
+      }),
+    );
+    expect((await request('GET', documentUrl(personaId, 'resume'))).json()).toEqual(before);
+    expect(await versionCount()).toBe(MAX_VERSIONS);
+  });
+
+  it('still imports over a draft equal to the latest Version, reusing it', async () => {
+    const { personaId, latestText } = await fillTo(MAX_VERSIONS);
+
+    await write(personaId, 'resume', latestText);
+
+    const res = await request('POST', importUrl(personaId, 'resume'), {
+      text: 'New',
+      revision: 1,
+      label: 'Before import',
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      document: { text: 'New', revision: 2 },
+      version: { number: MAX_VERSIONS, label: null },
+    });
+    expect(await versionCount()).toBe(MAX_VERSIONS);
+  });
+});
+
 describe('tailoring a Fork at the limit', () => {
   it('refuses one that would freeze a new Version, making no Fork', async () => {
     const personaId = await createPersona('Backend');
