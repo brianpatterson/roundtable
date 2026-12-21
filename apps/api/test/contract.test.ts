@@ -727,6 +727,26 @@ describe('what the contract accepts', () => {
     else expect(exit).toEqual(Exit.succeed(decoded));
   });
 
+  const updatePreferencesCases = {
+    letter: [{ paperSize: 'letter' }, { paperSize: 'letter' }],
+    a4: [{ paperSize: 'a4' }, { paperSize: 'a4' }],
+    'an unknown size': [{ paperSize: 'legal' }, false],
+    'a size in the wrong case': [{ paperSize: 'A4' }, false],
+    'null, which is not a size': [{ paperSize: null }, false],
+    'no field set': [{}, false],
+    'a field set to undefined': [{ paperSize: undefined }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(updatePreferencesCases))(
+    'update preferences: %s',
+    (_name, [input, decoded]) => {
+      const exit = Schema.decodeUnknownExit(contract.UpdatePreferences)(input);
+
+      if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+      else expect(exit).toEqual(Exit.succeed(decoded));
+    },
+  );
+
   // The typed client encodes request bodies before sending them, so text must trim on the way
   // out too: a form value of " Acme" is sent as "Acme" rather than refused in the browser.
   it('encodes text trimmed, and refuses blank text before it is sent', () => {

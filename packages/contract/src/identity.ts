@@ -72,6 +72,33 @@ export const ThemeChoice = Schema.Struct({ theme: Schema.NullOr(Theme) });
 
 export type ThemeChoice = typeof ThemeChoice.Type;
 
+/** Every Paper size (GLOSSARY.md): the size of the sheets a Document is previewed and exported at. */
+export const PaperSize = Schema.Literals(['letter', 'a4']);
+
+export type PaperSize = typeof PaperSize.Type;
+
+/**
+ * The user's preferences (ADR-0126), every one with its default filled in: what
+ * `GET /api/me/preferences` answers, and `PATCH` after storing its change.
+ */
+export const Preferences = Schema.Struct({ paperSize: PaperSize });
+
+export type Preferences = typeof Preferences.Type;
+
+/**
+ * The body of `PATCH /api/me/preferences`: the preferences to change, at least one. A field left
+ * out is kept as stored, so two tabs changing different settings never undo each other.
+ */
+export const UpdatePreferences = Schema.Struct({
+  paperSize: Schema.optional(PaperSize),
+}).check(
+  Schema.makeFilter((value) =>
+    value.paperSize === undefined ? 'At least one field is required' : undefined,
+  ),
+);
+
+export type UpdatePreferences = typeof UpdatePreferences.Type;
+
 /**
  * A client the user has connected to Roundtable as its Connector (ADR-0097), such as Claude: one
  * that holds their consent or a token. `id` is the client's own id here; `clientId` is the URL
@@ -104,14 +131,23 @@ const ConnectedAppParams = {
 
 /**
  * The signed-in user's own account settings that Better Auth doesn't own. Its Theme is set here,
- * never through Better Auth's update-user, which refuses it (ADR-0103), and so are the apps it
- * has connected as the Connector.
+ * never through Better Auth's update-user, which refuses it (ADR-0103), and so are its
+ * preferences (ADR-0126) and the apps it has connected as the Connector.
  */
 export class MeApi extends HttpApiGroup.make('me')
   .add(
     HttpApiEndpoint.put('setTheme', '/theme', {
       payload: ThemeChoice.check(isFreeOfNul),
       success: ThemeChoice,
+    }),
+  )
+  // The user's preferences, defaults filled in (ADR-0126).
+  .add(HttpApiEndpoint.get('getPreferences', '/preferences', { success: Preferences }))
+  // Changes only the preferences the body names, and answers them all as stored.
+  .add(
+    HttpApiEndpoint.patch('updatePreferences', '/preferences', {
+      payload: UpdatePreferences.check(isFreeOfNul),
+      success: Preferences,
     }),
   )
   // The clients connected as the Connector, most recently connected first.

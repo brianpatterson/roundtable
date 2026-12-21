@@ -630,6 +630,11 @@ describe('the web client', () => {
     expect(await api.setTheme({ theme: null })).toEqual({ theme: null });
   });
 
+  it('reads the preferences, Letter by default, and changes the Paper size', async () => {
+    expect(await api.getPreferences()).toEqual({ paperSize: 'letter' });
+    expect(await api.updatePreferences({ paperSize: 'a4' })).toEqual({ paperSize: 'a4' });
+  });
+
   it('lists connected apps, none at first, and refuses to disconnect one that is not connected', async () => {
     expect(await api.listConnectedApps()).toEqual([]);
 
