@@ -62,6 +62,23 @@
   /* Paper and ink: what a printed Document is, black on white in every theme */
   --ds-color-print-paper: #ffffff;
   --ds-color-print-ink: #000000;
+  /*
+   * The paper's type and spacing, a normal resume's (ADR-0126), the same in every Theme and Mode:
+   * what a printed Document and a paper sheet are set in, and what the Word writer reads with
+   * `getComputedStyle`. Each size and space is one `<number>pt`, never a `font` shorthand, so it
+   * parses with `parseFloat`.
+   */
+  --ds-print-font-family: Arial, Helvetica, sans-serif;
+  --ds-print-font-size-body: 11pt;
+  --ds-print-line-height-body: 14pt;
+  --ds-print-font-size-name: 20pt;
+  --ds-print-font-size-section: 13pt;
+  --ds-print-font-size-subsection: 12pt;
+  --ds-print-space-block: 4pt;
+  --ds-print-space-section: 10pt;
+  --ds-print-space-subsection: 6pt;
+  --ds-print-space-list-item: 1pt;
+  --ds-print-indent-list: 14pt;
 
   /* State layers: an overlay of the content color at these opacities */
   --ds-state-hover: 8%;
