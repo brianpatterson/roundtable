@@ -102,3 +102,6 @@ export { MODES, ModeProvider, useMode, type Mode } from './theme/ModeProvider';
 export { ThemeProvider, useTheme } from './theme/ThemeProvider';
 
 export { DEFAULT_THEME, THEMES, isAvailableTheme, toTheme, type Theme } from './theme/themes';
+
+// Paper sizes (ADR-0126): the account's choice, and the sheets the paged preview draws.
+export { PAPER_SIZES, type PaperSize } from './paper';

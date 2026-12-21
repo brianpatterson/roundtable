@@ -1,5 +1,5 @@
-// Covers: shell
-import { checkLooks, expect, openNavigation, test } from './support';
+// Covers: shell, identity
+import { checkLooks, expect, openNavigation, signUp, test } from './support';
 
 // The frame around every signed-in page (UX rework step 1): the top app bar, the navigation
 // drawer (beside the page on a wide screen, modal from the menu button on a phone) and the
@@ -73,6 +73,47 @@ test('the account menu works from the keyboard: Appearance and Report a problem'
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(account).toBeFocused();
+});
+
+// The Paper size is the account's (ADR-0126): this test signs up an account of its own, so the
+// shared one stays at Letter for the specs that assume it.
+test.describe('the Paper size', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('the account menu changes the Paper size, and it is kept', async ({ page }) => {
+    await signUp(page, { name: 'Paper Test', email: `paper-${Date.now()}@example.com` });
+
+    const account = page.getByRole('button', { name: 'Account, Paper Test' });
+    const menu = page.getByRole('menu');
+    const paperSize = menu.getByRole('group', { name: 'Paper size' });
+
+    await account.click();
+    await expect(paperSize.getByRole('menuitemradio', { name: 'Letter' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await paperSize.getByRole('menuitemradio', { name: 'A4' }).click();
+    await expect(paperSize.getByRole('menuitemradio', { name: 'A4' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // Stored: enabled again once the server has answered.
+    await expect(paperSize.getByRole('menuitemradio', { name: 'A4' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    await page.reload();
+    await account.click();
+    await expect(paperSize.getByRole('menuitemradio', { name: 'A4' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(paperSize.getByRole('menuitemradio', { name: 'Letter' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+  });
 });
 
 test('New application in the top bar opens the dialog from any page and opens what it adds', async ({

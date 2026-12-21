@@ -158,7 +158,7 @@ describe('App: the Agenda and the Applications table', () => {
     }
   });
 
-  it('shows an icon before each choice of Mode and Theme', async () => {
+  it('shows an icon before each choice of Mode and Theme, and none before a Paper size', async () => {
     await openApp('/');
     await findAgenda();
 
@@ -166,7 +166,7 @@ describe('App: the Agenda and the Applications table', () => {
 
     const choices = within(await screen.findByRole('menu')).getAllByRole('menuitemradio');
 
-    // System and Corporate, the chosen ones, show their check after the label as well.
+    // System, Corporate and Letter, the chosen ones, show their check after the label as well.
     expect(
       choices.map((choice) => [choice.textContent, choice.querySelectorAll('svg').length]),
     ).toEqual([
@@ -175,6 +175,8 @@ describe('App: the Agenda and the Applications table', () => {
       ['Dark', 1],
       ['Fantasy', 1],
       ['Corporate', 2],
+      ['Letter', 1],
+      ['A4', 0],
     ]);
   });
 

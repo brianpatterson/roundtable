@@ -152,6 +152,48 @@ describe('the fake API', () => {
     expect((await session.json()).user.theme).toBe('fantasy');
   });
 
+  it('answers Letter for the preferences until a Paper size is stored or seeded', async () => {
+    expect(await client().getPreferences()).toEqual({ paperSize: 'letter' });
+    expect(await client().updatePreferences({ paperSize: 'a4' })).toEqual({ paperSize: 'a4' });
+    expect(fake.received('me.updatePreferences')).toEqual([{ paperSize: 'a4' }]);
+    expect(await client().getPreferences()).toEqual({ paperSize: 'a4' });
+
+    fake.seedPaperSize('letter');
+
+    expect(await client().getPreferences()).toEqual({ paperSize: 'letter' });
+  });
+
+  it('holds or fails the preferences through an override, storing nothing that failed', async () => {
+    let release = () => {};
+
+    const held = new Promise<undefined>((resolve) => {
+      release = () => resolve(undefined);
+    });
+
+    fake.on('me.getPreferences', () => held);
+
+    let answered = false;
+
+    const read = client()
+      .getPreferences()
+      .then((preferences) => {
+        answered = true;
+
+        return preferences;
+      });
+
+    await expect.poll(() => fake.received('me.getPreferences')).toHaveLength(1);
+    expect(answered).toBe(false);
+    release();
+    expect(await read).toEqual({ paperSize: 'letter' });
+
+    fake.on('me.updatePreferences', serverError);
+
+    await expect(client().updatePreferences({ paperSize: 'a4' })).rejects.toThrow();
+    fake.off('me.getPreferences');
+    expect(await client().getPreferences()).toEqual({ paperSize: 'letter' });
+  });
+
   it('imports a draft as the API does: frozen as a Version, then replaced', async () => {
     const { id } = fake.seedPersona();
     const draft = fake.seedDocument(id, 'resume', 'Old');

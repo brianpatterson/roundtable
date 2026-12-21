@@ -1,4 +1,4 @@
-import type { Theme } from '../design-system';
+import type { PaperSize, Theme } from '../design-system';
 
 // The shell's English catalog, the `shell` namespace (ADR-0100, ADR-0102): the words of the layout
 // around every page. Its Fantasy variant, `en.fantasy.ts`, overrides only the keys whose text names
@@ -34,6 +34,12 @@ export const en = {
     fantasy: 'Fantasy',
     corporate: 'Corporate',
   } satisfies Record<Theme, string>,
+  // The account menu's Paper size choice (ADR-0126): its group's name, and each size's.
+  paperSizeChoice: 'Paper size',
+  paperSize: {
+    letter: 'Letter',
+    a4: 'A4',
+  } satisfies Record<PaperSize, string>,
   // The privacy page, at /privacy: public, linked from the Connector's consent page (ADR-0096).
   privacyPage: {
     title: 'Privacy',
