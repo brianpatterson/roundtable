@@ -9,6 +9,14 @@ name: Dependency review
 # CC-BY-4.0 (caniuse-lite's browser data, used at build time). A license the action can't parse
 # fails too. An SPDX OR passes when one side is allowed (jszip's "MIT OR GPL-3.0-or-later", used
 # under MIT); an AND needs every side. Allowing a new license is the owner's decision.
+#
+# One package is allowed by name rather than by license: `sentry`, Sentry's CLI, which
+# `@sentry/node` v11 itself depends on (through `@sentry/bundler-plugins`). It's under FSL-1.1 with
+# Apache-2.0 as the future license (source-available, each release Apache-2.0 two years on), which
+# GitHub reports as `LicenseRef-bad-fsl-1.1-apache-2.0`. FSL only forbids offering it as a
+# competing product; we never call or bundle it (esbuild takes only what the API imports), and
+# dropping it would mean dropping Sentry. Allowed by package so the license stays refused anywhere
+# else (#771).
 on:
   pull_request:
 
@@ -28,4 +36,5 @@ jobs:
           allow-licenses: >-
             0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC-BY-4.0, ISC, MIT,
             MPL-2.0, OFL-1.1, PSF-2.0, Unlicense, Zlib
+          allow-dependencies-licenses: pkg:npm/sentry
           comment-summary-in-pr: on-failure
