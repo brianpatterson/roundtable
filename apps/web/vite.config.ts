@@ -19,7 +19,7 @@ export const neverInlineFonts = (file: string): false | undefined =>
 
 const CADDYFILE = path.join(import.meta.dirname, 'Caddyfile');
 
-const CSP_LINE = /^\s*Content-Security-Policy\s+(.*?)\s*$/gm;
+const CSP_LINE = /^[ \t]*Content-Security-Policy[ \t]+(.*?)[ \t]*$/gm;
 
 /**
  * The Content-Security-Policy production sends: the value of the Caddyfile's one
