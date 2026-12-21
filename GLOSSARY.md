@@ -54,7 +54,7 @@ English ones; the term itself never changes, in the code or in an error message.
   once sent, and editable again if the Application goes back to saved. Discarded only while
   unsent, and with the Application when it's deleted. An Application's Persona can't change while
   it has Forks.
-- **Import** _(planned)_: replacing a Persona's Document draft with the text of a file the user
+- **Import**: replacing a Persona's Document draft with the text of a file the user
   picks (Markdown, plain text or Word), converted to Markdown. The draft is first saved as a
   Version, labeled as an import, unless it's empty or matches the latest Version, so an import can
   be undone; if the draft changes during the import, the file can't be read, or there's no room
