@@ -225,7 +225,8 @@ The API is moving to Effect 4 ([ADR-0022](docs/adr/0022-effect-for-the-api.md), 
 ([findings](docs/research/2026-11-effect-spike.md)):
 
 - **Versions:** `effect` and `@effect/*` are pinned exactly and upgraded together (Dependabot's
-  `effect` group). `effect/http-api` and `@effect/vitest` are marked unstable: a bump may need code
+  `effect` group), except `@effect/tsgo`, which moves with `typescript` in a group of its own
+  (see TypeScript 7 under Conventions). `effect/http-api` and `@effect/vitest` are marked unstable: a bump may need code
   changes, so read its diff.
 - **Errors:** define them with `Schema.TaggedError`. Handle them with `Effect.catchTag`,
   `catchTags` or `Match`, never by comparing or switching on `_tag`, and never build a `{ _tag }`
