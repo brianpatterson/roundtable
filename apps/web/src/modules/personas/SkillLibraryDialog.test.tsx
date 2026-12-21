@@ -42,26 +42,6 @@ function Opener() {
   );
 }
 
-/**
- * An override that holds a request until `release` is called, then answers with `answer`, or
- * from memory without one.
- */
-const hold = (answer?: () => Response) => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const override = async () => {
-    await held;
-
-    return answer?.();
-  };
-
-  return { override, release };
-};
-
 const renderOpener = () => {
   const appSnackbars = createSnackbars();
 
@@ -173,9 +153,7 @@ describe('SkillLibraryDialog: loading', () => {
     fake.seedSkill({ name: 'Algorithms', archivedAt: new Date() });
     fake.seedSkill({ name: 'Coding' });
 
-    const { override, release } = hold();
-
-    fake.on('skills.list', override);
+    const release = fake.hold('skills.list');
     renderOpener();
 
     const dialog = await openLoading();
@@ -240,9 +218,7 @@ describe('SkillLibraryDialog: adding', () => {
   });
 
   it('disables Add skill and Close, and Escape doesn’t close it, while a Skill is being added', async () => {
-    const { override, release } = hold();
-
-    fake.on('skills.create', override);
+    const release = fake.hold('skills.create');
     await openLibrary();
 
     await addSkill('Coding');
@@ -507,9 +483,7 @@ describe('SkillLibraryDialog: renaming', () => {
   it('keeps Rename and the library open on Escape while the new name is being saved, then closes Rename', async () => {
     fake.seedSkill({ name: 'Algorithms' });
 
-    const { override, release } = hold();
-
-    fake.on('skills.update', override);
+    const release = fake.hold('skills.update');
     await openLibrary();
 
     const { dialog } = await openRename('Algorithms');
@@ -668,9 +642,7 @@ describe('SkillLibraryDialog: archiving and restoring', () => {
   it('archives a Skill whose answer comes after the library is closed, and stays usable', async () => {
     fake.seedSkill({ name: 'Algorithms' });
 
-    const { override, release } = hold();
-
-    fake.on('skills.update', override);
+    const release = fake.hold('skills.update');
     await openLibrary();
 
     await userEvent.click(screen.getByRole('button', { name: 'Archive Algorithms' }));

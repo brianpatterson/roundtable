@@ -263,17 +263,7 @@ describe('ForkPage: autosave', () => {
 
   it('waits for a save the last editor sent as it closed, then opens on what it saved', async () => {
     const { application } = seed();
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('applications.putFork', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.putFork');
 
     const closing = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
 
@@ -419,17 +409,7 @@ describe('ForkPage: Discard', () => {
 
   it('waits for the answer, and shows a failure in the dialog', async () => {
     const { application } = seed();
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('applications.discardFork', async () => {
-      await held;
-
-      return serverError();
-    });
+    const release = fake.hold('applications.discardFork', serverError);
 
     const { router } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
 
@@ -586,17 +566,7 @@ describe('ForkPage: not found', () => {
 describe('ForkPage: loading', () => {
   it('shows Loading… until the Application has loaded, even after its Fork and Version', async () => {
     const { application } = seed();
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('applications.get', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.get');
 
     const { queryClient } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
 
@@ -620,17 +590,7 @@ describe('ForkPage: loading', () => {
 describe('ForkComparisonPage', () => {
   it('waits for a save of the Fork still being sent, then compares what it saved', async () => {
     const { application } = seed();
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('applications.putFork', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.putFork');
 
     // The editor closes with an edit unsaved, so it sends it at once, and the Comparison opens.
     const editing = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
