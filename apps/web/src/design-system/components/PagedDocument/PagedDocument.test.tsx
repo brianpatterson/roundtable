@@ -247,6 +247,24 @@ describe('PagedDocument', () => {
     expect(screen.getByText('Page 3 of 3')).toBeDefined();
   });
 
+  it('redraws the sheets at once on a new Paper size', () => {
+    vi.useFakeTimers();
+
+    const view = renderPaged();
+
+    const sheet = () =>
+      within(screen.getByRole('region', { name: 'Pages' })).getByText('First.').parentElement
+        ?.parentElement;
+
+    // A Letter sheet is 612pt: 816px.
+    expect(sheet()?.style.width).toBe('816px');
+
+    view.rerender({ paperSize: 'a4' });
+
+    // An A4 sheet is 595.28pt: 793.7px, without waiting for the text to settle.
+    expect(sheet()?.style.width).toMatch(/^793\.70\d*px$/);
+  });
+
   it('stops watching the column when it unmounts', async () => {
     const view = renderPaged();
 
