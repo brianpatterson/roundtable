@@ -8,6 +8,11 @@ export interface MenuProps {
   readonly trigger: ReactElement;
   /** `MenuItem`s, `MenuRadioGroup`s, `MenuSeparator`s and at most one `MenuHeader`, first. */
   readonly children: ReactNode;
+  /**
+   * Which of the trigger's edges the popup lines up with: `end` (the default) for a trigger at
+   * the end of a bar, such as the account menu; `start` for one at the start of a toolbar.
+   */
+  readonly align?: 'start' | 'end';
 }
 
 /**
@@ -15,12 +20,12 @@ export interface MenuProps {
  * Enter or the arrow keys, moves through the items with the arrow keys and their first letters,
  * closes it on Escape or a click outside, and returns focus to the trigger.
  */
-export function Menu({ trigger, children }: MenuProps) {
+export function Menu({ trigger, children, align = 'end' }: MenuProps) {
   return (
     <BaseMenu.Root>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner className={styles.positioner} align="end" sideOffset={4}>
+        <BaseMenu.Positioner className={styles.positioner} align={align} sideOffset={4}>
           <BaseMenu.Popup className={styles.popup}>{children}</BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

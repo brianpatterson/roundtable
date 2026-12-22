@@ -97,7 +97,7 @@ export function ExportMenu({
 
   return (
     <>
-      <Menu trigger={<Button variant="outlined">{t('exportMenu.export')}</Button>}>
+      <Menu align="start" trigger={<Button variant="outlined">{t('exportMenu.export')}</Button>}>
         <ExportItems
           kind={kind}
           company={company}
