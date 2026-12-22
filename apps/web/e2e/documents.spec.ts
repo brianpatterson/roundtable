@@ -1,5 +1,5 @@
 // Covers: personas
-import { checkLooks, expect, screenshotThemes, showTheme, test } from './support';
+import { checkLooks, expect, screenshotThemes, showTheme, signUp, test } from './support';
 
 test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as text', async ({
   page,
@@ -33,7 +33,8 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
     '# Ada Lovelace\n\nAnalyst of engines.\n\n- Notes on the Analytical Engine\n\n<b>not bold</b>',
   );
   await expect(preview.getByRole('heading', { name: 'Ada Lovelace' })).toBeVisible();
-  await expect(preview.getByText('<b>not bold</b>')).toBeVisible();
+  // The paged preview's copies to measure and to print hold it too, unseen.
+  await expect(preview.getByText('<b>not bold</b>').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
   await expect(page.getByText('In the print dialog, choose “Save as PDF”.')).toBeVisible();
   await checkLooks(page, testInfo, 'document-written');
@@ -174,6 +175,97 @@ test('prints a resume in the paper’s type and sizes, whatever the Theme', asyn
   await page.emulateMedia({ media: null });
 });
 
+// Fifty one-line paragraphs: between 20px and 36px each in the paper's type, so more than one
+// Letter or A4 sheet (912px and 979px of content) and less than two.
+const TWO_PAGES = [
+  '# Ada Lovelace',
+  ...Array.from({ length: 50 }, (_, index) => `Note ${index + 1} on the Analytical Engine.`),
+].join('\n\n');
+
+// The Paper size is the account's (ADR-0126): this test signs up an account of its own, so the
+// shared one stays at Letter for the specs that assume it.
+test.describe('the paged preview', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('shows a resume as the sheets it prints on, at the account’s Paper size', async ({
+    page,
+  }, testInfo) => {
+    const name = `Pager ${testInfo.project.name} ${testInfo.retry}`;
+
+    await signUp(page, { name, email: `pager-${Date.now()}@example.com` });
+    await page.goto('/personas');
+    await page.getByRole('button', { name: 'New persona' }).click();
+
+    const field = page.getByRole('textbox', { name: 'Persona name' });
+
+    await field.fill('Paged');
+    await field.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Paged', exact: true })).toBeVisible();
+    await page
+      .getByRole('list', { name: 'Documents' })
+      .getByRole('link', { name: 'Resume' })
+      .click();
+
+    await page.getByRole('textbox', { name: 'Resume' }).fill(TWO_PAGES);
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+
+    const preview = page.getByRole('region', { name: 'Preview' });
+    const sheets = preview.getByRole('region', { name: 'Pages' });
+
+    if (testInfo.project.name === 'phone') {
+      // Too narrow for sheets: the text reflows, with the count of pages under it.
+      await expect(preview.getByText('2 pages', { exact: true })).toBeVisible();
+      await expect(sheets).toHaveCount(0);
+      await expect(preview.getByRole('article')).toHaveCount(1);
+      await expect(
+        preview.getByText('Note 50 on the Analytical Engine.').filter({ visible: true }),
+      ).toHaveCount(1);
+      await checkLooks(page, testInfo, 'document-paged-narrow', async () => {
+        await expect(preview.getByText('2 pages', { exact: true })).toBeVisible();
+      });
+
+      return;
+    }
+
+    await expect(sheets.getByText('Page 1 of 2', { exact: true })).toBeVisible();
+    await expect(sheets.getByText('Page 2 of 2', { exact: true })).toBeVisible();
+    // One Document: the sheets expose no article, and their text once.
+    await expect(preview.getByRole('article')).toHaveCount(0);
+    await expect(sheets.getByText('Note 50 on the Analytical Engine.')).toHaveCount(1);
+    await checkLooks(page, testInfo, 'document-paged-sheets', async () => {
+      await expect(sheets.getByText('Page 2 of 2', { exact: true })).toBeVisible();
+    });
+
+    // A sheet's shape: the scaled box above its label.
+    const ratio = () =>
+      sheets.getByText(/^Page 1 of \d+$/).evaluate((label) => {
+        const box = label.previousElementSibling?.getBoundingClientRect();
+
+        return box ? box.width / box.height : 0;
+      });
+
+    expect(await ratio()).toBeCloseTo(612 / 792, 2);
+
+    // In print, only the marked copy shows, and no sheet.
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('[data-prints]')).toBeVisible();
+    await expect(sheets).toBeHidden();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await page.emulateMedia({ media: null });
+
+    // A4 from the account menu: the sheets redraw at its shape.
+    await page.getByRole('button', { name: `Account, ${name}` }).click();
+    await page
+      .getByRole('menu')
+      .getByRole('group', { name: 'Paper size' })
+      .getByRole('menuitemradio', { name: 'A4' })
+      .click();
+    await page.keyboard.press('Escape');
+    await expect.poll(ratio).toBeCloseTo(595.28 / 841.89, 2);
+    await expect(sheets.getByText(/^Page 1 of \d+$/)).toBeVisible();
+  });
+});
+
 test('saves Versions of a resume, opens the first and copies it back to the draft', async ({
   page,
 }, testInfo) => {
@@ -221,7 +313,8 @@ test('saves Versions of a resume, opens the first and copies it back to the draf
 
   const text = page.getByRole('region', { name: 'Text' });
 
-  await expect(text.getByText('The wording that worked.')).toBeVisible();
+  // The paged preview's copies to measure and to print hold it too, unseen.
+  await expect(text.getByText('The wording that worked.').filter({ visible: true })).toBeVisible();
   await expect(page.getByText('In the print dialog, choose “Save as PDF”.')).toBeVisible();
   await checkLooks(page, testInfo, 'version');
 

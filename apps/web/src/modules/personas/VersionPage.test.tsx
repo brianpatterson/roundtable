@@ -243,8 +243,27 @@ describe('VersionPage: the Version', () => {
     const text = await screen.findByRole('region', { name: 'Text' });
 
     expect(within(text).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
-    expect(within(text).getByText('The one that worked.')).toBeDefined();
+    // The paged preview also holds a copy to measure and one to print, which nobody meets: the
+    // text is found in the one exposed (jsdom's column is too narrow for sheets).
+    expect(
+      within(within(text).getByRole('article')).getByText('The one that worked.'),
+    ).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('says once, above the text, why the Paper size couldn’t be read, and previews at Letter', async () => {
+    const { version } = seed();
+
+    fake.on('me.getPreferences', serverError);
+    renderPage(version.id);
+
+    const text = await screen.findByRole('region', { name: 'Text' });
+    const alert = await screen.findByRole('alert');
+
+    expect(screen.getAllByRole('alert')).toEqual([alert]);
+    expect(alert.textContent).toBe('Something went wrong. Please try again.');
+    expect(alert.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('style')?.textContent).toContain('size: 612pt 792pt');
   });
 
   it('names a Version without a label by its number alone', async () => {

@@ -171,6 +171,14 @@ export const en = {
       divider: 'Divider line',
     } satisfies Record<FormatAction, string>,
   },
+  // The paged preview (`PagedPreview.tsx`): the sheets' region, the label under each sheet, and
+  // the count of pages under the text when the column is too narrow for sheets.
+  pagedPreview: {
+    pages: 'Pages',
+    page: 'Page {{page}} of {{count}}',
+    pageCount_one: '{{count}} page',
+    pageCount_other: '{{count}} pages',
+  },
   versionPage: {
     kind: 'Version',
     notFound: 'Version not found',

@@ -1,0 +1,81 @@
+/* The paged preview (ADR-0126). The sheets' own sizes, in CSS pixels from `PAPER`'s points, are
+   set inline: tokens can't hold them, since `@page` can't read CSS variables. */
+.root {
+  min-width: 0;
+}
+
+/* The measuring copy: laid out at the sheet's content width, never seen. */
+.measure {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: -10000px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.sheets {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-4);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-2);
+  max-width: 100%;
+}
+
+/* The space a sheet takes once scaled, so a scaled sheet leaves no gap and nothing overflows. */
+.space {
+  overflow: hidden;
+}
+
+.sheet {
+  box-sizing: border-box;
+  transform-origin: 0 0;
+  border: 1px solid var(--ds-color-outline-variant);
+  background: var(--ds-color-print-paper);
+  color-scheme: light;
+}
+
+.label {
+  margin: var(--ds-space-2) 0 0;
+  color: var(--ds-color-on-surface-variant);
+  font: var(--ds-type-body-small);
+  text-align: center;
+}
+
+/* Printing is `window.print()` on the page: only the copy marked `data-prints` prints, at the full
+   width of the `@page` the component sets. Everything that isn't it or holds it is hidden; what
+   holds it gives up its own box (padding, width, layout). A SPA keeps this stylesheet once loaded,
+   so every rule outside the copy applies only while a page holds one: any other page prints as it
+   is. The browser's breaks keep the units the sheets keep whole. */
+@media print {
+  :global(body):has([data-prints]) {
+    background: var(--ds-color-print-paper);
+  }
+
+  :global(body):has([data-prints]) :not([data-prints], [data-prints] *, :has([data-prints])) {
+    display: none !important;
+  }
+
+  :global(body):has([data-prints]) :has([data-prints]) {
+    display: contents !important;
+  }
+
+  /* The print copy is `hidden` on screen. */
+  [data-prints] {
+    display: block !important;
+  }
+
+  [data-prints] :is(li, table, pre, blockquote) {
+    break-inside: avoid;
+  }
+
+  [data-prints] :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+}

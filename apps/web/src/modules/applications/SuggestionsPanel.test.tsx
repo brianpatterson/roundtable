@@ -228,7 +228,14 @@ describe('SuggestionsPanel: when it shows', () => {
     expect(queryPanel()).toBeNull();
 
     release();
-    await waitFor(() => expect(fake.calls().at(-1)?.status).toBe(500));
+    await waitFor(() =>
+      expect(
+        fake
+          .calls()
+          .filter((call) => call.endpoint === 'applications.listSuggestions')
+          .at(-1)?.status,
+      ).toBe(500),
+    );
 
     expect(queryPanel()).toBeNull();
     expect(queryEmpty()).toBeNull();

@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+import type { ReactNode, Ref } from 'react';
 import styles from './MarkdownDocument.module.css';
 
 /*
@@ -36,8 +37,8 @@ export interface MarkdownDocumentProps {
 }
 
 /**
- * A Document rendered from its Markdown: the preview while writing and, when the page is printed,
- * the only thing on the paper, at its full width, in the paper's type and in black on white.
+ * A Document rendered from its Markdown, in the screen's look or the paper's. In print it's always
+ * in the paper's type and black on white; `PagedDocument` decides which copy prints.
  */
 export function MarkdownDocument({ text, paper = false }: MarkdownDocumentProps) {
   return (
@@ -48,5 +49,25 @@ export function MarkdownDocument({ text, paper = false }: MarkdownDocumentProps)
       // `a`, `img` or script, and no attribute with a URL in it.
       dangerouslySetInnerHTML={{ __html: markdown.render(text) }}
     />
+  );
+}
+
+/**
+ * A Document's look in the paper's type around `children`, or around nodes put in through `ref`:
+ * the paged preview's sheets hold clones of a `MarkdownDocument`'s blocks in it, so they're styled
+ * by this module alone. A `div`, not an `article`: a sheet is part of one Document, not one of its
+ * own. Only the design system uses it; `index.ts` doesn't export it.
+ */
+export function MarkdownFrame({
+  ref,
+  children,
+}: {
+  readonly ref?: Ref<HTMLDivElement>;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div ref={ref} className={`${styles.document} ${styles.paper}`}>
+      {children}
+    </div>
   );
 }
