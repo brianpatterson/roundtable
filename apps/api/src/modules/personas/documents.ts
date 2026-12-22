@@ -791,6 +791,7 @@ export class Documents extends Context.Service<
 
                 // A stray, left by a Persona change racing a tailoring: the new Fork replaces it,
                 // its Suggestions expired (ADR-0124).
+                // Stryker disable next-line ArrayDeclaration: ending none leaves the stray, so the insert conflicts with it and the re-lock below finds and ends the same stray before inserting again, to the same result
                 if (existing) yield* forks.end(tx, [existing], 'delete');
 
                 // A tailoring at once inserts first: this one waits for it to commit, then reads

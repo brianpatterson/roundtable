@@ -1,6 +1,6 @@
 // Fork access (./fork-access.ts): the rules for reaching an Application's Fork, pinned once
-// through all eight Fork and Suggestion routes that use it, and `forkToSuggest` through its own
-// interface, as the Connector will call it. What each route then does with the Fork is in
+// through all eight Fork and Suggestion routes that use it, and `forkToRead`, `forkToChange` and
+// `forkToSuggest` through their own interface, as the routes and the Connector call them. What each route then does with the Fork is in
 // forks.test.ts and suggestions.test.ts. Through the API, on the real database.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Effect, Schema } from 'effect';
@@ -21,6 +21,7 @@ import {
   type InjectResponse,
   type Json,
 } from '#test/helpers';
+import { forkToChange, forkToRead } from './fork-access.js';
 import { forkToSuggest } from './index.js';
 
 const t = setupTestApp();
@@ -291,6 +292,38 @@ describe('an Application with no Persona', () => {
       if (route.name === 'tailorFork') expectError(res, 409, ApplicationHasNoPersona);
       else expectError(res, 404, ForkNotFound);
     }
+  });
+});
+
+// The routes can't tell these rules from personas' own answer: asked about a null Persona,
+// personas finds no Fork either. So the rules are pinned here too, through each function's own
+// interface, as the routes call them.
+describe.each([
+  { name: 'forkToRead', resolveFork: forkToRead },
+  { name: 'forkToChange', resolveFork: forkToChange },
+])('$name', ({ resolveFork }) => {
+  const resolve = (userId: string, applicationId: string) =>
+    Database.use((db) => resolveFork(db, userId, applicationId)).pipe(
+      Effect.provide(Database.layer(env.DATABASE_URL)),
+    );
+
+  it('answers the user’s id, the Persona’s id and the Application’s id of a saved Application', async () => {
+    const personaId = await createPersona();
+    const applicationId = await createApplication({ personaId });
+
+    expect(await Effect.runPromise(resolve(me.id, applicationId))).toEqual({
+      userId: me.id,
+      personaId,
+      applicationId,
+    });
+  });
+
+  it('is ForkNotFound for an Application with no Persona, before personas is asked', async () => {
+    const applicationId = await createApplication();
+
+    expect(await Effect.runPromise(Effect.flip(resolve(me.id, applicationId)))).toBeInstanceOf(
+      ForkNotFound,
+    );
   });
 });
 

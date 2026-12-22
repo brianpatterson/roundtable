@@ -1422,21 +1422,23 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
         `Button`, its label and `accept` props, with its own folder, CSS module and test. It is
         one of `DocumentPage`'s actions, which `DraftEditor`'s toolbar shows; `ForkEditor` has
         none.
-     2. Make the editor read-only (`DraftEditor`'s `readOnly`), so no keystroke autosaves
-        mid-import or is lost by it.
-     3. `saveNow`. If it answers false, the import ends there, silently: the Draft has already
-        said why through `onSaveFailed`, as Save version and the Suggestions panel rely on.
-     4. `POST /api/personas/:id/documents/:kind/import` with `{ text, revision, label }`, the
-        revision read from the cached Document (`documentQueryKey`), which the Draft keeps current
-        on every save. It answers 200 with `{ document, version }`: the new `Document`, and the
+     2. Send it through the Draft's `write` ([ADR-0127](adr/0127-server-side-writes-through-the-draft.md)),
+        as the Suggestions panel sends an Accept: the Draft refuses edits meanwhile (`writing`,
+        which makes the editor read-only), so no keystroke autosaves mid-import or is lost by it.
+     3. `write` saves first. If that fails it answers `unsaved` and the import ends there,
+        silently: the Draft has already said why through `onSaveFailed`, as Save version and the
+        Suggestions panel rely on.
+     4. `write` calls `POST /api/personas/:id/documents/:kind/import` with `{ text, revision,
+label }`, the revision the Draft's save left, and the page picks `document` out of the
+        answer (`draft.write((revision) => api.importDocument(…), (answer) => answer.document)`).
+        It answers 200 with `{ document, version }`: the new `Document`, and the
         `VersionSummary` of the Version holding the previous draft, which is the one it froze or,
         when the draft matched the latest Version, that reused Version; null only for an empty
-        draft. The page puts `document` in the cache (`setQueryData`), calls the Draft's
-        `reload()`, refetches the Versions list, and makes the editor editable again. This is the
-        Suggestions panel's flow (`SuggestionsPanel.tsx`: read-only, `saveNow`, the cached
-        revision, the write, `setQueryData`, `reload`), and the Draft doesn't change (decided
-        2026-12-20, over a `saveNow` that answered the revision and a Draft method taking the
-        answer, which would have saved one GET).
+        draft. The Draft takes `document` as the editor's text, the cache entry and autosave's
+        revision, with no read after it, and the editor is editable again; the page refetches
+        the Versions list. On `DraftChanged`, `write` reloads the Draft and answers `changed`.
+        (Decided 2026-12-22 in #791, over the 2026-12-20 decision that the page copy the panel's
+        flow and the Draft not change.)
      5. Tell the user. A snackbar after every import: "Imported. Your previous draft is saved as
         Resume v3.", the name from `useDocumentNames().version` of the returned Version, so it
         matches every other place a Version is named; with no Version, only "Imported.". From a

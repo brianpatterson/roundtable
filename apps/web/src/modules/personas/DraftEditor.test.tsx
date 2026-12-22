@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Document } from '@roundtable/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import type { Draft, DraftState } from './draft';
@@ -19,21 +20,26 @@ const chunkGone = () =>
 // tests cover it over the real Draft and the in-memory API.
 const STATE: DraftState = { text: 'Ada Lovelace', status: undefined, changedElsewhere: true };
 
+// The server is changing the text (a Suggestion accepted, an Import).
+const WRITING: DraftState = { ...STATE, writing: true };
+
+type DocumentDraft = Draft<Document>;
+
 const fakeDraft = () =>
   ({
     getState: () => STATE,
     subscribe: () => () => {},
-    edit: vi.fn<Draft['edit']>(),
-    flush: vi.fn<Draft['flush']>(),
-    saveNow: vi.fn<Draft['saveNow']>(async () => true),
+    edit: vi.fn<DocumentDraft['edit']>(),
+    flush: vi.fn<DocumentDraft['flush']>(),
+    saveNow: vi.fn<DocumentDraft['saveNow']>(async () => true),
     hasUnsavedChanges: () => false,
-    reload: vi.fn<Draft['reload']>(async () => {}),
-    discard: vi.fn<Draft['discard']>(),
-  }) satisfies Draft;
+    reload: vi.fn<DocumentDraft['reload']>(async () => {}),
+    write: async () => ({ outcome: 'unsaved' as const }),
+    discard: vi.fn<DocumentDraft['discard']>(),
+  }) satisfies DocumentDraft;
 
 const renderEditor = async (
-  draft: Draft,
-  readOnly?: boolean,
+  draft: DocumentDraft,
   state: DraftState = STATE,
   htmlToMarkdown = loadHtmlToMarkdown,
 ) => {
@@ -43,26 +49,25 @@ const renderEditor = async (
   const snackbars = createSnackbars();
   const queryClient = new QueryClient();
 
-  const editor = (editorReadOnly?: boolean) => (
+  const editor = (editorState: DraftState) => (
     <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
         <DraftEditor
           draft={draft}
-          state={state}
+          state={editorState}
           kind="resume"
           name="Resume"
           nameInSentence="resume"
-          readOnly={editorReadOnly}
           htmlToMarkdown={htmlToMarkdown}
         />
       </QueryClientProvider>
     </SnackbarProvider>
   );
 
-  const { rerender } = render(editor(readOnly));
+  const { rerender } = render(editor(state));
 
-  /** Renders the same editor again, read-only or not. */
-  return (nextReadOnly: boolean) => rerender(editor(nextReadOnly));
+  /** Renders the same editor again, its Draft in another state. */
+  return (nextState: DraftState) => rerender(editor(nextState));
 };
 
 // Every pending promise callback runs before a timer's.
@@ -85,11 +90,11 @@ const WORD_HTML =
 
 const LIST_HTML = '<h2>Experience</h2><ul><li>Led a team</li></ul>';
 
-describe('DraftEditor: readOnly', () => {
+describe('DraftEditor: while the Draft is writing', () => {
   it('takes no typing and turns Reload off, leaving Export on', async () => {
     const draft = fakeDraft();
 
-    await renderEditor(draft, true);
+    await renderEditor(draft, WRITING);
     await userEvent.type(field(), '!');
 
     expect(field()).toHaveProperty('readOnly', true);
@@ -99,7 +104,7 @@ describe('DraftEditor: readOnly', () => {
     expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false);
   });
 
-  it('is editable, with Reload on, by default', async () => {
+  it('is editable, with Reload on, otherwise', async () => {
     const draft = fakeDraft();
 
     await renderEditor(draft);
@@ -171,7 +176,7 @@ describe('DraftEditor: paste', () => {
   it('pastes nothing while read-only, leaving the paste to the read-only textarea', async () => {
     const draft = fakeDraft();
 
-    await renderEditor(draft, true);
+    await renderEditor(draft, WRITING);
 
     expect(paste({ 'text/html': LIST_HTML, 'text/plain': 'Experience' })).toBe(true);
     await settle();
@@ -187,10 +192,10 @@ describe('DraftEditor: paste', () => {
       loaded = resolve;
     });
 
-    const rerender = await renderEditor(draft, false, STATE, () => loading);
+    const rerender = await renderEditor(draft, STATE, () => loading);
 
     expect(paste({ 'text/html': LIST_HTML, 'text/plain': 'Experience' })).toBe(false);
-    rerender(true);
+    rerender(WRITING);
     loaded(convert);
     await settle();
 
@@ -200,7 +205,7 @@ describe('DraftEditor: paste', () => {
   it('inserts nothing past 50,000 characters, and says so', async () => {
     const draft = fakeDraft();
 
-    await renderEditor(draft, false, { ...STATE, text: 'x'.repeat(49_990) });
+    await renderEditor(draft, { ...STATE, text: 'x'.repeat(49_990) });
     paste({ 'text/html': LIST_HTML, 'text/plain': 'Experience\nLed a team' });
 
     // The snackbar announces itself as an alert, beside the page's.
@@ -215,7 +220,7 @@ describe('DraftEditor: paste', () => {
   it('inserts the plain text when turndown won’t load', async () => {
     const draft = fakeDraft();
 
-    await renderEditor(draft, false, { ...STATE, changedElsewhere: false }, chunkGone);
+    await renderEditor(draft, { ...STATE, changedElsewhere: false }, chunkGone);
     paste({ 'text/html': LIST_HTML, 'text/plain': 'Experience\nLed a team' });
 
     await waitFor(() =>
@@ -257,7 +262,7 @@ describe('DraftEditor: the formatting bar', () => {
   it('is disabled while the editor is read-only', async () => {
     const draft = fakeDraft();
 
-    await renderEditor(draft, true);
+    await renderEditor(draft, WRITING);
     await userEvent.click(screen.getByRole('button', { name: 'Bold' }));
 
     expect(screen.getByRole('button', { name: 'Bold' }).getAttribute('aria-disabled')).toBe('true');
@@ -267,7 +272,7 @@ describe('DraftEditor: the formatting bar', () => {
   it('is disabled while the draft is locked, the editor still taking typing', async () => {
     const draft = fakeDraft();
 
-    await renderEditor(draft, false, { ...STATE, locked: new Error('locked') });
+    await renderEditor(draft, { ...STATE, locked: new Error('locked') });
     await userEvent.click(screen.getByRole('button', { name: 'Numbered list' }));
 
     expect(

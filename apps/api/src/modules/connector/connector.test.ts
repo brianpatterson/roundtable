@@ -218,6 +218,18 @@ describe('/mcp without a valid token', () => {
   });
 });
 
+describe('initialize', () => {
+  // A client shows the server's name and version; with no SENTRY_RELEASE (the test env has
+  // none), the version is the development build's.
+  it('names the server roundtable, at the dev version outside a release', async () => {
+    const res = await mcpPost(t, await connectorToken(t, me.id), INITIALIZE);
+
+    expect((await rpcAnswer(res)).result).toMatchObject({
+      serverInfo: { name: 'roundtable', version: 'dev' },
+    });
+  });
+});
+
 /** `list_applications` in the stateless protocol (2026-07-28): no session, the metadata it requires. */
 function statelessListApplications(token: string) {
   return t.fetchAs()(`${ORIGIN}/mcp`, {
@@ -277,6 +289,11 @@ describe('the per-user limits', () => {
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(Number(refused.headers.get('retry-after'))).toBeLessThanOrEqual(60);
 
+    expect(await refused.json()).toEqual({
+      error: 'rate_limited',
+      error_description: `More than ${MCP_REQUESTS_PER_MINUTE} requests a minute.`,
+    });
+
     // Another token of the same user is the same user.
     expect((await mcpPost(t, await connectorToken(t, me.id), PING, session)).status).toBe(429);
 
@@ -297,6 +314,12 @@ describe('the per-user limits', () => {
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(60);
     expect(Number(refused.headers.get('retry-after'))).toBeLessThanOrEqual(600);
+
+    expect(await refused.json()).toEqual({
+      error: 'rate_limited',
+      error_description: `More than ${MCP_NEW_SESSIONS_PER_TEN_MINUTES} new sessions in 10 minutes.`,
+    });
+
     expect((await mcpPost(t, token, PING, sessions[0])).status).toBe(200);
   });
 
@@ -385,10 +408,35 @@ describe('the per-user limits', () => {
       body: init.body ?? JSON.stringify(INITIALIZE),
     });
 
+  // Each of these may open a session (the MCP server decides), so the window counts them all.
+  it.each([
+    ['a batch holding an initialize among other messages', JSON.stringify([PING, INITIALIZE])],
+    [
+      'an initialize with no params',
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+    ],
+  ])('count %s as a new session', async (_, body) => {
+    const token = await connectorToken(t, me.id);
+
+    for (let i = 0; i < MCP_NEW_SESSIONS_PER_TEN_MINUTES; i++) {
+      const res = await initializeRequest(token, { method: 'POST', body });
+
+      // Answered or refused by the MCP server: neither limited (429) nor failed reading it (500).
+      expect(res.status).toBeLessThan(429);
+      await res.text();
+    }
+
+    expect((await mcpPost(t, token, INITIALIZE)).status).toBe(429);
+  });
+
   // None of these opens a session, so a user sending them can still open their own.
   it.each([
     ['an initialize on an open session', (session: string) => ({ method: 'POST', session })],
     ['an initialize that is not a POST', () => ({ method: 'DELETE' })],
+    [
+      'a POST with no session that is not an initialize',
+      () => ({ method: 'POST', body: JSON.stringify(PING) }),
+    ],
     ['a body that is not JSON', () => ({ method: 'POST', body: '{"method":"initialize"' })],
     [
       'an initialize whose _meta is not an object',

@@ -363,19 +363,6 @@ describe('App: the Theme choice', () => {
       .filter((item) => item.getAttribute('aria-checked') === 'true')
       .map((item) => item.textContent);
 
-  /** Holds `PUT /api/me/theme` until the test lets it answer. */
-  const holdSetTheme = () => {
-    let answer: () => void = () => {};
-
-    const answered = new Promise<undefined>((resolve) => {
-      answer = () => resolve(undefined);
-    });
-
-    fake.on('me.setTheme', () => answered);
-
-    return () => answer();
-  };
-
   it('offers the Themes, Fantasy first, beside the Mode, with the account’s checked', async () => {
     await renderShell();
 
@@ -391,7 +378,7 @@ describe('App: the Theme choice', () => {
   });
 
   it('applies a Theme only once the server stores it, then moves focus to the new Frame’s account button', async () => {
-    const release = holdSetTheme();
+    const release = fake.hold('me.setTheme');
     const queryClient = await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();

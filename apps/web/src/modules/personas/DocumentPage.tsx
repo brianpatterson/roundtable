@@ -20,15 +20,9 @@ import { BackToPersona, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 import { DraftEditor } from './DraftEditor';
-import { isDraftChanged, isPersonaNotFound } from './errors';
+import { isPersonaNotFound } from './errors';
 import { readImportFile } from './import-file';
-import {
-  documentQueryKey,
-  useDocument,
-  usePersonas,
-  useVersions,
-  versionsQueryKey,
-} from './queries';
+import { useDocument, usePersonas, useVersions, versionsQueryKey } from './queries';
 import { useDraft, useDraftSaving } from './useDraft';
 
 /**
@@ -117,9 +111,8 @@ function DocumentEditor({
   const name = names.kind(kind);
   const nameInSentence = names.kindInSentence(kind);
   const importButton = useRef<HTMLButtonElement>(null);
-  // Import is off from the file's choosing to its end; the editor is read-only from its first save.
+  // Import is off from the file's choosing to its end; the editor is read-only while the Draft writes.
   const [importing, setImporting] = useState(false);
-  const [readOnly, setReadOnly] = useState(false);
   // What a `.docx` leaves behind, said until dismissed or another import replaces it.
   const [docxNotice, setDocxNotice] = useState(false);
 
@@ -129,10 +122,10 @@ function DocumentEditor({
   });
 
   /**
-   * Import (GLOSSARY.md): the file read in the browser, the editor's pending change saved, then the
-   * draft replaced from the cached revision, the previous one frozen as a Version, as a decision on
-   * a Suggestion does (`SuggestionsPanel.tsx`). A draft changed elsewhere meanwhile is reloaded and
-   * nothing is imported.
+   * Import (GLOSSARY.md): the file read in the browser, then sent through the Draft's `write`
+   * (ADR-0127), which saves the editor's pending change first and shows the draft it answers, the
+   * previous one frozen as a Version. A draft changed elsewhere meanwhile is reloaded and nothing
+   * is imported.
    */
   const importFile = useMutation({
     mutationFn: async (file: File) => {
@@ -144,37 +137,35 @@ function DocumentEditor({
         return;
       }
 
-      setReadOnly(true);
+      const written = await draft.write(
+        (revision) =>
+          api.importDocument(persona.id, kind, {
+            text: read.text,
+            revision,
+            label: t('documentPage.importLabel'),
+          }),
+        (answer) => answer.document,
+      );
 
       // A failed save has said why already, and so has autosave stopping.
-      if (!(await draft.saveNow())) return;
+      if (written.outcome === 'unsaved') return;
 
-      const documentKey = documentQueryKey(persona.id, kind);
-      const revision = queryClient.getQueryData<Document>(documentKey)?.revision ?? 0;
-
-      try {
-        const answer = await api.importDocument(persona.id, kind, {
-          text: read.text,
-          revision,
-          label: t('documentPage.importLabel'),
-        });
-
-        queryClient.setQueryData(documentKey, answer.document);
-        await draft.reload();
-        await queryClient.invalidateQueries({ queryKey: versionsQueryKey(persona.id, kind) });
-        setDocxNotice(read.fromDocx);
-        showSnackbar(
-          answer.version === null
-            ? t('documentPage.importedNothingFrozen')
-            : t('documentPage.imported', { version: names.version(answer.version) }),
-          'status',
-        );
-      } catch (error) {
-        if (!(error instanceof Error) || !isDraftChanged(error)) throw error;
-
-        await draft.reload();
+      if (written.outcome === 'changed') {
         showSnackbar(t('documentPage.importChangedElsewhere', { name: nameInSentence }));
+
+        return;
       }
+
+      const { version } = written.answer;
+
+      await queryClient.invalidateQueries({ queryKey: versionsQueryKey(persona.id, kind) });
+      setDocxNotice(read.fromDocx);
+      showSnackbar(
+        version === null
+          ? t('documentPage.importedNothingFrozen')
+          : t('documentPage.imported', { version: names.version(version) }),
+        'status',
+      );
     },
     onMutate: () => setImporting(true),
     onError: (error) => {
@@ -183,10 +174,7 @@ function DocumentEditor({
     },
     onSettled: () => {
       // The button is enabled again before focus goes back to it.
-      flushSync(() => {
-        setImporting(false);
-        setReadOnly(false);
-      });
+      flushSync(() => setImporting(false));
       importButton.current?.focus();
     },
   });
@@ -210,7 +198,6 @@ function DocumentEditor({
         kind={kind}
         name={name}
         nameInSentence={nameInSentence}
-        readOnly={readOnly}
         actions={
           <FileButton
             ref={importButton}

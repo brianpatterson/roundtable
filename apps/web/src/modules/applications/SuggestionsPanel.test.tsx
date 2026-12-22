@@ -109,23 +109,6 @@ const includeNewClaims = () => screen.getByRole('checkbox', { name: 'Include new
 const statusSnackbar = async () =>
   (await screen.findByRole('dialog', { hidden: true })).textContent ?? '';
 
-/** Holds `endpoint`'s answer until the returned release is called. */
-const hold = (endpoint: Parameters<typeof fake.on>[0]) => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  fake.on(endpoint, async () => {
-    await held;
-
-    return undefined;
-  });
-
-  return () => release();
-};
-
 const valueOf = (element: HTMLElement) =>
   element instanceof HTMLTextAreaElement ? element.value : undefined;
 
@@ -212,17 +195,7 @@ describe('SuggestionsPanel: when it shows', () => {
 
     seedThree(application.id);
 
-    let release = () => {};
-
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    fake.on('applications.listSuggestions', async () => {
-      await held;
-
-      return serverError();
-    });
+    const release = fake.hold('applications.listSuggestions', serverError);
     renderPage(application.id);
     await editor();
     expect(queryPanel()).toBeNull();
@@ -572,21 +545,18 @@ describe('SuggestionsPanel: Accept and Dismiss', () => {
 });
 
 describe('SuggestionsPanel: what a decision leaves behind', () => {
-  it('sends the next decision from the revision an Accept answered, even when the text fails to reload', async () => {
+  it('sends the next decision from the revision an Accept answered', async () => {
     const { application } = seed();
 
     seedThree(application.id);
     renderPage(application.id);
     await openPanel();
-    fake.on('applications.getFork', serverError);
     await userEvent.click(
       within(cards()[0] ?? document.body).getByRole('button', { name: 'Accept' }),
     );
 
-    await screen.findByRole('alert');
-    await decisionOver();
     await waitFor(() => expect(cards()).toHaveLength(2));
-    fake.off('applications.getFork');
+    await decisionOver();
     await userEvent.click(
       within(cards()[0] ?? document.body).getByRole('button', { name: 'Accept' }),
     );
@@ -598,50 +568,48 @@ describe('SuggestionsPanel: what a decision leaves behind', () => {
     ]);
   });
 
-  it('sends the next decision from the revision Accept all answered, even when the text fails to reload', async () => {
+  it('sends the next decision from the revision Accept all answered', async () => {
     const { application } = seed();
 
     seedThree(application.id);
     renderPage(application.id);
     await openPanel();
-    fake.on('applications.getFork', serverError);
     await userEvent.click(acceptAll());
 
-    await screen.findByRole('alert');
-    await decisionOver();
     await waitFor(() => expect(cards()).toHaveLength(1));
-    fake.off('applications.getFork');
+    await decisionOver();
     await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
 
     await waitFor(() => expect(queryPanel()).toBeNull());
     expect(fake.received('applications.acceptSuggestion')).toEqual([{ revision: 2 }]);
   });
 
-  it('asks again only for the Suggestions, not the Application or its Fork', async () => {
-    const { application } = seed();
+  it.each(['Accept', 'Dismiss'])(
+    'asks again only for the Suggestions after %s, not the Application or its Fork',
+    async (name) => {
+      const { application } = seed();
 
-    seedThree(application.id);
-    renderPage(application.id);
-    await openPanel();
+      seedThree(application.id);
+      renderPage(application.id);
+      await openPanel();
 
-    const before = {
-      application: fake.received('applications.get').length,
-      fork: fake.received('applications.getFork').length,
-      suggestions: fake.received('applications.listSuggestions').length,
-    };
+      const before = {
+        application: fake.received('applications.get').length,
+        fork: fake.received('applications.getFork').length,
+        suggestions: fake.received('applications.listSuggestions').length,
+      };
 
-    await userEvent.click(
-      within(cards()[1] ?? document.body).getByRole('button', { name: 'Dismiss' }),
-    );
+      await userEvent.click(within(cards()[0] ?? document.body).getByRole('button', { name }));
 
-    await waitFor(() => expect(cards()).toHaveLength(2));
-    await decisionOver();
-    expect({
-      application: fake.received('applications.get').length,
-      fork: fake.received('applications.getFork').length,
-      suggestions: fake.received('applications.listSuggestions').length,
-    }).toEqual({ ...before, suggestions: before.suggestions + 1 });
-  });
+      await waitFor(() => expect(cards()).toHaveLength(2));
+      await decisionOver();
+      expect({
+        application: fake.received('applications.get').length,
+        fork: fake.received('applications.getFork').length,
+        suggestions: fake.received('applications.listSuggestions').length,
+      }).toEqual({ ...before, suggestions: before.suggestions + 1 });
+    },
+  );
 
   it('shows no snackbar of its own when the session has ended', async () => {
     const { application } = seed();
@@ -708,7 +676,7 @@ describe('SuggestionsPanel: while a decision is in flight', () => {
 
     await userEvent.type(field, '!');
 
-    const release = hold('applications.putFork');
+    const release = fake.hold('applications.putFork');
 
     await userEvent.click(
       within(cards()[0] ?? document.body).getByRole('button', { name: 'Accept' }),

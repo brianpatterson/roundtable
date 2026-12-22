@@ -62,14 +62,8 @@ describe('the fake API', () => {
       expect((await client().listApplications()).map((a) => a.company)).toEqual(['Globex']);
     });
 
-    it('holds an answer until the override lets it go', async () => {
-      let release = () => {};
-
-      const held = new Promise<undefined>((resolve) => {
-        release = () => resolve(undefined);
-      });
-
-      fake.on('applications.create', () => held);
+    it('holds an answer from memory until it’s released', async () => {
+      const release = fake.hold('applications.create');
 
       let answered = false;
 
@@ -90,6 +84,18 @@ describe('the fake API', () => {
       expect(fake.received('applications.create')).toEqual([
         { company: 'Acme', jobTitle: 'Engineer' },
       ]);
+    });
+
+    it('answers a held request with the answer it was given, once released', async () => {
+      const release = fake.hold('applications.list', serverError);
+      const listed = client().listApplications();
+
+      await expect.poll(() => fake.calls()).toHaveLength(1);
+      release();
+
+      await expect(listed).rejects.toThrow();
+      expect(fake.calls()).toEqual([{ endpoint: 'applications.list', status: 500 }]);
+      expect(fake.takeViolations()).toEqual([]);
     });
 
     it('gives the override the request, its body unread', async () => {

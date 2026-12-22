@@ -361,6 +361,34 @@ describe('a stray', () => {
     ]);
   });
 
+  it('committed while a tailoring waits on it, the Fork that replaces it says it was made', async () => {
+    const current = await personaWithResume('Current');
+    const former = await personaWithResume('Former');
+    const applicationId = await createApplication(current);
+    const source = await request('POST', `/api/personas/${former}/documents/resume/versions`, {});
+    let tailoring: ReturnType<typeof tailorResume> | undefined;
+
+    await t.db.transaction(async (tx) => {
+      await tx.insert(documentForks).values({
+        applicationId,
+        personaId: former,
+        versionId: source.json<{ id: string }>().id,
+        kind: 'resume',
+        text: 'Stray text',
+        revision: 1,
+      });
+
+      tailoring = tailorResume(current, applicationId);
+
+      await expect.poll(waitingInserts).toBe(1);
+    });
+
+    expect(await tailoring).toEqual({
+      fork: expect.objectContaining({ applicationId, text: "Current's resume" }),
+      tailored: true,
+    });
+  });
+
   it('stays when tailoring fails on an empty draft', async () => {
     const res = await request('POST', '/api/personas', { name: 'Empty' });
     const empty = res.json<{ id: string }>().id;

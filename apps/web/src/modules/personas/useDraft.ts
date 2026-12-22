@@ -2,7 +2,7 @@ import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react
 import { useState, useSyncExternalStore } from 'react';
 import type { Document, DocumentKind, Fork } from '@roundtable/contract';
 import { api } from '../../shared/api';
-import { createDrafts, type Draft, type Drafts, type OpenOptions } from './draft';
+import { createDrafts, type Draft, type Drafts, type OpenOptions, type Saved } from './draft';
 
 // One `Drafts` per app (per QueryClient), so a save sent as an editor closed is still seen by the
 // next page that opens the same Document or Fork.
@@ -37,7 +37,7 @@ export function useForkSaving(applicationId: string, kind: DocumentKind) {
 }
 
 /** A Draft for this editor, opened once by `open`, and its state, which re-renders it. */
-function useOpenedDraft(open: (drafts: Drafts) => Draft) {
+function useOpenedDraft<T extends Saved>(open: (drafts: Drafts) => Draft<T>) {
   const drafts = useDrafts();
   const [draft] = useState(() => open(drafts));
   const state = useSyncExternalStore(draft.subscribe, draft.getState);

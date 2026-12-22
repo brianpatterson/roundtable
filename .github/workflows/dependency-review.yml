@@ -1,6 +1,22 @@
 name: Dependency review
 
-# Fails a PR that adds a dependency with a known vulnerability or a license we can't use.
+# Fails a PR that adds or changes a dependency with a known vulnerability (moderate or worse) or a
+# license outside the allow list. The list keeps copyleft code (GPL, AGPL, LGPL, any version, -only
+# or -or-later) out: the web bundle ships to browsers and the API serves users over a network, so
+# the owner stays free to license Roundtable as they choose. It holds the permissive licenses in
+# the lockfile, plus three already in use whose obligations don't reach our code: MPL-2.0 (axe-core
+# and lightningcss, copyleft only for changes to their own files), OFL-1.1 (the web fonts) and
+# CC-BY-4.0 (caniuse-lite's browser data, used at build time). A license the action can't parse
+# fails too. An SPDX OR passes when one side is allowed (jszip's "MIT OR GPL-3.0-or-later", used
+# under MIT); an AND needs every side. Allowing a new license is the owner's decision.
+#
+# One package is allowed by name rather than by license: `sentry`, Sentry's CLI, which
+# `@sentry/node` v11 itself depends on (through `@sentry/bundler-plugins`). It's under FSL-1.1 with
+# Apache-2.0 as the future license (source-available, each release Apache-2.0 two years on), which
+# GitHub reports as `LicenseRef-bad-fsl-1.1-apache-2.0`. FSL only forbids offering it as a
+# competing product; we never call or bundle it (esbuild takes only what the API imports), and
+# dropping it would mean dropping Sentry. Allowed by package so the license stays refused anywhere
+# else (#771).
 on:
   pull_request:
 
@@ -17,9 +33,8 @@ jobs:
       - uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: moderate
-          deny-licenses: AGPL-1.0-or-later, GPL-2.0-or-later, GPL-3.0-or-later
-          # Dual-licensed packages we use under their permissive license, which the deny list flags
-          # because the expression names a GPL. Pinned to the version reviewed, so a bump is looked
-          # at again. jszip 3.10.2 is "MIT OR GPL-3.0-or-later", used under MIT (mammoth's, ADR-0126).
-          allow-dependencies-licenses: pkg:npm/jszip@3.10.2
+          allow-licenses: >-
+            0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, CC-BY-4.0, ISC, MIT,
+            MPL-2.0, OFL-1.1, PSF-2.0, Unlicense, Zlib
+          allow-dependencies-licenses: pkg:npm/sentry
           comment-summary-in-pr: on-failure

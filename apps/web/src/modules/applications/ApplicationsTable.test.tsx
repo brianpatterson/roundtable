@@ -33,17 +33,6 @@ const statusOf = (id: string) => fake.application(id)?.status;
 /** The applications the table asked to delete, by id. */
 const deletes = () => fake.received('applications.delete').map(({ id }) => id);
 
-/** A request the fake holds until `release` is called. */
-const hold = () => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  return { held, release };
-};
-
 /** Renders `page` without waiting for the list, for what shows before or instead of the table. */
 const mountTable = (page = <ApplicationsTable />) => {
   // The shell mounts the snackbars once, around every module, and shows the errors of mutations
@@ -114,13 +103,7 @@ const snackbars = () => screen.queryAllByRole('alertdialog', { hidden: true });
 
 describe('ApplicationsTable: the list', () => {
   it('says it is loading until the list arrives', async () => {
-    const { held, release } = hold();
-
-    fake.on('applications.list', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.list');
     mountTable();
 
     expect(await screen.findByText('Loading…')).toBeDefined();
@@ -274,13 +257,7 @@ describe('ApplicationsTable: deleting', () => {
   });
 
   it('deletes on Delete, both buttons disabled while the request is in flight, then closes', async () => {
-    const { held, release } = hold();
-
-    fake.on('applications.delete', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.delete');
     await renderTable();
     const dialog = await openDialogFor('Acme');
     const confirmButton = within(dialog).getByRole('button', { name: 'Delete' });
@@ -321,13 +298,7 @@ describe('ApplicationsTable: deleting', () => {
   });
 
   it('enables both buttons again once an in-flight delete fails', async () => {
-    const { held, release: fail } = hold();
-
-    fake.on('applications.delete', async () => {
-      await held;
-
-      return serverError();
-    });
+    const fail = fake.hold('applications.delete', serverError);
     await renderTable();
     const dialog = await openDialogFor('Acme');
     const confirmButton = within(dialog).getByRole('button', { name: 'Delete' });

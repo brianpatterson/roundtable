@@ -120,8 +120,6 @@ function ForkEditor(loaded: LoadedFork) {
   const showSnackbar = useSnackbar();
   const navigate = useNavigate();
   const [discarding, setDiscarding] = useState(false);
-  // A decision on a Suggestion is in flight: the editor and its actions wait for it.
-  const [deciding, setDeciding] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inSentence = useDocumentNames().kindInSentence(fork.kind);
 
@@ -129,6 +127,9 @@ function ForkEditor(loaded: LoadedFork) {
   const { draft, state } = useForkDraft(fork, forkQueryKey(application.id, fork.kind), {
     onSaveFailed: (error) => showSnackbar(errorText(error)),
   });
+
+  // An accepted Suggestion is being written: the editor and its actions wait for it.
+  const writing = state.writing === true;
 
   return (
     <LoadedForkPage {...loaded} headingRef={headingRef}>
@@ -138,10 +139,7 @@ function ForkEditor(loaded: LoadedFork) {
         kind={fork.kind}
         text={state.text}
         locked={state.locked !== undefined}
-        deciding={deciding}
-        onDecidingChange={setDeciding}
-        saveNow={draft.saveNow}
-        reload={draft.reload}
+        draft={draft}
         focusHeading={() => headingRef.current?.focus()}
       />
       <DraftEditor
@@ -151,7 +149,6 @@ function ForkEditor(loaded: LoadedFork) {
         company={application.company}
         name={t('forkPage.tailored', { document: inSentence })}
         nameInSentence={t('forkPage.tailoredInSentence', { document: inSentence })}
-        readOnly={deciding}
         actions={
           <>
             {/* A locked Draft saves nothing more: the Comparison shows the Fork as last saved. */}
@@ -159,9 +156,9 @@ function ForkEditor(loaded: LoadedFork) {
               fork={fork}
               versionNumber={version.number}
               saveFirst={state.locked ? undefined : draft.saveNow}
-              disabled={deciding}
+              disabled={writing}
             />
-            <Button variant="outlined" disabled={deciding} onClick={() => setDiscarding(true)}>
+            <Button variant="outlined" disabled={writing} onClick={() => setDiscarding(true)}>
               {t('common.discard')}
             </Button>
           </>

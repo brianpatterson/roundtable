@@ -204,6 +204,12 @@ which `GET`s and `PUT`s `/api/applications/:id/documents/:kind/fork` and keeps t
 the key applications reads the Fork by, `['applications', id, 'forks', kind]` (`forkQueryKey`);
 it counts its saves apart from Documents'. A `ForkSent` or `ApplicationSent` answer locks it: it
 saves nothing more and the page shows the error's message, and the page reads as sent on reload.
+A write the server makes from the saved text (accepting a Suggestion, Accept all, and an Import)
+goes through the same Draft's `write` ([ADR-0127](adr/0127-server-side-writes-through-the-draft.md)):
+it refuses edits (`writing`, which makes the editor read-only), saves what the editor holds and
+stops if that fails, sends the write from the revision that save left, and takes the Document or
+Fork it answers as the editor's text, the cache entry and autosave's revision, with no read after
+it; a `DraftChanged` answer reloads the Draft instead. The caller invalidates its own query keys.
 Both pages show the editor through personas' `DraftEditor`. Above its text, a `FormattingBar`
 (Name, Section, Subsection, Bold, Italic, Bulleted list, Numbered list, Divider: the pure
 functions of `formatting.ts`, with ⌘B / Ctrl+B and ⌘I / Ctrl+I) writes the Markdown for a user

@@ -90,6 +90,7 @@ export class EmailTransport extends Context.Service<
 }
 
 /** Resend's error body: `{ name, message, statusCode }`. Only `name` is used, to decide retries. */
+// Stryker disable next-line ObjectLiteral: Struct({}) passes any JSON through, and what it lets through that this rejects has no string name, so no retry either way
 const ResendError = Schema.Struct({ name: Schema.String });
 const readResendError = Schema.decodeUnknownOption(Schema.fromJsonString(ResendError));
 

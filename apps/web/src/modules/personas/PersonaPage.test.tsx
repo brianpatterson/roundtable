@@ -64,26 +64,6 @@ const box = (name: string) => within(skillsGroup()).getByRole('checkbox', { name
 /** The polite snackbar's text: a confirmation, not an error. */
 const confirmation = async () => (await screen.findByRole('dialog', { hidden: true })).textContent;
 
-/**
- * An override that holds a request until `release` is called, then answers with `answer`, or
- * from memory without one.
- */
-const hold = (answer?: () => Response) => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const override = async () => {
-    await held;
-
-    return answer?.();
-  };
-
-  return { override, release };
-};
-
 const nameTaken = () =>
   Response.json({ _tag: 'PersonaNameTaken', archived: false }, { status: 409 });
 
@@ -107,9 +87,7 @@ describe('PersonaPage: not found', () => {
 
   it('says it’s loading under a Persona heading and the way back while the Personas load', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
-    const { override, release } = hold();
-
-    fake.on('personas.list', override);
+    const release = fake.hold('personas.list');
     renderPage(persona.id);
 
     expect(await screen.findByText('Loading…')).toBeDefined();
@@ -260,9 +238,7 @@ describe('PersonaPage: the Persona', () => {
 
   it('moves focus to Restore once archived, even if it left Archive while waiting', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
-    const { override, release } = hold();
-
-    fake.on('personas.update', override);
+    const release = fake.hold('personas.update');
     renderPage(persona.id);
 
     const archive = await screen.findByRole('button', { name: 'Archive' });
@@ -281,9 +257,7 @@ describe('PersonaPage: the Persona', () => {
 
   it('sends one archive however often Archive is pressed while it waits', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
-    const { override, release } = hold();
-
-    fake.on('personas.update', override);
+    const release = fake.hold('personas.update');
     renderPage(persona.id);
 
     const archive = await screen.findByRole('button', { name: 'Archive' });
@@ -590,9 +564,7 @@ describe('PersonaPage: Skills', () => {
   it('ticks a Skill at once, and sends one change however often it’s pressed while it waits', async () => {
     fake.seedSkill({ name: 'Coding' });
     const persona = fake.seedPersona();
-    const { override, release } = hold();
-
-    fake.on('personas.addSkill', override);
+    const release = fake.hold('personas.addSkill');
     renderPage(persona.id);
 
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Coding' }));
@@ -614,9 +586,7 @@ describe('PersonaPage: Skills', () => {
 
     fake.seedSkill({ name: 'Leadership' });
     const persona = fake.seedPersona({ skillIds: [coding.id] });
-    const { override, release } = hold();
-
-    fake.on('personas.addSkill', override);
+    const release = fake.hold('personas.addSkill');
     fake.on('personas.removeSkill', serverError);
     renderPage(persona.id);
 
@@ -678,9 +648,7 @@ describe('PersonaPage: Skills', () => {
 
   it('keeps its heading and Skill library while the Skills load, with Loading… under them', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
-    const { override, release } = hold();
-
-    fake.on('skills.list', override);
+    const release = fake.hold('skills.list');
     renderPage(persona.id);
 
     const heading = await screen.findByRole('heading', { name: 'Skills' });

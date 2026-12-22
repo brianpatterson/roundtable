@@ -28,24 +28,6 @@ const renderPage = (
   return { ...rendered, queryClient };
 };
 
-// Holds an endpoint's answers until `release` is called.
-const hold = () => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  return {
-    release,
-    override: async () => {
-      await held;
-
-      return undefined;
-    },
-  };
-};
-
 const linkTo = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
 
 const isCurrent = (name: string) =>
@@ -160,9 +142,7 @@ describe('VersionsComparisonPage', () => {
     await screen.findByRole('heading', { name: 'Resume v1 → v2' });
     earlier.unmount();
 
-    const third = hold();
-
-    fake.on('versions.get', third.override);
+    const releaseThird = fake.hold('versions.get');
 
     renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v3.id} />, {
       queryClient: earlier.queryClient,
@@ -171,23 +151,21 @@ describe('VersionsComparisonPage', () => {
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Comparison' })).toBeDefined();
     expect(linkTo('Back to Resume')).toBe(`/personas/${v1.personaId}/documents/resume`);
-    third.release();
+    releaseThird();
     expect(await screen.findByRole('heading', { name: 'Resume v1 → v3' })).toBeDefined();
     expect(screen.getByRole('region', { name: 'Resume v1 → v3' })).toBeDefined();
   });
 
   it('reads Loading… under a Comparison heading and the way back while the Versions load', async () => {
     const { v1, v2 } = seed();
-    const versions = hold();
-
-    fake.on('versions.get', versions.override);
+    const releaseVersions = fake.hold('versions.get');
     renderPage(<VersionsComparisonPage versionId={v1.id} otherId={v2.id} />);
 
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Comparison' })).toBeDefined();
     expect(screen.getByRole('region', { name: 'Comparison' })).toBeDefined();
     expect(linkTo('Back to my personas')).toBe('/personas');
-    versions.release();
+    releaseVersions();
     expect(await screen.findByRole('heading', { name: 'Resume v1 → v2' })).toBeDefined();
   });
 
@@ -287,13 +265,11 @@ describe('DraftComparisonPage', () => {
 
   it('shows Loading… until the draft comes', async () => {
     const { persona, v1 } = seed();
-    const draft = hold();
-
-    fake.on('documents.get', draft.override);
+    const releaseDraft = fake.hold('documents.get');
     renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v1.id} />);
 
     expect(await screen.findByText('Loading…')).toBeDefined();
-    draft.release();
+    releaseDraft();
     expect(await screen.findByRole('heading', { name: 'Resume v1 → draft' })).toBeDefined();
   });
 
@@ -370,13 +346,11 @@ describe('DraftComparisonPage', () => {
     ['a malformed Persona id', () => ({ personaId: 'not-an-id', kind: 'resume' })],
   ])('says the Version is not found for %s without waiting for the Version', async (_, props) => {
     const { v1 } = seed();
-    const version = hold();
-
-    fake.on('versions.get', version.override);
+    const releaseVersion = fake.hold('versions.get');
     renderPage(<DraftComparisonPage {...props()} versionId={v1.id} />);
 
     await expectNotFound();
-    version.release();
+    releaseVersion();
   });
 
   it('reads no draft of a Persona the Version isn’t of', async () => {
@@ -425,14 +399,12 @@ describe('DraftComparisonPage', () => {
 
   it('reads Loading… under a Comparison heading while the draft loads', async () => {
     const { persona, v1 } = seed();
-    const draft = hold();
-
-    fake.on('documents.get', draft.override);
+    const releaseDraft = fake.hold('documents.get');
     renderPage(<DraftComparisonPage personaId={persona.id} kind="resume" versionId={v1.id} />);
 
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Comparison' })).toBeDefined();
-    draft.release();
+    releaseDraft();
     expect(await screen.findByRole('heading', { name: 'Resume v1 → draft' })).toBeDefined();
     expect(screen.getByRole('region', { name: 'Resume v1 → draft' })).toBeDefined();
   });

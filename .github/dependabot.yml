@@ -20,6 +20,12 @@ updates:
     cooldown:
       default-days: 3
     groups:
+      # Both pinned exactly: @effect/tsgo ships patched builds for specific TypeScript versions,
+      # so a TypeScript bump must arrive with the @effect/tsgo release that supports it, or fail
+      # alone rather than hold up the catch-all group (#769). Listed first: `@effect/*` below
+      # would otherwise take @effect/tsgo.
+      typescript:
+        patterns: ['typescript', '@effect/tsgo']
       # Pinned exactly and upgraded together (ADR-0022): effect/http-api is marked unstable, so
       # any bump, even a patch, may need code changes. Listed before the catch-all group, since
       # Dependabot puts each update in the first group that matches.
@@ -34,14 +40,6 @@ updates:
         patterns: ['better-auth', '@better-auth/*']
       npm-minor-and-patch:
         update-types: [minor, patch]
-    ignore:
-      # oxlint 1.97.0 crashes JS plugins that call getNodeByRangeIndex inside `declare module`
-      # (oxc-project/oxc#30960, fixed upstream but unreleased), which fails Lint through the
-      # vendored anti-slop rules. Held at 1.96.0 in #672; drop this once 1.98.0 ships.
-      - dependency-name: oxlint
-        versions: ['1.97.0']
-      - dependency-name: '@oxlint/plugins'
-        versions: ['1.97.0']
 
   - package-ecosystem: github-actions
     directory: /

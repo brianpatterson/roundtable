@@ -153,26 +153,6 @@ const addTask = async (title: string, skill?: string) => {
   await userEvent.click(within(addForm()).getByRole('button', { name: 'Add task' }));
 };
 
-/**
- * An override that holds a request until `release` is called, then answers with `answer`, or
- * from memory without one.
- */
-const hold = (answer?: () => Response) => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const override = async () => {
-    await held;
-
-    return answer?.();
-  };
-
-  return { override, release };
-};
-
 const openNotes = async (action: 'Add' | 'Edit') => {
   await userEvent.click(
     within(prep()).getByRole('button', { name: `${action} notes for Coding 1` }),
@@ -748,6 +728,31 @@ describe('a prep task', () => {
     );
   });
 
+  it('reads "Edit" and "Delete" on its buttons', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    expect(
+      within(taskItem('Task 1')).getByRole('button', { name: 'Edit task Task 1' }).textContent,
+    ).toBe('Edit');
+    expect(
+      within(taskItem('Task 1')).getByRole('button', { name: 'Delete task Task 1' }).textContent,
+    ).toBe('Delete');
+  });
+
+  it('is edited in a dialog that says what it changes', async () => {
+    seedRound([task(1)]);
+    await renderPage();
+
+    const dialog = await openEdit('Task 1');
+    const describedBy = dialog.getAttribute('aria-describedby');
+
+    expect(describedBy).not.toBeNull();
+    expect(document.getElementById(describedBy ?? '')?.textContent).toBe(
+      'What to do, and the Skill it practices.',
+    );
+  });
+
   it('keeps the dialog open with what was entered when an edit fails', async () => {
     seedRound([task(1)]);
     fake.on('applications.updatePrepTask', serverError);
@@ -857,9 +862,7 @@ describe('a prep task', () => {
     seedRound([task(1)]);
     await renderPage();
 
-    const { override, release } = hold();
-
-    fake.on('applications.updatePrepTask', override);
+    const release = fake.hold('applications.updatePrepTask');
     await userEvent.click(checkbox('Task 1'));
 
     expect(disabled('Task 1')).toBe(true);
@@ -871,9 +874,7 @@ describe('a prep task', () => {
     seedRound([task(1)]);
     await renderPage();
 
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.deletePrepTask', override);
+    const release = fake.hold('applications.deletePrepTask', serverError);
     await userEvent.click(
       within(taskItem('Task 1')).getByRole('button', { name: 'Delete task Task 1' }),
     );
@@ -907,9 +908,7 @@ describe('a prep task', () => {
     await userEvent.click(checkbox('Task 1'));
     await within(taskItem('Task 1')).findByText('Something went wrong. Please try again.');
 
-    const { override, release } = hold(serverError);
-
-    fake.on('applications.deletePrepTask', override);
+    const release = fake.hold('applications.deletePrepTask', serverError);
     await userEvent.click(
       within(taskItem('Task 1')).getByRole('button', { name: 'Delete task Task 1' }),
     );

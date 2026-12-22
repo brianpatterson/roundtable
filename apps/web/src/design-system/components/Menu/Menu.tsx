@@ -93,8 +93,14 @@ export function MenuRadioGroup<Value extends string>({
       <BaseMenu.GroupLabel id={labelId} className={styles.groupLabel}>
         {label}
       </BaseMenu.GroupLabel>
-      {/* Base UI types values as `any`; the items are `MenuRadioItem<Value>`s, so it's a Value. */}
-      <BaseMenu.RadioGroup value={value} onValueChange={onValueChange} disabled={disabled}>
+      {/* Null is only ever "none checked": no item holds it, so none is chosen as null. */}
+      <BaseMenu.RadioGroup<Value | null>
+        value={value}
+        onValueChange={(chosen) => {
+          if (chosen !== null) onValueChange(chosen);
+        }}
+        disabled={disabled}
+      >
         {children}
       </BaseMenu.RadioGroup>
     </BaseMenu.Group>

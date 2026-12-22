@@ -45,24 +45,6 @@ function testClock() {
   return { clock, advance };
 }
 
-/** A request the fake API holds unanswered until `release` is called. */
-function hold() {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  return {
-    override: async () => {
-      await held;
-
-      return undefined;
-    },
-    release: () => release(),
-  };
-}
-
 /** A Persona whose resume draft is `text` (unsaved when empty), and the app's Drafts. */
 function setUp(text = '') {
   const persona = fake.seedPersona();
@@ -82,7 +64,7 @@ function setUp(text = '') {
   return { persona, drafts, open, advance, cached };
 }
 
-const settled = (draft: Draft) =>
+const settled = (draft: Draft<Document> | Draft<Fork>) =>
   vi.waitFor(() => expect(draft.getState().status).not.toBe('saving'));
 
 describe('Draft: autosave', () => {
@@ -140,9 +122,7 @@ describe('Draft: autosave', () => {
   it('sends an edit made during a save after it, from the revision it returned', async () => {
     const { persona, open, advance } = setUp();
     const draft = await open();
-    const held = hold();
-
-    fake.on('documents.put', held.override);
+    const release = fake.hold('documents.put');
     draft.edit('A');
     advance(SAVE_DELAY_MS);
     await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
@@ -152,7 +132,7 @@ describe('Draft: autosave', () => {
     // One save at a time: the second waits for the first's answer.
     expect(fake.received('documents.put')).toHaveLength(1);
 
-    held.release();
+    release();
     await vi.waitFor(() => expect(draft.getState().status).toBe('saved'));
 
     expect(fake.received('documents.put')).toEqual([
@@ -203,15 +183,13 @@ describe('Draft: autosave', () => {
   it('says nothing is saved when the text moved on while the save was sent', async () => {
     const { open, cached } = setUp();
     const draft = await open();
-    const held = hold();
-
-    fake.on('documents.put', held.override);
+    const release = fake.hold('documents.put');
     draft.edit('A');
     draft.flush();
     await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
 
     draft.edit('AB');
-    held.release();
+    release();
     await vi.waitFor(() => expect(cached()?.text).toBe('A'));
 
     expect(draft.getState()).toEqual({ text: 'AB', status: undefined, changedElsewhere: false });
@@ -221,27 +199,23 @@ describe('Draft: autosave', () => {
   it('still waits for the pause before sending an edit made during a later save', async () => {
     const { persona, open, advance, cached } = setUp();
     const draft = await open();
-    const first = hold();
-
     // A save asked for while one is sent goes out once that one lands,
-    fake.on('documents.put', first.override);
+    const releaseFirst = fake.hold('documents.put');
     draft.edit('A');
     advance(SAVE_DELAY_MS);
     await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
     draft.edit('AB');
     advance(SAVE_DELAY_MS);
-    first.release();
+    releaseFirst();
     await vi.waitFor(() => expect(draft.getState().status).toBe('saved'));
 
     // but an edit made during a later save waits for its own pause.
-    const second = hold();
-
-    fake.on('documents.put', second.override);
+    const releaseSecond = fake.hold('documents.put');
     draft.edit('ABC');
     advance(SAVE_DELAY_MS);
     await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(3));
     draft.edit('ABCD');
-    second.release();
+    releaseSecond();
     await vi.waitFor(() => expect(cached()?.text).toBe('ABC'));
 
     expect(fake.received('documents.put')).toHaveLength(3);
@@ -377,16 +351,14 @@ describe('Draft: changed elsewhere', () => {
   it('waits for the pause after a reload before sending an edit made during a save', async () => {
     const { persona, open, advance, cached } = setUp('Hi');
     const draft = await open();
-    const held = hold();
-
     await draft.reload();
 
-    fake.on('documents.put', held.override);
+    const release = fake.hold('documents.put');
     draft.edit('Hi A');
     advance(SAVE_DELAY_MS);
     await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
     draft.edit('Hi Ada');
-    held.release();
+    release();
     await vi.waitFor(() => expect(cached()?.text).toBe('Hi A'));
 
     expect(fake.received('documents.put')).toHaveLength(1);
@@ -400,9 +372,7 @@ describe('Draft: changed elsewhere', () => {
   it('sends nothing on the pause an edit made before a reload was waiting for', async () => {
     const { open, advance, cached } = setUp('Hi');
     const draft = await open();
-    const held = hold();
-
-    fake.on('documents.put', held.override);
+    const release = fake.hold('documents.put');
     draft.edit('Hi A');
     draft.flush();
     await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
@@ -410,7 +380,7 @@ describe('Draft: changed elsewhere', () => {
     // An edit made during the save waits for its pause, and a reload reads before the save lands.
     draft.edit('Hi AB');
     await draft.reload();
-    held.release();
+    release();
     await vi.waitFor(() => expect(cached()?.text).toBe('Hi A'));
 
     advance(SAVE_DELAY_MS);
@@ -454,16 +424,14 @@ describe('Draft: saveNow', () => {
   it('waits for the save in flight, and then for the edits made while it waited', async () => {
     const { persona, open } = setUp();
     const draft = await open();
-    const held = hold();
-
-    fake.on('documents.put', held.override);
+    const release = fake.hold('documents.put');
     draft.edit('Ada');
 
     const saving = draft.saveNow();
 
     await vi.waitFor(() => expect(fake.received('documents.put')).toHaveLength(1));
     draft.edit('Ada!');
-    held.release();
+    release();
 
     expect(await saving).toBe(true);
     expect(fake.received('documents.put')).toEqual([
@@ -502,11 +470,9 @@ describe('Draft: leaving', () => {
   it('saves at once on flush, and has unsaved changes until the save lands', async () => {
     const { persona, open } = setUp();
     const draft = await open();
-    const held = hold();
-
     expect(draft.hasUnsavedChanges()).toBe(false);
 
-    fake.on('documents.put', held.override);
+    const release = fake.hold('documents.put');
     draft.edit('Ada');
 
     expect(draft.hasUnsavedChanges()).toBe(true);
@@ -516,7 +482,7 @@ describe('Draft: leaving', () => {
 
     expect(draft.hasUnsavedChanges()).toBe(true);
 
-    held.release();
+    release();
     await settled(draft);
 
     expect(draft.hasUnsavedChanges()).toBe(false);
@@ -528,18 +494,17 @@ describe('Drafts: isSaving', () => {
   it('is true while a save of that draft is sent, and false once it has landed in the cache', async () => {
     const { persona, drafts, open, cached } = setUp();
     const draft = await open();
-    const held = hold();
     const seen: [boolean, number | undefined][] = [];
 
     drafts.subscribe(() => seen.push([drafts.isSaving(persona.id, 'resume'), cached()?.revision]));
-    fake.on('documents.put', held.override);
+    const release = fake.hold('documents.put');
     draft.edit('Ada');
     draft.flush();
 
     expect(drafts.isSaving(persona.id, 'resume')).toBe(true);
     expect(drafts.isSaving(persona.id, 'cover-letter')).toBe(false);
 
-    held.release();
+    release();
     await vi.waitFor(() => expect(drafts.isSaving(persona.id, 'resume')).toBe(false));
 
     // The cache held the saved draft by the time it stopped saving.
@@ -581,30 +546,30 @@ describe('Draft: discard', () => {
   });
 });
 
+const FORK_KEY = ['applications', 'test', 'forks', 'resume'] as const;
+
+/** A saved Application with a resume Fork of `text`, and the app's Drafts. */
+function setUpFork(text = 'Tailored') {
+  const persona = fake.seedPersona();
+  const version = fake.seedVersion(persona.id, 'resume', 'From v1');
+  const application = fake.seedApplication({ status: 'saved', personaId: persona.id });
+
+  const fork = fake.seedFork(application.id, 'resume', version.id, text);
+
+  const queryClient = new QueryClient();
+  const { clock, advance } = testClock();
+  const drafts = createDrafts({ api, queryClient, clock });
+
+  const open = async (options?: OpenOptions) =>
+    drafts.openFork(await api.getFork(application.id, 'resume'), FORK_KEY, options);
+
+  const cached = () => queryClient.getQueryData<Fork>(FORK_KEY);
+
+  return { application, fork, drafts, open, advance, cached };
+}
+
 // A Fork is saved by the same Draft, through its own endpoints and under the key it's opened with.
 describe('Draft: a Fork', () => {
-  const FORK_KEY = ['applications', 'test', 'forks', 'resume'] as const;
-
-  /** A saved Application with a resume Fork of `text`, and the app's Drafts. */
-  function setUpFork(text = 'Tailored') {
-    const persona = fake.seedPersona();
-    const version = fake.seedVersion(persona.id, 'resume', 'From v1');
-    const application = fake.seedApplication({ status: 'saved', personaId: persona.id });
-
-    const fork = fake.seedFork(application.id, 'resume', version.id, text);
-
-    const queryClient = new QueryClient();
-    const { clock, advance } = testClock();
-    const drafts = createDrafts({ api, queryClient, clock });
-
-    const open = async (options?: OpenOptions) =>
-      drafts.openFork(await api.getFork(application.id, 'resume'), FORK_KEY, options);
-
-    const cached = () => queryClient.getQueryData<Fork>(FORK_KEY);
-
-    return { application, fork, drafts, open, advance, cached };
-  }
-
   it('saves it a delay after the last edit, from its revision, and caches it under its key', async () => {
     const { application, drafts, open, advance, cached } = setUpFork();
     const draft = await open();
@@ -703,6 +668,192 @@ describe('Draft: a Fork', () => {
     expect(drafts.isSaving(application.id, 'resume')).toBe(false);
     expect(drafts.isSaving(persona.id, 'resume')).toBe(false);
     await settled(draft);
+  });
+});
+
+// A write the server makes from the saved text: accepting a Suggestion on a Fork here, and on a
+// Document's draft a PUT of other text, which the API checks against the revision as it would an
+// Import's.
+describe('Draft: write', () => {
+  /** A Fork of `Engineer at Acme` with one Suggestion on it, and a Draft opened on it. */
+  async function setUpAccept(options?: OpenOptions) {
+    const setup = setUpFork('Engineer at Acme');
+    const { application } = setup;
+
+    const suggestion = fake.seedSuggestion(application.id, 'resume', {
+      passage: 'Engineer',
+      replacement: 'Senior engineer',
+    });
+
+    const draft = await setup.open(options);
+
+    /** Accepts the Suggestion through `draft.write`, from the revision the Draft gives it. */
+    const accept = () =>
+      draft.write(
+        (revision) => api.acceptSuggestion(application.id, 'resume', suggestion.id, { revision }),
+        (fork) => fork,
+      );
+
+    return { ...setup, draft, accept };
+  }
+
+  it('saves the pending edit first, and sends from the revision that save returned', async () => {
+    const { persona, open } = setUp('Hi');
+    const draft = await open();
+
+    draft.edit('Hi Ada');
+
+    const written = await draft.write(
+      (revision) => api.putDocument(persona.id, 'resume', { text: 'From the server', revision }),
+      (document) => document,
+    );
+
+    expect(fake.received('documents.put')).toEqual([
+      { text: 'Hi Ada', revision: 1 },
+      { text: 'From the server', revision: 2 },
+    ]);
+    expect(written).toMatchObject({
+      outcome: 'written',
+      answer: { text: 'From the server', revision: 3 },
+    });
+  });
+
+  it('sends nothing and answers unsaved when the save before it fails, saying why', async () => {
+    const onSaveFailed = vi.fn();
+    const { draft, fork } = await setUpAccept({ onSaveFailed });
+    const send = vi.fn(async () => fork);
+
+    fake.on('applications.putFork', serverError);
+    draft.edit('Engineer at Acme!');
+
+    expect(await draft.write(send, (fork) => fork)).toEqual({ outcome: 'unsaved' });
+    expect(send).not.toHaveBeenCalled();
+    expect(onSaveFailed).toHaveBeenCalledOnce();
+    expect(draft.getState()).toEqual({
+      text: 'Engineer at Acme!',
+      status: 'failed',
+      changedElsewhere: false,
+    });
+  });
+
+  it('refuses edits until the answer lands, from before the save it waits for, and sends none', async () => {
+    const { application, drafts, draft, accept, advance } = await setUpAccept();
+
+    draft.edit('Engineer at Acme.');
+
+    const releaseSave = fake.hold('applications.putFork');
+    const releaseAccept = fake.hold('applications.acceptSuggestion');
+    const writing = accept();
+
+    expect(draft.getState().writing).toBe(true);
+    draft.edit('Typed during the save');
+
+    releaseSave();
+    await vi.waitFor(() => expect(fake.received('applications.acceptSuggestion')).toHaveLength(1));
+
+    expect(drafts.isForkSaving(application.id, 'resume')).toBe(true);
+    draft.edit('Typed during the write');
+    advance(SAVE_DELAY_MS * 5);
+
+    expect(draft.getState()).toMatchObject({ text: 'Engineer at Acme.', writing: true });
+
+    releaseAccept();
+    await writing;
+
+    expect(draft.getState().writing).toBeUndefined();
+    expect(drafts.isForkSaving(application.id, 'resume')).toBe(false);
+    expect(fake.received('applications.putFork')).toEqual([
+      { text: 'Engineer at Acme.', revision: 1 },
+    ]);
+    expect(fake.received('applications.acceptSuggestion')).toEqual([{ revision: 2 }]);
+  });
+
+  it('shows and caches the answer, and autosaves from its revision, reading nothing more', async () => {
+    const { application, draft, accept, advance, cached } = await setUpAccept();
+    const reads = fake.received('applications.getFork').length;
+
+    const written = await accept();
+
+    expect(written).toMatchObject({
+      outcome: 'written',
+      answer: { text: 'Senior engineer at Acme', revision: 2 },
+    });
+    expect(draft.getState()).toEqual({
+      text: 'Senior engineer at Acme',
+      status: undefined,
+      changedElsewhere: false,
+    });
+    expect(cached()).toMatchObject({ text: 'Senior engineer at Acme', revision: 2 });
+    expect(draft.hasUnsavedChanges()).toBe(false);
+
+    draft.edit('Senior engineer at Acme!');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(draft.getState().status).toBe('saved');
+    expect(fake.received('applications.putFork')).toEqual([
+      { text: 'Senior engineer at Acme!', revision: 2 },
+    ]);
+    expect(fake.fork(application.id, 'resume')).toMatchObject({ revision: 3 });
+    expect(fake.received('applications.getFork')).toHaveLength(reads);
+  });
+
+  it('reloads on DraftChanged, answers changed, and is editable again', async () => {
+    const { application, fork, draft, accept, advance, cached } = await setUpAccept();
+
+    // Another tab saves first, so the Draft's revision is old.
+    fake.seedFork(application.id, 'resume', fork.versionId, 'Engineer at Acme, from the other tab');
+
+    expect(await accept()).toEqual({ outcome: 'changed' });
+    expect(draft.getState()).toEqual({
+      text: 'Engineer at Acme, from the other tab',
+      status: undefined,
+      changedElsewhere: false,
+    });
+    expect(cached()).toMatchObject({ revision: 2 });
+
+    draft.edit('Engineer at Acme, from the other tab!');
+    advance(SAVE_DELAY_MS);
+    await settled(draft);
+
+    expect(draft.getState().status).toBe('saved');
+  });
+
+  it('rejects with any other error, keeping the text, and is editable again', async () => {
+    const { draft, accept, cached } = await setUpAccept();
+
+    fake.on('applications.acceptSuggestion', serverError);
+
+    await expect(accept()).rejects.toThrow('Something went wrong. Please try again.');
+    expect(draft.getState()).toEqual({
+      text: 'Engineer at Acme',
+      status: undefined,
+      changedElsewhere: false,
+    });
+    expect(cached()).toBeUndefined();
+
+    draft.edit('Engineer at Acme!');
+
+    expect(draft.getState().text).toBe('Engineer at Acme!');
+  });
+
+  it('locks when the Fork was sent meanwhile, and rejects with why', async () => {
+    const { application, draft, accept } = await setUpAccept();
+
+    fake.changeApplication(application.id, { status: 'applied' });
+
+    await expect(accept()).rejects.toThrow(
+      'This application was sent, so its tailored documents can no longer change.',
+    );
+    expect(draft.getState().locked?.message).toBe(
+      'This application was sent, so its tailored documents can no longer change.',
+    );
+    expect(draft.getState().writing).toBeUndefined();
+
+    draft.edit('Engineer at Acme!');
+
+    expect(await draft.saveNow()).toBe(false);
+    expect(fake.received('applications.putFork')).toEqual([]);
   });
 });
 

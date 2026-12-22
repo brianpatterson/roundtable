@@ -135,7 +135,7 @@ describe('Menu', () => {
 
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
 
-    expect(onValueChange).toHaveBeenCalledWith('dark', expect.anything());
+    expect(onValueChange).toHaveBeenCalledWith('dark');
   });
 
   it('runs no disabled item, and says it is disabled', async () => {

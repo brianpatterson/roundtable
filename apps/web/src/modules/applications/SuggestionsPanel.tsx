@@ -14,11 +14,9 @@ import { api } from '../../shared/api';
 import { isUnauthorized } from '../../shared/api-errors';
 import { useErrorText } from '../../shared/i18n';
 import { ConnectClaudeLink } from '../identity';
-import { useDocumentNames } from '../personas';
-import { isDraftChanged } from './errors';
+import { useDocumentNames, type Draft, type Written } from '../personas';
 import {
   applicationDocumentsQueryKey,
-  forkQueryKey,
   suggestionsQueryKey,
   useJobDescription,
   useSuggestions,
@@ -83,10 +81,11 @@ function focusAfter(
  * what to ask Claude instead, with a link to where to connect it. Nothing shows while they're
  * loading or failed, or once the Draft is `locked`.
  *
- * Each decision makes the editor read-only (`onDecidingChange`, which the page owns), saves it
- * first (`saveNow`, stopping if that fails), sends the decision from the cached Fork's revision,
- * then `reload`s the editor, so nothing typed meanwhile is lost. All Suggestion text is shown as
- * text, never as Markdown: a model wrote it from a pasted posting.
+ * An Accept or Accept all goes through the editor's Draft (`draft.write`), which makes the editor
+ * read-only, saves it first (stopping if that fails), sends the decision from the revision that
+ * save left and shows the Fork it answers, so nothing typed meanwhile is lost. A Dismiss changes no
+ * text, so it only saves first. All Suggestion text is shown as text, never as Markdown: a model
+ * wrote it from a pasted posting.
  */
 export function SuggestionsPanel({
   applicationId,
@@ -94,10 +93,7 @@ export function SuggestionsPanel({
   kind,
   text,
   locked,
-  deciding,
-  onDecidingChange,
-  saveNow,
-  reload,
+  draft,
   focusHeading,
 }: {
   readonly applicationId: string;
@@ -108,10 +104,8 @@ export function SuggestionsPanel({
   readonly text: string;
   /** The Draft saves nothing more (the Fork was sent elsewhere): no panel. */
   readonly locked: boolean;
-  readonly deciding: boolean;
-  readonly onDecidingChange: (deciding: boolean) => void;
-  readonly saveNow: () => Promise<boolean>;
-  readonly reload: () => Promise<void>;
+  /** The editor's Draft of the Fork, which every decision saves first. */
+  readonly draft: Pick<Draft<Fork>, 'saveNow' | 'write'>;
   /** Sends focus to the page's heading, for when the panel goes. */
   readonly focusHeading: () => void;
 }) {
@@ -124,6 +118,8 @@ export function SuggestionsPanel({
   const suggestions = useSuggestions(applicationId, kind);
   const [open, setOpen] = useState(false);
   const [includeNewClaims, setIncludeNewClaims] = useState(false);
+  // A decision is in flight: every decision waits for it.
+  const [deciding, setDeciding] = useState(false);
   const acceptAllRef = useRef<HTMLButtonElement>(null);
   const firstActions = useRef(new Map<string, HTMLButtonElement>());
 
@@ -137,80 +133,95 @@ export function SuggestionsPanel({
     else firstActions.current.get(target.firstCard)?.focus();
   };
 
-  /** Sends `decision`, puts what it answers in the cache, and says what Accept all did. */
-  const send = async ({ decision, shown }: Decided) => {
-    const forkKey = forkQueryKey(applicationId, kind);
-    const revision = queryClient.getQueryData<Fork | null>(forkKey)?.revision ?? 0;
+  /** What a write came to, once the Draft has shown it: a refusal for a changed text is said. */
+  const outcomeOf = (written: Written<unknown>): Outcome => {
+    if (written.outcome === 'unsaved') return 'unsaved';
 
+    if (written.outcome === 'changed') showSnackbar(t('suggestionsPanel.textChanged'), 'status');
+
+    return 'sent';
+  };
+
+  /** Sends `decision` once the editor's text is saved, and says what Accept all did. */
+  const send = async ({ decision, shown }: Decided): Promise<Outcome> => {
     if (decision.kind === 'dismiss') {
+      if (!(await draft.saveNow())) return 'unsaved';
+
       await api.dismissSuggestion(applicationId, kind, decision.suggestion.id);
 
-      return;
+      return 'sent';
     }
 
     if (decision.kind === 'accept') {
-      const fork = await api.acceptSuggestion(applicationId, kind, decision.suggestion.id, {
-        revision,
-      });
+      const written = await draft.write(
+        (revision) =>
+          api.acceptSuggestion(applicationId, kind, decision.suggestion.id, { revision }),
+        (fork) => fork,
+      );
 
-      queryClient.setQueryData(forkKey, fork);
-      await reload();
-
-      return;
+      return outcomeOf(written);
     }
 
-    const { fork, accepted, skipped } = await api.acceptAllSuggestions(applicationId, kind, {
-      revision,
-      ids: shown.map((s) => s.id),
-      includeNewClaims: decision.includeNewClaims,
-    });
-
-    queryClient.setQueryData(forkKey, fork);
-    await reload();
-
-    // Ids gone meanwhile are in neither list, so what's left is what was skipped.
-    showSnackbar(
-      skipped.length === 0
-        ? t('suggestionsPanel.accepted', { count: accepted.length })
-        : t('suggestionsPanel.acceptedAndLeft', {
-            accepted: accepted.length,
-            left: skipped.length,
-          }),
-      'status',
+    const written = await draft.write(
+      (revision) =>
+        api.acceptAllSuggestions(applicationId, kind, {
+          revision,
+          ids: shown.map((s) => s.id),
+          includeNewClaims: decision.includeNewClaims,
+        }),
+      (answer) => answer.fork,
     );
+
+    if (written.outcome === 'written') {
+      const { accepted, skipped } = written.answer;
+
+      // Ids gone meanwhile are in neither list, so what's left is what was skipped.
+      showSnackbar(
+        skipped.length === 0
+          ? t('suggestionsPanel.accepted', { count: accepted.length })
+          : t('suggestionsPanel.acceptedAndLeft', {
+              accepted: accepted.length,
+              left: skipped.length,
+            }),
+        'status',
+      );
+    }
+
+    return outcomeOf(written);
   };
+
+  /** A card that went stale meanwhile goes, as does a count on the Application's page. */
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: suggestionsQueryKey(applicationId, kind),
+        // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match refreshes the same one
+        exact: true,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: applicationDocumentsQueryKey(applicationId),
+        // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
+        exact: true,
+      }),
+    ]);
 
   const decide = useMutation({
     mutationFn: async (decided: Decided): Promise<Outcome> => {
-      if (!(await saveNow())) return 'unsaved';
+      let outcome: Outcome;
 
+      // Whatever a sent decision came to, the Suggestions are asked again.
       try {
-        await send(decided);
+        outcome = await send(decided);
       } catch (error) {
-        if (!(error instanceof Error) || !isDraftChanged(error)) throw error;
-
-        await reload();
-        showSnackbar(t('suggestionsPanel.textChanged'), 'status');
-      } finally {
-        // Whatever it came to, a card that went stale meanwhile goes.
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: suggestionsQueryKey(applicationId, kind),
-            // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match refreshes the same one
-            exact: true,
-          }),
-          queryClient.invalidateQueries({
-            queryKey: applicationDocumentsQueryKey(applicationId),
-            // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
-            exact: true,
-          }),
-        ]);
+        await refresh();
+        throw error;
       }
 
-      // Stryker disable next-line StringLiteral: onSettled tells only 'unsaved' apart, so any other outcome reads the same
-      return 'sent';
+      if (outcome === 'sent') await refresh();
+
+      return outcome;
     },
-    onMutate: () => onDecidingChange(true),
+    onMutate: () => setDeciding(true),
     onError: (error) => {
       // An ended session returns to sign-in, through the shell's mutation cache.
       if (!isUnauthorized(error)) showSnackbar(errorText(error));
@@ -224,7 +235,7 @@ export function SuggestionsPanel({
             ) ?? []);
 
       // The buttons are enabled again before focus moves to one of them.
-      flushSync(() => onDecidingChange(false));
+      flushSync(() => setDeciding(false));
       focus(focusAfter(decision, before, next));
     },
   });

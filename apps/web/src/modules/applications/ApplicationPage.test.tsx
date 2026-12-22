@@ -34,17 +34,6 @@ beforeEach(() => {
 /** The endpoints the page called, in order. */
 const called = () => fake.calls().map((call) => call.endpoint);
 
-/** A request the fake holds until `release` is called. */
-const hold = () => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  return { held, release };
-};
-
 const renderPage = (
   applicationId: string,
   page: ReactNode = <ApplicationPage applicationId={applicationId} />,
@@ -211,13 +200,7 @@ describe('ApplicationPage', () => {
   });
 
   it('reads Loading… under an Application heading and the way back while the Application is on its way', async () => {
-    const { held, release } = hold();
-
-    fake.on('applications.get', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.get');
     renderPage(ACME_ID);
 
     expect((await screen.findByText('Loading…')).tagName).toBe('P');
@@ -422,14 +405,9 @@ describe('ApplicationPage: sent documents', () => {
 
   it('reads Loading… until the Personas come, so a link’s name never changes', async () => {
     const { persona, resume } = seedSent();
-    const { held, release } = hold();
-
     fake.changeApplication(ACME_ID, { personaId: persona.id, sentResumeId: resume.id });
-    fake.on('personas.list', async () => {
-      await held;
 
-      return undefined;
-    });
+    const release = fake.hold('personas.list');
     renderPage(ACME_ID);
 
     await waitFor(() => expect(called()).toContain('applications.listDocuments'));
@@ -506,18 +484,12 @@ describe('ApplicationPage: sent documents', () => {
     fake.seedDocument(persona.id, 'resume', '# Ada, again');
     fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null, personaId: persona.id });
 
-    const { held, release } = hold();
-    let holding = false;
+    let release = () => {};
 
+    // Then holds the list, so the Application answers with its new status before it does.
     fake.on('applications.update', async () => {
       fake.changeApplication(ACME_ID, { sentResumeId: resume.id });
-      holding = true;
-
-      return undefined;
-    });
-    // The Application answers with its new status before the list does.
-    fake.on('applications.listDocuments', async () => {
-      if (holding) await held;
+      release = fake.hold('applications.listDocuments');
 
       return undefined;
     });
@@ -550,16 +522,10 @@ describe('ApplicationPage: sent documents', () => {
     fake.seedDocument(persona.id, 'resume', '# Ada, again');
     fake.changeApplication(ACME_ID, { personaId: persona.id, sentResumeId: resume.id });
 
-    const { held, release } = hold();
-    let holding = false;
+    let release = () => {};
 
     fake.on('applications.update', async () => {
-      holding = true;
-
-      return undefined;
-    });
-    fake.on('applications.listDocuments', async () => {
-      if (holding) await held;
+      release = fake.hold('applications.listDocuments');
 
       return undefined;
     });
@@ -737,18 +703,12 @@ describe('ApplicationPage: will send', () => {
   it('keeps its lines while the list is asked again after tailoring fails', async () => {
     seedSaved();
 
-    const { held, release } = hold();
-    let holding = false;
+    let release = () => {};
 
     fake.on('applications.tailorFork', () => {
-      holding = true;
+      release = fake.hold('applications.listDocuments');
 
       return Response.json({ _tag: 'DocumentEmpty' }, { status: 409 });
-    });
-    fake.on('applications.listDocuments', async () => {
-      if (holding) await held;
-
-      return undefined;
     });
     renderPage(ACME_ID);
 
@@ -776,13 +736,7 @@ describe('ApplicationPage: will send', () => {
   it('reads Loading… on a draft’s line until the Personas come, so its link’s name never changes', async () => {
     seedSaved();
 
-    const { held, release } = hold();
-
-    fake.on('personas.list', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('personas.list');
     renderPage(ACME_ID);
 
     await waitFor(async () =>
@@ -947,16 +901,10 @@ describe('ApplicationPage: will send', () => {
 
     fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
 
-    const { held, release } = hold();
-    let holding = false;
+    let release = () => {};
 
     fake.on('applications.discardFork', async () => {
-      holding = true;
-
-      return undefined;
-    });
-    fake.on('applications.listDocuments', async () => {
-      if (holding) await held;
+      release = fake.hold('applications.listDocuments');
 
       return undefined;
     });
@@ -1135,13 +1083,7 @@ describe('ApplicationPage: Persona', () => {
   });
 
   it('reads Loading… in the Persona row until the Personas come', async () => {
-    const { held, release } = hold();
-
-    fake.on('personas.list', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('personas.list');
     renderPage(ACME_ID);
 
     await screen.findByRole('heading', { name: 'Acme' });
@@ -1199,13 +1141,7 @@ describe('ApplicationPage: Persona', () => {
     );
 
     // The page's refresh after saving stays in flight.
-    const { held, release } = hold();
-
-    fake.on('applications.get', async () => {
-      await held;
-
-      return undefined;
-    });
+    const release = fake.hold('applications.get');
     await pickPersona('Backend engineer');
     expect(await confirmation()).toContain('Persona set to Backend engineer.');
 

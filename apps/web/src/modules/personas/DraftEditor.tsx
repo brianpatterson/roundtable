@@ -20,7 +20,12 @@ import {
   type ReactNode,
 } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { MAX_DOCUMENT_TEXT, type DocumentKind } from '@roundtable/contract';
+import {
+  MAX_DOCUMENT_TEXT,
+  type Document,
+  type DocumentKind,
+  type Fork,
+} from '@roundtable/contract';
 import {
   Alert,
   Button,
@@ -85,14 +90,14 @@ export function DocumentToolbar({
 
 /**
  * The editor of a Document's draft or a Fork (GLOSSARY.md), as both their pages show it: the
- * toolbar (Export of the current text, the page's `actions`, the save status), then the text in Markdown beside
- * its preview, stacked on a phone with the editor first. Above the text, the formatting bar (and
- * ⌘B / Ctrl+B, ⌘I / Ctrl+I) writes the Markdown for the user, and a paste from Word or Google Docs
- * arrives as Markdown; both change the text through `insertText`, so undo takes them back.
- * Every save is `draft`'s (`draft.ts`): this
- * shows its state and tells it what changed, saves on leaving the page or hiding the tab, and asks
+ * toolbar (Export of the current text, the page's `actions`, the save status), then the text in
+ * Markdown beside its preview, stacked on a phone with the editor first. Above the text, the
+ * formatting bar (and ⌘B / Ctrl+B, ⌘I / Ctrl+I) writes the Markdown for the user, and a paste from
+ * Word or Google Docs arrives as Markdown; both change the text through `insertText`, so undo takes
+ * them back. Every save is `draft`'s (`draft.ts`): this shows its state and tells it what changed, saves on leaving the page or hiding the tab, and asks
  * before the tab closes with an edit unsaved. A draft changed elsewhere offers Reload; a locked one
- * says why.
+ * says why. While the Draft is `writing` (the server is changing the text: a Suggestion accepted,
+ * an Import), nothing can be typed and Reload is off; the page disables its own `actions`.
  */
 export function DraftEditor({
   draft,
@@ -102,10 +107,9 @@ export function DraftEditor({
   name,
   nameInSentence,
   actions,
-  readOnly = false,
   htmlToMarkdown = loadHtmlToMarkdown,
 }: {
-  readonly draft: Draft;
+  readonly draft: Draft<Document> | Draft<Fork>;
   readonly state: DraftState;
   /** The Document's kind, which Export names the file by. */
   readonly kind: DocumentKind;
@@ -116,12 +120,6 @@ export function DraftEditor({
   /** What the alert calls the text mid-sentence ("This resume changed…"). */
   readonly nameInSentence: string;
   readonly actions?: ReactNode;
-  /**
-   * Nothing can be typed and Reload is off, while the page changes the text itself (a decision on
-   * a Suggestion, which reloads it): an edit made meanwhile would be lost. The page disables its
-   * own `actions`.
-   */
-  readonly readOnly?: boolean;
   /** What converts a paste's HTML: `loadHtmlToMarkdown()`, or a stand-in in tests. */
   readonly htmlToMarkdown?: () => Promise<(html: string) => string>;
 }) {
@@ -132,6 +130,7 @@ export function DraftEditor({
   // A Shift+paste (⇧⌘V, Ctrl+Shift+V) is on its way: the browser's plain paste, never converted.
   const plainPaste = useRef(false);
   const { text, status, changedElsewhere, locked } = state;
+  const readOnly = state.writing === true;
   const formattingOff = readOnly || locked !== undefined;
   const apple = useMemo(() => isApplePlatform(), []);
   const { paperSize, alert: paperSizeAlert } = usePaperSize();

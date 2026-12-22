@@ -46,23 +46,6 @@ const heading = 'Resume v1 – Sent to Acme · Backend engineer';
 
 const copyButton = () => screen.getByRole('button', { name: 'Copy to draft' });
 
-/** An override that holds a request until `release` is called, then answers from memory. */
-const hold = () => {
-  let release = () => {};
-
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const override = async () => {
-    await held;
-
-    return undefined;
-  };
-
-  return { override, release };
-};
-
 const confirm = async () => {
   await userEvent.click(copyButton());
 
@@ -204,9 +187,7 @@ describe('VersionPage: the Version', () => {
 
   it('waits for the Personas once the Version has loaded', async () => {
     const { version } = seed();
-    const personas = hold();
-
-    fake.on('personas.list', personas.override);
+    const releasePersonas = fake.hold('personas.list');
 
     const { queryClient } = renderPage(version.id);
 
@@ -214,7 +195,7 @@ describe('VersionPage: the Version', () => {
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Version' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Back to Resume' })).toBeDefined();
-    personas.release();
+    releasePersonas();
 
     expect(await screen.findByRole('heading', { name: heading })).toBeDefined();
     expect(screen.getByRole('region', { name: heading })).toBeDefined();
@@ -222,16 +203,14 @@ describe('VersionPage: the Version', () => {
 
   it('reads Loading… under a Version heading and the way back while the Version loads', async () => {
     const { version } = seed();
-    const versions = hold();
-
-    fake.on('versions.get', versions.override);
+    const releaseVersions = fake.hold('versions.get');
     renderPage(version.id);
 
     expect(await screen.findByText('Loading…')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Version' })).toBeDefined();
     expect(screen.getByRole('region', { name: 'Version' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Back to my personas' })).toBeDefined();
-    versions.release();
+    releaseVersions();
     expect(await screen.findByRole('heading', { name: heading })).toBeDefined();
   });
 
