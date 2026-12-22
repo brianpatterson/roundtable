@@ -8,8 +8,13 @@ import { FORMAT_ACTIONS, isApplePlatform, shortcut, type FormatAction } from './
 function apply(action: FormatAction, marked: string): string {
   const caret = marked.indexOf('|');
   const start = caret === -1 ? marked.indexOf('[') : caret;
-  const text = caret === -1 ? marked.replace('[', '').replace(']', '') : marked.replace('|', '');
   const end = caret === -1 ? marked.indexOf(']') - 1 : caret;
+
+  const text =
+    caret === -1
+      ? `${marked.slice(0, start)}${marked.slice(start + 1, end + 1)}${marked.slice(end + 2)}`
+      : `${marked.slice(0, caret)}${marked.slice(caret + 1)}`;
+
   const edit = FORMAT_ACTIONS[action](text, start, end);
   const after = `${text.slice(0, edit.start)}${edit.insert}${text.slice(edit.end)}`;
 
