@@ -40,21 +40,32 @@ const renderEditor = async (
   // Turndown loaded once, so a paste's conversion settles within a test.
   await loadHtmlToMarkdown();
 
-  render(
-    <SnackbarProvider snackbars={createSnackbars()} dismissLabel="Dismiss">
-      <QueryClientProvider client={new QueryClient()}>
+  const snackbars = createSnackbars();
+  const queryClient = new QueryClient();
+
+  const editor = (editorReadOnly?: boolean) => (
+    <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
+      <QueryClientProvider client={queryClient}>
         <DraftEditor
           draft={draft}
           state={state}
           name="Resume"
           nameInSentence="resume"
-          readOnly={readOnly}
+          readOnly={editorReadOnly}
           htmlToMarkdown={htmlToMarkdown}
         />
       </QueryClientProvider>
-    </SnackbarProvider>,
+    </SnackbarProvider>
   );
+
+  const { rerender } = render(editor(readOnly));
+
+  /** Renders the same editor again, read-only or not. */
+  return (nextReadOnly: boolean) => rerender(editor(nextReadOnly));
 };
+
+// Every pending promise callback runs before a timer's.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Resume' });
 
@@ -156,12 +167,31 @@ describe('DraftEditor: paste', () => {
     expect(paste({ 'text/html': LIST_HTML, 'text/plain': 'Experience' })).toBe(false);
   });
 
-  it('pastes nothing while read-only', async () => {
+  it('pastes nothing while read-only, leaving the paste to the read-only textarea', async () => {
     const draft = fakeDraft();
 
     await renderEditor(draft, true);
-    paste({ 'text/html': LIST_HTML, 'text/plain': 'Experience' });
-    await Promise.resolve();
+
+    expect(paste({ 'text/html': LIST_HTML, 'text/plain': 'Experience' })).toBe(true);
+    await settle();
+    expect(draft.edit).not.toHaveBeenCalled();
+  });
+
+  it('inserts nothing when the editor turns read-only while turndown loads', async () => {
+    const draft = fakeDraft();
+    const convert = await loadHtmlToMarkdown();
+    let loaded = (_convert: (html: string) => string) => {};
+
+    const loading = new Promise<(html: string) => string>((resolve) => {
+      loaded = resolve;
+    });
+
+    const rerender = await renderEditor(draft, false, STATE, () => loading);
+
+    expect(paste({ 'text/html': LIST_HTML, 'text/plain': 'Experience' })).toBe(false);
+    rerender(true);
+    loaded(convert);
+    await settle();
 
     expect(draft.edit).not.toHaveBeenCalled();
   });
