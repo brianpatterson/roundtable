@@ -98,6 +98,13 @@ const editor = (name = 'Resume') => screen.findByRole('textbox', { name });
 
 const preview = () => screen.getByRole('region', { name: 'Preview' });
 
+/**
+ * The Document the preview shows: the paged preview also holds a copy to measure and one to print,
+ * which nobody meets, so the text is found in the one exposed (jsdom's column is too narrow for
+ * sheets, so it's the reflowed article).
+ */
+const previewed = () => within(within(preview()).getByRole('article'));
+
 const saveStatus = () => screen.getByRole('status');
 
 afterEach(() => {
@@ -225,7 +232,40 @@ describe('DocumentPage: the Document', () => {
     expect(field).toHaveProperty('value', '# Ada Lovelace\n\nAnalyst.');
     expect(field.getAttribute('maxLength')).toBe(String(MAX_DOCUMENT_TEXT));
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
-    expect(within(preview()).getByText('Analyst.')).toBeDefined();
+    expect(previewed().getByText('Analyst.')).toBeDefined();
+  });
+
+  it('previews the draft at the account’s Paper size, counting its pages', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedPaperSize('a4');
+    fake.seedDocument(persona.id, 'resume', 'Analyst.');
+    renderPage(persona.id, 'resume');
+    await editor();
+
+    // jsdom's column is narrow: the reflowed text, with the count of pages under it.
+    expect(await within(preview()).findByText('1 page')).toBeDefined();
+    expect(document.querySelector('style')?.textContent).toContain('size: 595.28pt 841.89pt');
+  });
+
+  it('says once, above the toolbar, why the Paper size couldn’t be read, and previews at Letter', async () => {
+    const persona = fake.seedPersona();
+
+    fake.on('me.getPreferences', serverError);
+    fake.seedDocument(persona.id, 'resume', 'Analyst.');
+    renderPage(persona.id, 'resume');
+    await editor();
+
+    const alert = await screen.findByRole('alert');
+
+    expect(screen.getAllByRole('alert')).toEqual([alert]);
+    expect(alert.textContent).toBe('Something went wrong. Please try again.');
+    // Above the toolbar's Download PDF.
+    expect(
+      alert.compareDocumentPosition(screen.getByRole('button', { name: 'Download PDF' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(document.querySelector('style')?.textContent).toContain('size: 612pt 792pt');
   });
 
   it('opens the Document of the Persona in the URL, not another of the user’s', async () => {
@@ -283,7 +323,7 @@ describe('DocumentPage: the Document', () => {
     renderPage(persona.id, 'resume');
     await editor();
 
-    expect(within(preview()).getByText('<b>bold</b>')).toBeDefined();
+    expect(previewed().getByText('<b>bold</b>')).toBeDefined();
   });
 
   it('opens and saves an archived Persona’s Document', async () => {
@@ -309,9 +349,9 @@ describe('DocumentPage: autosave', () => {
     const field = await editor();
 
     await userEvent.type(field, ' A');
-    expect(within(preview()).getByText('Hi A')).toBeDefined();
+    expect(previewed().getByText('Hi A')).toBeDefined();
     await userEvent.type(field, 'da');
-    expect(within(preview()).getByText('Hi Ada')).toBeDefined();
+    expect(previewed().getByText('Hi Ada')).toBeDefined();
     expect(saveStatus().textContent).toBe('');
 
     await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);

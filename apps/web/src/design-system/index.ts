@@ -70,6 +70,8 @@ export { Page, type PageProps } from './components/Page/Page';
 
 export { PageHeaderSlot, PageHeaderSlotProvider } from './components/PageHeader/PageHeader';
 
+export { PagedDocument, type PagedDocumentProps } from './components/PagedDocument/PagedDocument';
+
 export { PasswordField, type PasswordFieldProps } from './components/PasswordField/PasswordField';
 
 export { Roundel } from './art/fantasy/Roundel';
@@ -110,4 +112,4 @@ export { ThemeProvider, useTheme } from './theme/ThemeProvider';
 export { DEFAULT_THEME, THEMES, isAvailableTheme, toTheme, type Theme } from './theme/themes';
 
 // Paper sizes (ADR-0126): the account's choice, and the sheets the paged preview draws.
-export { PAPER_SIZES, type PaperSize } from './paper';
+export { PAPER, PAPER_SIZES, type PaperDimensions, type PaperSize } from './paper';

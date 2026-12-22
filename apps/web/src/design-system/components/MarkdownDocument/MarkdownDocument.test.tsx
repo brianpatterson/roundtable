@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import tokensCss from '../../tokens/tokens.css?raw';
 import documentCss from './MarkdownDocument.module.css?raw';
 import styles from './MarkdownDocument.module.css';
-import { MarkdownDocument } from './MarkdownDocument';
+import { MarkdownDocument, MarkdownFrame } from './MarkdownDocument';
 
 const renderDocument = (text: string) => {
   render(<MarkdownDocument text={text} />);
@@ -242,16 +242,25 @@ describe('MarkdownDocument', () => {
     expect([...base.matchAll(/--ds-print-[\w-]+:/g)]).toHaveLength(print.length);
   });
 
-  it('changes how a page prints only when it holds a document', () => {
+  it('leaves what prints to PagedDocument: no rule outside the Document, nothing hidden', () => {
     const rules = documentCss.replaceAll(/\/\*[\s\S]*?\*\//g, '');
-    const print = rules.slice(rules.indexOf('@media print'));
-    const bodyRules = print.match(/:global\(body\)[^{]*/g) ?? [];
 
-    expect(bodyRules).not.toHaveLength(0);
+    expect(rules).not.toContain(':global');
+    expect(rules).not.toMatch(/display\s*:/);
+  });
 
-    for (const selector of bodyRules) {
-      expect(selector).toMatch(/^:global\(body\):has\(\.document\)/);
-    }
+  it('frames given children in a div with the paper look, not an article', () => {
+    render(
+      <MarkdownFrame>
+        <p>Ada</p>
+      </MarkdownFrame>,
+    );
+
+    const frame = screen.getByText('Ada').parentElement;
+
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(frame?.tagName).toBe('DIV');
+    expect([...(frame?.classList ?? [])]).toEqual([styles.document, styles.paper]);
   });
 
   it('is the only file that imports markdown-it or sets inner HTML', () => {

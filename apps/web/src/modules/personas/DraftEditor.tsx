@@ -25,7 +25,6 @@ import {
   Alert,
   Button,
   FormattingBar,
-  MarkdownDocument,
   Surface,
   TextArea,
   useSnackbar,
@@ -37,6 +36,7 @@ import type { Draft, DraftState } from './draft';
 import { FORMAT_ACTIONS, isApplePlatform, shortcut, type FormatAction } from './formatting';
 import { loadHtmlToMarkdown } from './html-to-markdown';
 import { insertText } from './insert-text';
+import { PagedPreview, usePaperSize } from './PagedPreview';
 import { htmlHasStructure } from './paste';
 
 /** The formatting bar's buttons in order, each with its icon and the key of its shortcut. */
@@ -122,6 +122,7 @@ export function DraftEditor({
   const { text, status, changedElsewhere, locked } = state;
   const formattingOff = readOnly || locked !== undefined;
   const apple = useMemo(() => isApplePlatform(), []);
+  const { paperSize, alert: paperSizeAlert } = usePaperSize();
 
   // Turndown loads with the editor, so a paste rarely waits for it. A paste that does tries again.
   const preload = useEffectEvent(() => {
@@ -269,6 +270,7 @@ export function DraftEditor({
         </Alert>
       )}
       {locked && <Alert tone="error">{errorText(locked)}</Alert>}
+      {paperSizeAlert}
       <Toolbar actions={actions}>
         <p role="status" className={styles.status}>
           {status && t(`saveStatus.${status}`)}
@@ -311,7 +313,7 @@ export function DraftEditor({
               />
             </p>
           ) : (
-            <MarkdownDocument text={text} />
+            <PagedPreview text={text} paperSize={paperSize} />
           )}
         </Surface>
       </div>
@@ -331,12 +333,14 @@ export function ReadOnlyDocument({
   readonly actions?: ReactNode;
 }) {
   const { t } = useTranslation('personas');
+  const { paperSize, alert } = usePaperSize();
 
   return (
     <>
+      {alert}
       <Toolbar actions={actions} />
       <Surface as="section" aria-label={t('common.text')}>
-        <MarkdownDocument text={text} />
+        <PagedPreview text={text} paperSize={paperSize} />
       </Surface>
     </>
   );

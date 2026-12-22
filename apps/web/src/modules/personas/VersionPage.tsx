@@ -1,21 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isVersionId, type Persona, type Version, type VersionSummary } from '@roundtable/contract';
-import {
-  Alert,
-  Button,
-  Dialog,
-  MarkdownDocument,
-  Page,
-  Select,
-  Surface,
-} from '../../design-system';
+import { Alert, Button, Dialog, Page, Select, Surface } from '../../design-system';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { BackToDocument, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
+import { PagedPreview, usePaperSize } from './PagedPreview';
 import { usePersonas, useVersion, useVersions } from './queries';
 import { useDrafts } from './useDraft';
 
@@ -77,6 +70,7 @@ function VersionDetails({
 }) {
   const { t } = useTranslation('personas');
   const names = useDocumentNames();
+  const { paperSize, alert: paperSizeAlert } = usePaperSize();
 
   const copier = useDialog((dialog) => (
     <CopyToDraft dialog={dialog} version={version} persona={persona} />
@@ -97,8 +91,9 @@ function VersionDetails({
         </Button>
       </div>
       <CompareWith version={version} />
+      {paperSizeAlert}
       <Surface as="section" aria-label={t('common.text')}>
-        <MarkdownDocument text={version.text} />
+        <PagedPreview text={version.text} paperSize={paperSize} />
       </Surface>
       {copier.dialog}
     </Page>

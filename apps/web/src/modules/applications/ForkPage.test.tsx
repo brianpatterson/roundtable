@@ -88,6 +88,13 @@ const editor = () => screen.findByRole('textbox', { name: 'Tailored resume' });
 
 const preview = () => screen.getByRole('region', { name: 'Preview' });
 
+/**
+ * The Document a region shows: the paged preview also holds a copy to measure and one to print,
+ * which nobody meets, so the text is found in the one exposed (jsdom's column is too narrow for
+ * sheets, so it's the reflowed article).
+ */
+const shown = (region: HTMLElement) => within(within(region).getByRole('article'));
+
 const saveStatus = () => screen.getByRole('status');
 
 const linkTo = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
@@ -111,7 +118,7 @@ describe('ForkPage: the Fork', () => {
     expect(linkTo('Back to Acme')).toBe(`/applications/${application.id}`);
     expect(field).toHaveProperty('value', '# Ada Lovelace\n\nEngineer at Acme');
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
-    expect(within(preview()).getByText('Engineer at Acme')).toBeDefined();
+    expect(shown(preview()).getByText('Engineer at Acme')).toBeDefined();
   });
 
   it('prints the page on Download PDF, and says to save it as a PDF', async () => {
@@ -136,7 +143,7 @@ describe('ForkPage: autosave', () => {
     const field = await editor();
 
     await userEvent.type(field, ', in Go');
-    expect(within(preview()).getByText('Engineer at Acme, in Go')).toBeDefined();
+    expect(shown(preview()).getByText('Engineer at Acme, in Go')).toBeDefined();
 
     await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
     expect(fake.received('applications.putFork')).toEqual([
@@ -455,6 +462,24 @@ describe('ForkPage: Discard', () => {
 });
 
 describe('ForkPage: read-only', () => {
+  it('says once, above the toolbar, why the Paper size couldn’t be read, and previews at Letter', async () => {
+    const { application } = seed({}, { sentAt: new Date() });
+
+    fake.on('me.getPreferences', serverError);
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    await screen.findByRole('region', { name: 'Text' });
+
+    const alert = await screen.findByRole('alert');
+
+    expect(screen.getAllByRole('alert')).toEqual([alert]);
+    expect(alert.textContent).toBe('Something went wrong. Please try again.');
+    expect(
+      alert.compareDocumentPosition(screen.getByRole('button', { name: 'Download PDF' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(document.querySelector('style')?.textContent).toContain('size: 612pt 792pt');
+  });
+
   it.each([
     ['an Application that isn’t saved', () => seed({ status: 'applied', appliedAt: new Date() })],
     ['a Fork that was sent', () => seed({}, { sentAt: new Date() })],
@@ -464,7 +489,7 @@ describe('ForkPage: read-only', () => {
     const text = await screen.findByRole('region', { name: 'Text' });
 
     expect(screen.getByRole('heading', { name: 'Resume, tailored from v3 · Acme' })).toBeDefined();
-    expect(within(text).getByText('Engineer at Acme')).toBeDefined();
+    expect(shown(text).getByText('Engineer at Acme')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
