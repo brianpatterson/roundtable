@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { MAX_DOCUMENT_TEXT } from '@roundtable/contract';
+import { MAX_DOCUMENT_TEXT, type Document, type Fork } from '@roundtable/contract';
 import { Alert, Button, MarkdownDocument, Surface, TextArea } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import styles from './DocumentPage.module.css';
@@ -35,7 +35,8 @@ function Toolbar({
  * its preview, stacked on a phone with the editor first. Every save is `draft`'s (`draft.ts`): this
  * shows its state and tells it what changed, saves on leaving the page or hiding the tab, and asks
  * before the tab closes with an edit unsaved. A draft changed elsewhere offers Reload; a locked one
- * says why.
+ * says why. While the Draft is `writing` (the server is changing the text: a Suggestion accepted,
+ * an Import), nothing can be typed and Reload is off; the page disables its own `actions`.
  */
 export function DraftEditor({
   draft,
@@ -43,26 +44,20 @@ export function DraftEditor({
   name,
   nameInSentence,
   actions,
-  readOnly = false,
 }: {
-  readonly draft: Draft;
+  readonly draft: Draft<Document> | Draft<Fork>;
   readonly state: DraftState;
   /** The editor's label ("Resume"). */
   readonly name: string;
   /** What the alert calls the text mid-sentence ("This resume changed…"). */
   readonly nameInSentence: string;
   readonly actions?: ReactNode;
-  /**
-   * Nothing can be typed and Reload is off, while the page changes the text itself (a decision on
-   * a Suggestion, which reloads it): an edit made meanwhile would be lost. The page disables its
-   * own `actions`.
-   */
-  readonly readOnly?: boolean;
 }) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const { text, status, changedElsewhere, locked } = state;
+  const readOnly = state.writing === true;
 
   const flush = useEffectEvent(draft.flush);
 

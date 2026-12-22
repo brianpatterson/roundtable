@@ -1,7 +1,8 @@
 // Every write of a Document's draft or an Application's Fork (GLOSSARY.md: Autosave), in one place
-// and free of React: the editor's autosave, Save version's and Compare's "save it now", Reload, and
-// Copy to draft. It owns the save delay, one save at a time from the revision the last returned,
-// the stop on `DraftChanged` (and on a Fork that was sent), and the cache entry of what it saves:
+// and free of React: the editor's autosave, Save version's and Compare's "save it now", Reload, a
+// write the server makes from the saved text (`write`: accepting Suggestions, an Import), and Copy
+// to draft. It owns the save delay, one save at a time from the revision the last returned, the
+// stop on `DraftChanged` (and on a Fork that was sent), and the cache entry of what it saves:
 // `documentQueryKey` for a draft, the key its module gives for a Fork. The editor reaches it through
 // `useDraft.ts`; tests drive it directly, with the in-memory API and a clock of their own.
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
@@ -54,10 +55,30 @@ export interface DraftState {
    * Unset until then.
    */
   readonly locked?: Error;
+  /**
+   * A `write` is under way, from the save before it until its answer lands: the editor takes no
+   * edits meanwhile. Unset otherwise.
+   */
+  readonly writing?: true;
 }
 
-/** One editor's draft of one Document, or of one Fork, from what it opened on. */
-export interface Draft {
+/** What a Document or a Fork holds that a Draft saves: what every save answers with. */
+export interface Saved {
+  readonly text: string;
+  readonly revision: number;
+}
+
+/**
+ * What a `write` came to: sent and answered with `answer`; not sent, because the save before it
+ * failed (and the Draft has said why); or refused with `DraftChanged`, and the Draft reloaded.
+ */
+export type Written<R> =
+  | { readonly outcome: 'written'; readonly answer: R }
+  | { readonly outcome: 'unsaved' }
+  | { readonly outcome: 'changed' };
+
+/** One editor's draft of one Document (`T` is `Document`), or of one Fork (`Fork`), from what it opened on. */
+export interface Draft<T extends Saved> {
   readonly getState: () => DraftState;
   /** Calls `listener` whenever `getState` changes. Returns the unsubscribe. */
   readonly subscribe: (listener: () => void) => () => void;
@@ -75,6 +96,18 @@ export interface Draft {
   readonly hasUnsavedChanges: () => boolean;
   /** Reads the latest draft, which replaces the edit here, and starts autosave again from it. */
   readonly reload: () => Promise<void>;
+  /**
+   * A write the server makes from the saved text (accepting a Suggestion, an Import). Refuses edits
+   * (`writing`) until it's over, saves what the editor holds (`saveNow`) and stops there if that
+   * fails, then calls `send` with the revision that save left. `saved` picks the Document or Fork
+   * out of its answer, which becomes what the editor holds, the cache entry, and the revision
+   * autosave continues from, with no read after it. On `DraftChanged` it reloads; a `ForkSent` or
+   * `ApplicationSent` locks it as a save's would. Rejects with any error but `DraftChanged`.
+   */
+  readonly write: <R>(
+    send: (revision: number) => Promise<R>,
+    saved: (answer: R) => T,
+  ) => Promise<Written<R>>;
   /** What it saves is gone (a Fork was discarded): the pending edit is dropped, and nothing saved. */
   readonly discard: () => void;
 }
@@ -91,12 +124,12 @@ export interface OpenOptions {
 /** Every Document's draft and every Fork, as one app (one `QueryClient`) writes them. */
 export interface Drafts {
   /** A Draft that starts from `document`, as the editor opening on it reads it. */
-  readonly open: (document: Document, options?: OpenOptions) => Draft;
+  readonly open: (document: Document, options?: OpenOptions) => Draft<Document>;
   /**
    * A Draft that starts from `fork`, cached under `queryKey`, the key its module reads it by. A
    * save answered `ForkSent` or `ApplicationSent` locks it.
    */
-  readonly openFork: (fork: Fork, queryKey: QueryKey, options?: OpenOptions) => Draft;
+  readonly openFork: (fork: Fork, queryKey: QueryKey, options?: OpenOptions) => Draft<Fork>;
   /**
    * Replaces Persona `personaId`'s draft of `kind` with `text` (Copy to draft), from the revision
    * it's at now; on `DraftChanged`, reads it again and tries once more. Rejects with why it failed.
@@ -112,12 +145,6 @@ export interface Drafts {
   readonly isForkSaving: (applicationId: string, kind: DocumentKind) => boolean;
   /** Calls `listener` whenever `isSaving` or `isForkSaving` may have changed. Returns the unsubscribe. */
   readonly subscribe: (listener: () => void) => () => void;
-}
-
-/** What a save answers with: a Document or a Fork, each holding at least these. */
-interface Saved {
-  readonly text: string;
-  readonly revision: number;
 }
 
 /** One thing a Draft saves: how it's named among the app's drafts, cached, read and written. */
@@ -150,25 +177,29 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
 
   /**
    * The one way anything is written: counted while it's sent (from the moment it's asked for), sent
-   * through `send`, and cached once it lands.
+   * by `send`, and cached once it lands, as what `saved` picks out of its answer.
    */
-  const put = async <T extends Saved>(
+  const put = async <T extends Saved, R>(
     target: Target<T>,
-    payload: PutDocument,
-    send: (write: () => Promise<T>) => Promise<T> = (write) => write(),
+    send: () => Promise<R>,
+    saved: (answer: R) => T,
   ) => {
     count(target.key, 1);
 
     try {
-      const saved = await send(() => target.put(payload));
+      const answer = await send();
+      const now = saved(answer);
 
-      queryClient.setQueryData(target.queryKey, saved);
+      queryClient.setQueryData(target.queryKey, now);
 
-      return saved;
+      return { answer, saved: now };
     } finally {
       count(target.key, -1);
     }
   };
+
+  /** A write answered with the Document or Fork itself. */
+  const itself = <T>(answer: T) => answer;
 
   /**
    * Runs an autosave as a mutation of the app's cache, so the shell's MutationCache hears how it
@@ -195,7 +226,7 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
     target: Target<T>,
     initial: T,
     { onSaveFailed }: OpenOptions = {},
-  ): Draft => {
+  ): Draft<T> => {
     // What the server holds, as far as this Draft knows,
     let saved = { text: initial.text, revision: initial.revision };
     // what the editor holds now,
@@ -238,9 +269,11 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
       busy = true;
       set({ status: 'saving' });
 
-      inFlight = put(target, { text: sent, revision: saved.revision }, asMutation)
+      const payload = { text: sent, revision: saved.revision };
+
+      inFlight = put(target, () => asMutation(() => target.put(payload)), itself)
         .then(
-          (answer) => {
+          ({ saved: answer }) => {
             saved = { text: answer.text, revision: answer.revision };
             set({ status: latest === sent ? 'saved' : undefined });
           },
@@ -272,6 +305,71 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
         });
     };
 
+    const saveNow = async () => {
+      let revision: number;
+
+      // Each round sends what the editor holds; a round that saved nothing means a save failed.
+      do {
+        revision = saved.revision;
+        save();
+
+        while (busy) await inFlight;
+      } while (!stopped && latest !== saved.text && saved.revision !== revision);
+
+      return !stopped && latest === saved.text;
+    };
+
+    /** What the server now holds replaces the edit here, and autosave starts again from it. */
+    const restart = (answer: T) => {
+      cancelTimer();
+      saved = { text: answer.text, revision: answer.revision };
+      latest = answer.text;
+      again = false;
+      stopped = false;
+      set({ text: answer.text, status: undefined, changedElsewhere: false, locked: undefined });
+    };
+
+    const reload = async () => {
+      const answer = await target.get();
+
+      queryClient.setQueryData(target.queryKey, answer);
+      restart(answer);
+    };
+
+    const write = async <R>(
+      send: (revision: number) => Promise<R>,
+      pick: (answer: R) => T,
+    ): Promise<Written<R>> => {
+      set({ writing: true });
+
+      try {
+        if (!(await saveNow())) return { outcome: 'unsaved' };
+
+        try {
+          const { answer, saved: now } = await put(target, () => send(saved.revision), pick);
+
+          restart(now);
+
+          return { outcome: 'written', answer };
+        } catch (error) {
+          if (error instanceof Error && isDraftChanged(error)) {
+            await reload();
+
+            return { outcome: 'changed' };
+          }
+
+          if (error instanceof Error && target.locks(error)) {
+            stopped = true;
+            set({ locked: error });
+          }
+
+          throw error;
+        }
+      } finally {
+        set({ writing: undefined });
+      }
+    };
+
     return {
       getState: () => state,
 
@@ -282,6 +380,9 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
       },
 
       edit: (text) => {
+        // A write replaces the text when it lands: an edit made meanwhile would be lost.
+        if (state.writing) return;
+
         latest = text;
         cancelTimer();
 
@@ -292,33 +393,13 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
 
       flush: save,
 
-      saveNow: async () => {
-        let revision: number;
-
-        // Each round sends what the editor holds; a round that saved nothing means a save failed.
-        do {
-          revision = saved.revision;
-          save();
-
-          while (busy) await inFlight;
-        } while (!stopped && latest !== saved.text && saved.revision !== revision);
-
-        return !stopped && latest === saved.text;
-      },
+      saveNow,
 
       hasUnsavedChanges: () => busy || latest !== saved.text,
 
-      reload: async () => {
-        const answer = await target.get();
+      reload,
 
-        cancelTimer();
-        saved = { text: answer.text, revision: answer.revision };
-        latest = answer.text;
-        again = false;
-        stopped = false;
-        queryClient.setQueryData(target.queryKey, answer);
-        set({ text: answer.text, status: undefined, changedElsewhere: false, locked: undefined });
-      },
+      write,
 
       discard: () => {
         // Stryker disable next-line CallExpression: a pause left running finds autosave stopped, so sends nothing, and reload cancels it
@@ -354,7 +435,9 @@ export function createDrafts({ api, queryClient, clock = realClock }: DraftDepen
     const attempt = async () => {
       const { revision } = await target.get();
 
-      return put(target, { text, revision });
+      const written = await put(target, () => target.put({ text, revision }), itself);
+
+      return written.saved;
     };
 
     // A save from another tab between the read and the write: read again and try once more.

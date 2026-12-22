@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Document } from '@roundtable/contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { Draft, DraftState } from './draft';
 import { DraftEditor } from './DraftEditor';
@@ -9,38 +10,35 @@ import { DraftEditor } from './DraftEditor';
 // tests cover it over the real Draft and the in-memory API.
 const STATE: DraftState = { text: 'Ada Lovelace', status: undefined, changedElsewhere: true };
 
+type DocumentDraft = Draft<Document>;
+
 const fakeDraft = () =>
   ({
     getState: () => STATE,
     subscribe: () => () => {},
-    edit: vi.fn<Draft['edit']>(),
-    flush: vi.fn<Draft['flush']>(),
-    saveNow: vi.fn<Draft['saveNow']>(async () => true),
+    edit: vi.fn<DocumentDraft['edit']>(),
+    flush: vi.fn<DocumentDraft['flush']>(),
+    saveNow: vi.fn<DocumentDraft['saveNow']>(async () => true),
     hasUnsavedChanges: () => false,
-    reload: vi.fn<Draft['reload']>(async () => {}),
-    discard: vi.fn<Draft['discard']>(),
-  }) satisfies Draft;
+    reload: vi.fn<DocumentDraft['reload']>(async () => {}),
+    write: async () => ({ outcome: 'unsaved' as const }),
+    discard: vi.fn<DocumentDraft['discard']>(),
+  }) satisfies DocumentDraft;
 
-const renderEditor = (draft: Draft, readOnly?: boolean) =>
+const renderEditor = (draft: DocumentDraft, state: DraftState = STATE) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DraftEditor
-        draft={draft}
-        state={STATE}
-        name="Resume"
-        nameInSentence="resume"
-        readOnly={readOnly}
-      />
+      <DraftEditor draft={draft} state={state} name="Resume" nameInSentence="resume" />
     </QueryClientProvider>,
   );
 
 const field = () => screen.getByRole('textbox', { name: 'Resume' });
 
-describe('DraftEditor: readOnly', () => {
+describe('DraftEditor: while the Draft is writing', () => {
   it('takes no typing and turns Reload off, leaving Download PDF on', async () => {
     const draft = fakeDraft();
 
-    renderEditor(draft, true);
+    renderEditor(draft, { ...STATE, writing: true });
     await userEvent.type(field(), '!');
 
     expect(field()).toHaveProperty('readOnly', true);
@@ -50,7 +48,7 @@ describe('DraftEditor: readOnly', () => {
     expect(screen.getByRole('button', { name: 'Download PDF' })).toHaveProperty('disabled', false);
   });
 
-  it('is editable, with Reload on, by default', async () => {
+  it('is editable, with Reload on, otherwise', async () => {
     const draft = fakeDraft();
 
     renderEditor(draft);
