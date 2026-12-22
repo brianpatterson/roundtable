@@ -578,6 +578,19 @@ describe('the guidance', () => {
     });
   });
 
+  // Sending past a kind's cap saves nothing, so the model is told each kind's.
+  it('tells the model how many pending Suggestions each kind of document holds', async () => {
+    const session = await mcpSession(t, await connectorToken(t, me.id));
+
+    const { tools } = Schema.decodeUnknownSync(ToolSchemas)(
+      (await session.call('tools/list')).result,
+    );
+
+    expect(tools.find(({ name }) => name === 'suggest')?.description).toContain(
+      `A resume holds at most ${MAX_PENDING_SUGGESTIONS.resume} pending Suggestions and a cover letter ${MAX_PENDING_SUGGESTIONS['cover-letter']},`,
+    );
+  });
+
   it('serves the MCP prompt suggest, naming the Application when given one', async () => {
     const session = await mcpSession(t, await connectorToken(t, me.id));
 
