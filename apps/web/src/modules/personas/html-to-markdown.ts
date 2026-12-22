@@ -97,6 +97,11 @@ function build(Turndown: typeof TurndownService) {
     replacement: (_content, node) =>
       escapeMarkdown((node.getAttribute('alt') ?? '').replace(/\s+/g, ' ').trim()),
   });
+  // Google Docs wraps a whole copy in a `b` of normal weight: it's no bold, only its contents.
+  service.addRule('googleDocsWrapper', {
+    filter: (node) => node.nodeName === 'B' && node.id.startsWith('docs-internal-guid'),
+    replacement: (content) => content,
+  });
   service.addRule('table', {
     filter: 'table',
     replacement: (_content, node) => tableToMarkdown(service, node),

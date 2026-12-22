@@ -27,6 +27,15 @@ describe('loadHtmlToMarkdown', () => {
     );
   });
 
+  it('keeps what Google Docs wraps a copy in, its `b` of normal weight, out of the Markdown', async () => {
+    const copied =
+      '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1a2b">' +
+      '<h2 dir="ltr"><span>Experience</span></h2>' +
+      '<ul><li dir="ltr"><p dir="ltr"><span>Led a team</span></p></li></ul></b>';
+
+    expect(await convert(copied)).toMatch(/^## Experience\n\n- +Led a team$/);
+  });
+
   it('writes bullets with -, numbered lists with their numbers', async () => {
     expect(await convert('<ul><li>One</li><li>Two</li></ul>')).toMatch(/^- +One\n- +Two$/);
     expect(await convert('<ol><li>First</li><li>Second</li></ol>')).toMatch(
