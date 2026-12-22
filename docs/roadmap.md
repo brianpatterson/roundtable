@@ -1395,7 +1395,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
    | 05  | Import in the web app: `FileButton`, the import flow, the shared turndown configuration, mammoth, the snackbar and alert              | 03, 04     |
    | 06  | Paste conversion and the formatting bar                                                                                               | 05         |
    | 07  | One template made for paper: the print tokens, the print font and the hierarchy                                                       | none       |
-   | 08  | Paged preview: `PAPER`, the sheets, the splitter, the fixed `@page`, the print mark, the narrow fallback                              | 02, 07     |
+   | 08  | Paged preview: `PAPER`, the sheets, the splitter, the fixed `@page`, the print mark, the narrow fallback                              | 02, 06, 07 |
    | 09  | Export: `markdownTokens`, `ExportMenu` in all three places, the Word writer, file names                                               | 08         |
 
    The owner builds 01, 02 and 03 by hand, as Tickets of the Batch (their paths are in
