@@ -49,6 +49,75 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
   await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
 });
 
+test('pastes from Google Docs as Markdown, and formats with the bar, undone from the keyboard', async ({
+  page,
+}, testInfo) => {
+  const personaName = `Formatter ${testInfo.project.name} ${testInfo.retry}`;
+
+  await page.goto('/personas');
+  await page.getByRole('button', { name: 'New persona' }).click();
+
+  const field = page.getByRole('textbox', { name: 'Persona name' });
+
+  await field.fill(personaName);
+  await field.press('Enter');
+  await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
+  await page.getByRole('list', { name: 'Documents' }).getByRole('link', { name: 'Resume' }).click();
+
+  const editor = page.getByRole('textbox', { name: 'Resume' });
+  const preview = page.getByRole('region', { name: 'Preview' });
+  const bar = page.getByRole('toolbar', { name: 'Formatting' });
+
+  // A copy from Google Docs, pasted as the browser would: its heading and bullet come through.
+  await editor.focus();
+  await editor.evaluate((textarea) => {
+    const clipboardData = new DataTransfer();
+
+    clipboardData.setData(
+      'text/html',
+      '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-5e1f">' +
+        '<h2 dir="ltr"><span>Experience</span></h2>' +
+        '<ul><li dir="ltr"><p dir="ltr"><span>Led a team of five</span></p></li></ul></b>',
+    );
+    clipboardData.setData('text/plain', 'Experience\nLed a team of five');
+    textarea.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+    );
+  });
+  await expect(preview.getByRole('heading', { name: 'Experience', level: 2 })).toBeVisible();
+  await expect(preview.getByRole('listitem')).toHaveText('Led a team of five');
+  await expect(editor).toHaveValue(/^## Experience\n\n- +Led a team of five$/);
+
+  // The bar writes the Markdown: a Section, then Bold, focus back in the editor each time.
+  await editor.fill('Analytical Engines');
+  await bar.getByRole('button', { name: 'Section', exact: true }).click();
+  await expect(editor).toHaveValue('## Analytical Engines');
+  await expect(editor).toBeFocused();
+
+  // Select "Analytical": from the end, past " Engines", then ten characters back.
+  await editor.press('End');
+
+  for (let step = 0; step < ' Engines'.length; step += 1) await editor.press('ArrowLeft');
+
+  for (let step = 0; step < 'Analytical'.length; step += 1) await editor.press('Shift+ArrowLeft');
+  await bar.getByRole('button', { name: 'Bold' }).click();
+  await expect(editor).toHaveValue('## **Analytical** Engines');
+  await expect(
+    preview.getByRole('heading', { name: 'Analytical Engines', level: 2 }),
+  ).toBeVisible();
+
+  // The browser's undo takes each back.
+  await editor.press('ControlOrMeta+z');
+  await expect(editor).toHaveValue('## Analytical Engines');
+  await editor.press('ControlOrMeta+z');
+  await expect(editor).toHaveValue('Analytical Engines');
+
+  // The bar as it looks, over a formatted draft, once it's saved (each Theme is a reload away).
+  await bar.getByRole('button', { name: 'Section', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+  await checkLooks(page, testInfo, 'document-formatting-bar');
+});
+
 test('prints a resume in the paper’s type and sizes, whatever the Theme', async ({
   page,
 }, testInfo) => {

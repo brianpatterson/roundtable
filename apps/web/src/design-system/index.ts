@@ -26,6 +26,12 @@ export { FileButton, type FileButtonProps } from './components/FileButton/FileBu
 
 export { FormDialog, type FormDialogProps } from './components/FormDialog/FormDialog';
 
+export {
+  FormattingBar,
+  type FormattingBarItem,
+  type FormattingBarProps,
+} from './components/FormattingBar/FormattingBar';
+
 export { IconButton, type IconButtonProps } from './components/IconButton/IconButton';
 
 export {

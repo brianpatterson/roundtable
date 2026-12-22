@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-22_
 
 ## 1. What the system does
 
@@ -204,7 +204,16 @@ which `GET`s and `PUT`s `/api/applications/:id/documents/:kind/fork` and keeps t
 the key applications reads the Fork by, `['applications', id, 'forks', kind]` (`forkQueryKey`);
 it counts its saves apart from Documents'. A `ForkSent` or `ApplicationSent` answer locks it: it
 saves nothing more and the page shows the error's message, and the page reads as sent on reload.
-Both pages show the editor through personas' `DraftEditor`. Discarding a Fork drops the Draft's
+Both pages show the editor through personas' `DraftEditor`. Above its text, a `FormattingBar`
+(Name, Section, Subsection, Bold, Italic, Bulleted list, Numbered list, Divider: the pure
+functions of `formatting.ts`, with ⌘B / Ctrl+B and ⌘I / Ctrl+I) writes the Markdown for a user
+who doesn't know it; it's disabled while the editor is read-only or the Draft locked. A paste
+whose `text/html` carries structure (Word's or Google Docs' markers, or a heading, list, bold or
+table element, `paste.ts`) is converted by `loadHtmlToMarkdown()`, which the editor starts
+loading when it mounts; any other paste, and a Shift+paste, is the browser's own, and a chunk that
+won't load pastes the plain text. Both change the text only through `insertText()`
+(`insert-text.ts`: `execCommand('insertText')`, so the browser's undo takes it back), which
+refuses past 50,000 characters with a snackbar. Discarding a Fork drops the Draft's
 pending edit, `DELETE`s it, goes back to the application, then removes its cache entry.
 The page lists the Document's Versions under `['personas', 'document-versions', personaId, kind]`.
 Save version sends the editor's pending change at once and waits for it, then posts the Version
@@ -321,7 +330,7 @@ every field, read what each endpoint received, and override an endpoint (a 500, 
 until the next test; an answer that breaks the contract fails the test.
 
 **Design system** ([ADR-0024](adr/0024-design-system.md)): `apps/web/src/design-system/` holds
-the web app's components (Button, FileButton (a Button that opens the file picker, its file input hidden), IconButton, Link, TextField, PasswordField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader, Page with its BackLink, PageHeaderSlot and PageHeaderSlotProvider, Fab, Scene so far), its art (`art/fantasy/`: Fantasy's six Scene SVGs and the `Roundel`) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `TextField` takes a `trailing` IconButton inside its end; `PasswordField` is a TextField with one, an eye that shows and hides the password (never spellchecked, autocapitalized or autocorrected). `Comparison` is the only importer of `diff`
+the web app's components (Button, FileButton (a Button that opens the file picker, its file input hidden), IconButton, Link, TextField, PasswordField, TextArea, Select, Checkbox, Chip, Alert, Dialog, FormDialog, FormattingBar (a WAI-ARIA toolbar of IconButtons on Base UI's `Toolbar`, one Tab stop, the arrow keys, Home and End between its buttons), Menu, Snackbar, Avatar, TopAppBar, NavigationDrawer with its NavigationItem, Illustration, MarkdownDocument, Comparison, Surface, SectionHeader, Page with its BackLink, PageHeaderSlot and PageHeaderSlotProvider, Fab, Scene so far), its art (`art/fantasy/`: Fantasy's six Scene SVGs and the `Roundel`) and its theme. `Dialog` (an alert dialog) is for confirmations and small edits in place; `FormDialog` is for creating something: a form in a modal dialog that Enter submits, that a click outside doesn't dismiss, and that nothing closes while its request is pending. `Illustration` is a named art slot, a framed Lucide icon until the Themes draw their own art; icons everywhere are Lucide's. `TextField` takes a `trailing` IconButton inside its end; `PasswordField` is a TextField with one, an eye that shows and hides the password (never spellchecked, autocapitalized or autocorrected). `Comparison` is the only importer of `diff`
 (jsdiff): two texts of a Document as written, line by line (`diffLines`) with each changed line's
 words marked (`diffWordsWithSpace`) in a `<del>` or an `<ins>` and announced as "Removed" or
 "Added", side by side and one column on a phone, all set as text. `MarkdownDocument` is the one Document

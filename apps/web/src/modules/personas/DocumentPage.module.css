@@ -40,6 +40,14 @@
   }
 }
 
+/* The editor's column: the formatting bar above the text. */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  min-width: 0;
+}
+
 .placeholder {
   margin: 0;
   color: var(--ds-color-on-surface-variant);
