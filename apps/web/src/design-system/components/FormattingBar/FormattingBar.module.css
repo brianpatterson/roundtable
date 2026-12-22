@@ -1,0 +1,8 @@
+/* The buttons in a row, wrapping onto more lines at a phone's width. Each keeps its 48px touch
+   target, so the gap leaves room for it. */
+.formattingBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}

@@ -1,5 +1,6 @@
 import type { DocumentKind } from '@roundtable/contract';
 import type { SaveStatus } from './draft';
+import type { FormatAction } from './formatting';
 
 // The personas module's English catalog, the `personas` namespace (ADR-0100, ADR-0102): every word the
 // module shows, read with `useTranslation('personas')`. Conventions are in CLAUDE.md's rule 12.
@@ -142,6 +143,33 @@ export const en = {
     // `wide` shows beside the editor, `narrow` below it on a phone.
     placeholder:
       'Nothing here yet. Write in Markdown <wide>on the left</wide><narrow>above</narrow>.',
+    // A paste or a formatting action would pass the most a Document holds (`insert-text.ts`).
+    tooLong: 'This would make the text longer than {{max, number}} characters.',
+  },
+  // The formatting bar above the editor (`DraftEditor.tsx`, `formatting.ts`): each button's name,
+  // and its tooltip, with its shortcut where it has one (`⌘B`, `Ctrl+B`).
+  formattingBar: {
+    label: 'Formatting',
+    action: {
+      name: 'Name',
+      section: 'Section',
+      subsection: 'Subsection',
+      bold: 'Bold',
+      italic: 'Italic',
+      bulletedList: 'Bulleted list',
+      numberedList: 'Numbered list',
+      divider: 'Divider',
+    } satisfies Record<FormatAction, string>,
+    tooltip: {
+      name: 'Name: the largest heading',
+      section: 'Section heading',
+      subsection: 'Subsection heading',
+      bold: 'Bold ({{shortcut}})',
+      italic: 'Italic ({{shortcut}})',
+      bulletedList: 'Bulleted list',
+      numberedList: 'Numbered list',
+      divider: 'Divider line',
+    } satisfies Record<FormatAction, string>,
   },
   versionPage: {
     kind: 'Version',
