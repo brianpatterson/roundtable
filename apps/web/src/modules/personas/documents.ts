@@ -20,6 +20,60 @@ interface ForkNaming {
   readonly versionNumber: number;
 }
 
+/** What an exported file is named by: the account's name, its Document's kind, and the company. */
+interface FileNaming {
+  /** The signed-in account's name (identity's `useAccountName()`). */
+  readonly account: string;
+  readonly kind: DocumentKind;
+  /** The Application's company, on a Fork's page; a Version's page doesn't know one. */
+  readonly company?: string;
+}
+
+/** The most characters (code points) a part of a file name keeps. */
+const MAX_FILE_NAME_PART = 60;
+
+// Characters no file system takes (Windows' set, which includes the others').
+const ILLEGAL = new Set('/\\:*?"<>|');
+
+/** Whether `char` can't be in a file name: an illegal character, or a control one (U+0000–U+001F, U+007F). */
+const illegal = (char: string) => {
+  const code = char.codePointAt(0) ?? 0;
+
+  return ILLEGAL.has(char) || code < 0x20 || code === 0x7f;
+};
+
+// Names Windows keeps for devices, whatever their case: a file can't be named one.
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+const trimEnds = (part: string) => part.replace(/^[.\s]+|[.\s]+$/g, '');
+
+/** One part of a file name, safe on every system, or "" when nothing of it is left. */
+function safePart(part: string): string {
+  const legal = Array.from(part, (char) => (illegal(char) ? '-' : char)).join('');
+  const cleaned = trimEnds(legal.replace(/\s+/g, ' '));
+
+  // Code points, so an emoji at the cut is kept or left out whole.
+  return trimEnds(Array.from(cleaned).slice(0, MAX_FILE_NAME_PART).join(''));
+}
+
+/**
+ * A file name from its parts, joined with " - ", then `.` and `extension`. In each part, a
+ * character illegal in a file name or a control character becomes `-`, whitespace one space, and
+ * leading and trailing dots and spaces go; then it's cut to 60 characters. An empty part is left
+ * out. A name Windows reserves (`CON`, `LPT1`…) gets a `-` after it.
+ */
+export function safeFileName(parts: readonly string[], extension: string): string {
+  const name = parts
+    .flatMap((part) => {
+      const safe = safePart(part);
+
+      return safe === '' ? [] : [safe];
+    })
+    .join(' - ');
+
+  return `${RESERVED.test(name) ? `${name}-` : name}.${extension}`;
+}
+
 type T = TFunction<'personas'>;
 
 const kindName = (kind: DocumentKind, t: T) => t(`documentKind.${kind}`);
@@ -80,6 +134,14 @@ const names = (t: T) => ({
    */
   forkComparisonTitle: ({ kind, versionNumber }: ForkNaming) =>
     t('documents.forkComparisonTitle', { kind: kindName(kind, t), number: versionNumber }),
+
+  /**
+   * An exported file's name: the account's name, the kind, and the company when there is one,
+   * made safe (`safeFileName`), then the extension ("Jane Doe - Resume - Acme.docx"). Never the
+   * Persona's name, which is the user's own label.
+   */
+  fileName: ({ account, kind, company }: FileNaming, extension: string) =>
+    safeFileName([account, kindName(kind, t), company ?? ''], extension),
 });
 
 /** Every name of a Document, a Version or a Fork, in personas' words, for a component. */

@@ -34,7 +34,7 @@ import { useDraft, useDraftSaving } from './useDraft';
 /**
  * A Persona's Document (GLOSSARY.md): its draft in Markdown beside a preview, autosaved a second
  * after the user stops typing (`draft.ts`), replaced by Import from a `.docx`, `.md` or `.txt` file
- * (the previous draft kept as a Version), and printed to a PDF by the browser. The shell passes the URL's id and
+ * (the previous draft kept as a Version), and exported as a PDF, a Word file or Markdown. The shell passes the URL's id and
  * kind; an unknown kind, a malformed id, a missing Persona and another user's all show "not found".
  * An archived Persona's Documents open and save as usual.
  */
@@ -207,6 +207,7 @@ function DocumentEditor({
       <DraftEditor
         draft={draft}
         state={state}
+        kind={kind}
         name={name}
         nameInSentence={nameInSentence}
         readOnly={readOnly}

@@ -42,8 +42,6 @@ export const en = {
     name: 'Name',
     enterPersonaName: 'Enter a persona name.',
     enterSkillName: 'Enter a skill name.',
-    downloadPdf: 'Download PDF',
-    printHint: 'In the print dialog, choose “Save as PDF”.',
     // A Document's text as it prints, read-only.
     text: 'Text',
     // A converter's chunk wouldn't load (a tab open across a deploy): Import and Export.
@@ -134,6 +132,14 @@ export const en = {
     docxNotice:
       "Headers, footers and text boxes in the file weren't imported. Check that your name and contact details came through.",
     dismiss: 'Dismiss',
+  },
+  // Export (`ExportMenu.tsx`): its button, its three formats, and the hint once PDF is chosen.
+  exportMenu: {
+    export: 'Export',
+    pdf: 'PDF',
+    word: 'Word (.docx)',
+    markdown: 'Markdown (.md)',
+    printHint: 'In the print dialog, choose “Save as PDF”.',
   },
   draftEditor: {
     changedElsewhere:

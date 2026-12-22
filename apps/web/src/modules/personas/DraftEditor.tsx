@@ -20,7 +20,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { MAX_DOCUMENT_TEXT } from '@roundtable/contract';
+import { MAX_DOCUMENT_TEXT, type DocumentKind } from '@roundtable/contract';
 import {
   Alert,
   Button,
@@ -33,6 +33,7 @@ import {
 import { useErrorText } from '../../shared/i18n';
 import styles from './DocumentPage.module.css';
 import type { Draft, DraftState } from './draft';
+import { ExportMenu } from './ExportMenu';
 import { FORMAT_ACTIONS, isApplePlatform, shortcut, type FormatAction } from './formatting';
 import { loadHtmlToMarkdown } from './html-to-markdown';
 import { insertText } from './insert-text';
@@ -55,22 +56,27 @@ const FORMATTING: ReadonlyArray<{
   { id: 'divider', icon: Minus },
 ];
 
-/** Download PDF and its hint, then the page's own `actions`: a Document's toolbar. */
-function Toolbar({
+/**
+ * A Document's toolbar, wherever its text shows (a draft, a Fork, a Version): Export of `text`
+ * (`ExportMenu`), then the page's own `actions`.
+ */
+export function DocumentToolbar({
+  text,
+  kind,
+  company,
   actions,
   children,
 }: {
+  readonly text: string;
+  readonly kind: DocumentKind;
+  /** The Application's company, on a Fork's page: the exported file's name ends with it. */
+  readonly company?: string;
   readonly actions?: ReactNode;
   readonly children?: ReactNode;
 }) {
-  const { t } = useTranslation('personas');
-
   return (
     <div className={styles.toolbar}>
-      <Button variant="outlined" onClick={() => window.print()}>
-        {t('common.downloadPdf')}
-      </Button>
-      <p className={styles.hint}>{t('common.printHint')}</p>
+      <ExportMenu text={text} kind={kind} company={company} />
       {actions}
       {children}
     </div>
@@ -79,7 +85,7 @@ function Toolbar({
 
 /**
  * The editor of a Document's draft or a Fork (GLOSSARY.md), as both their pages show it: the
- * toolbar (Download PDF, the page's `actions`, the save status), then the text in Markdown beside
+ * toolbar (Export of the current text, the page's `actions`, the save status), then the text in Markdown beside
  * its preview, stacked on a phone with the editor first. Above the text, the formatting bar (and
  * ⌘B / Ctrl+B, ⌘I / Ctrl+I) writes the Markdown for the user, and a paste from Word or Google Docs
  * arrives as Markdown; both change the text through `insertText`, so undo takes them back.
@@ -91,6 +97,8 @@ function Toolbar({
 export function DraftEditor({
   draft,
   state,
+  kind,
+  company,
   name,
   nameInSentence,
   actions,
@@ -99,6 +107,10 @@ export function DraftEditor({
 }: {
   readonly draft: Draft;
   readonly state: DraftState;
+  /** The Document's kind, which Export names the file by. */
+  readonly kind: DocumentKind;
+  /** The Application's company, on a Fork's page, which Export names the file by. */
+  readonly company?: string;
   /** The editor's label ("Resume"). */
   readonly name: string;
   /** What the alert calls the text mid-sentence ("This resume changed…"). */
@@ -271,11 +283,11 @@ export function DraftEditor({
       )}
       {locked && <Alert tone="error">{errorText(locked)}</Alert>}
       {paperSizeAlert}
-      <Toolbar actions={actions}>
+      <DocumentToolbar text={text} kind={kind} company={company} actions={actions}>
         <p role="status" className={styles.status}>
           {status && t(`saveStatus.${status}`)}
         </p>
-      </Toolbar>
+      </DocumentToolbar>
       <div className={styles.columns}>
         <div className={styles.editor}>
           <FormattingBar
@@ -322,14 +334,20 @@ export function DraftEditor({
 }
 
 /**
- * A Document's text that can't be edited (a sent Fork), as it prints: the toolbar (Download PDF and
- * the page's `actions`), then the text rendered.
+ * A Document's text that can't be edited (a sent Fork), as it prints: the toolbar (Export and the
+ * page's `actions`), then the text rendered.
  */
 export function ReadOnlyDocument({
   text,
+  kind,
+  company,
   actions,
 }: {
   readonly text: string;
+  /** The Document's kind, which Export names the file by. */
+  readonly kind: DocumentKind;
+  /** The Application's company, on a Fork's page, which Export names the file by. */
+  readonly company?: string;
   readonly actions?: ReactNode;
 }) {
   const { t } = useTranslation('personas');
@@ -338,7 +356,7 @@ export function ReadOnlyDocument({
   return (
     <>
       {alert}
-      <Toolbar actions={actions} />
+      <DocumentToolbar text={text} kind={kind} company={company} actions={actions} />
       <Surface as="section" aria-label={t('common.text')}>
         <PagedPreview text={text} paperSize={paperSize} />
       </Surface>

@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { useDocumentNames } from './documents';
+import { safeFileName, useDocumentNames } from './documents';
 
 // The names as a component reads them, through the hook and the English catalog (test-setup.ts).
 const names = () => renderHook(() => useDocumentNames()).result.current;
@@ -76,5 +76,68 @@ describe('useDocumentNames', () => {
     expect(names().forkComparisonTitle({ kind: 'cover-letter', versionNumber: 2 })).toBe(
       'Cover letter v2 → tailored',
     );
+  });
+
+  it('names an exported file by the account, the kind and the company', () => {
+    expect(names().fileName({ account: 'Jane Doe', kind: 'resume', company: 'Acme' }, 'docx')).toBe(
+      'Jane Doe - Resume - Acme.docx',
+    );
+    expect(names().fileName({ account: 'Jane Doe', kind: 'cover-letter' }, 'md')).toBe(
+      'Jane Doe - Cover letter.md',
+    );
+  });
+
+  it('leaves an empty account name out of the file name', () => {
+    expect(names().fileName({ account: '', kind: 'resume', company: 'Acme' }, 'pdf')).toBe(
+      'Resume - Acme.pdf',
+    );
+    expect(names().fileName({ account: ' . ', kind: 'resume' }, 'pdf')).toBe('Resume.pdf');
+  });
+});
+
+describe('safeFileName', () => {
+  it.each(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])('makes %s a dash', (char) => {
+    expect(safeFileName([`A${char}B`], 'md')).toBe('A-B.md');
+  });
+
+  it.each(['\u0000', '\u0007', '\u001f', '\u007f', '\n', '\t'])(
+    'makes the control character %j a dash',
+    (char) => {
+      expect(safeFileName([`A${char}B`], 'md')).toBe('A-B.md');
+    },
+  );
+
+  it('makes a run of whitespace one space, and drops leading and trailing dots and spaces', () => {
+    expect(safeFileName(['  ..Jane    Doe.. ', 'Acme Inc.'], 'md')).toBe('Jane Doe - Acme Inc.md');
+  });
+
+  it('cuts a part to 60 characters, then trims it again', () => {
+    const long = 'a'.repeat(61);
+
+    expect(safeFileName([long], 'md')).toBe(`${'a'.repeat(60)}.md`);
+    expect(safeFileName([`${'a'.repeat(59)} b`], 'md')).toBe(`${'a'.repeat(59)}.md`);
+  });
+
+  it('counts an emoji as one character, never splitting it at the cut', () => {
+    const name = `${'a'.repeat(59)}😀😀`;
+
+    expect(safeFileName([name], 'md')).toBe(`${'a'.repeat(59)}😀.md`);
+  });
+
+  it('leaves empty parts out', () => {
+    expect(safeFileName(['', 'Resume', '   '], 'md')).toBe('Resume.md');
+  });
+
+  it.each(['CON', 'prn', 'Aux', 'nul', 'COM1', 'com9', 'LPT1', 'lpt9'])(
+    'puts a dash after the reserved name %s',
+    (name) => {
+      expect(safeFileName([name], 'docx')).toBe(`${name}-.docx`);
+    },
+  );
+
+  it('leaves a name that only starts like a reserved one', () => {
+    expect(safeFileName(['CONSOLE'], 'md')).toBe('CONSOLE.md');
+    expect(safeFileName(['COM10'], 'md')).toBe('COM10.md');
+    expect(safeFileName(['CON', 'Resume'], 'md')).toBe('CON - Resume.md');
   });
 });

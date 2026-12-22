@@ -138,6 +138,34 @@ describe('Menu', () => {
     expect(onValueChange).toHaveBeenCalledWith('dark', expect.anything());
   });
 
+  it('runs no disabled item, and says it is disabled', async () => {
+    const onClick = vi.fn();
+
+    render(
+      <Menu
+        trigger={
+          <IconButton label="Account">
+            <svg />
+          </IconButton>
+        }
+      >
+        <MenuItem onClick={onClick} disabled>
+          Export
+        </MenuItem>
+      </Menu>,
+    );
+    await openMenu();
+
+    const item = screen.getByRole('menuitem', { name: 'Export' });
+
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+
+    await userEvent.click(item);
+
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu')).toBeDefined();
+  });
+
   it('closes on Escape', async () => {
     render(<AccountMenu onSignOut={() => {}} />);
     await openMenu();

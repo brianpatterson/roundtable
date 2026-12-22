@@ -32,13 +32,15 @@ export interface MenuItemProps {
   /** A Lucide icon, shown before the label. */
   readonly icon?: ReactNode;
   readonly onClick: () => void;
+  /** Can't be chosen, and is announced as disabled. */
+  readonly disabled?: boolean;
   readonly children: ReactNode;
 }
 
 /** An action. Choosing it runs `onClick` and closes the menu. */
-export function MenuItem({ icon, onClick, children }: MenuItemProps) {
+export function MenuItem({ icon, onClick, disabled = false, children }: MenuItemProps) {
   return (
-    <BaseMenu.Item className={styles.item} onClick={onClick}>
+    <BaseMenu.Item className={styles.item} onClick={onClick} disabled={disabled}>
       <span className={styles.leading} aria-hidden="true">
         {icon}
       </span>

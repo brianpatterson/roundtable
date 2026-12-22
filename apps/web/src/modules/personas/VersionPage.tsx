@@ -8,13 +8,14 @@ import { useNavigate } from '../../shared/navigate';
 import { BackToDocument, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
+import { DocumentToolbar } from './DraftEditor';
 import { PagedPreview, usePaperSize } from './PagedPreview';
 import { usePersonas, useVersion, useVersions } from './queries';
 import { useDrafts } from './useDraft';
 
 /**
  * A Version of a Document (GLOSSARY.md), read-only: its name, its Persona's and when it was saved,
- * its text rendered as it prints, Download PDF, and Copy to draft. The shell passes the URL's id; a
+ * its text rendered as it prints, Export, and Copy to draft. The shell passes the URL's id; a
  * malformed one, a missing Version and another user's all show "not found".
  */
 export function VersionPage({ versionId }: { readonly versionId: string }) {
@@ -81,15 +82,15 @@ function VersionDetails({
       <p className={`${styles.hint} ${styles.line}`}>
         {t('versionPage.saved', { date: version.createdAt.toLocaleDateString() })}
       </p>
-      <div className={styles.toolbar}>
-        <Button variant="outlined" onClick={() => window.print()}>
-          {t('common.downloadPdf')}
-        </Button>
-        <p className={styles.hint}>{t('common.printHint')}</p>
-        <Button variant="outlined" onClick={copier.open}>
-          {t('versionPage.copyToDraft')}
-        </Button>
-      </div>
+      <DocumentToolbar
+        text={version.text}
+        kind={version.kind}
+        actions={
+          <Button variant="outlined" onClick={copier.open}>
+            {t('versionPage.copyToDraft')}
+          </Button>
+        }
+      />
       <CompareWith version={version} />
       {paperSizeAlert}
       <Surface as="section" aria-label={t('common.text')}>

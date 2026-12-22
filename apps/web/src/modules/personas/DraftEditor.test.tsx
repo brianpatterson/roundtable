@@ -49,6 +49,7 @@ const renderEditor = async (
         <DraftEditor
           draft={draft}
           state={state}
+          kind="resume"
           name="Resume"
           nameInSentence="resume"
           readOnly={editorReadOnly}
@@ -85,7 +86,7 @@ const WORD_HTML =
 const LIST_HTML = '<h2>Experience</h2><ul><li>Led a team</li></ul>';
 
 describe('DraftEditor: readOnly', () => {
-  it('takes no typing and turns Reload off, leaving Download PDF on', async () => {
+  it('takes no typing and turns Reload off, leaving Export on', async () => {
     const draft = fakeDraft();
 
     await renderEditor(draft, true);
@@ -95,7 +96,7 @@ describe('DraftEditor: readOnly', () => {
     expect(field()).toHaveProperty('value', 'Ada Lovelace');
     expect(draft.edit).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Reload' })).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'Download PDF' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false);
   });
 
   it('is editable, with Reload on, by default', async () => {
