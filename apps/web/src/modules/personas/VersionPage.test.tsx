@@ -278,15 +278,15 @@ describe('VersionPage: the Version', () => {
     expect(screen.getByRole('link', { name: 'Back to Cover letter' })).toBeDefined();
   });
 
-  it('prints the page on Download PDF, and says to save it as a PDF', async () => {
+  // What each format does is ExportMenu's (`ExportMenu.test.tsx`), inside AuthGate.
+  it('offers Export beside Copy to draft, with no print hint until PDF is chosen', async () => {
     const { version } = seed();
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
 
     renderPage(version.id);
-    await userEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
 
-    expect(print).toHaveBeenCalledOnce();
-    expect(screen.getByText('In the print dialog, choose “Save as PDF”.')).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Export' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Copy to draft' })).toBeDefined();
+    expect(screen.queryByText('In the print dialog, choose “Save as PDF”.')).toBeNull();
   });
 });
 

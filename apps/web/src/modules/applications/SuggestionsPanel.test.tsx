@@ -721,7 +721,7 @@ describe('SuggestionsPanel: while a decision is in flight', () => {
       true,
     );
     expect(screen.getByRole('button', { name: 'Discard' })).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'Download PDF' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false);
     expect(acceptAll()).toHaveProperty('disabled', true);
     expect(includeNewClaims().getAttribute('aria-disabled')).toBe('true');
 

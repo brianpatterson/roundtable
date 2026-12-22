@@ -53,7 +53,7 @@ test('sends an application with a Persona’s resume and opens it from the appli
       .getByText('The one I sent.')
       .filter({ visible: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
 });
 
 test('tailors a resume from the application’s page, and sees it sent', async ({

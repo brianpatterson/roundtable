@@ -17,7 +17,7 @@ import { useLoadedFork, type LoadedFork } from './useLoadedFork';
  * is saved and the Fork unsent, it's edited as a Document's draft is (personas' `DraftEditor`,
  * autosaved by the same Draft), with its pending Suggestions above it (`SuggestionsPanel`), and can
  * be discarded; otherwise it reads as it prints. Either way it
- * downloads as a PDF and compares with the Version it came from. The shell passes the URL's id and
+ * exports (named with the Application's company) and compares with the Version it came from. The shell passes the URL's id and
  * kind.
  */
 export function ForkPage({
@@ -147,6 +147,8 @@ function ForkEditor(loaded: LoadedFork) {
       <DraftEditor
         draft={draft}
         state={state}
+        kind={fork.kind}
+        company={application.company}
         name={t('forkPage.tailored', { document: inSentence })}
         nameInSentence={t('forkPage.tailoredInSentence', { document: inSentence })}
         readOnly={deciding}
@@ -185,12 +187,14 @@ function ForkEditor(loaded: LoadedFork) {
 
 /** A Fork that can't change (it, or its Application, was sent): its text as it prints. */
 function SentFork(loaded: LoadedFork) {
-  const { fork, version } = loaded;
+  const { application, fork, version } = loaded;
 
   return (
     <LoadedForkPage {...loaded}>
       <ReadOnlyDocument
         text={fork.text}
+        kind={fork.kind}
+        company={application.company}
         actions={<CompareButton fork={fork} versionNumber={version.number} />}
       />
     </LoadedForkPage>

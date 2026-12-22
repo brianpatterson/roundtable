@@ -121,16 +121,15 @@ describe('ForkPage: the Fork', () => {
     expect(shown(preview()).getByText('Engineer at Acme')).toBeDefined();
   });
 
-  it('prints the page on Download PDF, and says to save it as a PDF', async () => {
+  // What each format does is personas' ExportMenu's; the browser test downloads from a Fork.
+  it('offers Export, with no print hint until PDF is chosen', async () => {
     const { application } = seed();
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
 
     renderPage(<ForkPage applicationId={application.id} kind="resume" />);
     await editor();
-    await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
 
-    expect(print).toHaveBeenCalledOnce();
-    expect(screen.getByText('In the print dialog, choose “Save as PDF”.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDefined();
+    expect(screen.queryByText('In the print dialog, choose “Save as PDF”.')).toBeNull();
   });
 });
 
@@ -474,7 +473,7 @@ describe('ForkPage: read-only', () => {
     expect(screen.getAllByRole('alert')).toEqual([alert]);
     expect(alert.textContent).toBe('Something went wrong. Please try again.');
     expect(
-      alert.compareDocumentPosition(screen.getByRole('button', { name: 'Download PDF' })) &
+      alert.compareDocumentPosition(screen.getByRole('button', { name: 'Export' })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(document.querySelector('style')?.textContent).toContain('size: 612pt 792pt');
@@ -483,14 +482,14 @@ describe('ForkPage: read-only', () => {
   it.each([
     ['an Application that isn’t saved', () => seed({ status: 'applied', appliedAt: new Date() })],
     ['a Fork that was sent', () => seed({}, { sentAt: new Date() })],
-  ])('shows %s rendered, with Download PDF and Compare, and no editor or Discard', async (_, s) => {
+  ])('shows %s rendered, with Export and Compare, and no editor or Discard', async (_, s) => {
     const { application } = s();
     const { router } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
     const text = await screen.findByRole('region', { name: 'Text' });
 
     expect(screen.getByRole('heading', { name: 'Resume, tailored from v3 · Acme' })).toBeDefined();
     expect(shown(text).getByText('Engineer at Acme')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
 

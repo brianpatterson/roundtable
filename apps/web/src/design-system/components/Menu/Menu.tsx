@@ -8,6 +8,11 @@ export interface MenuProps {
   readonly trigger: ReactElement;
   /** `MenuItem`s, `MenuRadioGroup`s, `MenuSeparator`s and at most one `MenuHeader`, first. */
   readonly children: ReactNode;
+  /**
+   * Which of the trigger's edges the popup lines up with: `end` (the default) for a trigger at
+   * the end of a bar, such as the account menu; `start` for one at the start of a toolbar.
+   */
+  readonly align?: 'start' | 'end';
 }
 
 /**
@@ -15,12 +20,12 @@ export interface MenuProps {
  * Enter or the arrow keys, moves through the items with the arrow keys and their first letters,
  * closes it on Escape or a click outside, and returns focus to the trigger.
  */
-export function Menu({ trigger, children }: MenuProps) {
+export function Menu({ trigger, children, align = 'end' }: MenuProps) {
   return (
     <BaseMenu.Root>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
-        <BaseMenu.Positioner className={styles.positioner} align="end" sideOffset={4}>
+        <BaseMenu.Positioner className={styles.positioner} align={align} sideOffset={4}>
           <BaseMenu.Popup className={styles.popup}>{children}</BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
@@ -32,13 +37,15 @@ export interface MenuItemProps {
   /** A Lucide icon, shown before the label. */
   readonly icon?: ReactNode;
   readonly onClick: () => void;
+  /** Can't be chosen, and is announced as disabled. */
+  readonly disabled?: boolean;
   readonly children: ReactNode;
 }
 
 /** An action. Choosing it runs `onClick` and closes the menu. */
-export function MenuItem({ icon, onClick, children }: MenuItemProps) {
+export function MenuItem({ icon, onClick, disabled = false, children }: MenuItemProps) {
   return (
-    <BaseMenu.Item className={styles.item} onClick={onClick}>
+    <BaseMenu.Item className={styles.item} onClick={onClick} disabled={disabled}>
       <span className={styles.leading} aria-hidden="true">
         {icon}
       </span>

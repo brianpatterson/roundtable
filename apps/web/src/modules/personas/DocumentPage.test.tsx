@@ -260,9 +260,9 @@ describe('DocumentPage: the Document', () => {
 
     expect(screen.getAllByRole('alert')).toEqual([alert]);
     expect(alert.textContent).toBe('Something went wrong. Please try again.');
-    // Above the toolbar's Download PDF.
+    // Above the toolbar's Export.
     expect(
-      alert.compareDocumentPosition(screen.getByRole('button', { name: 'Download PDF' })) &
+      alert.compareDocumentPosition(screen.getByRole('button', { name: 'Export' })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(document.querySelector('style')?.textContent).toContain('size: 612pt 792pt');
@@ -577,17 +577,16 @@ describe('DocumentPage: leaving', () => {
   });
 });
 
-describe('DocumentPage: PDF', () => {
-  it('prints the page on Download PDF, and says to save it as a PDF', async () => {
+// What each format does is ExportMenu's (`ExportMenu.test.tsx`), inside AuthGate.
+describe('DocumentPage: Export', () => {
+  it('offers Export, with no print hint until PDF is chosen', async () => {
     const persona = fake.seedPersona();
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
 
     renderPage(persona.id, 'resume');
     await editor();
-    await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
 
-    expect(print).toHaveBeenCalledOnce();
-    expect(screen.getByText('In the print dialog, choose “Save as PDF”.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDefined();
+    expect(screen.queryByText('In the print dialog, choose “Save as PDF”.')).toBeNull();
   });
 });
 
@@ -1048,7 +1047,7 @@ describe('DocumentPage: Import', () => {
     );
     // Above the editor's toolbar.
     expect(
-      shown && shown.compareDocumentPosition(screen.getByRole('button', { name: 'Download PDF' })),
+      shown && shown.compareDocumentPosition(screen.getByRole('button', { name: 'Export' })),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     await user.click(within(shown ?? document.body).getByRole('button', { name: 'Dismiss' }));

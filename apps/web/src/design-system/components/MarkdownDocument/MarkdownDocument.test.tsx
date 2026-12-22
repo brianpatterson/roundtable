@@ -3,7 +3,66 @@ import { describe, expect, it } from 'vitest';
 import tokensCss from '../../tokens/tokens.css?raw';
 import documentCss from './MarkdownDocument.module.css?raw';
 import styles from './MarkdownDocument.module.css';
-import { MarkdownDocument, MarkdownFrame } from './MarkdownDocument';
+import {
+  MarkdownDocument,
+  MarkdownFrame,
+  markdownTokens,
+  type MarkdownToken,
+} from './MarkdownDocument';
+
+// Every token, children included, in document order.
+const allTokens = (tokens: readonly MarkdownToken[]): MarkdownToken[] =>
+  tokens.flatMap((token) => [token, ...allTokens(token.children ?? [])]);
+
+describe('markdownTokens', () => {
+  const text = [
+    'See [my site](https://example.com), <https://example.org> and https://example.net.',
+    '',
+    'Me: ![a *portrait*](https://example.com/x.png)',
+    '',
+    '[ref][r]',
+    '',
+    '[r]: javascript:alert(1)',
+    '',
+    '```javascript:alert(1)',
+    'code',
+    '```',
+  ].join('\n');
+
+  it('holds no href or src attribute, and no link or image token', () => {
+    const tokens = allTokens(markdownTokens(text));
+
+    expect(tokens.filter((token) => token.attrGet('href') !== null)).toEqual([]);
+    expect(tokens.filter((token) => token.attrGet('src') !== null)).toEqual([]);
+    expect(tokens.map((token) => token.type)).not.toContain('link_open');
+    expect(tokens.map((token) => token.type)).not.toContain('link_close');
+    expect(tokens.map((token) => token.type)).not.toContain('image');
+  });
+
+  it('keeps a link’s text, and puts an image’s alt text, flattened, in its place', () => {
+    const inline = markdownTokens(text).filter((token) => token.type === 'inline');
+
+    const textOf = (token: MarkdownToken | undefined) =>
+      (token?.children ?? []).map((child) => child.content).join('');
+
+    expect(textOf(inline[0])).toBe('See my site, https://example.org and https://example.net.');
+    expect(textOf(inline[1])).toBe('Me: a portrait');
+    expect(inline[1]?.children?.at(-1)?.type).toBe('text');
+  });
+
+  it('empties every fence’s info string, keeping its code', () => {
+    const fences = markdownTokens(text).filter((token) => token.type === 'fence');
+
+    expect(fences.map((fence) => [fence.info, fence.content])).toEqual([['', 'code\n']]);
+  });
+
+  it('keeps raw HTML as text', () => {
+    const tokens = allTokens(markdownTokens('<b>bold</b>\n\n<div>x</div>'));
+
+    expect(tokens.map((token) => token.type)).not.toContain('html_inline');
+    expect(tokens.map((token) => token.type)).not.toContain('html_block');
+  });
+});
 
 const renderDocument = (text: string) => {
   render(<MarkdownDocument text={text} />);
