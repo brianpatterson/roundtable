@@ -39,10 +39,10 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
-  through a Persona: an Application with no Persona is sent with none. It downloads as a PDF
-  that looks the same as its preview.
-- **Export** _(planned)_: downloading a Document's draft, a Version or a Fork as a file, as a
-  PDF, a Word file or its Markdown, from every page that offers its PDF today. The file is named
+  through a Persona: an Application with no Persona is sent with none. It exports as a PDF
+  that looks the same as its preview, a Word file or Markdown.
+- **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
+  PDF, a Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
   the Persona.
 - **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
