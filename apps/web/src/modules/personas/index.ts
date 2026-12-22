@@ -14,6 +14,9 @@ export { DraftEditor, ReadOnlyDocument } from './DraftEditor';
 
 export { useForkDraft, useForkSaving } from './useDraft';
 
+// What the Suggestions panel writes a Fork through (`write`), as an Import writes a draft.
+export type { Draft, Written } from './draft';
+
 export { PersonaPage } from './PersonaPage';
 
 export { PersonasPage } from './PersonasPage';
