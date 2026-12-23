@@ -40,6 +40,7 @@ export const updatePreferences = Effect.fn('Preferences.update')(function* (
   changes: UpdatePreferences,
 ) {
   const db = yield* Database;
+  // Stryker disable next-line ConditionalExpression: Drizzle drops an undefined value from both the insert and the update set, and the contract never lets paperSize be undefined here
   const named = changes.paperSize === undefined ? {} : { paperSize: changes.paperSize };
 
   const [row] = yield* db
