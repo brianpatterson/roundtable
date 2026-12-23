@@ -46,6 +46,7 @@ export class Skills extends Context.Service<
     Effect.gen(function* () {
       const library = yield* Library.make({
         table: skills,
+        // Stryker disable next-line StringLiteral: any key other than the personas one serializes the same changes; only its distinctness is used
         lock: 'skills',
         max: MAX_SKILLS,
         isId: isSkillId,
