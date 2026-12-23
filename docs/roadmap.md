@@ -1370,7 +1370,8 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
      postings, Suggestions from users who bring an API key instead, other users' text records only
      with their opt-in, and a Fantasy label for Suggestions (waiting on a name, 2026-12-11).
 
-9. **Import, export and paged preview** (designed 2026-12-14, planned 2026-12-20; built before
+9. ✅ **Import, export and paged preview** (built 2026-12-22, [#755](https://github.com/brianpatterson/roundtable/issues/755),
+   merged as Batch [#810](https://github.com/brianpatterson/roundtable/pull/810); designed 2026-12-14, planned 2026-12-20; built before
    step 6; terms in
    `GLOSSARY.md`: Import, Export, Paper size). A Document is Markdown, which most users don't
    write: text pasted from a Word resume loses its headings and bullets, and the one template,
