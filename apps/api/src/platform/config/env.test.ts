@@ -72,6 +72,13 @@ describe('loadEnv', () => {
     expect(() =>
       loadEnv({ ...baseEnv, CONNECTOR_EXTRA_CLIENT_IDS: 'http://a.example/client.json' }),
     ).toThrow(/must be https:\/\/ URLs, comma separated/);
+    // Every entry must be https: one good id doesn't let a plain http one through beside it.
+    expect(() =>
+      loadEnv({
+        ...baseEnv,
+        CONNECTOR_EXTRA_CLIENT_IDS: 'https://a.example/client.json, http://b.example/client.json',
+      }),
+    ).toThrow(/must be https:\/\/ URLs, comma separated/);
   });
 
   it('reads the report settings, with a daily cap of 20 by default', () => {
