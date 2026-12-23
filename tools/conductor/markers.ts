@@ -32,6 +32,12 @@ export const DISPATCH = '<!-- factory-dispatch -->';
  */
 export const BATCH_MERGED = '<!-- factory-batch-merged -->';
 
+/**
+ * `batch-update`'s own hand-over of a Batch whose branch can't take main in (`hand-over.sh`,
+ * `batch-merge.sh`): the one hold that ends once every Ticket is closed (ADR-0128).
+ */
+export const BATCH_UPDATE = '<!-- factory-batch-update -->';
+
 export const MARKERS = [
   CI_FIX,
   REWORK,
@@ -41,6 +47,7 @@ export const MARKERS = [
   REVIEW_CHANGES,
   DISPATCH,
   BATCH_MERGED,
+  BATCH_UPDATE,
 ];
 
 // The Conductor's own comments (`act.ts`), which no script in `.github/factory/` writes, so they

@@ -45,7 +45,8 @@ workflows are what's true.
   and repair them, and learn from each Batch. The Owner merges.
 - **Hand-over**: the factory giving a Work item to the Owner, saying why (`needs-human`) in a
   comment that mentions them. Nothing in the factory acts on it until the Owner hands it back by
-  removing the label.
+  removing the label. The one exception: a Batch handed over only because the batch merger couldn't
+  take `main` in is released once every Ticket is closed, when it no longer needs `main` (ADR-0128).
 - **Minor pass**: Rework's one try at a Review whose findings are all minor. It isn't an
   Attempt, and pushing nothing just leaves the findings to the Owner, until the pull request
   merges and they become a Review follow-up.

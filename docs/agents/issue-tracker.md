@@ -112,6 +112,20 @@ touched: in the Forks and Comparisons batch, #408 wrote the Fork calls #405 left
 batch's most expensive build, and #417's client test missed the documents list's `version`
 (retro #422).
 
+A ticket that says how to test a failure (a chunk that won't load, a service that's down) names a
+seam the lint allows: a loader or service passed in as an argument, or a fake of it. Never
+prescribe `vi.mock` or `vi.doMock`: `anti-slop/no-module-mocking` refuses both, so the factory has
+to depart from the ticket. #760 asked for `vi.doMock` to fail mammoth's import, and its build passed
+the converters in instead (retro #811).
+
+A ticket whose code is the first to run a package under Vitest or Playwright (a converter, a parser)
+says whether that needs config: check how the package resolves there before filing. The config files
+(`apps/web/vite.config.ts`, `playwright.config.ts`) are Owner paths (`.github/factory/owner-paths`),
+so a build that changes one stops for the owner. Have the owner make that change first, in a ticket
+of their own that blocks this one, or say in the ticket that its pull request will be handed over.
+#760 didn't foresee the alias mammoth needs under Vitest, and three tickets waited behind it for
+about five hours (retro #811).
+
 The factory never adds, removes or upgrades a package: its sandbox leaves `node_modules` and the
 lockfile read-only ([ADR-0050](../adr/0050-factory-adds-no-dependencies.md)). If a ticket needs a new
 dependency, say so to the user before publishing: a human adds it (with its `docs/dependencies.md`

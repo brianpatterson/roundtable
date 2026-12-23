@@ -1258,6 +1258,95 @@ describe('a Batch (ADR-0082)', () => {
     assert.equal(batchAt(45)?.handedBack, time(40));
     assert.equal(batchAt(45)?.held, false);
   });
+
+  test('only batch-update holds it when the workflow put needs-human on and has said nothing else since (ADR-0128)', () => {
+    const said = (minutes: number, body: string) => ({
+      user: { login: 'github-actions[bot]' },
+      created_at: time(minutes),
+      body,
+    });
+
+    const update = '<!-- factory-batch-update -->';
+    const workflow = labeled(10, 'needs-human', 'github-actions');
+
+    const heldBy = (timeline: Json[], comments: Json) => {
+      const issue = { number: 50, createdAt: time(-120), author: { login: 'o' }, timeline };
+
+      const state = known(
+        observe(
+          with_({
+            number: 50,
+            ticket: null,
+            batch: {
+              kind: 'batch',
+              spec: 50,
+              branch: null,
+              issue,
+              subIssues: [],
+              comments,
+            },
+          }),
+          at(60),
+        ).batch,
+      );
+
+      return { held: state?.held, byUpdate: state?.heldByUpdate };
+    };
+
+    const only = { held: true, byUpdate: true };
+    const other = { held: true, byUpdate: false };
+
+    for (const [what, timeline, comments, expected] of [
+      ['its own', [workflow], [said(10, update)], only],
+      [
+        'the state comment holds nothing',
+        [workflow],
+        [said(10, update), said(11, '<!-- factory-state -->')],
+        only,
+      ],
+      [
+        'a hand-over settled before',
+        [workflow],
+        [said(5, '<!-- factory-conductor -->'), said(10, update)],
+        only,
+      ],
+      ['the Owner’s label', [labeled(10, 'needs-human', 'o')], [said(10, update)], other],
+      [
+        'the Owner’s label after its own',
+        [workflow, unlabeled(20, 'needs-human', 'o'), labeled(30, 'needs-human', 'o')],
+        [said(10, update)],
+        other,
+      ],
+      ['a different hand-over', [workflow], [said(10, '<!-- factory-batch-merger -->')], other],
+      [
+        'a second hand-over on top',
+        [workflow],
+        [said(10, update), said(20, '<!-- factory-conductor -->')],
+        other,
+      ],
+      ['one without a marker (the guard)', [workflow], [said(10, update), said(20, '')], other],
+      [
+        'a later hold whose comment is missing',
+        [workflow, unlabeled(20, 'needs-human', 'o'), labeled(30, 'needs-human', 'github-actions')],
+        [said(10, update)],
+        other,
+      ],
+      ['no comment', [workflow], [], other],
+      ['comments that can’t be read', [workflow], null, other],
+      [
+        'handed back',
+        [workflow, unlabeled(20, 'needs-human', 'o')],
+        [said(10, update)],
+        { held: false, byUpdate: false },
+      ],
+    ] as const) {
+      assert.deepEqual(
+        heldBy([...timeline], comments === null ? null : [...comments]),
+        expected,
+        what,
+      );
+    }
+  });
 });
 
 describe('observe never throws', () => {

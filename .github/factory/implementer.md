@@ -339,16 +339,19 @@ and which attempt this is (you get two). The pull request's branch is checked ou
    conventional subject (`fix:`, `test:` …) and push to the same branch. Return `fixed`.
    Don't merge `main` into the branch to fix CI: you merge `main` only to resolve a conflict,
    when the owner asks or you're started for one.
-4. **Security failures** (dependency review, CodeQL). A failed CodeQL run lists its findings in
-   the changed files as `::error file=…,line=…::CodeQL <rule>: …` lines in its log: fix the code
-   it flags. An advisory in a dependency needs a lockfile change, which you can't make (see
-   "Dependencies are added by a human"): change nothing and return `needs-human` with the fix,
-   in this order of preference: bump the direct dependency to a fixed version; or override the
-   indirect one in `pnpm-workspace.yaml`, scoped to the package that pulls it in
-   (`'parent>child': ^fixed`), with the row for `docs/dependencies.md` → Overrides saying why and
-   when to remove it; or replace or drop the package. **Never** allowlist an advisory, loosen
-   `dependency-review.yml`, dismiss a CodeQL alert, or delete flagged code without fixing what
-   it flagged. Say in your summary which security decision you made.
+4. **Security failures** (dependency review, CodeQL). A failed CodeQL run's log
+   (`gh run view <run> --log-failed`) names each finding in the changed files on a line of its own,
+   `Finding: <path>:<line> <rule>: <message>`, and again as
+   `##[error]CodeQL <rule> at <path>:<line>: <message>`: fix the code at that line. That is all you
+   need, so don't ask the code scanning alerts API (`gh api`), which you can't use.
+   An advisory in a dependency needs a lockfile change,
+   which you can't make (see "Dependencies are added by a human"): change nothing and return
+   `needs-human` with the fix, in this order of preference: bump the direct dependency to a fixed
+   version; or override the indirect one in `pnpm-workspace.yaml`, scoped to the package that pulls
+   it in (`'parent>child': ^fixed`), with the row for `docs/dependencies.md` → Overrides saying why
+   and when to remove it; or replace or drop the package. **Never** allowlist an advisory, loosen
+   `dependency-review.yml`, dismiss a CodeQL alert, or delete flagged code without fixing what it
+   flagged. Say in your summary which security decision you made.
 5. **When you can't.** If the fix belongs in `.github/`, `.claude/` or `CLAUDE.md` (which you
    may not change), needs a decision only the owner can make, or you're not confident, change
    nothing and return `needs-human`, with the exact change you'd make.

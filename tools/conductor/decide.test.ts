@@ -154,6 +154,7 @@ const batch = (patch: Partial<BatchState> = {}): BatchState => ({
   spec: 50,
   specOpen: true,
   held: false,
+  heldByUpdate: false,
   handedBack: null,
   tickets: [{ number: 10, open: true, labels: ['ready'] }],
   branch: { head: HEAD, containsMain: known(true) },
@@ -1667,6 +1668,45 @@ describe('a Batch (ADR-0082)', () => {
     expect(
       inBatch({}, { pullRequest: known(pullRequest({ number: 60, status: 'closed' })) }),
       'deployed: nothing',
+    );
+  });
+
+  test("once every Ticket is closed, batch-update's own hold doesn't stop its Batch pull request, and any other does (ADR-0128)", () => {
+    const closed = { tickets: [{ number: 10, open: false, labels: [] }] };
+    const byUpdate = { held: true, heldByUpdate: true };
+    const released = one(inBatch({ ...closed, ...byUpdate }));
+
+    assert.equal(outcome(released), 'gating: start batch-pr');
+    assert.match(released.reason, /no longer needs main/);
+    assert.match(released.reason, /take the label off/);
+
+    // Started once: the label is still on while the run goes, and a run that opened nothing is
+    // handed over as without the hold.
+    for (const [minutes, expected] of [
+      [10, 'gating: nothing'],
+      [40, 'needs-human: hand-over'],
+    ] as const) {
+      expect(
+        inBatch(
+          { ...closed, ...byUpdate },
+          { runs: known(runs({ finished: [batchRun('batch-pr', minutes)] })) },
+        ),
+        expected,
+      );
+    }
+
+    // The Owner's label, an Owner path's hand-over, or a hold that can't be read.
+    expect(inBatch({ ...closed, held: true }), 'needs-human: nothing');
+    // While a Ticket is open it still needs main, and without a branch there's nothing to open.
+    expect(inBatch(byUpdate), 'needs-human: nothing');
+    expect(inBatch({ ...closed, ...byUpdate, branch: null }), 'needs-human: nothing');
+    // The Batch pull request's own hold is the Owner's.
+    expect(
+      inBatch(
+        { ...closed, ...byUpdate },
+        { pullRequest: known(pullRequest({ number: 60, labels: ['batch', 'needs-human'] })) },
+      ),
+      'needs-human: nothing',
     );
   });
 

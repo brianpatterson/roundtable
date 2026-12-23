@@ -38,6 +38,12 @@ jobs:
       # It reads the open alerts on the pull request's ref, not the SARIF file: an alert dismissed
       # on main stays dismissed here, and the file can't say so. analyze waits until GitHub has
       # processed this upload, so a finding the pull request adds is already an alert.
+      # GitHub turns an `::error file=…::` line into an annotation and leaves only its message in the
+      # log, so each finding is first printed as a plain line naming its file and line, and its
+      # annotation's message names them too (retro #811). A path and a message come from the pull
+      # request: line breaks are flattened, each plain line opens with a word of our own, and `##[`,
+      # which the runner reads anywhere in a line, is broken up, so none can start a workflow command.
+      # test-codeql-findings.sh runs this step.
       - name: Fail on findings in changed files
         if: github.event_name == 'pull_request'
         env:
@@ -48,10 +54,17 @@ jobs:
           changed=$(gh pr diff "$PR" -R "$GITHUB_REPOSITORY" --name-only | jq -R . | jq -s .)
           alerts=$(gh api --paginate --jq '.[]' \
             "repos/$GITHUB_REPOSITORY/code-scanning/alerts?ref=refs/pull/$PR/merge&state=open&tool_name=CodeQL&per_page=100")
-          findings=$(jq -r --argjson changed "$changed" --arg category "$CATEGORY" '
-            .most_recent_instance as $where
-            | select($where.category == $category and ($changed | index($where.location.path)))
-            | "::error file=\($where.location.path),line=\($where.location.start_line // 1)::CodeQL \(.rule.id): \($where.message.text | gsub("\n"; " "))"
+          findings=$(jq -rs --argjson changed "$changed" --arg category "$CATEGORY" '
+            def flat: gsub("[\r\n]+"; " ") | gsub("##\\["; "## [");
+            def data: gsub("%"; "%25");
+            def property: data | gsub(":"; "%3A") | gsub(","; "%2C");
+            [ .[]
+              | .most_recent_instance as $where
+              | select($where.category == $category and ($changed | index($where.location.path)))
+              | {path: ($where.location.path | flat), line: ($where.location.start_line // 1),
+                 rule: (.rule.id | flat), message: ($where.message.text | flat)} ]
+            | (.[] | "Finding: \(.path):\(.line) \(.rule): \(.message)"),
+              (.[] | "::error file=\(.path | property),line=\(.line)::" + ("CodeQL \(.rule) at \(.path):\(.line): \(.message)" | data))
           ' <<<"$alerts")
           [ -z "$findings" ] && { echo "No CodeQL findings in the files this pull request changed."; exit 0; }
           echo "$findings"

@@ -1,6 +1,6 @@
 # 0094. Send every Hand-over through one helper that mentions the Owner
 
-- **Status:** Accepted
+- **Status:** Accepted; how often `batch-update` says its reason amended by [ADR-0128](0128-release-batch-updates-own-hold.md)
 - **Date:** 2026-12-01
 
 ## Context

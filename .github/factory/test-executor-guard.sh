@@ -16,7 +16,8 @@ fake_gh <<'ROUTES'
   "api repos/o/r/issues/9/events"*) answer events-9.json ;;
   "api repos/o/r/issues/12/events"*) answer events-12.json ;;
   "issue create "*) if [ -e "$GH_FIXTURES/create-fails" ]; then refuse; else record; fi ;;
-  "api repos/o/r/issues/"*"/events"*) answer events.json ;;
+  "api repos/o/r/issues/"*"/events"* | "api --paginate repos/o/r/issues/"*"/events"*) answer events.json ;;
+  "api --paginate repos/o/r/issues/"*"/comments"*) answer comments.json ;;
   "api repos/o/r/pulls/9 "*) answer pull.json ;;
   "api repos/o/r/pulls?"*) answer open.json ;;
   "api repos/o/r/pulls/"*) refuse ;;
@@ -373,6 +374,29 @@ reset
 labels 5 ready needs-human
 out=$(guard batch-merge 5 "$head" '')
 expect "a Ticket waiting for the Owner isn't merged, and nothing fails" "0 " "$(status) $out"
+# batch-update's own hold on the Spec doesn't stop `batch-pr`, whose step reads it again; any other
+# hold does, and that hold stops every other step (ADR-0128).
+by_update() {
+  reset
+  labels 50 needs-human
+  jq -n '[{event: "labeled", actor: {login: "github-actions[bot]"}, label: {name: "needs-human"}, created_at: "2026-12-01T09:00:00Z"}]' >"$work/events.json"
+  jq -n '[{user: {login: "github-actions[bot]"}, created_at: "2026-12-01T09:00:01Z", body: "<!-- factory-batch-update -->\n@o, main changed workflows."}]' >"$work/comments.json"
+}
+by_update
+out=$(guard batch-pr 50 "$head" '')
+expect_in "batch-pr goes ahead on batch-update's own hold" "$out" "ok=true"
+by_update
+out=$(guard batch-update 50 "$head" '')
+expect "batch-update doesn't" "0 " "$(status) $out"
+by_update
+jq '.[0].actor.login = "o"' "$work/events.json" >"$work/edit.json" && mv "$work/edit.json" "$work/events.json"
+out=$(guard batch-pr 50 "$head" '')
+expect "nor batch-pr on the Owner's label" "0 " "$(status) $out"
+by_update
+rm "$work/comments.json"
+out=$(guard batch-pr 50 "$head" '')
+expect "nor on a hold it can't read" "0 " "$(status) $out"
+
 reset
 many 21 'batch-update #5 0123456' | runs
 guard batch-update 5 "$head" '' >/dev/null

@@ -11,6 +11,7 @@
 import { type Json, Missing, Read } from './json.ts';
 import {
   BATCH_MERGED,
+  BATCH_UPDATE,
   CHANGES_NEEDED,
   CI_FIX,
   CONFLICT,
@@ -26,6 +27,7 @@ import {
   REWORK,
   REWORK_MINOR,
   REWORKING,
+  STATE,
 } from './markers.ts';
 import { type RawWorkItem, closerCommit, isExecutorRun } from './raw.ts';
 import { type RunKind, parseRunName } from './run-name.ts';
@@ -183,6 +185,34 @@ export function readBatchMergeComments(comments: Read): BatchMerge | null {
   });
 
   return byTime(merges).at(-1) ?? null;
+}
+
+/** One of the workflow's own comments on a Batch's Spec. */
+export interface SpecComment {
+  readonly at: number;
+  /**
+   * `batch-update`'s hand-over, the Conductor's state comment, which holds nothing, or any `other`,
+   * which may be another hand-over.
+   */
+  readonly kind: 'batch-update' | 'state' | 'other';
+}
+
+/** The workflow's comments on a Batch's Spec, oldest first, from `gather`'s `batch.comments`. */
+export function readSpecComments(comments: Read): SpecComment[] {
+  return byTime(
+    comments.items().map((comment): SpecComment => {
+      const body = comment.field('body').text();
+
+      return {
+        at: comment.field('created_at').time(),
+        kind: body.startsWith(BATCH_UPDATE)
+          ? 'batch-update'
+          : body.startsWith(STATE)
+            ? 'state'
+            : 'other',
+      };
+    }),
+  );
 }
 
 function readIssue(issue: Read, withEdits: boolean): Issue {
