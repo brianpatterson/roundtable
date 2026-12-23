@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { DocumentKind } from '@roundtable/contract';
 import { Button, Menu, MenuItem, useSnackbar, type PaperSize } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
-import { useAccountName, usePreferences } from '../identity';
+import { useAccountName } from '../identity';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
 
@@ -36,25 +36,29 @@ function download(blob: Blob, name: string) {
 }
 
 /**
- * Export (GLOSSARY.md): a Document's text as a PDF (the browser's print, the page titled with the
- * file's name while the dialog is open), a Word file, or Markdown, each named with the account's
- * name, the kind and the company, if `company` is given (`useDocumentNames().fileName`). It
- * exports `text` as given, so an editor's current text, saved or not. PDF and Word wait for the
- * Paper size; Markdown doesn't need it. Once PDF is chosen, the hint to save it as a PDF shows
- * beside the button.
+ * Export (GLOSSARY.md), part of `DocumentView`, which prints: a Document's text as a PDF (the
+ * browser's print of the copy `DocumentView` shows beside it, the page titled with the file's name
+ * while the dialog is open), a Word file, or Markdown, each named with the account's name, the kind
+ * and the company, if `company` is given (`useDocumentNames().fileName`). It exports `text` as
+ * given, so an editor's current text, saved or not, and is off while it's empty. PDF and Word wait
+ * for the Paper size; Markdown doesn't need it. Once PDF is chosen, the hint to save it as a PDF
+ * shows beside the button.
  */
 export function ExportMenu({
   text,
   kind,
   company,
-  wordWriter = loadWordWriter,
+  paperSize,
+  wordWriter,
 }: {
   readonly text: string;
   readonly kind: DocumentKind;
   /** The Application's company, on a Fork's page. */
   readonly company?: string;
+  /** The account's Paper size, as `DocumentView` read it: undefined until it's known. */
+  readonly paperSize: PaperSize | undefined;
   /** What loads the Word writer: `loadWordWriter`, or a stand-in in tests. */
-  readonly wordWriter?: () => Promise<WordWriter>;
+  readonly wordWriter: () => Promise<WordWriter>;
 }) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
@@ -95,12 +99,22 @@ export function ExportMenu({
     },
   });
 
+  // Nothing to export: the button, off, with no menu behind it to open.
+  if (text === '') {
+    return (
+      <Button variant="outlined" disabled>
+        {t('exportMenu.export')}
+      </Button>
+    );
+  }
+
   return (
     <>
       <Menu align="start" trigger={<Button variant="outlined">{t('exportMenu.export')}</Button>}>
         <ExportItems
           kind={kind}
           company={company}
+          paperSize={paperSize}
           onPdf={printPdf}
           onWord={(variables) => {
             if (!word.isPending) word.mutate(variables);
@@ -122,12 +136,14 @@ export function ExportMenu({
 function ExportItems({
   kind,
   company,
+  paperSize,
   onPdf,
   onWord,
   onMarkdown,
 }: {
   readonly kind: DocumentKind;
   readonly company?: string;
+  readonly paperSize: PaperSize | undefined;
   /** PDF, with the page's title to print under: the file's name without its extension. */
   readonly onPdf: (title: string) => void;
   readonly onWord: (variables: { paperSize: PaperSize; fileName: string }) => void;
@@ -136,7 +152,6 @@ function ExportItems({
   const { t } = useTranslation('personas');
   const names = useDocumentNames();
   const account = useAccountName();
-  const { paperSize } = usePreferences();
 
   const fileName = (extension: string) => names.fileName({ account, kind, company }, extension);
 

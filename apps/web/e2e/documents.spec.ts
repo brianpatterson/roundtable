@@ -24,8 +24,9 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
   const editor = page.getByRole('textbox', { name: 'Resume' });
   const preview = page.getByRole('region', { name: 'Preview' });
 
-  // An empty draft shows a placeholder.
+  // An empty draft shows a placeholder, and has nothing to export.
   await expect(preview.getByText(/^Nothing here yet\./)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export' })).toBeDisabled();
   await checkLooks(page, testInfo, 'document-empty');
 
   // Typing: the preview follows, and the draft is saved once typing stops.
@@ -37,7 +38,7 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
   await expect(preview.getByText('<b>not bold</b>').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
   // Export, and no print hint until PDF is chosen.
-  await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled();
   await expect(page.getByText('In the print dialog, choose “Save as PDF”.')).toBeHidden();
   await checkLooks(page, testInfo, 'document-written');
 

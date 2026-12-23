@@ -120,17 +120,6 @@ describe('ForkPage: the Fork', () => {
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
     expect(shown(preview()).getByText('Engineer at Acme')).toBeDefined();
   });
-
-  // What each format does is personas' ExportMenu's; the browser test downloads from a Fork.
-  it('offers Export, with no print hint until PDF is chosen', async () => {
-    const { application } = seed();
-
-    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
-    await editor();
-
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDefined();
-    expect(screen.queryByText('In the print dialog, choose “Save as PDF”.')).toBeNull();
-  });
 });
 
 // The Draft's own tests (draft.test.ts) cover its races on a controlled clock; these check that the
@@ -440,25 +429,8 @@ describe('ForkPage: Discard', () => {
   });
 });
 
+// Export and the Paper size are personas' DocumentView's; the browser test downloads from a Fork.
 describe('ForkPage: read-only', () => {
-  it('says once, above the toolbar, why the Paper size couldn’t be read, and previews at Letter', async () => {
-    const { application } = seed({}, { sentAt: new Date() });
-
-    fake.on('me.getPreferences', serverError);
-    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
-    await screen.findByRole('region', { name: 'Text' });
-
-    const alert = await screen.findByRole('alert');
-
-    expect(screen.getAllByRole('alert')).toEqual([alert]);
-    expect(alert.textContent).toBe('Something went wrong. Please try again.');
-    expect(
-      alert.compareDocumentPosition(screen.getByRole('button', { name: 'Export' })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(document.querySelector('style')?.textContent).toContain('size: 612pt 792pt');
-  });
-
   it.each([
     ['an Application that isn’t saved', () => seed({ status: 'applied', appliedAt: new Date() })],
     ['a Fork that was sent', () => seed({}, { sentAt: new Date() })],

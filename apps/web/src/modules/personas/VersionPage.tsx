@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isVersionId, type Persona, type Version, type VersionSummary } from '@roundtable/contract';
-import { Alert, Button, Dialog, Page, Select, Surface } from '../../design-system';
+import { Alert, Button, Dialog, Page, Select } from '../../design-system';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { BackToDocument, BackToPersonas } from './backLinks';
 import styles from './DocumentPage.module.css';
 import { useDocumentNames } from './documents';
-import { DocumentToolbar } from './DraftEditor';
-import { PagedPreview, usePaperSize } from './PagedPreview';
+import { DocumentView } from './DocumentView';
 import { usePersonas, useVersion, useVersions } from './queries';
 import { useDrafts } from './useDraft';
 
@@ -71,7 +70,6 @@ function VersionDetails({
 }) {
   const { t } = useTranslation('personas');
   const names = useDocumentNames();
-  const { paperSize, alert: paperSizeAlert } = usePaperSize();
 
   const copier = useDialog((dialog) => (
     <CopyToDraft dialog={dialog} version={version} persona={persona} />
@@ -82,7 +80,7 @@ function VersionDetails({
       <p className={`${styles.hint} ${styles.line}`}>
         {t('versionPage.saved', { date: version.createdAt.toLocaleDateString() })}
       </p>
-      <DocumentToolbar
+      <DocumentView
         text={version.text}
         kind={version.kind}
         actions={
@@ -90,12 +88,8 @@ function VersionDetails({
             {t('versionPage.copyToDraft')}
           </Button>
         }
+        between={<CompareWith version={version} />}
       />
-      <CompareWith version={version} />
-      {paperSizeAlert}
-      <Surface as="section" aria-label={t('common.text')}>
-        <PagedPreview text={version.text} paperSize={paperSize} />
-      </Surface>
       {copier.dialog}
     </Page>
   );

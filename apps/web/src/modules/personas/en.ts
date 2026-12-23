@@ -42,8 +42,6 @@ export const en = {
     name: 'Name',
     enterPersonaName: 'Enter a persona name.',
     enterSkillName: 'Enter a skill name.',
-    // A Document's text as it prints, read-only.
-    text: 'Text',
     // A converter's chunk wouldn't load (a tab open across a deploy): Import and Export.
     loadFailed: "Couldn't load this. Reload the page.",
   },
@@ -145,10 +143,6 @@ export const en = {
     changedElsewhere:
       "This {{name}} changed in another tab or device, so it isn't saved here. Reload to see the latest: your edit here will be discarded.",
     reload: 'Reload',
-    preview: 'Preview',
-    // `wide` shows beside the editor, `narrow` below it on a phone.
-    placeholder:
-      'Nothing here yet. Write in Markdown <wide>on the left</wide><narrow>above</narrow>.',
     // A paste or a formatting action would pass the most a Document holds (`insert-text.ts`).
     tooLong: 'This would make the text longer than {{max, number}} characters.',
   },
@@ -177,9 +171,16 @@ export const en = {
       divider: 'Divider line',
     } satisfies Record<FormatAction, string>,
   },
-  // The paged preview (`PagedPreview.tsx`): the sheets' region, the label under each sheet, and
-  // the count of pages under the text when the column is too narrow for sheets.
-  pagedPreview: {
+  // A Document's text as it prints (`DocumentView.tsx`): the region of a read-only text, or the
+  // preview beside an editor and what it says while the text is empty; then the paged preview's
+  // sheets, the label under each sheet, and the count of pages under the text when the column is
+  // too narrow for sheets.
+  documentView: {
+    text: 'Text',
+    preview: 'Preview',
+    // `wide` shows beside the editor, `narrow` below it on a phone.
+    placeholder:
+      'Nothing here yet. Write in Markdown <wide>on the left</wide><narrow>above</narrow>.',
     pages: 'Pages',
     page: 'Page {{page}} of {{count}}',
     pageCount_one: '{{count}} page',

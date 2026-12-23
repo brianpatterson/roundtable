@@ -19,7 +19,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import {
   MAX_DOCUMENT_TEXT,
   type Document,
@@ -30,19 +30,16 @@ import {
   Alert,
   Button,
   FormattingBar,
-  Surface,
   TextArea,
   useSnackbar,
   type FormattingBarItem,
 } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
-import styles from './DocumentPage.module.css';
+import { DocumentView } from './DocumentView';
 import type { Draft, DraftState } from './draft';
-import { ExportMenu } from './ExportMenu';
 import { FORMAT_ACTIONS, isApplePlatform, shortcut, type FormatAction } from './formatting';
 import { loadHtmlToMarkdown } from './html-to-markdown';
 import { insertText } from './insert-text';
-import { PagedPreview, usePaperSize } from './PagedPreview';
 import { htmlHasStructure } from './paste';
 
 /** The formatting bar's buttons in order, each with its icon and the key of its shortcut. */
@@ -62,36 +59,9 @@ const FORMATTING: ReadonlyArray<{
 ];
 
 /**
- * A Document's toolbar, wherever its text shows (a draft, a Fork, a Version): Export of `text`
- * (`ExportMenu`), then the page's own `actions`.
- */
-export function DocumentToolbar({
-  text,
-  kind,
-  company,
-  actions,
-  children,
-}: {
-  readonly text: string;
-  readonly kind: DocumentKind;
-  /** The Application's company, on a Fork's page: the exported file's name ends with it. */
-  readonly company?: string;
-  readonly actions?: ReactNode;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <div className={styles.toolbar}>
-      <ExportMenu text={text} kind={kind} company={company} />
-      {actions}
-      {children}
-    </div>
-  );
-}
-
-/**
- * The editor of a Document's draft or a Fork (GLOSSARY.md), as both their pages show it: the
- * toolbar (Export of the current text, the page's `actions`, the save status), then the text in
- * Markdown beside its preview, stacked on a phone with the editor first. Above the text, the
+ * The editor of a Document's draft or a Fork (GLOSSARY.md), as both their pages show it: a
+ * `DocumentView` of the current text (Export, the page's `actions`, the save status, the preview),
+ * with the text in Markdown in its slot. Above the text, the
  * formatting bar (and ⌘B / Ctrl+B, ⌘I / Ctrl+I) writes the Markdown for the user, and a paste from
  * Word or Google Docs arrives as Markdown; both change the text through `insertText`, so undo takes
  * them back. Every save is `draft`'s (`draft.ts`): this shows its state and tells it what changed, saves on leaving the page or hiding the tab, and asks
@@ -133,7 +103,6 @@ export function DraftEditor({
   const readOnly = state.writing === true;
   const formattingOff = readOnly || locked !== undefined;
   const apple = useMemo(() => isApplePlatform(), []);
-  const { paperSize, alert: paperSizeAlert } = usePaperSize();
 
   // Turndown loads with the editor, so a paste rarely waits for it. A paste that does tries again.
   const preload = useEffectEvent(() => {
@@ -281,60 +250,42 @@ export function DraftEditor({
         </Alert>
       )}
       {locked && <Alert tone="error">{errorText(locked)}</Alert>}
-      {paperSizeAlert}
-      <DocumentToolbar text={text} kind={kind} company={company} actions={actions}>
-        <p role="status" className={styles.status}>
-          {status && t(`saveStatus.${status}`)}
-        </p>
-      </DocumentToolbar>
-      <div className={styles.columns}>
-        <div className={styles.editor}>
-          <FormattingBar
-            label={t('formattingBar.label')}
-            items={items}
-            onAction={format}
-            disabled={formattingOff}
-          />
-          {/* `maxLength` limits typing and the browser's own paste; `insertText` checks the rest. */}
-          <TextArea
-            ref={editorRef}
-            label={name}
-            value={text}
-            readOnly={readOnly}
-            onChange={(event) => draft.edit(event.target.value)}
-            onKeyDown={onKeyDown}
-            onKeyUp={() => {
-              plainPaste.current = false;
-            }}
-            onPaste={onPaste}
-            maxLength={MAX_DOCUMENT_TEXT}
-            rows={20}
-          />
-        </div>
-        <Surface as="section" aria-label={t('draftEditor.preview')}>
-          {text === '' ? (
-            <p className={styles.placeholder}>
-              <Trans
-                t={t}
-                i18nKey="draftEditor.placeholder"
-                components={{
-                  wide: <span className={styles.wide} />,
-                  narrow: <span className={styles.narrow} />,
-                }}
-              />
-            </p>
-          ) : (
-            <PagedPreview text={text} paperSize={paperSize} />
-          )}
-        </Surface>
-      </div>
+      <DocumentView
+        text={text}
+        kind={kind}
+        company={company}
+        actions={actions}
+        status={status ? t(`saveStatus.${status}`) : ''}
+      >
+        <FormattingBar
+          label={t('formattingBar.label')}
+          items={items}
+          onAction={format}
+          disabled={formattingOff}
+        />
+        {/* `maxLength` limits typing and the browser's own paste; `insertText` checks the rest. */}
+        <TextArea
+          ref={editorRef}
+          label={name}
+          value={text}
+          readOnly={readOnly}
+          onChange={(event) => draft.edit(event.target.value)}
+          onKeyDown={onKeyDown}
+          onKeyUp={() => {
+            plainPaste.current = false;
+          }}
+          onPaste={onPaste}
+          maxLength={MAX_DOCUMENT_TEXT}
+          rows={20}
+        />
+      </DocumentView>
     </>
   );
 }
 
 /**
- * A Document's text that can't be edited (a sent Fork), as it prints: the toolbar (Export and the
- * page's `actions`), then the text rendered.
+ * A Document's text that can't be edited (a sent Fork), as it prints: a `DocumentView` with the
+ * page's `actions`, and no editor.
  */
 export function ReadOnlyDocument({
   text,
@@ -349,16 +300,5 @@ export function ReadOnlyDocument({
   readonly company?: string;
   readonly actions?: ReactNode;
 }) {
-  const { t } = useTranslation('personas');
-  const { paperSize, alert } = usePaperSize();
-
-  return (
-    <>
-      {alert}
-      <DocumentToolbar text={text} kind={kind} company={company} actions={actions} />
-      <Surface as="section" aria-label={t('common.text')}>
-        <PagedPreview text={text} paperSize={paperSize} />
-      </Surface>
-    </>
-  );
+  return <DocumentView text={text} kind={kind} company={company} actions={actions} />;
 }
