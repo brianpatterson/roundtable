@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {
   expect,
   test as base,
+  type Browser,
   type BrowserContext,
   type Page,
   type TestInfo,
@@ -28,60 +29,115 @@ const decodeCspViolation = Schema.decodeUnknownSync(Schema.fromJsonString(CspVio
 /** The binding each page reports a refusal through, as JSON. */
 const REPORT_CSP_VIOLATION = 'roundtableReportCspViolation';
 
+/** What the Content-Security-Policy refused, and the workers whose refusals nobody would hear. */
+interface CspReport {
+  readonly refusals: readonly CspViolation[];
+  readonly unwatchedWorkers: readonly string[];
+}
+
+/** A test's watch over the Content-Security-Policy, in every context it uses. */
+interface CspWatch {
+  /**
+   * What has been reported so far, which the test then answers for itself: only what's reported
+   * after it fails the test at its end. It lets each open page run one more task first, since the
+   * event is dispatched as a task and one from the last step can still be on its way.
+   */
+  readonly take: () => Promise<CspReport>;
+}
+
 /**
- * Listens for the Content-Security-Policy's refusals in every page of `context`, from the next
- * page loaded on. Returns what reads them: it lets each open page run one more task first, since
- * the event is dispatched as a task and one from the last step can still be on its way.
+ * Watches `context`, and every context the test makes with `browser.newContext()` from here on.
+ * A page's refusals are listened for from its next load. A worker's can't be: Chromium doesn't log
+ * them, and a listener added once it runs misses what it did as it started. So a worker is reported
+ * itself, by its URL, for whoever adds the first one to decide how it's watched.
  */
-export async function watchContentSecurityPolicy(
-  context: BrowserContext,
-): Promise<() => Promise<CspViolation[]>> {
+async function watchContentSecurityPolicy(browser: Browser, context: BrowserContext) {
+  const contexts: BrowserContext[] = [];
   // Kept as the page sent them, and decoded when read: a report that doesn't decode then fails
   // the test, where an error in the binding would only reach the page, unheard.
-  const reports: string[] = [];
+  let reports: string[] = [];
+  let workers: string[] = [];
 
-  await context.exposeBinding(REPORT_CSP_VIOLATION, (_source, json: string) => {
-    reports.push(json);
-  });
-  // A string, not a function: the browser runs it as it is, before any of the page's own.
-  await context.addInitScript({
-    content: `document.addEventListener('securitypolicyviolation', (event) => {
-      window.${REPORT_CSP_VIOLATION}(JSON.stringify({
-        directive: event.violatedDirective,
-        blocked: event.blockedURI,
-        source: event.sourceFile,
-      }));
-    });`,
-  });
+  const watch = async (watched: BrowserContext) => {
+    contexts.push(watched);
+    watched.on('page', (page) => page.on('worker', (worker) => workers.push(worker.url())));
+    watched.on('serviceworker', (worker) => workers.push(worker.url()));
 
-  return async () => {
+    await watched.exposeBinding(REPORT_CSP_VIOLATION, (_source, json: string) => {
+      reports.push(json);
+    });
+    // A string, not a function: the browser runs it as it is, before any of the page's own.
+    await watched.addInitScript({
+      content: `document.addEventListener('securitypolicyviolation', (event) => {
+        window.${REPORT_CSP_VIOLATION}(JSON.stringify({
+          directive: event.violatedDirective,
+          blocked: event.blockedURI,
+          source: event.sourceFile,
+        }));
+      });`,
+    });
+  };
+
+  await watch(context);
+
+  // Sent before the test has its new context, so before any page it opens there. One that fails is
+  // kept for `take`, which then fails the test: a context nobody watches never passes for a clean one.
+  const starting: Promise<void>[] = [];
+
+  const onContext = (made: BrowserContext) => {
+    const started = watch(made);
+
+    started.catch(() => {});
+    starting.push(started);
+  };
+
+  browser.on('context', onContext);
+
+  const take = async (): Promise<CspReport> => {
+    await Promise.all(starting);
+
     // A page still navigating throws ("Execution context was destroyed"); its old document's
     // pending tasks went with it, so there's nothing more to wait for.
-    for (const page of context.pages()) {
+    for (const page of contexts.flatMap((watched) => watched.pages())) {
       if (!page.isClosed()) {
         await page.evaluate(() => new Promise((done) => setTimeout(done))).catch(() => false);
       }
     }
 
-    return reports.map((report) => decodeCspViolation(report));
+    const taken = {
+      refusals: reports.map((report) => decodeCspViolation(report)),
+      unwatchedWorkers: workers,
+    };
+
+    reports = [];
+    workers = [];
+
+    return taken;
   };
+
+  return { take, stop: () => browser.off('context', onContext) };
 }
 
 /**
  * Every browser test, run under the Content-Security-Policy production sends: `vite preview`
  * serves it from the Caddyfile (vite.config.ts), and an automatic fixture fails any test whose
- * pages report a `securitypolicyviolation`, naming each refusal (csp.spec.ts tests what it
- * reads). Specs import `test` and `expect` from here, never from `@playwright/test` (an Oxlint
- * rule says so), so none can leave it out.
+ * pages report a `securitypolicyviolation`, naming each refusal, or start a worker, whose refusals
+ * would go unheard. It covers the contexts a test makes itself too (csp.spec.ts tests all of it).
+ * Specs import `test` and `expect` from here, never from `@playwright/test` (an Oxlint rule says
+ * so), so none can leave it out.
  */
-export const test = base.extend<{ contentSecurityPolicy: void }>({
+export const test = base.extend<{ contentSecurityPolicy: CspWatch }>({
   contentSecurityPolicy: [
-    async ({ context }, use) => {
-      const violations = await watchContentSecurityPolicy(context);
+    async ({ browser, context }, use) => {
+      const { take, stop } = await watchContentSecurityPolicy(browser, context);
 
-      await use();
+      await use({ take });
+      stop();
 
-      expect(await violations(), "refused by production's Content-Security-Policy").toEqual([]);
+      expect(
+        await take(),
+        "refused by production's Content-Security-Policy, or a worker nobody watches for it",
+      ).toEqual({ refusals: [], unwatchedWorkers: [] });
     },
     { auto: true },
   ],
