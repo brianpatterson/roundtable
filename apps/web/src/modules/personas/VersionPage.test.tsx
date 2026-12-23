@@ -230,21 +230,6 @@ describe('VersionPage: the Version', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('says once, above the text, why the Paper size couldn’t be read, and previews at Letter', async () => {
-    const { version } = seed();
-
-    fake.on('me.getPreferences', serverError);
-    renderPage(version.id);
-
-    const text = await screen.findByRole('region', { name: 'Text' });
-    const alert = await screen.findByRole('alert');
-
-    expect(screen.getAllByRole('alert')).toEqual([alert]);
-    expect(alert.textContent).toBe('Something went wrong. Please try again.');
-    expect(alert.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(document.querySelector('style')?.textContent).toContain('size: 612pt 792pt');
-  });
-
   it('names a Version without a label by its number alone', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
     const version = fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,');
@@ -257,15 +242,24 @@ describe('VersionPage: the Version', () => {
     expect(screen.getByRole('link', { name: 'Back to Cover letter' })).toBeDefined();
   });
 
-  // What each format does is ExportMenu's (`ExportMenu.test.tsx`), inside AuthGate.
-  it('offers Export beside Copy to draft, with no print hint until PDF is chosen', async () => {
+  // Export and the Paper size are DocumentView's (`DocumentView.test.tsx`): this page adds Copy to
+  // draft beside Export, and Compare with… between the toolbar and the text.
+  it('offers Copy to draft after Export, and Compare with… before the text', async () => {
     const { version } = seed();
 
     renderPage(version.id);
 
-    expect(await screen.findByRole('button', { name: 'Export' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Copy to draft' })).toBeDefined();
-    expect(screen.queryByText('In the print dialog, choose “Save as PDF”.')).toBeNull();
+    const text = await screen.findByRole('region', { name: 'Text' });
+    const compare = await screen.findByRole('button', { name: 'Compare' });
+
+    expect(
+      screen.getByRole('button', { name: 'Export' }).compareDocumentPosition(copyButton()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      copyButton().compareDocumentPosition(compare) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(compare.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

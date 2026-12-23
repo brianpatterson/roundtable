@@ -211,37 +211,19 @@ describe('DocumentPage: the Document', () => {
     expect(previewed().getByText('Analyst.')).toBeDefined();
   });
 
-  it('previews the draft at the account’s Paper size, counting its pages', async () => {
+  // Export and the Paper size are DocumentView's (`DocumentView.test.tsx`).
+  it('turns Export off while the draft is empty, and on once there is text', async () => {
     const persona = fake.seedPersona();
 
-    fake.seedPaperSize('a4');
-    fake.seedDocument(persona.id, 'resume', 'Analyst.');
     renderPage(persona.id, 'resume');
-    await editor();
 
-    // jsdom's column is narrow: the reflowed text, with the count of pages under it.
-    expect(await within(preview()).findByText('1 page')).toBeDefined();
-    expect(document.querySelector('style')?.textContent).toContain('size: 595.28pt 841.89pt');
-  });
+    const field = await editor();
 
-  it('says once, above the toolbar, why the Paper size couldn’t be read, and previews at Letter', async () => {
-    const persona = fake.seedPersona();
+    expect(field).toHaveProperty('value', '');
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', true);
 
-    fake.on('me.getPreferences', serverError);
-    fake.seedDocument(persona.id, 'resume', 'Analyst.');
-    renderPage(persona.id, 'resume');
-    await editor();
-
-    const alert = await screen.findByRole('alert');
-
-    expect(screen.getAllByRole('alert')).toEqual([alert]);
-    expect(alert.textContent).toBe('Something went wrong. Please try again.');
-    // Above the toolbar's Export.
-    expect(
-      alert.compareDocumentPosition(screen.getByRole('button', { name: 'Export' })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(document.querySelector('style')?.textContent).toContain('size: 612pt 792pt');
+    await userEvent.type(field, 'A');
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false);
   });
 
   it('opens the Document of the Persona in the URL, not another of the user’s', async () => {
@@ -543,19 +525,6 @@ describe('DocumentPage: leaving', () => {
 
     window.dispatchEvent(saved);
     expect(saved.defaultPrevented).toBe(false);
-  });
-});
-
-// What each format does is ExportMenu's (`ExportMenu.test.tsx`), inside AuthGate.
-describe('DocumentPage: Export', () => {
-  it('offers Export, with no print hint until PDF is chosen', async () => {
-    const persona = fake.seedPersona();
-
-    renderPage(persona.id, 'resume');
-    await editor();
-
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDefined();
-    expect(screen.queryByText('In the print dialog, choose “Save as PDF”.')).toBeNull();
   });
 });
 
