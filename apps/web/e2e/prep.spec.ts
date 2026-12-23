@@ -1,6 +1,5 @@
 // Covers: applications, personas
-import { expect, test } from '@playwright/test';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 test('writes Prep notes and keeps a checklist of prep tasks on a Round', async ({
   page,

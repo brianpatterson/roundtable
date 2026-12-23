@@ -15,6 +15,8 @@ import {
   type Document,
   type DocumentKind,
   type Fork,
+  type ImportDocument,
+  type ImportedDocument,
   type PutDocument,
   type Version,
   type VersionSummary,
@@ -52,8 +54,50 @@ const summaryColumns = {
   createdAt: documentVersions.createdAt,
 };
 
+/** A Document's columns, as the contract's `Document` names them. */
+const columns = {
+  personaId: documents.personaId,
+  kind: documents.kind,
+  text: documents.text,
+  revision: documents.revision,
+  updatedAt: documents.updatedAt,
+};
+
 const namedDocument = (personaId: string, kind: DocumentKind) =>
   and(eq(documents.personaId, personaId), eq(documents.kind, kind));
+
+/**
+ * Saves the draft of the Persona `personaId`'s Document `kind` as `draft.revision + 1`, through
+ * `reader`, if it's still at `draft.revision`; at any other, `DraftChanged` and nothing is written.
+ * Every write of a draft goes through it, so a lost race is `DraftChanged` in one place. Whose
+ * Persona it is is the caller's to check first.
+ *
+ * It's one statement that checks the revision as it writes: a row exists only from revision 1, so
+ * revision 0 is an insert that a stored row refuses, and any other is an update of the row at that
+ * revision. Postgres makes a second save from the same revision wait for the first, then finds no
+ * row still at it.
+ */
+const saveDraft = (reader: Reader, personaId: string, kind: DocumentKind, draft: PutDocument) =>
+  Effect.gen(function* () {
+    const [saved] =
+      draft.revision === 0
+        ? yield* reader
+            .insert(documents)
+            .values({ personaId, kind, text: draft.text, revision: 1 })
+            .onConflictDoNothing()
+            .returning(columns)
+            .pipe(Effect.orDie)
+        : yield* reader
+            .update(documents)
+            .set({ text: draft.text, revision: sql`${documents.revision} + 1` })
+            .where(and(namedDocument(personaId, kind), eq(documents.revision, draft.revision)))
+            .returning(columns)
+            .pipe(Effect.orDie);
+
+    if (!saved) return yield* new DraftChanged();
+
+    return saved;
+  });
 
 const versionsOf = (personaId: string, kind: DocumentKind) =>
   and(eq(documentVersions.personaId, personaId), eq(documentVersions.kind, kind));
@@ -283,6 +327,19 @@ export class Documents extends Context.Service<
       draft: PutDocument,
     ) => Effect.Effect<Document, PersonaNotFound | DraftChanged>;
     /**
+     * Imports a file (GLOSSARY.md), in one transaction: freezes the draft as a Version
+     * (`freezeDraft`, labeled `payload.label`; a blank label is none), then saves `payload.text` as
+     * `put` does. Answers the saved draft and the Version without its text: the new one, or the
+     * latest when the draft equalled it, its own label kept; `null` for an empty draft, which
+     * freezes nothing. `DraftChanged` or `TooManyVersions` rolls it all back.
+     */
+    readonly importDraft: (
+      userId: string,
+      personaId: string,
+      kind: DocumentKind,
+      payload: ImportDocument,
+    ) => Effect.Effect<ImportedDocument, PersonaNotFound | DraftChanged | TooManyVersions>;
+    /**
      * Freezes the draft as a Version (`freezeDraft`); a blank label is none. An empty draft is
      * `DocumentEmpty`; a new Version past the user's `MAX_VERSIONS` is `TooManyVersions`.
      */
@@ -431,14 +488,6 @@ export class Documents extends Context.Service<
       const owned = yield* Personas;
       const forks = yield* ForkLifecycle;
 
-      const columns = {
-        personaId: documents.personaId,
-        kind: documents.kind,
-        text: documents.text,
-        revision: documents.revision,
-        updatedAt: documents.updatedAt,
-      };
-
       return Documents.of({
         get: Effect.fn('Documents.get')(function* (
           userId: string,
@@ -464,30 +513,45 @@ export class Documents extends Context.Service<
         ) {
           yield* owned.findOwned(userId, personaId);
 
-          // Each save is one statement that checks the revision as it writes: a row exists only
-          // from revision 1, so revision 0 is an insert that a stored row refuses, and any other is
-          // an update of the row at that revision. Postgres makes a second save from the same
-          // revision wait for the first, then finds no row still at it.
-          const [saved] =
-            draft.revision === 0
-              ? yield* db
-                  .insert(documents)
-                  .values({ personaId, kind, text: draft.text, revision: 1 })
-                  .onConflictDoNothing()
-                  .returning(columns)
-                  .pipe(Effect.orDie)
-              : yield* db
-                  .update(documents)
-                  .set({ text: draft.text, revision: sql`${documents.revision} + 1` })
-                  .where(
-                    and(namedDocument(personaId, kind), eq(documents.revision, draft.revision)),
-                  )
-                  .returning(columns)
-                  .pipe(Effect.orDie);
+          return yield* saveDraft(db, personaId, kind, draft);
+        }),
 
-          if (!saved) return yield* new DraftChanged();
+        importDraft: Effect.fn('Documents.importDraft')(function* (
+          userId: string,
+          personaId: string,
+          kind: DocumentKind,
+          payload: ImportDocument,
+        ) {
+          yield* owned.findOwned(userId, personaId);
 
-          return saved;
+          // The contract trims the label, so a blank one arrives as "".
+          const label = payload.label ? payload.label : null;
+
+          return yield* db
+            .transaction((tx) =>
+              Effect.gen(function* () {
+                yield* lockVersions(tx, userId);
+
+                // The freeze holds the draft's row, so a save at once waits for the import, then
+                // finds the revision moved on.
+                const frozen = yield* freezeDraft(tx, userId, personaId, kind, label);
+                const document = yield* saveDraft(tx, personaId, kind, payload);
+
+                if (!frozen) return { document, version: null };
+
+                const version: VersionSummary = {
+                  id: frozen.id,
+                  personaId: frozen.personaId,
+                  kind: frozen.kind,
+                  number: frozen.number,
+                  label: frozen.label,
+                  createdAt: frozen.createdAt,
+                };
+
+                return { document, version };
+              }),
+            )
+            .pipe(Effect.catchTag('SqlError', Effect.die));
         }),
 
         createVersion: Effect.fn('Documents.createVersion')(function* (

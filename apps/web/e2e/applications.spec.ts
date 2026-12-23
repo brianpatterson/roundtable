@@ -1,6 +1,5 @@
 // Covers: applications
-import { expect, test } from '@playwright/test';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 test('add an application from the Applications page’s dialog, which opens its page', async ({
   page,

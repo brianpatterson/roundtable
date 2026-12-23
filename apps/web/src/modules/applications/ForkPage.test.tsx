@@ -88,6 +88,13 @@ const editor = () => screen.findByRole('textbox', { name: 'Tailored resume' });
 
 const preview = () => screen.getByRole('region', { name: 'Preview' });
 
+/**
+ * The Document a region shows: the paged preview also holds a copy to measure and one to print,
+ * which nobody meets, so the text is found in the one exposed (jsdom's column is too narrow for
+ * sheets, so it's the reflowed article).
+ */
+const shown = (region: HTMLElement) => within(within(region).getByRole('article'));
+
 const saveStatus = () => screen.getByRole('status');
 
 const linkTo = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
@@ -111,19 +118,7 @@ describe('ForkPage: the Fork', () => {
     expect(linkTo('Back to Acme')).toBe(`/applications/${application.id}`);
     expect(field).toHaveProperty('value', '# Ada Lovelace\n\nEngineer at Acme');
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
-    expect(within(preview()).getByText('Engineer at Acme')).toBeDefined();
-  });
-
-  it('prints the page on Download PDF, and says to save it as a PDF', async () => {
-    const { application } = seed();
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
-
-    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
-    await editor();
-    await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
-
-    expect(print).toHaveBeenCalledOnce();
-    expect(screen.getByText('In the print dialog, choose “Save as PDF”.')).toBeDefined();
+    expect(shown(preview()).getByText('Engineer at Acme')).toBeDefined();
   });
 });
 
@@ -136,7 +131,7 @@ describe('ForkPage: autosave', () => {
     const field = await editor();
 
     await userEvent.type(field, ', in Go');
-    expect(within(preview()).getByText('Engineer at Acme, in Go')).toBeDefined();
+    expect(shown(preview()).getByText('Engineer at Acme, in Go')).toBeDefined();
 
     await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
     expect(fake.received('applications.putFork')).toEqual([
@@ -434,18 +429,19 @@ describe('ForkPage: Discard', () => {
   });
 });
 
+// Export and the Paper size are personas' DocumentView's; the browser test downloads from a Fork.
 describe('ForkPage: read-only', () => {
   it.each([
     ['an Application that isn’t saved', () => seed({ status: 'applied', appliedAt: new Date() })],
     ['a Fork that was sent', () => seed({}, { sentAt: new Date() })],
-  ])('shows %s rendered, with Download PDF and Compare, and no editor or Discard', async (_, s) => {
+  ])('shows %s rendered, with Export and Compare, and no editor or Discard', async (_, s) => {
     const { application } = s();
     const { router } = renderPage(<ForkPage applicationId={application.id} kind="resume" />);
     const text = await screen.findByRole('region', { name: 'Text' });
 
     expect(screen.getByRole('heading', { name: 'Resume, tailored from v3 · Acme' })).toBeDefined();
-    expect(within(text).getByText('Engineer at Acme')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDefined();
+    expect(shown(text).getByText('Engineer at Acme')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
 

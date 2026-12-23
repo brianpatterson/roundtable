@@ -229,6 +229,29 @@
       }
     },
     {
+      "files": ["apps/web/e2e/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@playwright/test",
+                "importNames": ["default", "test", "expect"],
+                "message": "Import test and expect from ./support: its test runs every browser test under production's Content-Security-Policy."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/e2e/support.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": "off"
+      }
+    },
+    {
       "files": ["apps/web/public/**/*.js"],
       "env": {
         "browser": true

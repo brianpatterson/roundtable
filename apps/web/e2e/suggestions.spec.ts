@@ -1,7 +1,7 @@
 // Covers: applications, identity
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { CONNECTOR_TOKEN_PORT } from './paths';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 // The Suggestions panel on a Fork's page (ADR-0124), with Suggestions made the way Claude makes
 // them: the Connector's `suggest` tool on /mcp (ADR-0096), with a token from the test API's own

@@ -1,6 +1,5 @@
 // Covers: applications, personas
-import { expect, test } from '@playwright/test';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 test('sends an application with a Persona’s resume and opens it from the application’s page', async ({
   page,
@@ -48,9 +47,13 @@ test('sends an application with a Persona’s resume and opens it from the appli
   await sent.getByRole('link', { name: `Resume v1 · ${personaName}` }).click();
   await expect(page.getByRole('heading', { name: `Resume v1 · ${personaName}` })).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'Text' }).getByText('The one I sent.'),
+    // The paged preview's copies to measure and to print hold it too, unseen.
+    page
+      .getByRole('region', { name: 'Text' })
+      .getByText('The one I sent.')
+      .filter({ visible: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export' })).toBeVisible();
 });
 
 test('tailors a resume from the application’s page, and sees it sent', async ({

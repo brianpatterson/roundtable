@@ -158,6 +158,93 @@ describe('the fake API', () => {
     expect((await session.json()).user.theme).toBe('fantasy');
   });
 
+  it('answers Letter for the preferences until a Paper size is stored or seeded', async () => {
+    expect(await client().getPreferences()).toEqual({ paperSize: 'letter' });
+    expect(await client().updatePreferences({ paperSize: 'a4' })).toEqual({ paperSize: 'a4' });
+    expect(fake.received('me.updatePreferences')).toEqual([{ paperSize: 'a4' }]);
+    expect(await client().getPreferences()).toEqual({ paperSize: 'a4' });
+
+    fake.seedPaperSize('letter');
+
+    expect(await client().getPreferences()).toEqual({ paperSize: 'letter' });
+  });
+
+  it('holds or fails the preferences through an override, storing nothing that failed', async () => {
+    let release = () => {};
+
+    const held = new Promise<undefined>((resolve) => {
+      release = () => resolve(undefined);
+    });
+
+    fake.on('me.getPreferences', () => held);
+
+    let answered = false;
+
+    const read = client()
+      .getPreferences()
+      .then((preferences) => {
+        answered = true;
+
+        return preferences;
+      });
+
+    await expect.poll(() => fake.received('me.getPreferences')).toHaveLength(1);
+    expect(answered).toBe(false);
+    release();
+    expect(await read).toEqual({ paperSize: 'letter' });
+
+    fake.on('me.updatePreferences', serverError);
+
+    await expect(client().updatePreferences({ paperSize: 'a4' })).rejects.toThrow();
+    fake.off('me.getPreferences');
+    expect(await client().getPreferences()).toEqual({ paperSize: 'letter' });
+  });
+
+  it('imports a draft as the API does: frozen as a Version, then replaced', async () => {
+    const { id } = fake.seedPersona();
+    const draft = fake.seedDocument(id, 'resume', 'Old');
+
+    const imported = await client().importDocument(id, 'resume', {
+      text: 'New',
+      revision: draft.revision,
+      label: 'Before import',
+    });
+
+    expect(imported.document).toMatchObject({ text: 'New', revision: draft.revision + 1 });
+    expect(imported.version).toMatchObject({ number: 1, label: 'Before import' });
+    expect(imported.version).not.toHaveProperty('text');
+    expect((await client().getVersion(imported.version?.id ?? '')).text).toBe('Old');
+    expect(await client().getDocument(id, 'resume')).toMatchObject({ text: 'New' });
+  });
+
+  it('answers no Version when importing into an empty draft', async () => {
+    const { id } = fake.seedPersona();
+
+    const imported = await client().importDocument(id, 'resume', {
+      text: 'New',
+      revision: 0,
+      label: '',
+    });
+
+    expect(imported.version).toBeNull();
+    expect(imported.document).toMatchObject({ text: 'New', revision: 1 });
+    expect(await client().listVersions(id, 'resume')).toEqual([]);
+  });
+
+  it('refuses an import from a stale revision, changing nothing', async () => {
+    const { id } = fake.seedPersona();
+
+    fake.seedDocument(id, 'resume', 'Old');
+
+    const stored = fake.seedDocument(id, 'resume', 'Newer');
+
+    await expect(
+      client().importDocument(id, 'resume', { text: 'New', revision: 1, label: '' }),
+    ).rejects.toMatchObject({ key: 'draftChanged' });
+    expect(await client().getDocument(id, 'resume')).toEqual(stored);
+    expect(await client().listVersions(id, 'resume')).toEqual([]);
+  });
+
   it('stores what it’s told, inferring nothing from a new Round', async () => {
     const { id } = fake.seedApplication({ status: 'applied' });
     const earlier = fake.seedRound(id);

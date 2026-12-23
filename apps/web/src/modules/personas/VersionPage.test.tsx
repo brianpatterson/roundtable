@@ -222,7 +222,11 @@ describe('VersionPage: the Version', () => {
     const text = await screen.findByRole('region', { name: 'Text' });
 
     expect(within(text).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
-    expect(within(text).getByText('The one that worked.')).toBeDefined();
+    // The paged preview also holds a copy to measure and one to print, which nobody meets: the
+    // text is found in the one exposed (jsdom's column is too narrow for sheets).
+    expect(
+      within(within(text).getByRole('article')).getByText('The one that worked.'),
+    ).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
@@ -238,15 +242,24 @@ describe('VersionPage: the Version', () => {
     expect(screen.getByRole('link', { name: 'Back to Cover letter' })).toBeDefined();
   });
 
-  it('prints the page on Download PDF, and says to save it as a PDF', async () => {
+  // Export and the Paper size are DocumentView's (`DocumentView.test.tsx`): this page adds Copy to
+  // draft beside Export, and Compare with… between the toolbar and the text.
+  it('offers Copy to draft after Export, and Compare with… before the text', async () => {
     const { version } = seed();
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
 
     renderPage(version.id);
-    await userEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
 
-    expect(print).toHaveBeenCalledOnce();
-    expect(screen.getByText('In the print dialog, choose “Save as PDF”.')).toBeDefined();
+    const text = await screen.findByRole('region', { name: 'Text' });
+    const compare = await screen.findByRole('button', { name: 'Compare' });
+
+    expect(
+      screen.getByRole('button', { name: 'Export' }).compareDocumentPosition(copyButton()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      copyButton().compareDocumentPosition(compare) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(compare.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

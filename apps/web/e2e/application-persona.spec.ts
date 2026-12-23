@@ -1,6 +1,5 @@
 // Covers: applications, personas
-import { expect, test } from '@playwright/test';
-import { checkLooks } from './support';
+import { checkLooks, expect, test } from './support';
 
 test('picks an application’s Persona when adding it, then clears and chooses it on its page', async ({
   page,

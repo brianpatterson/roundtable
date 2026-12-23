@@ -108,6 +108,13 @@ export const DocumentsApiLive = HttpApiBuilder.group(
           return yield* service.put(user.id, params.id, params.kind, payload);
         }),
 
+      importDraft: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.importDraft(user.id, params.id, params.kind, payload);
+        }),
+
       createVersion: ({ params, payload }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;

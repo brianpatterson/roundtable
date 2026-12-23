@@ -72,19 +72,22 @@ const expectSignInPageWithNotice = async () => {
 
 describe('App: session expiry', () => {
   it('returns to the sign-in page, with a notice, when an applications query answers 401', async () => {
-    fake.expireSessionAfter(0);
+    // AuthGate's read of the preferences, the first signed-in request, still answers.
+    fake.expireSessionAfter(1);
     const queryClient = await renderShell();
 
     await expectSignInPageWithNotice();
     expectSignedInCacheCleared(queryClient);
+    expect(answered(200).map((call) => call.endpoint)).toContain('me.getPreferences');
     // Not retried: asking again won't bring the session back. The page asks once each for the
     // applications and, for the New application dialogs, the Personas.
     expect(answered(401)).toHaveLength(2);
   });
 
-  // The page's two reads (the applications, and the Personas for the dialogs) are signed in.
+  // The page's two reads (the applications, and the Personas for the dialogs) and AuthGate's read
+  // of the preferences are signed in.
   it('returns to the sign-in page, with a notice, when an applications mutation answers 401', async () => {
-    fake.expireSessionAfter(2);
+    fake.expireSessionAfter(3);
     const queryClient = await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();
@@ -95,7 +98,7 @@ describe('App: session expiry', () => {
   });
 
   it('returns to the sign-in page, with a notice and no snackbar, when a status change answers 401', async () => {
-    fake.expireSessionAfter(2);
+    fake.expireSessionAfter(3);
     const queryClient = await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();

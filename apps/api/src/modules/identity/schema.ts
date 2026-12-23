@@ -1,6 +1,8 @@
-import type { Theme } from '@roundtable/contract';
+import { sql } from 'drizzle-orm';
+import type { PaperSize, Theme } from '@roundtable/contract';
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -23,6 +25,28 @@ export const users = pgTable('users', {
   theme: text().$type<Theme>(),
   ...timestamps,
 });
+
+// The user's preferences (ADR-0126): one row per user at most, written only by the upsert in
+// ./preferences.ts. No row, or a null column, is that setting's default, which ./preferences.ts
+// fills in, so nothing backfills rows and creating a user is unchanged. A later setting is
+// another nullable column here, never a new table.
+export const userPreferences = pgTable(
+  'user_preferences',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // The user's Paper size (GLOSSARY.md): null is Letter.
+    paperSize: text('paper_size').$type<PaperSize>(),
+    ...timestamps,
+  },
+  (t) => [
+    check(
+      'user_preferences_paper_size_check',
+      sql`${t.paperSize} is null or ${t.paperSize} in ('letter', 'a4')`,
+    ),
+  ],
+);
 
 export const sessions = pgTable(
   'sessions',

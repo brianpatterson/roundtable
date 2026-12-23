@@ -1,6 +1,5 @@
 // Covers: identity, support
-import { expect, test } from '@playwright/test';
-import { cacheTheme, checkLooks } from './support';
+import { cacheTheme, checkLooks, expect, test } from './support';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 

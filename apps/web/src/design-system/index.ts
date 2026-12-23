@@ -22,7 +22,15 @@ export { Dialog, type DialogProps } from './components/Dialog/Dialog';
 
 export { Fab, type FabProps } from './components/Fab/Fab';
 
+export { FileButton, type FileButtonProps } from './components/FileButton/FileButton';
+
 export { FormDialog, type FormDialogProps } from './components/FormDialog/FormDialog';
+
+export {
+  FormattingBar,
+  type FormattingBarItem,
+  type FormattingBarProps,
+} from './components/FormattingBar/FormattingBar';
 
 export { IconButton, type IconButtonProps } from './components/IconButton/IconButton';
 
@@ -49,7 +57,9 @@ export {
 
 export {
   MarkdownDocument,
+  markdownTokens,
   type MarkdownDocumentProps,
+  type MarkdownToken,
 } from './components/MarkdownDocument/MarkdownDocument';
 
 export {
@@ -61,6 +71,8 @@ export {
 export { Page, type PageProps } from './components/Page/Page';
 
 export { PageHeaderSlot, PageHeaderSlotProvider } from './components/PageHeader/PageHeader';
+
+export { PagedDocument, type PagedDocumentProps } from './components/PagedDocument/PagedDocument';
 
 export { PasswordField, type PasswordFieldProps } from './components/PasswordField/PasswordField';
 
@@ -100,3 +112,6 @@ export { MODES, ModeProvider, useMode, type Mode } from './theme/ModeProvider';
 export { ThemeProvider, useTheme } from './theme/ThemeProvider';
 
 export { DEFAULT_THEME, THEMES, isAvailableTheme, toTheme, type Theme } from './theme/themes';
+
+// Paper sizes (ADR-0126): the account's choice, and the sheets the paged preview draws.
+export { PAPER, PAPER_SIZES, PX_PER_PT, type PaperDimensions, type PaperSize } from './paper';

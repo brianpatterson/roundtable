@@ -20,6 +20,7 @@ import {
   type CreateSkill,
   type CreateVersion,
   type DocumentKind,
+  type ImportDocument,
   type PutDocument,
   type PutJobDescription,
   type RoundOutcome,
@@ -28,6 +29,7 @@ import {
   type ThemeChoice,
   type UpdateApplication,
   type UpdatePersona,
+  type UpdatePreferences,
   type UpdatePrepTask,
   type UpdateSkill,
 } from '../index.js';
@@ -65,6 +67,9 @@ export function makeApiClient(options: ApiClientOptions) {
   return {
     authConfig: () => run((client) => client.identity.authConfig()),
     setTheme: (payload: ThemeChoice) => run((client) => client.me.setTheme({ payload })),
+    getPreferences: () => run((client) => client.me.getPreferences()),
+    updatePreferences: (payload: UpdatePreferences) =>
+      run((client) => client.me.updatePreferences({ payload })),
     listConnectedApps: () => run((client) => client.me.listConnectedApps()),
     disconnectApp: (id: string) => run((client) => client.me.disconnectApp({ params: { id } })),
     listApplications: () => run((client) => client.applications.list()),
@@ -154,6 +159,14 @@ export function makeApiClient(options: ApiClientOptions) {
     /** Saves the draft from `payload.revision`; a save made since elsewhere is `DraftChanged`. */
     putDocument: (personaId: string, kind: DocumentKind, payload: PutDocument) =>
       run((client) => client.documents.put({ params: { id: personaId, kind }, payload })),
+    /**
+     * Imports a file's text into the draft: freezes the draft as a Version labeled
+     * `payload.label`, then saves `payload.text` from `payload.revision`, whole or not at all.
+     * Answers the saved draft and the Version (null when the draft was empty). A save made since
+     * elsewhere is `DraftChanged`; a new Version past the limit is `TooManyVersions`.
+     */
+    importDocument: (personaId: string, kind: DocumentKind, payload: ImportDocument) =>
+      run((client) => client.documents.importDraft({ params: { id: personaId, kind }, payload })),
     /**
      * Freezes the Document's draft as its next Version, or answers with the latest one if the
      * draft hasn't changed since; an empty draft is `DocumentEmpty`.

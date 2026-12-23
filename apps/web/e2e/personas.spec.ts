@@ -1,6 +1,5 @@
 // Covers: personas
-import { expect, test } from '@playwright/test';
-import { checkLooks, closeNavigation, openNavigation } from './support';
+import { checkLooks, closeNavigation, expect, openNavigation, test } from './support';
 
 test('adds a Persona, ticks a Skill on its page and archives it', async ({ page }, testInfo) => {
   // Each project and each retry adds its own, so no attempt finds another's (the database is

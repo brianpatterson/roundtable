@@ -1,5 +1,6 @@
 import type { DocumentKind } from '@roundtable/contract';
 import type { SaveStatus } from './draft';
+import type { FormatAction } from './formatting';
 
 // The personas module's English catalog, the `personas` namespace (ADR-0100, ADR-0102): every word the
 // module shows, read with `useTranslation('personas')`. Conventions are in CLAUDE.md's rule 12.
@@ -41,10 +42,17 @@ export const en = {
     name: 'Name',
     enterPersonaName: 'Enter a persona name.',
     enterSkillName: 'Enter a skill name.',
-    downloadPdf: 'Download PDF',
-    printHint: 'In the print dialog, choose “Save as PDF”.',
-    // A Document's text as it prints, read-only.
-    text: 'Text',
+    // A converter's chunk wouldn't load (a tab open across a deploy): Import and Export.
+    loadFailed: "Couldn't load this. Reload the page.",
+  },
+  // Why a file picked for Import is refused (`import-file.ts`).
+  importFile: {
+    wrongType: 'Choose a .docx, .md or .txt file.',
+    tooBig: 'This file is over 5 MB.',
+    unreadable: "Couldn't open this file.",
+    empty: 'This file has no text.',
+    tooLong: 'This file has more than {{max, number}} characters.',
+    notText: "This file isn't a text document.",
   },
   documents: {
     versionName: '{{kind}} v{{number}}',
@@ -113,15 +121,70 @@ export const en = {
     historyEntry: 'v{{number}} · {{date}}',
     historyEntryLabelled: 'v{{number}} · {{label}} · {{date}}',
     compareWith: 'Compare with v{{number}}',
+    import: 'Import',
+    // The label of the Version an Import freezes the previous draft as.
+    importLabel: 'Before import',
+    imported: 'Imported. Your previous draft is saved as {{version}}.',
+    importedNothingFrozen: 'Imported.',
+    importChangedElsewhere: 'Nothing was imported: this {{name}} changed elsewhere.',
+    docxNotice:
+      "Headers, footers and text boxes in the file weren't imported. Check that your name and contact details came through.",
+    dismiss: 'Dismiss',
+  },
+  // Export (`ExportMenu.tsx`): its button, its three formats, and the hint once PDF is chosen.
+  exportMenu: {
+    export: 'Export',
+    pdf: 'PDF',
+    word: 'Word (.docx)',
+    markdown: 'Markdown (.md)',
+    printHint: 'In the print dialog, choose “Save as PDF”.',
   },
   draftEditor: {
     changedElsewhere:
       "This {{name}} changed in another tab or device, so it isn't saved here. Reload to see the latest: your edit here will be discarded.",
     reload: 'Reload',
+    // A paste or a formatting action would pass the most a Document holds (`insert-text.ts`).
+    tooLong: 'This would make the text longer than {{max, number}} characters.',
+  },
+  // The formatting bar above the editor (`DraftEditor.tsx`, `formatting.ts`): each button's name,
+  // and its tooltip, with its shortcut where it has one (`⌘B`, `Ctrl+B`).
+  formattingBar: {
+    label: 'Formatting',
+    action: {
+      name: 'Name',
+      section: 'Section',
+      subsection: 'Subsection',
+      bold: 'Bold',
+      italic: 'Italic',
+      bulletedList: 'Bulleted list',
+      numberedList: 'Numbered list',
+      divider: 'Divider',
+    } satisfies Record<FormatAction, string>,
+    tooltip: {
+      name: 'Name: the largest heading',
+      section: 'Section heading',
+      subsection: 'Subsection heading',
+      bold: 'Bold ({{shortcut}})',
+      italic: 'Italic ({{shortcut}})',
+      bulletedList: 'Bulleted list',
+      numberedList: 'Numbered list',
+      divider: 'Divider line',
+    } satisfies Record<FormatAction, string>,
+  },
+  // A Document's text as it prints (`DocumentView.tsx`): the region of a read-only text, or the
+  // preview beside an editor and what it says while the text is empty; then the paged preview's
+  // sheets, the label under each sheet, and the count of pages under the text when the column is
+  // too narrow for sheets.
+  documentView: {
+    text: 'Text',
     preview: 'Preview',
     // `wide` shows beside the editor, `narrow` below it on a phone.
     placeholder:
       'Nothing here yet. Write in Markdown <wide>on the left</wide><narrow>above</narrow>.',
+    pages: 'Pages',
+    page: 'Page {{page}} of {{count}}',
+    pageCount_one: '{{count}} page',
+    pageCount_other: '{{count}} pages',
   },
   versionPage: {
     kind: 'Version',

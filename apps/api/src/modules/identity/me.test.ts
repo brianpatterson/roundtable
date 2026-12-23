@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/node';
 import { eq, sql } from 'drizzle-orm';
 import { Sentry } from '../../platform/observability/error-tracking.js';
-import { users } from './schema.js';
+import { userPreferences, users } from './schema.js';
 import { env, setupTestApp, signUp, type TestApp } from '#test/helpers';
 
 /** The user's `theme` column, read from the row rather than through the API. */
@@ -183,5 +183,107 @@ describe('PUT /api/me/theme when the update matches no users row', () => {
     const values = events.flatMap((event) => event.exception?.values ?? []);
     expect(values.map((value) => value.value)).toContain('The signed-in user has no users row');
     expect(await themeColumn(t, user.id)).toBeNull();
+  });
+});
+
+/** The user's `user_preferences` row as stored, or undefined when there is none. */
+async function preferencesRow(t: TestApp, id: string) {
+  const [row] = await t.db.select().from(userPreferences).where(eq(userPreferences.userId, id));
+
+  return row;
+}
+
+describe('the preferences (ADR-0126)', () => {
+  const t = setupTestApp();
+
+  beforeAll(() => t.migrate());
+  beforeEach(() => t.reset());
+  afterAll(() => t.close());
+
+  const get = (cookie: string) =>
+    t.inject({ method: 'GET', url: '/api/me/preferences', headers: { cookie } });
+
+  const patch = (cookie: string, payload: { readonly paperSize?: string }) =>
+    t.inject({ method: 'PATCH', url: '/api/me/preferences', headers: { cookie }, payload });
+
+  it.each([
+    ['GET', undefined],
+    ['PATCH', { paperSize: 'a4' }],
+  ] as const)('%s is a 401 without a session', async (method, payload) => {
+    const res = await t.inject({ method, url: '/api/me/preferences', payload });
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('answers Letter for a user with no row, and creates none', async () => {
+    const { cookie, user } = await signUp(t);
+
+    const res = await get(cookie);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ paperSize: 'letter' });
+    expect(await preferencesRow(t, user.id)).toBeUndefined();
+  });
+
+  it('stores a Paper size for a user with no row, and the next read answers it', async () => {
+    const { cookie, user } = await signUp(t);
+
+    const res = await patch(cookie, { paperSize: 'a4' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ paperSize: 'a4' });
+    expect((await preferencesRow(t, user.id))?.paperSize).toBe('a4');
+    expect((await get(cookie)).json()).toEqual({ paperSize: 'a4' });
+  });
+
+  it('stores Letter as the literal, not null, and moves updated_at', async () => {
+    const { cookie, user } = await signUp(t);
+
+    await patch(cookie, { paperSize: 'a4' });
+    const before = await preferencesRow(t, user.id);
+
+    const res = await patch(cookie, { paperSize: 'letter' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ paperSize: 'letter' });
+
+    const after = await preferencesRow(t, user.id);
+
+    if (!before || !after) throw new Error('Expected a user_preferences row');
+
+    expect(after.paperSize).toBe('letter');
+    expect(after.createdAt).toEqual(before.createdAt);
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+  });
+
+  it.each([{ paperSize: 'legal' }, {}, { paperSize: 'a4\u0000' }])(
+    'refuses %j with a 400 and stores nothing',
+    async (body) => {
+      const { cookie, user } = await signUp(t);
+
+      const res = await patch(cookie, body);
+
+      expect(res.statusCode).toBe(400);
+      expect(await preferencesRow(t, user.id)).toBeUndefined();
+    },
+  );
+
+  it("changes only the caller's own preferences", async () => {
+    const alice = await signUp(t);
+    const bob = await signUp(t);
+
+    await patch(alice.cookie, { paperSize: 'a4' });
+
+    expect((await get(bob.cookie)).json()).toEqual({ paperSize: 'letter' });
+    expect(await preferencesRow(t, bob.user.id)).toBeUndefined();
+  });
+
+  it('goes with the user when their users row is deleted', async () => {
+    const { cookie, user } = await signUp(t);
+
+    await patch(cookie, { paperSize: 'a4' });
+    await t.db.delete(users).where(eq(users.id, user.id));
+
+    expect(await preferencesRow(t, user.id)).toBeUndefined();
   });
 });

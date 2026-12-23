@@ -76,6 +76,8 @@ import {
   type Document,
   type DocumentKind,
   type Fork,
+  type ImportDocument,
+  type PaperSize,
   type Persona,
   type PutDocument,
   type PutJobDescription,
@@ -90,6 +92,7 @@ import {
   type ThemeChoice,
   type UpdateApplication,
   type UpdatePersona,
+  type UpdatePreferences,
   type UpdatePrepTask,
   type UpdateSkill,
   type Version,
@@ -207,6 +210,8 @@ export interface Received {
   'system.health': object;
   'identity.authConfig': object;
   'me.setTheme': ThemeChoice;
+  'me.getPreferences': object;
+  'me.updatePreferences': UpdatePreferences;
   'me.listConnectedApps': object;
   'me.disconnectApp': Params;
   'applications.list': object;
@@ -248,6 +253,7 @@ export interface Received {
   'personas.removeSkill': PersonaSkillParams;
   'documents.get': DocumentParams;
   'documents.put': PutDocument;
+  'documents.importDraft': ImportDocument;
   'documents.createVersion': CreateVersion;
   'documents.listVersions': DocumentParams;
   'versions.get': Params;
@@ -301,6 +307,8 @@ export function createFakeApi() {
   let jobDescriptions = new Map<string, string>();
   /** Ada's account, kept across sign-out and sign-in: what `user` is while she's signed in. */
   let account: FakeUser = ADA;
+  /** The account's stored Paper size: Letter, as the API answers for a user with no row. */
+  let paperSize: PaperSize = 'letter';
   let user: FakeUser | null = account;
   let protectedCallsLeft = Number.POSITIVE_INFINITY;
   let sessionNumber = 1;
@@ -517,6 +525,24 @@ export function createFakeApi() {
               user = account;
 
               return { theme: payload.theme };
+            }),
+          ),
+        )
+        .handle('getPreferences', () =>
+          answer(
+            'me.getPreferences',
+            {},
+            Effect.sync(() => ({ paperSize })),
+          ),
+        )
+        .handle('updatePreferences', ({ payload }) =>
+          answer(
+            'me.updatePreferences',
+            payload,
+            Effect.sync(() => {
+              paperSize = payload.paperSize ?? paperSize;
+
+              return { paperSize };
             }),
           ),
         )
@@ -1389,6 +1415,38 @@ export function createFakeApi() {
             }),
           ),
 
+        // Like the API: freezes the draft, then saves the text, or neither on a stale revision.
+        importDraft: ({ params, payload }) =>
+          answer(
+            'documents.importDraft',
+            payload,
+            Effect.gen(function* () {
+              const stored = yield* findDocument(params);
+
+              if (stored.revision !== payload.revision) return yield* new DraftChanged();
+
+              const frozen = freeze(params, payload.label ? payload.label : null);
+
+              const document: Document = {
+                ...stored,
+                text: payload.text,
+                revision: stored.revision + 1,
+                updatedAt: new Date(),
+              };
+
+              documents = [
+                ...documents.filter((d) => d.personaId !== params.id || d.kind !== params.kind),
+                document,
+              ];
+
+              if (!frozen) return { document, version: null };
+
+              const { text: _text, ...version } = frozen;
+
+              return { document, version };
+            }),
+          ),
+
         // Like the API: the latest Version if the draft hasn't changed, else the next one.
         createVersion: ({ params, payload }) =>
           answer(
@@ -1865,6 +1923,11 @@ export function createFakeApi() {
       if (user) user = account;
     },
 
+    /** Gives the account a Paper size, as `PATCH /api/me/preferences` would, without the call. */
+    seedPaperSize(size: PaperSize) {
+      paperSize = size;
+    },
+
     /** Signs the user out on the server: Better Auth's session answers null, the API 401. */
     endSession() {
       user = null;
@@ -1894,6 +1957,7 @@ export function createFakeApi() {
       connectedApps = [];
       jobDescriptions = new Map();
       account = ADA;
+      paperSize = 'letter';
       user = account;
       protectedCallsLeft = Number.POSITIVE_INFINITY;
       sessionNumber = 1;

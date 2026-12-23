@@ -1,6 +1,13 @@
 // Covers: applications, personas
-import { expect, test, type Page } from '@playwright/test';
-import { checkLooks } from './support';
+import { readFile } from 'node:fs/promises';
+import type { Download, Page } from '@playwright/test';
+import { unzipText } from '../src/shared/testing/unzip';
+import { checkLooks, expect, test } from './support';
+
+/** A download's bytes, once it has finished. */
+async function downloaded(download: Download) {
+  return new Uint8Array(await readFile(await download.path()));
+}
 
 /**
  * A saved Application at `company`, made as a new Persona whose resume is written, with its resume
@@ -114,4 +121,62 @@ test('edits an application’s tailored resume, compares it with its Version, an
   // It's gone.
   await page.goto(`/applications/${id}/documents/resume`);
   await expect(page.getByRole('heading', { name: 'Tailored document not found' })).toBeVisible();
+});
+
+test('exports a tailored resume as Word and as Markdown, named for the account and the company', async ({
+  page,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const company = `Initech ${suffix}`;
+  const id = await tailoredApplication(page, `Exporter ${suffix}`, company);
+
+  await page.goto(`/applications/${id}/documents/resume`);
+
+  const editor = page.getByRole('textbox', { name: 'Tailored resume' });
+  const menu = page.getByRole('menu');
+
+  await expect(editor).toHaveValue(/Analyst of engines/);
+
+  const openMenu = async () => {
+    await page.getByRole('button', { name: 'Export' }).click();
+    await expect(menu).toBeVisible();
+  };
+
+  await openMenu();
+  await expect(menu.getByRole('menuitem')).toHaveText(['PDF', 'Word (.docx)', 'Markdown (.md)']);
+  await checkLooks(page, testInfo, 'export-menu', openMenu);
+
+  // Word: a .docx with the Fork's heading as Heading 1, sized from the page's print tokens.
+  const word = page.waitForEvent('download');
+
+  await page.getByRole('menuitem', { name: 'Word (.docx)' }).click();
+
+  const docx = await word;
+
+  expect(docx.suggestedFilename()).toBe(`Browser Test - Resume - ${company}.docx`);
+
+  const bytes = await downloaded(docx);
+
+  expect(unzipText(bytes, 'word/document.xml')).toMatch(
+    /<w:pStyle w:val="Heading1"\/>[\s\S]*?<w:t[^>]*>Ada Lovelace<\/w:t>/,
+  );
+  // 11pt Arial, the body's print tokens, in half-points.
+  expect(unzipText(bytes, 'word/styles.xml')).toMatch(
+    /<w:docDefaults>[\s\S]*w:ascii="Arial"[\s\S]*<w:sz w:val="22"\/>/,
+  );
+
+  // Markdown: the editor's text as it is, typed but not yet saved.
+  const typed = '# Ada Lovelace\n\nNot saved yet: exported as typed.';
+
+  await editor.fill(typed);
+  await openMenu();
+
+  const markdown = page.waitForEvent('download');
+
+  await page.getByRole('menuitem', { name: 'Markdown (.md)' }).click();
+
+  const md = await markdown;
+
+  expect(md.suggestedFilename()).toBe(`Browser Test - Resume - ${company}.md`);
+  expect(new TextDecoder().decode(await downloaded(md))).toBe(typed);
 });

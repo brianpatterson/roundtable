@@ -1,6 +1,5 @@
-import { expect, test as setup } from '@playwright/test';
 import { AUTH_STATE } from './paths';
-import { signUp } from './support';
+import { expect, signUp, test as setup } from './support';
 
 // Signs up through the real form and the real confirmation email, once per run, and saves the
 // session for every other test. The database is fresh each run, so the address is always new.

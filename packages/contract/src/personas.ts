@@ -341,7 +341,7 @@ export const MAX_VERSION_LABEL = 80;
  * A Version's label: at most `MAX_VERSION_LABEL` characters once trimmed, trimmed in both
  * directions like a Library name. A blank one trims to `""`, which the API stores as no label.
  */
-const VersionLabel = Schema.String.pipe(
+export const VersionLabel = Schema.String.pipe(
   Schema.decodeTo(
     Schema.String.check(
       Schema.makeFilter((value: string) =>
@@ -383,6 +383,27 @@ export type VersionSummary = typeof VersionSummary.Type;
 export const Version = Schema.Struct({ ...VersionSummary.fields, text: Schema.String });
 
 export type Version = typeof Version.Type;
+
+/**
+ * Imports a file into a Document (GLOSSARY.md): the draft at `revision` is frozen as a Version
+ * labeled `label` (a blank one is none), then replaced by `text`, as `PutDocument` saves it. The
+ * label is required: the web app always names what the import replaced.
+ */
+export const ImportDocument = Schema.Struct({ ...PutDocument.fields, label: VersionLabel });
+
+export type ImportDocument = typeof ImportDocument.Type;
+
+/**
+ * What an Import answers: the saved draft, and the Version the previous draft was frozen as (a new
+ * one, or the latest when the draft equalled it, its own label kept). `null` when the previous
+ * draft was empty, never written or `""`, so nothing was frozen.
+ */
+export const ImportedDocument = Schema.Struct({
+  document: Document,
+  version: Schema.NullOr(VersionSummary),
+});
+
+export type ImportedDocument = typeof ImportedDocument.Type;
 
 /** A Version's id: a UUID. A malformed one fails the params schema: 400. */
 const VersionId = Schema.String.check(Schema.isUUID());
@@ -644,6 +665,16 @@ export class DocumentsApi extends HttpApiGroup.make('documents')
       payload: PutDocument.check(isFreeOfNul),
       success: Document,
       error: [PersonaNotFound, DraftChanged],
+    }),
+    // Imports a file (GLOSSARY.md): freezes the draft as a Version, then saves the text sent as the
+    // next revision, if it's still at the one sent, all in one transaction. A stale revision is
+    // `DraftChanged`, a new Version past the user's `MAX_VERSIONS` is `TooManyVersions`, and
+    // either way nothing changes.
+    HttpApiEndpoint.post('importDraft', '/:id/documents/:kind/import', {
+      params: { id: PersonaId, kind: DocumentKind },
+      payload: ImportDocument.check(isFreeOfNul),
+      success: ImportedDocument,
+      error: [PersonaNotFound, DraftChanged, TooManyVersions],
     }),
     // Freezes the draft as the next Version. A draft equal to the latest Version's text answers
     // with that Version, unchanged, and creates none; an empty draft is `DocumentEmpty`. A new

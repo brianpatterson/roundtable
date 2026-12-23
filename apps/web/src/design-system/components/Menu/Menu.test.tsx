@@ -110,6 +110,62 @@ describe('Menu', () => {
     expect(dark.getAttribute('aria-checked')).toBe('false');
   });
 
+  it('checks no item while its value is null, and choosing one still reports it', async () => {
+    const onValueChange = vi.fn();
+
+    render(
+      <Menu
+        trigger={
+          <IconButton label="Account">
+            <svg />
+          </IconButton>
+        }
+      >
+        <MenuRadioGroup<Mode> label="Appearance" value={null} onValueChange={onValueChange}>
+          <MenuRadioItem value="light">Light</MenuRadioItem>
+          <MenuRadioItem value="dark">Dark</MenuRadioItem>
+        </MenuRadioGroup>
+      </Menu>,
+    );
+    await openMenu();
+
+    const items = screen.getAllByRole('menuitemradio');
+
+    expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
+
+    expect(onValueChange).toHaveBeenCalledWith('dark');
+  });
+
+  it('runs no disabled item, and says it is disabled', async () => {
+    const onClick = vi.fn();
+
+    render(
+      <Menu
+        trigger={
+          <IconButton label="Account">
+            <svg />
+          </IconButton>
+        }
+      >
+        <MenuItem onClick={onClick} disabled>
+          Export
+        </MenuItem>
+      </Menu>,
+    );
+    await openMenu();
+
+    const item = screen.getByRole('menuitem', { name: 'Export' });
+
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+
+    await userEvent.click(item);
+
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu')).toBeDefined();
+  });
+
   it('closes on Escape', async () => {
     render(<AccountMenu onSignOut={() => {}} />);
     await openMenu();

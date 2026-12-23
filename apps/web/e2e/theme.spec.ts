@@ -1,6 +1,5 @@
 // Covers: shell, identity
-import { expect, test } from '@playwright/test';
-import { openNavigation, closeNavigation, signUp } from './support';
+import { closeNavigation, expect, openNavigation, signUp, test } from './support';
 
 // The Theme choice (UX rework step 5, piece 5a). Every other test's account is Corporate
 // (`auth.setup.ts`), and their screenshots and axe scans show every Theme by rewriting the session
@@ -52,14 +51,18 @@ test('a first visit is in Fantasy, and the account menu changes the Theme', asyn
     (response) => response.url().endsWith('/api/me/theme') && response.request().method() === 'PUT',
   );
 
-  // Chosen from the keyboard: from the menu's last item, Sign out, up past Report a problem and
-  // Account.
+  // Chosen from the keyboard: from the menu's last item, Sign out, up past Report a problem,
+  // Account and the Paper size's A4 and Letter.
   const corporate = themes.getByRole('menuitemradio', { name: 'Corporate' });
 
+  // The Paper size read is in, so its items are enabled and in the way.
+  await expect(
+    menu.getByRole('group', { name: 'Paper size' }).getByRole('menuitemradio', { name: 'Letter' }),
+  ).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('End');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
+
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press('ArrowUp');
+
   await expect(corporate).toBeFocused();
   await page.keyboard.press('Enter');
   expect((await stored).status()).toBe(200);

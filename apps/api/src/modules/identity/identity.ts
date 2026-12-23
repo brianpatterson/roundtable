@@ -11,6 +11,7 @@ import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
 import { BetterAuth, configuredProviders } from './better-auth.js';
 import { disconnectApp, listConnectedApps } from './connected-apps.js';
 import type { MetadataFetch } from './oauth-server.js';
+import { getPreferences, updatePreferences } from './preferences.js';
 import { users } from './schema.js';
 
 /** The identity group of the contract: which sign-in providers this deployment offers. */
@@ -23,7 +24,8 @@ const IdentityApiLive = (env: Env) =>
   );
 
 /**
- * The me group: the signed-in user's own settings that Better Auth doesn't set. Its Theme
+ * The me group: the signed-in user's own settings that Better Auth doesn't set. Its preferences
+ * (ADR-0126) and connected apps have their own files; its Theme
  * (ADR-0103) is one update of the CurrentUser's row, so it's written here rather than in a
  * service. The session's user exists, so an update that matches no row is a defect, not a 404.
  */
@@ -39,6 +41,20 @@ const MeApiLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
 
           return yield* listConnectedApps(user.id);
+        }).pipe(Effect.provideService(Database, db)),
+      )
+      .handle('getPreferences', () =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* getPreferences(user.id);
+        }).pipe(Effect.provideService(Database, db)),
+      )
+      .handle('updatePreferences', ({ payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* updatePreferences(user.id, payload);
         }).pipe(Effect.provideService(Database, db)),
       )
       .handle('disconnectApp', ({ params }) =>

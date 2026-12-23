@@ -39,10 +39,10 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
-  through a Persona: an Application with no Persona is sent with none. It downloads as a PDF
-  that looks the same as its preview.
-- **Export** _(planned)_: downloading a Document's draft, a Version or a Fork as a file, as a
-  PDF, a Word file or its Markdown, from every page that offers its PDF today. The file is named
+  through a Persona: an Application with no Persona is sent with none. It exports as a PDF
+  that looks the same as its preview, a Word file or Markdown.
+- **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
+  PDF, a Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
   the Persona.
 - **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
@@ -54,7 +54,7 @@ English ones; the term itself never changes, in the code or in an error message.
   once sent, and editable again if the Application goes back to saved. Discarded only while
   unsent, and with the Application when it's deleted. An Application's Persona can't change while
   it has Forks.
-- **Import** _(planned)_: replacing a Persona's Document draft with the text of a file the user
+- **Import**: replacing a Persona's Document draft with the text of a file the user
   picks (Markdown, plain text or Word), converted to Markdown. The draft is first saved as a
   Version, labeled as an import, unless it's empty or matches the latest Version, so an import can
   be undone; if the draft changes during the import, the file can't be read, or there's no room
@@ -79,7 +79,7 @@ English ones; the term itself never changes, in the code or in an error message.
   a rejection fails the latest pending ones. Often known days later, and a rejection after
   several same-day Rounds fails them all. An inferred Outcome is shown as such until the user
   sets one. Compare Self-rating.
-- **Paper size** _(planned)_: Letter (the default) or A4, chosen per user, like the Theme, and kept
+- **Paper size**: Letter (the default) or A4, chosen per user, like the Theme, and kept
   with the user's other preferences rather than their session. A
   Document's preview is drawn as sheets of that size, with its page count, and its PDF prints on
   it, so the pages match.
@@ -125,7 +125,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Session expiry**: the moment the API answers `Unauthorized` for a user the web app still
   shows as signed in. Owned by the identity module, which returns the user to sign-in with a
   notice ([ADR-0032](docs/adr/0032-web-identity-owns-session-expiry.md)).
-- **Sheet** _(planned)_: one page of a Document's preview, drawn at the user's Paper size with the
+- **Sheet**: one page of a Document's preview, drawn at the user's Paper size with the
   margins its PDF prints with, so the preview's pages are the PDF's. A preview too narrow for
   sheets reflows the text instead and shows only the page count.
 - **Skill**: something the user practices ("system design", "behavioral stories"). Each user has

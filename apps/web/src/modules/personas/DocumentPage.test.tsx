@@ -80,6 +80,13 @@ const editor = (name = 'Resume') => screen.findByRole('textbox', { name });
 
 const preview = () => screen.getByRole('region', { name: 'Preview' });
 
+/**
+ * The Document the preview shows: the paged preview also holds a copy to measure and one to print,
+ * which nobody meets, so the text is found in the one exposed (jsdom's column is too narrow for
+ * sheets, so it's the reflowed article).
+ */
+const previewed = () => within(within(preview()).getByRole('article'));
+
 const saveStatus = () => screen.getByRole('status');
 
 afterEach(() => {
@@ -201,7 +208,22 @@ describe('DocumentPage: the Document', () => {
     expect(field).toHaveProperty('value', '# Ada Lovelace\n\nAnalyst.');
     expect(field.getAttribute('maxLength')).toBe(String(MAX_DOCUMENT_TEXT));
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
-    expect(within(preview()).getByText('Analyst.')).toBeDefined();
+    expect(previewed().getByText('Analyst.')).toBeDefined();
+  });
+
+  // Export and the Paper size are DocumentView's (`DocumentView.test.tsx`).
+  it('turns Export off while the draft is empty, and on once there is text', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    expect(field).toHaveProperty('value', '');
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', true);
+
+    await userEvent.type(field, 'A');
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false);
   });
 
   it('opens the Document of the Persona in the URL, not another of the user’s', async () => {
@@ -259,7 +281,7 @@ describe('DocumentPage: the Document', () => {
     renderPage(persona.id, 'resume');
     await editor();
 
-    expect(within(preview()).getByText('<b>bold</b>')).toBeDefined();
+    expect(previewed().getByText('<b>bold</b>')).toBeDefined();
   });
 
   it('opens and saves an archived Persona’s Document', async () => {
@@ -285,9 +307,9 @@ describe('DocumentPage: autosave', () => {
     const field = await editor();
 
     await userEvent.type(field, ' A');
-    expect(within(preview()).getByText('Hi A')).toBeDefined();
+    expect(previewed().getByText('Hi A')).toBeDefined();
     await userEvent.type(field, 'da');
-    expect(within(preview()).getByText('Hi Ada')).toBeDefined();
+    expect(previewed().getByText('Hi Ada')).toBeDefined();
     expect(saveStatus().textContent).toBe('');
 
     await waitFor(() => expect(saveStatus().textContent).toBe('Saved'), SAVED);
@@ -503,20 +525,6 @@ describe('DocumentPage: leaving', () => {
 
     window.dispatchEvent(saved);
     expect(saved.defaultPrevented).toBe(false);
-  });
-});
-
-describe('DocumentPage: PDF', () => {
-  it('prints the page on Download PDF, and says to save it as a PDF', async () => {
-    const persona = fake.seedPersona();
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
-
-    renderPage(persona.id, 'resume');
-    await editor();
-    await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
-
-    expect(print).toHaveBeenCalledOnce();
-    expect(screen.getByText('In the print dialog, choose “Save as PDF”.')).toBeDefined();
   });
 });
 
@@ -745,6 +753,252 @@ describe('DocumentPage: Versions', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Something went wrong. Please try again.',
     );
+  });
+});
+
+describe('DocumentPage: Import', () => {
+  // A user can pick any file in the picker ("All files"), not only those `accept` offers.
+  const user = userEvent.setup({ applyAccept: false });
+
+  const importButton = () => screen.getByRole('button', { name: 'Import' });
+
+  // The file input Import opens: hidden from everyone but the picker, so found beside its button.
+  const choose = async (file: File) => {
+    const input = importButton().parentElement?.querySelector('input[type="file"]');
+
+    if (!(input instanceof HTMLInputElement)) throw new Error('No file input beside Import');
+
+    await user.upload(input, file);
+  };
+
+  const markdownFile = (text: string, name = 'resume.md') => new File([text], name);
+
+  const docxFile = async () => {
+    const { Document, Packer, Paragraph } = await import('docx');
+
+    return new File(
+      [
+        await Packer.toArrayBuffer(
+          new Document({ sections: [{ children: [new Paragraph('Ada')] }] }),
+        ),
+      ],
+      'resume.docx',
+    );
+  };
+
+  const historyLinks = async () =>
+    within(await screen.findByRole('list', { name: 'Versions' }))
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+
+  const idle = (queryClient: QueryClient) =>
+    waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+  it.each([
+    ['of another type', 'resume.pdf', 'Ada', 'Choose a .docx, .md or .txt file.'],
+    ['with no text', 'resume.md', '  \n', 'This file has no text.'],
+    [
+      'longer than a Document',
+      'resume.md',
+      'a'.repeat(MAX_DOCUMENT_TEXT + 1),
+      'This file has more than 50,000 characters.',
+    ],
+    ['holding a NUL', 'resume.txt', 'Ada\0', "This file isn't a text document."],
+  ])('refuses a file %s, saying why, and sends nothing', async (_, name, text, message) => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'Mine');
+
+    const { queryClient } = renderPage(persona.id, 'resume');
+    const field = await editor();
+
+    await choose(markdownFile(text, name));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(message);
+    await idle(queryClient);
+    expect(fake.received('documents.importDraft')).toEqual([]);
+    expect(fake.received('documents.put')).toEqual([]);
+    expect(field).toHaveProperty('value', 'Mine');
+    expect(field).toHaveProperty('readOnly', false);
+  });
+
+  it('saves the pending edit, then replaces the draft, lists the Version and names it', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'Old');
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    await screen.findByText('No versions yet.');
+
+    const reads = fake.received('documents.get').length;
+
+    await user.type(field, ' text');
+    await choose(markdownFile('# Imported\r\n\r\nNew.'));
+
+    await waitFor(() => expect(field).toHaveProperty('value', '# Imported\n\nNew.'));
+    expect(
+      await screen.findByText(
+        'Imported. Your previous draft is saved as Resume v1 – Before import.',
+      ),
+    ).toBeDefined();
+    expect(await historyLinks()).toEqual([expect.stringMatching(/^v1 · Before import · /)]);
+    expect(fake.received('documents.put')).toEqual([{ text: 'Old text', revision: 1 }]);
+    expect(fake.received('documents.importDraft')).toEqual([
+      { text: '# Imported\n\nNew.', revision: 2, label: 'Before import' },
+    ]);
+    // The editor takes the answer: the draft isn't read again.
+    expect(fake.received('documents.get')).toHaveLength(reads);
+    expect(within(preview()).getByRole('heading', { name: 'Imported' })).toBeDefined();
+    expect(field).toHaveProperty('readOnly', false);
+  });
+
+  it('says only “Imported.” when there was no previous draft to keep', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    await choose(markdownFile('Ada'));
+
+    expect(await screen.findByText('Imported.')).toBeDefined();
+    expect(field).toHaveProperty('value', 'Ada');
+  });
+
+  it('makes the editor read-only and Import disabled while it runs, then focuses Import', async () => {
+    const persona = fake.seedPersona();
+    const release = fake.hold('documents.importDraft');
+
+    fake.seedDocument(persona.id, 'resume', 'Old');
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    await choose(markdownFile('New'));
+
+    await waitFor(() => expect(field).toHaveProperty('readOnly', true));
+    expect(importButton()).toHaveProperty('disabled', true);
+
+    release();
+
+    await waitFor(() => expect(document.activeElement).toBe(importButton()));
+    expect(importButton()).toHaveProperty('disabled', false);
+    expect(field).toHaveProperty('readOnly', false);
+    expect(field).toHaveProperty('value', 'New');
+  });
+
+  it('focuses Import again after a refusal too', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+    await editor();
+    await choose(markdownFile('Ada', 'resume.pdf'));
+
+    await waitFor(() => expect(document.activeElement).toBe(importButton()));
+  });
+
+  it('imports nothing, silently, when the pending edit couldn’t be saved', async () => {
+    const persona = fake.seedPersona();
+
+    fake.on('documents.put', serverError);
+
+    const { queryClient } = renderPage(persona.id, 'resume');
+    const field = await editor();
+
+    await user.type(field, 'Mine');
+    await choose(markdownFile('New'));
+
+    // The save's own failure, said once by the Draft.
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Something went wrong. Please try again.',
+    );
+    await idle(queryClient);
+    expect(fake.received('documents.importDraft')).toEqual([]);
+    expect(field).toHaveProperty('value', 'Mine');
+    expect(field).toHaveProperty('readOnly', false);
+  });
+
+  it('reloads and says so when the draft changed elsewhere, without trying again', async () => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'Mine');
+
+    const { queryClient } = renderPage(persona.id, 'resume');
+    const field = await editor();
+
+    // Another tab saves after this page read the draft.
+    fake.seedDocument(persona.id, 'resume', 'From the other tab');
+    await choose(markdownFile('New'));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Nothing was imported: this resume changed elsewhere.',
+    );
+    await waitFor(() => expect(field).toHaveProperty('value', 'From the other tab'));
+    await idle(queryClient);
+    expect(field).toHaveProperty('readOnly', false);
+    expect(fake.received('documents.importDraft')).toHaveLength(1);
+    expect(fake.document(persona.id, 'resume')?.text).toBe('From the other tab');
+  });
+
+  it.each([
+    [
+      'too many Versions',
+      () => Response.json({ _tag: 'TooManyVersions' }, { status: 400 }),
+      'You can have at most 500 versions across all your documents. Undo the changes since the latest version to save or send it.',
+    ],
+    ['a server error', serverError, 'Something went wrong. Please try again.'],
+  ])('leaves the draft as it was, editable, on %s', async (_, answer, message) => {
+    const persona = fake.seedPersona();
+
+    fake.seedDocument(persona.id, 'resume', 'Mine');
+    fake.on('documents.importDraft', answer);
+
+    const { queryClient } = renderPage(persona.id, 'resume');
+    const field = await editor();
+
+    await choose(markdownFile('New'));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(message);
+    await idle(queryClient);
+    expect(field).toHaveProperty('value', 'Mine');
+    expect(field).toHaveProperty('readOnly', false);
+    expect(fake.document(persona.id, 'resume')?.text).toBe('Mine');
+  });
+
+  it('says what a .docx leaves behind until dismissed, and not for a text file', async () => {
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id, 'resume');
+
+    const field = await editor();
+
+    const notice = () =>
+      screen.queryByText(/^Headers, footers and text boxes in the file weren't imported\./);
+
+    await choose(await docxFile());
+    await waitFor(() => expect(field).toHaveProperty('value', 'Ada'));
+
+    const shown = notice();
+
+    expect(shown?.textContent).toBe(
+      "Headers, footers and text boxes in the file weren't imported. Check that your name and contact details came through. Dismiss",
+    );
+    // Above the editor's toolbar.
+    expect(
+      shown && shown.compareDocumentPosition(screen.getByRole('button', { name: 'Export' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    await user.click(within(shown ?? document.body).getByRole('button', { name: 'Dismiss' }));
+    expect(notice()).toBeNull();
+
+    // Another .docx says it again, and a text file's import takes it away.
+    await choose(await docxFile());
+    await waitFor(() => expect(notice()).not.toBeNull());
+    await choose(markdownFile('Plain'));
+    await waitFor(() => expect(field).toHaveProperty('value', 'Plain'));
+    expect(notice()).toBeNull();
   });
 });
 

@@ -201,7 +201,14 @@ describe('SuggestionsPanel: when it shows', () => {
     expect(queryPanel()).toBeNull();
 
     release();
-    await waitFor(() => expect(fake.calls().at(-1)?.status).toBe(500));
+    await waitFor(() =>
+      expect(
+        fake
+          .calls()
+          .filter((call) => call.endpoint === 'applications.listSuggestions')
+          .at(-1)?.status,
+      ).toBe(500),
+    );
 
     expect(queryPanel()).toBeNull();
     expect(queryEmpty()).toBeNull();
@@ -682,7 +689,7 @@ describe('SuggestionsPanel: while a decision is in flight', () => {
       true,
     );
     expect(screen.getByRole('button', { name: 'Discard' })).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'Download PDF' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false);
     expect(acceptAll()).toHaveProperty('disabled', true);
     expect(includeNewClaims().getAttribute('aria-disabled')).toBe('true');
 
