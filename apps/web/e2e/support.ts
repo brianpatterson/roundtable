@@ -63,19 +63,22 @@ async function watchContentSecurityPolicy(browser: Browser, context: BrowserCont
     watched.on('page', (page) => page.on('worker', (worker) => workers.push(worker.url())));
     watched.on('serviceworker', (worker) => workers.push(worker.url()));
 
-    await watched.exposeBinding(REPORT_CSP_VIOLATION, (_source, json: string) => {
-      reports.push(json);
-    });
-    // A string, not a function: the browser runs it as it is, before any of the page's own.
-    await watched.addInitScript({
-      content: `document.addEventListener('securitypolicyviolation', (event) => {
-        window.${REPORT_CSP_VIOLATION}(JSON.stringify({
-          directive: event.violatedDirective,
-          blocked: event.blockedURI,
-          source: event.sourceFile,
-        }));
-      });`,
-    });
+    // Both sent at once, before anything the test asks of the context next.
+    await Promise.all([
+      watched.exposeBinding(REPORT_CSP_VIOLATION, (_source, json: string) => {
+        reports.push(json);
+      }),
+      // A string, not a function: the browser runs it as it is, before any of the page's own.
+      watched.addInitScript({
+        content: `document.addEventListener('securitypolicyviolation', (event) => {
+          window.${REPORT_CSP_VIOLATION}(JSON.stringify({
+            directive: event.violatedDirective,
+            blocked: event.blockedURI,
+            source: event.sourceFile,
+          }));
+        });`,
+      }),
+    ]);
   };
 
   await watch(context);
@@ -85,7 +88,16 @@ async function watchContentSecurityPolicy(browser: Browser, context: BrowserCont
   const starting: Promise<void>[] = [];
 
   const onContext = (made: BrowserContext) => {
-    const started = watch(made);
+    let closed = false;
+
+    made.on('close', () => {
+      closed = true;
+    });
+
+    // One the test closed before its watch was ready has nothing left to hear.
+    const started = watch(made).catch((error: Error) => {
+      if (!closed) throw error;
+    });
 
     started.catch(() => {});
     starting.push(started);

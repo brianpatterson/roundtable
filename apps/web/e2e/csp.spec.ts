@@ -74,3 +74,33 @@ test('names a worker a page starts, whose refusals it can’t hear', async ({
     unwatchedWorkers: [expect.stringMatching(/\/look\.js$/)],
   });
 });
+
+test('names a service worker a page registers', async ({
+  context,
+  page,
+  contentSecurityPolicy,
+}) => {
+  await page.goto('/');
+
+  const started = context.waitForEvent('serviceworker');
+
+  // look.js needs a document, so registering it fails, but only once its worker has started.
+  await page.evaluate(() => navigator.serviceWorker.register('/look.js').catch(() => {}));
+  await started;
+
+  expect(await contentSecurityPolicy.take()).toEqual({
+    refusals: [],
+    unwatchedWorkers: [expect.stringMatching(/\/look\.js$/)],
+  });
+});
+
+test('leaves alone a context the test closes at once', async ({
+  browser,
+  contentSecurityPolicy,
+}) => {
+  const context = await browser.newContext();
+
+  await context.close();
+
+  expect(await contentSecurityPolicy.take()).toEqual({ refusals: [], unwatchedWorkers: [] });
+});
