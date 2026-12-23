@@ -13,10 +13,32 @@ describe('limitingBodySize', () => {
   const post = (body: BodyInit | null, headers: Record<string, string> = {}) =>
     handler(new Request('http://localhost/api/auth/x', { method: 'POST', body, headers }));
 
+  const streamed = (parts: string[]) =>
+    handler(
+      new Request('http://localhost/api/auth/x', {
+        method: 'POST',
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (const part of parts) controller.enqueue(new TextEncoder().encode(part));
+            controller.close();
+          },
+        }),
+        // @ts-expect-error -- Node needs it for a stream body; the DOM types lack it
+        duplex: 'half',
+      }),
+    );
+
   it('passes a body up to the limit on, unchanged', async () => {
     seen.length = 0;
 
     expect((await post('0123456789')).status).toBe(200);
+    expect(seen).toEqual(['0123456789']);
+  });
+
+  it('passes a body that arrives in chunks on whole, in order', async () => {
+    seen.length = 0;
+
+    expect((await streamed(['012', '3456', '789'])).status).toBe(200);
     expect(seen).toEqual(['0123456789']);
   });
 
@@ -33,26 +55,7 @@ describe('limitingBodySize', () => {
     expect((await post('01234567890')).status).toBe(413);
 
     // Streamed in chunks with no declared length: counted as they arrive.
-    const chunks = new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (const chunk of ['012345', '67890'])
-          controller.enqueue(new TextEncoder().encode(chunk));
-        controller.close();
-      },
-    });
-
-    expect(
-      (
-        await handler(
-          new Request('http://localhost/api/auth/x', {
-            method: 'POST',
-            body: chunks,
-            // @ts-expect-error -- Node needs it for a stream body; the DOM types lack it
-            duplex: 'half',
-          }),
-        )
-      ).status,
-    ).toBe(413);
+    expect((await streamed(['012345', '67890'])).status).toBe(413);
     expect(seen).toEqual([]);
   });
 
