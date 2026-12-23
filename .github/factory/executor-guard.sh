@@ -15,8 +15,10 @@
 # - on a pull request: it's open, not `needs-human` (nor its Ticket), still at the commit the
 #   Conductor decided on, and for a CI fix, Rework or conflict, under the two Attempts that
 #   `attempt.sh next` counts from the factory's own comments;
-# - a batch merger's step (ADR-0082): not `needs-human`. batch-merge.sh reads every gate of its
-#   step itself, on the head it was started for.
+# - a batch merger's step (ADR-0082): not `needs-human`, except that `batch-pr` goes ahead on a Spec
+#   only `batch-update` handed over (`held_by_batch_update`, ADR-0128). batch-merge.sh reads every
+#   gate of its step itself, that hold and whether every Ticket is closed among them, on the head it
+#   was started for.
 #
 # A head that moved, a Work item already `needs-human`, or a stopped factory is a race, not a
 # fault: it prints why and leaves `ok` unset, and the Executor does nothing. Anything else refused
@@ -187,7 +189,12 @@ case "$kind" in
     batch_pr=$(branch_pr "$item") || refuse "GitHub couldn't list the open pull requests"
     add_pr_hand_back "$batch_pr"
     item_limits
-    case " $(labels_of "$item") " in *" needs-human "*) skip "it's waiting for the Owner (\`needs-human\`)" ;; esac
+    case " $(labels_of "$item") " in
+      *" needs-human "*)
+        { [ "$kind" = batch-pr ] && held_by_batch_update "$item"; } ||
+          skip "it's waiting for the Owner (\`needs-human\`)"
+        ;;
+    esac
     output ok=true
     output "sha=$sha"
     echo "Verified $kind #$item${sha:+ at ${sha:0:7}}."

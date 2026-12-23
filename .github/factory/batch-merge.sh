@@ -50,10 +50,13 @@
 #
 # `update` hands the Batch over, naming the files, when merging main conflicts, and when main brings
 # in changes to `.github/workflows/`: GitHub refuses a push of those, even commits main already has,
-# from a token without the `workflows` permission, which the batch merger's lacks on purpose.
+# from a token without the `workflows` permission, which the batch merger's lacks on purpose. Both
+# open with a marker of their own, `batch_update_marker` (hand-over.sh).
 #
 # Once every Ticket is closed, the Conductor no longer asks for `update`: `pr` opens the Batch pull
-# request whether or not the branch contains main (ADR-0091), and taking main in is the Owner's.
+# request whether or not the branch contains main (ADR-0091), and taking main in is the Owner's. So
+# `pr` takes off a `needs-human` that only those two hand-overs of `update` put on the Spec, saying
+# so in a comment (ADR-0128). Any other hold, or one it can't read, still stops it.
 #
 # `pr` then starts Retro (retro.yml, ADR-0064) on the Spec, which runs the architecture review on
 # batch/<spec> (ADR-0067) and leaves the Spec for the Batch pull request to close: the batch merger
@@ -135,13 +138,18 @@ as_merger() {
 }
 
 # Hands a Work item to the Owner, saying why once per reason (ADR-0094), and ends the run without
-# failing it: the factory did what it should. <reason> follows `@<owner>, `.
-hand_over() { # hand_over <number> <reason>
+# failing it: the factory did what it should. <reason> follows `@<owner>, `. With a <marker> of its
+# own it's said every time: held_by_batch_update reads the comment made with each label.
+hand_over() { # hand_over <number> <reason> [<marker>]
   say "#$1: handed over ($2)"
   # Sourced here, as each step's own files are below: `spec` runs with nothing beside this file.
   # shellcheck source=.github/factory/hand-over.sh
   . "$here/hand-over.sh"
-  hand_over_to_owner "$1" "$2" "$handed" once
+  if [ -n "${3:-}" ]; then
+    hand_over_to_owner "$1" "$2" "$3"
+  else
+    hand_over_to_owner "$1" "$2" "$handed" once
+  fi
   exit 0
 }
 
@@ -354,6 +362,7 @@ merge_ticket() {
 
 update_branch() {
   local spec=$1 sha=$2 workflows conflicts
+  local no_longer="Once every Ticket is closed this no longer holds the Batch: its pull request opens without main (ADR-0128)."
   ! held "$spec" || later "#$spec: skip (it's waiting for the Owner, \`needs-human\`)"
   [ "$(head_of "batch/$spec")" = "$sha" ] || later "#$spec: skip (batch/$spec has moved past ${sha:0:7})"
 
@@ -368,14 +377,14 @@ update_branch() {
   workflows=$(git log --no-renames --name-only --format= HEAD..origin/main -- .github/workflows/ |
     sed '/^$/d' | sort -u | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
   if [ -n "$workflows" ]; then
-    hand_over "$spec" "main changed workflows since batch/$spec last took it in ($workflows), and the batch merger's token can't push workflow changes (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
+    hand_over "$spec" "main changed workflows since batch/$spec last took it in ($workflows), and the batch merger's token can't push workflow changes (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`. $no_longer" "$batch_update_marker"
   fi
   if ! merge_main "batch merger"; then
     if [ -z "$MERGE_CONFLICTS" ]; then
       hand_over "$spec" "merging main into batch/$spec failed with no conflicted files (the run's log says why): merge main into batch/$spec yourself, then remove \`needs-human\`."
     fi
     conflicts=$(printf '%s\n' "$MERGE_CONFLICTS" | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
-    hand_over "$spec" "merging main into batch/$spec conflicts in $conflicts, and the factory resolves conflicts only on its own pull requests (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`."
+    hand_over "$spec" "merging main into batch/$spec conflicts in $conflicts, and the factory resolves conflicts only on its own pull requests (ADR-0082): merge main into batch/$spec yourself, then remove \`needs-human\`. $no_longer" "$batch_update_marker"
   fi
   [ -n "${BATCH_MERGER_TOKEN:-}" ] || {
     echo "::error::No batch merger token."
@@ -387,8 +396,13 @@ update_branch() {
 }
 
 open_pull_request() {
-  local spec=$1 sha=$2 open title tickets body
-  ! held "$spec" || later "#$spec: skip (it's waiting for the Owner, \`needs-human\`)"
+  local spec=$1 sha=$2 open title tickets body labels release=false
+  # Read on its own, so labels GitHub won't list fail the run rather than read as no hold.
+  labels=$(labels_of "$spec")
+  if jq -e 'index("needs-human") != null' <<<"$labels" >/dev/null; then
+    held_by_batch_update "$spec" || later "#$spec: skip (it's waiting for the Owner, \`needs-human\`)"
+    release=true
+  fi
   [ "$(head_of "batch/$spec")" = "$sha" ] || later "#$spec: skip (batch/$spec has moved past ${sha:0:7})"
   [ -z "$("$GH" pr list -R "$repo" --head "batch/$spec" --base main --state open --json number --jq '.[].number')" ] ||
     later "#$spec: skip (its Batch pull request is already open)"
@@ -416,6 +430,17 @@ The Batch of #$spec ([ADR-0082](../blob/main/docs/adr/0082-batch-branches-throug
     body+=$'\n'"| #$number | ${merged//|/\\|} |"
   done < <(jq -r '.subIssues.nodes[].number' <<<"$tickets")
 
+  # Only batch-update's hold, and every Ticket is closed: main isn't needed any more (ADR-0128). Read
+  # again last thing, so a hold added since the first read stands. With the job's token: the
+  # merger's can't write issues. The comment only explains, so it doesn't stop the pull request.
+  if [ "$release" = true ]; then
+    held_by_batch_update "$spec" || later "#$spec: skip (it's waiting for the Owner, \`needs-human\`)"
+    "$GH" issue edit "$spec" -R "$repo" --remove-label needs-human >/dev/null
+    "$GH" issue comment "$spec" -R "$repo" --body "The batch merger removed \`needs-human\`: every Ticket is closed, so main isn't needed before the Batch pull request (ADR-0091), and only its own hand-over for merging main held this Batch (ADR-0128). Taking main in is your call on that pull request." >/dev/null ||
+      echo "::warning::Removed needs-human from #$spec, but GitHub refused the comment that says why."
+    say "#$spec: removed its own \`needs-human\`, every Ticket is closed"
+  fi
+
   "$GH" label create batch -R "$repo" --color 5319e7 --description "A Batch pull request (ADR-0082)" >/dev/null 2>&1 || true
   as_merger pr create -R "$repo" --base main --head "batch/$spec" --title "Batch: $title" --body "$body" --label batch >/dev/null
   say "#$spec: opened its Batch pull request"
@@ -442,9 +467,15 @@ case "$step" in
   update)
     # shellcheck source=.github/factory/clean-merge.sh
     . "$here/clean-merge.sh"
+    # shellcheck source=.github/factory/hand-over.sh
+    . "$here/hand-over.sh"
     update_branch "$number" "${sha:?sha}"
     ;;
-  pr) open_pull_request "$number" "${sha:?sha}" ;;
+  pr)
+    # shellcheck source=.github/factory/hand-over.sh
+    . "$here/hand-over.sh"
+    open_pull_request "$number" "${sha:?sha}"
+    ;;
   spec) spec_of "$number" ;;
   base) base_of "$number" ;;
   *)

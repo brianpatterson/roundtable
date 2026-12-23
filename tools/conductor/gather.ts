@@ -687,6 +687,24 @@ function issueComments(comments: readonly Read[]): Json[] {
   });
 }
 
+/**
+ * The workflow's own comments on a Batch's Spec, each cut to the factory's marker that opens it, or
+ * to nothing without one: which of them handed the Batch over is all `observe` reads (ADR-0128).
+ */
+function specComments(comments: readonly Read[]): Json[] {
+  return comments.flatMap((comment): Json[] => {
+    if (comment.field('user').field('login').optionalText() !== 'github-actions[bot]') return [];
+
+    return [
+      {
+        user: { login: 'github-actions[bot]' },
+        created_at: comment.field('created_at').text(),
+        body: /^<!-- factory-[a-z-]+ -->/.exec(comment.field('body').text())?.[0] ?? '',
+      },
+    ];
+  });
+}
+
 /** The commit a Batch merge put on its branch, and when, from `issueComments`: what a deploy must include. */
 function batchMergeOf(comments: Read): { commit: string; at: number } | null {
   const merge = readBatchMergeComments(comments);
@@ -927,7 +945,7 @@ async function readWorkItem(
       }));
   }
 
-  const batch = ref.batch === undefined ? undefined : await readBatch(github, ref, shared);
+  let batch = ref.batch === undefined ? undefined : await readBatch(github, ref, shared);
 
   // A Batch's own comments go on its Spec, whose number is its Work item's.
   if (batch !== undefined && ref.ticket === null) {
@@ -936,6 +954,7 @@ async function readWorkItem(
       `/repos/${repo}/issues/${ref.number}/comments?per_page=100`,
       null,
     );
+    batch = { ...batch, comments: specComments(targetComments) };
   }
 
   const item: OpenWorkItem = {

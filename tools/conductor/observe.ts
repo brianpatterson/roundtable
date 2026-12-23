@@ -7,6 +7,7 @@ import {
   type Deployment,
   type Issue,
   type MarkerComment,
+  type SpecComment,
   type Status,
   type StatusMeaning,
   type TimelineEvent,
@@ -28,6 +29,7 @@ import {
   readMergeable,
   readPullRequest,
   readRuns,
+  readSpecComments,
   readStatuses,
   readTicket,
   readTimeline,
@@ -256,6 +258,25 @@ function handedBackAt(events: readonly TimelineEvent[]): string | null {
   return back === undefined ? null : iso(back.at);
 }
 
+/**
+ * Whether only `batch-update` holds a Batch's Spec (ADR-0128), as `hand-over.sh`'s
+ * `held_by_batch_update` reads it: `needs-human` was last put on by the workflow, whose comments
+ * since are all `batch-update`'s hand-over, at least one, but for the state comment. Labeling what is
+ * already labeled leaves no event, so a second hand-over shows only as its comment.
+ */
+function heldByUpdate(events: readonly TimelineEvent[], comments: readonly SpecComment[]): boolean {
+  const on = events
+    .filter((event) => event.kind === 'labeled' || event.kind === 'unlabeled')
+    .filter((event) => event.label === 'needs-human')
+    .at(-1);
+
+  if (on?.kind !== 'labeled' || on.actor !== WORKFLOW) return false;
+
+  const since = comments.filter((comment) => comment.at >= on.at && comment.kind !== 'state');
+
+  return since.length > 0 && since.every((comment) => comment.kind === 'batch-update');
+}
+
 function ticketAt(
   raw: RawWorkItem,
   deployments: Fact<readonly Deployment[]>,
@@ -334,10 +355,16 @@ function batchAt(raw: RawWorkItem, when: number): BatchState | null {
   const branch = batch.field('branch');
   const compare = branch.absent() ? null : branch.field('compare').optionalText();
 
+  // Unreadable, the hold stands: nothing fails open.
+  const byUpdate = fact(() =>
+    heldByUpdate(events, until(readSpecComments(batch.field('comments')), when)),
+  );
+
   return {
     spec: batch.field('spec').number(),
     specOpen: openAfter(events),
     held: labelsAfter(events).includes('needs-human'),
+    heldByUpdate: byUpdate.known && byUpdate.value,
     handedBack: handedBackAt(events),
     tickets: batch
       .field('subIssues')

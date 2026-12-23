@@ -52,7 +52,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The Executor's own guards (ADR-0075, ADR-0093): the stop, the run limits, and not `needs-human`.
+  # The Executor's own guards (ADR-0075, ADR-0093): the stop, the run limits, and not `needs-human`
+  # (but for `batch-pr` on batch-update's own hold, ADR-0128).
   guard:
     if: vars.FACTORY_CONDUCTOR == 'on'
     runs-on: ubuntu-latest
@@ -86,7 +87,7 @@ jobs:
     environment: batch-merge
     permissions:
       contents: read # the refs and compares it reads; its writes use the batch merger's token
-      issues: write # the marked comment that closes a Ticket, the close, and a hand-over
+      issues: write # the marked comment that closes a Ticket, the close, a hand-over, and taking batch-update's own off
       pull-requests: read # the Ticket's pull request, its files and the reviewer's comment
       checks: read # the check runs on the head
       # dispatch.sh --state reads the latest deploy; `batch-pr` starts retro.yml (workflow_dispatch)

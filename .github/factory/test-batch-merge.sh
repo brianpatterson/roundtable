@@ -32,6 +32,7 @@ fake_gh <<'ROUTES'
   "api repos/o/r/rules/branches/main"*) answer rules.json ;;
   "api --paginate repos/o/r/commits/"*"/check-runs"*) answer checks.json ;;
   "api --paginate repos/o/r/issues/"*"/comments"*) n=${3#repos/o/r/issues/}; answer "comments-${n%%/*}.json" ;;
+  "api --paginate repos/o/r/issues/"*"/events"*) n=${3#repos/o/r/issues/}; answer "events-${n%%/*}.json" ;;
   "pr list"*) answer pr-list.json ;;
 ROUTES
 
@@ -396,6 +397,75 @@ echo '[{"number":60}]' >"$work/pr-list.json"
 expect_in "not when it's open already" "$(run pr 50 "$SHA")" "already open"
 echo '[]' >"$work/pr-list.json"
 expect_in "not when the branch moved" "$(run pr 50 cccccccccccccccccccccccccccccccccccccccc)" "has moved past"
+edit sub-issues.json '.data.repository.issue.subIssues.nodes[1].state = "CLOSED"'
+
+# A Spec labeled `needs-human` (ADR-0128). Only batch-update's own hold is taken off, and only once
+# every Ticket is closed: label_events and spec_comments say who put it on and what was said since.
+event() { # event <labeled|unlabeled> <login> <time>
+  jq -n --arg e "$1" --arg by "$2" --arg at "$3" '{event:$e,actor:{login:$by},label:{name:"needs-human"},created_at:$at}'
+}
+comment() { # comment <login> <time> <body>
+  jq -n --arg by "$1" --arg at "$2" --arg b "$3" '{user:{login:$by},created_at:$at,body:$b}'
+}
+bot='github-actions[bot]'
+update_said='<!-- factory-batch-update -->
+@o, main changed workflows.'
+by_update() { # the Spec held only by batch-update, the state comment edited since
+  labeled 50 '["needs-human"]'
+  { event labeled "$bot" 2026-12-21T05:23:36Z; } | jq -s . >"$work/events-50.json"
+  { comment "$bot" 2026-12-21T01:48:27Z '<!-- factory-state -->
+**State:** `needs-human`'
+    comment "$bot" 2026-12-21T05:23:37Z "$update_said"; } | jq -s . >"$work/comments-50.json"
+}
+by_update
+output=$(run pr 50 "$SHA")
+expect_in "batch-update's own hold, every Ticket closed: taken off" "$(calls)" "issue edit 50 -R o/r --remove-label needs-human"
+expect_in "saying why" "$(calls)" "every Ticket is closed, so main isn't needed before the Batch pull request (ADR-0091)"
+expect_in "and the Batch pull request opens" "$output" "#50: opened its Batch pull request"
+expect "in that order" "issue edit 50|issue comment 50|merger pr create" \
+  "$(grep -oE '^(issue (edit|comment) 50|merger pr create)' "$work/calls" | paste -sd'|' -)"
+
+# still_held <what>: skipped, with nothing written.
+still_held() {
+  expect_in "$1: still waits for the Owner" "$(run pr 50 "$SHA")" "waiting for the Owner"
+  expect "$1: writes nothing" "" "$(calls)"
+}
+by_update
+event labeled o 2026-12-21T05:23:36Z | jq -s . >"$work/events-50.json"
+still_held "a label the Owner added"
+by_update
+{ event labeled "$bot" 2026-12-21T05:23:36Z; event unlabeled o 2026-12-21T06:00:00Z
+  event labeled o 2026-12-21T07:00:00Z; } | jq -s . >"$work/events-50.json"
+still_held "a label the Owner added after batch-update's"
+by_update
+comment "$bot" 2026-12-21T05:23:37Z '<!-- factory-batch-merger -->
+@o, pull request #52 changes Owner paths.' | jq -s . >"$work/comments-50.json"
+still_held "an Owner path's hand-over"
+by_update
+{ comment "$bot" 2026-12-21T05:23:37Z "$update_said"
+  comment "$bot" 2026-12-21T06:00:00Z "@o, the factory's guards refused to start the batch-pr Executor."; } | jq -s . >"$work/comments-50.json"
+still_held "a second hand-over on top, which leaves no label event"
+by_update
+{ event labeled "$bot" 2026-12-21T05:23:36Z; event unlabeled o 2026-12-21T06:00:00Z
+  event labeled "$bot" 2026-12-21T07:00:00Z; } | jq -s . >"$work/events-50.json"
+still_held "a later hold whose own comment is missing"
+by_update
+comment someone 2026-12-21T05:23:37Z "$update_said" | jq -s . >"$work/comments-50.json"
+still_held "a stranger's look-alike comment"
+by_update
+rm "$work/events-50.json"
+still_held "a hold whose events can't be read"
+by_update
+rm "$work/comments-50.json"
+still_held "a hold whose comments can't be read"
+by_update
+rm "$work/labels-50.json"
+status=0 && run pr 50 "$SHA" >/dev/null || status=$?
+expect "labels that can't be read fail the run" "1 " "$status $(calls)"
+by_update
+edit sub-issues.json '.data.repository.issue.subIssues.nodes[1].state = "OPEN"'
+expect_in "its own hold stays while a Ticket is open" "$(run pr 50 "$SHA")" "#11 still open"
+expect "and nothing is written" "" "$(calls)"
 
 # --- spec ---
 
@@ -467,6 +537,13 @@ git -C "$seed" push -q "$origin" main
 output=$(update 5 "$head")
 expect_in "main's workflow changes hand the Batch over" "$output" "#50: handed over ("
 expect_in "naming each workflow, by both names" "$(calls)" "(\`.github/workflows/checks.yml\`, \`.github/workflows/ci.yml\`)"
+expect_in "with batch-update's own marker (ADR-0128)" "$(calls)" "issue comment 50 -R o/r --body <!-- factory-batch-update -->"
+# The same again, after the Owner took the label off without merging main: said again, since who
+# holds the Spec is read from the comment made with each label.
+grep -A9 'issue comment 50' "$work/calls" | sed '1s/^.*--body //' | jq -Rs '[{user:{login:"github-actions[bot]"},body:rtrimstr("\n")}]' >"$work/comments-50.json"
+update 7 "$head" >/dev/null
+expect_in "and said each time it holds the Batch" "$(calls)" "issue comment 50 -R o/r --body <!-- factory-batch-update -->"
+echo '[]' >"$work/comments-50.json"
 expect "and pushes nothing" "$head" "$(git --git-dir="$origin" rev-parse batch/50)"
 # The Owner takes main in by hand.
 git -C "$seed" fetch -q "$origin" batch/50
@@ -490,6 +567,7 @@ echo "{\"object\":{\"sha\":\"$head\"}}" >"$work/ref-50.json"
 output=$(update 3 "$head")
 expect_in "a conflict hands the Batch over" "$output" "#50: handed over ("
 expect_in "naming the files" "$(calls)" "conflicts in \`a.txt\`"
+expect_in "with batch-update's own marker too" "$(calls)" "issue comment 50 -R o/r --body <!-- factory-batch-update -->"
 expect_in "on the Spec" "$(calls)" "issue edit 50 -R o/r --add-label needs-human"
 expect "and pushes nothing" "$head" "$(git --git-dir="$origin" rev-parse batch/50)"
 expect_in "not when the branch moved" "$(update 4 cccccccccccccccccccccccccccccccccccccccc)" "has moved past"
@@ -501,6 +579,7 @@ git -C "$seed" push -q "$origin" main
 output=$(GIT_CONFIG_PARAMETERS="'merge.ff'='only'" update 6 "$head")
 expect_in "a merge failing without conflicts hands the Batch over" "$output" "#50: handed over ("
 expect_in "saying the merge failed, with no empty list of files" "$(calls)" "failed with no conflicted files"
+expect_in "a failure no one has read keeps holding the Batch: the merger's other marker" "$(calls)" "issue comment 50 -R o/r --body <!-- factory-batch-merger -->"
 expect "and pushes nothing" "$head" "$(git --git-dir="$origin" rev-parse batch/50)"
 
 finish "The batch merger merges, opens, updates and hands over as ADR-0082 says"

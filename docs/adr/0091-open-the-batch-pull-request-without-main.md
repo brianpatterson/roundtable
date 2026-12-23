@@ -1,6 +1,6 @@
 # 0091. Open the Batch pull request without first merging main into the Batch
 
-- **Status:** Accepted
+- **Status:** Accepted; what ends a `batch-update` hand-over amended by [ADR-0128](0128-release-batch-updates-own-hold.md)
 - **Date:** 2026-12-01
 
 ## Context

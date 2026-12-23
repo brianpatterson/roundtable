@@ -90,7 +90,7 @@ function batchLines(batch: BatchState): string[] {
   );
 
   return [
-    `Batch: Spec #${batch.spec} ${batch.specOpen ? 'open' : 'closed'}${batch.held ? ' (`needs-human`)' : ''}`,
+    `Batch: Spec #${batch.spec} ${batch.specOpen ? 'open' : 'closed'}${batch.held ? (batch.heldByUpdate ? ' (`needs-human`, only from batch-update)' : ' (`needs-human`)') : ''}`,
     `Batch branch: batch/${batch.spec} ${branch}`,
     `Tickets: ${tickets}`,
   ];

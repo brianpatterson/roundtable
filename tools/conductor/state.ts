@@ -53,6 +53,12 @@ export interface BatchState {
   /** `needs-human` on the Spec: the Batch is handed over. */
   readonly held: boolean;
   /**
+   * Whether only `batch-update` holds it, because it couldn't take main in: the workflow put the
+   * label on, and has said nothing on the Spec since but that (ADR-0128). `false` when it isn't
+   * held, or when who holds it can't be read, so the hold stands.
+   */
+  readonly heldByUpdate: boolean;
+  /**
    * When `needs-human` was last removed from the Spec, handing the Batch back to the factory;
    * `null` when it never was.
    */

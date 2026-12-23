@@ -974,7 +974,20 @@ function onBatch(context: Context, batch: BatchState, pr: PullRequestState | nul
   const { number, at } = context.state;
   const { policy } = context;
   const branch = `batch/${batch.spec}`;
-  const held = batch.held || (pr?.labels.includes('needs-human') ?? false);
+
+  // `batch-update` hands a Batch over when it can't take main in, which only matters while Tickets
+  // build (ADR-0091): once every one is closed, a hold only it put on doesn't stop the Batch pull
+  // request, and the batch merger takes the label off as it opens it (ADR-0128). Every other hold
+  // does, this function's own hand-over of a stale `batch-update` among them: there a run failed
+  // for a reason no one has read.
+  const outlived =
+    batch.held &&
+    batch.heldByUpdate &&
+    batch.branch !== null &&
+    pr === null &&
+    batch.tickets.every((ticket) => !ticket.open);
+
+  const held = (batch.held && !outlived) || (pr?.labels.includes('needs-human') ?? false);
 
   // Its branch is to open before its first build: with batches on, an open Spec whose every Ticket
   // is still open and none building. Its Tickets wait for it, even while it's handed over.
@@ -1166,7 +1179,9 @@ function onBatch(context: Context, batch: BatchState, pr: PullRequestState | nul
           number,
           'gating',
           { executor: 'batch-pr', head, attempt: null },
-          `Every Ticket of it is closed, so the factory starts the batch merger to open its Batch pull request from ${branch}.`,
+          outlived
+            ? `Every Ticket of it is closed, so ${branch} no longer needs main and \`needs-human\`, which only that put on #${batch.spec}, no longer holds it: the factory starts the batch merger to take the label off and open its Batch pull request.`
+            : `Every Ticket of it is closed, so the factory starts the batch merger to open its Batch pull request from ${branch}.`,
         ),
       );
     }

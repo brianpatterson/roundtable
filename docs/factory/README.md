@@ -74,7 +74,9 @@ current state as a whole.
   `needs-human` and mentions the Owner in its comment, since GitHub sends nothing for a label
   ([ADR-0093](../adr/0093-run-limits-by-what-is-abnormal.md),
   [ADR-0094](../adr/0094-every-hand-over-mentions-the-owner.md)). `test-hand-over.sh` fails if any
-  other script or workflow adds the label.
+  other script or workflow adds the label. Only the Owner takes it off, but for the hold
+  `batch-update` puts on a Batch, which the batch merger takes off once every Ticket is closed
+  ([ADR-0128](../adr/0128-release-batch-updates-own-hold.md)).
 
 ## Reviewing
 

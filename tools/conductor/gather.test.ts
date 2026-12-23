@@ -829,6 +829,7 @@ describe('a Batch (ADR-0082)', () => {
         spec: 50,
         specOpen: true,
         held: false,
+        heldByUpdate: false,
         handedBack: null,
         tickets: [
           { number: 10, open: true, labels: ['ready'] },
@@ -838,6 +839,24 @@ describe('a Batch (ADR-0082)', () => {
       },
     });
     assert.deepEqual(batch.ticket, { known: true, value: null });
+
+    // Who holds the Spec is read from the workflow's own comments, cut to their markers (ADR-0128).
+    const comments = new Read(readable(items, 50).batch ?? null, 'batch')
+      .field('comments')
+      .items()
+      .map((comment) => [
+        comment.field('user').field('login').text(),
+        comment.field('body').text(),
+      ]);
+
+    assert.ok(comments.every(([login]) => login === 'github-actions[bot]'));
+    assert.deepEqual([...new Set(comments.map(([, body]) => body))].sort(), [
+      '',
+      '<!-- factory-ci-fix -->',
+      '<!-- factory-conductor -->',
+      '<!-- factory-review -->',
+      '<!-- factory-state -->',
+    ]);
     assert.equal(readSurface(readable(items, 50).surface).target, 50);
 
     const ticket = observe(readable(items, 10), at);

@@ -96,7 +96,8 @@ export interface RawWorkItem {
    * `batch` for the Batch's own Work item, and `branch` is `{sha, compare}` (GitHub's compare status
    * of `main`'s head with the branch's) or `null`. A Batch's adds `issue`, its Spec as the Ticket
    * is read (number, createdAt, author, timeline), and `subIssues`, its Tickets as
-   * `[{number, state, labels: [name]}]`.
+   * `[{number, state, labels: [name]}]`, and `comments`, the workflow's own on the Spec as
+   * `[{user, created_at, body}]`, each body cut to the marker that opens it, or empty.
    */
   readonly batch?: Json;
   /**

@@ -581,6 +581,7 @@ describe('a Batch (ADR-0082)', () => {
       spec: 50,
       specOpen: true,
       held: false,
+      heldByUpdate: false,
       handedBack: null,
       tickets: [],
       branch: { head: HEAD, containsMain: known(true) },

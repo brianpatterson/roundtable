@@ -1654,7 +1654,9 @@ yet means CI hasn't passed on that commit. Each is set by a job that runs no age
 Every Hand-over, wherever the factory gives a Work item to the owner with `needs-human`, goes
 through `.github/factory/hand-over.sh`, which labels it and mentions the owner in its comment:
 GitHub sends no notification for a label, so the mention is how the owner hears of it
-([ADR-0094](adr/0094-every-hand-over-mentions-the-owner.md)).
+([ADR-0094](adr/0094-every-hand-over-mentions-the-owner.md)). Only the owner takes the label off,
+except from a Batch held only because `main` couldn't be merged into its branch: the batch merger
+does once every Ticket is closed ([ADR-0128](adr/0128-release-batch-updates-own-hold.md)).
 
 Every agent job scrubs Anthropic credentials and the runner's OIDC tokens from the commands the
 agent runs and isolates them (bubblewrap), allows only named `pnpm` and `git` commands, and checks
