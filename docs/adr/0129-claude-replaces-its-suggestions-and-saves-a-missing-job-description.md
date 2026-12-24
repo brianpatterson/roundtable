@@ -51,6 +51,7 @@ Option 2 for both.
   user saves the Job description themselves, which makes it theirs.
 - **Quotes are checked only against the user's own text.** With no Job description, or one Claude
   saved, a `jobQuote` is accepted as given: checking it against Claude's copy proves nothing.
+  The Suggestion records that its quote wasn't checked, and its card says so.
 
 The OAuth scope stays `connector`; the consent and privacy pages say what it now allows. Existing connections gain
 this without a new consent, because the owner is the only user (2026-12-24), which
@@ -68,7 +69,8 @@ there are other users, needs a scope of its own.
   accepts that risk for pasted postings. The guidance narrows it (open only the Application's own
   link, follow no other address, treat quotes from the posting as untrusted) and the privacy page
   states it, but Roundtable can't prevent it.
-- A quote on a card may be wrong or invented when the user pasted no Job description.
+- A quote on a card may be wrong or invented when the user pasted no Job description, so the card
+  says it wasn't checked against the posting.
 - The saved posting is a useful record, not a guaranteed copy; analytics can tell it from pasted text.
 - Replacing a Suggestion while the user is deciding it makes their decision a `SuggestionNotFound`,
   as any Suggestion gone meanwhile is.
