@@ -1724,6 +1724,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         and the document lacks, at most three questions in one message; use the answers to replace
         Suggestions with `replaces`; never ask the user to dismiss one that a replacement could
         take the place of.
+      - Tests, beside each rule above's: `suggest` with `replaces` naming another user's pending
+        Suggestion is `CannotReplace` with `not_pending`, and that Suggestion and its open record are
+        left as they were (the cross-user test, `CLAUDE.md` rule 8).
 
     - **Reading the job (03).**
       - A fourth tool, `save_job_description { applicationId, text }`, with the contract's
@@ -1757,6 +1760,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         `identity/en.fantasy.ts`, the privacy page in `shell/en.ts` and `shell/en.fantasy.ts`.
       - Identity's `index.ts` exports `useConnectedApps`, for 04: that folder is an owner path, so
         04 then changes nothing in it.
+      - Tests, beside each rule above's: `save_job_description` on another user's saved Application
+        that has no Job description gets the same "no saved Application" answer as a missing id, and
+        their row is unchanged, `job_description_by_claude` included (the cross-user test).
 
     - **The Next step (04).** One pure function, `nextStep` in applications'
       `next-step.ts`, takes what the page has loaded and the time, and answers which step it is; the

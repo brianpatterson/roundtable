@@ -48,6 +48,9 @@ English ones; the term itself never changes, in the code or in an error message.
   shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
   the Persona.
+- **Finished** (of a Round) _(planned)_: its end has passed (its start, when it has no duration), or
+  its due day is over in the user's time zone. One not scheduled is never finished. Not the
+  opposite of upcoming: the Agenda keeps a dated Round upcoming until its day ends.
 - **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
   addressed to them, two reworded bullets). It remembers the Version it came from and never
   changes the Persona's draft. Made by **tailoring** a Document of an unsent Application's
@@ -121,9 +124,6 @@ English ones; the term itself never changes, in the code or in an error message.
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
   company named the step but hasn't booked it). Listed in Round order. _Fantasy: Trial._
-- **Finished** (of a Round) _(planned)_: its end has passed (its start, when it has no duration), or
-  its due day is over in the user's time zone. One not scheduled is never finished. Not the
-  opposite of upcoming: the Agenda keeps a dated Round upcoming until its day ends.
 - **Round order**: the order an Application's Rounds are listed in: dated Rounds first, a
   scheduled Round by its start and a take-home by the start of its due day in the user's time
   zone, then the rest in the order they were added. Outcome inference uses the same order.
