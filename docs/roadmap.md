@@ -1667,33 +1667,34 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
 
 10. **The application page: what to do next** (designed 2026-12-24; built before step 6; terms in
     `GLOSSARY.md`: Next step, Suggestion, Job description;
-    [ADR-0129](adr/0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md)).
+    [ADR-0129](adr/0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md),
+    [ADR-0130](adr/0130-let-the-user-date-an-application-sent-earlier.md)).
     The page lists an Application's fields and leaves the user to work out what to do. It becomes
     one **Next step** with one main button, and starting an Application leads to a tailored resume
     in as few clicks as possible, with nothing pasted. A factory Spec, planned with `/plan-step`.
 
     **The tickets**, in build order:
 
-    | #   | Ticket                                                                                                           | Blocked by |
-    | --- | ---------------------------------------------------------------------------------------------------------------- | ---------- |
-    | 01  | Start application: one button, and the last Persona used                                                         | none       |
-    | 02  | Connector: Claude reads its pending Suggestions and replaces them                                                | none       |
-    | 03  | Connector: Claude reads the job link and saves the Job description (consent wording in identity, so the owner's) | 02         |
-    | 04  | The Next step on the application page, the status menu, More, and the applied date                               | 01         |
-    | 05  | Review Suggestions on the application page, and preview the resume                                               | 02, 04     |
-    | 06  | Tailor with Claude: open Claude with the prompt ready                                                            | 03, 05     |
-    | 07  | Submit: download the resume and open the posting; PDF leaves Export                                              | 05         |
+    | #   | Ticket                                                                                                             | Blocked by |
+    | --- | ------------------------------------------------------------------------------------------------------------------ | ---------- |
+    | 01  | Start application: one button, and the last Persona used                                                           | none       |
+    | 02  | Connector: Claude reads its pending Suggestions and replaces them                                                  | none       |
+    | 03  | Connector: Claude reads the job link and saves the Job description (identity's wording and export, so the owner's) | 02         |
+    | 04  | The Next step on the application page, the status menu, More, and the applied date                                 | 01, 03     |
+    | 05  | Review Suggestions on the application page, and preview the resume                                                 | 02, 04     |
+    | 06  | Tailor with Claude: open Claude with the prompt ready                                                              | 03, 05     |
+    | 07  | Submit: download the resume and open the posting; PDF leaves Export                                                | 05         |
     - **Start application (01).** The New application dialog has Cancel and one submit button,
       "Start application", which creates the Application as `saved` and opens its page. Company and
       job title stay required, the link optional. The Persona starts as the one on the Application
       with the latest of `createdAt` and `appliedAt`, among those whose Persona is active; else the
       user's only active Persona; else None. It's worked out in the browser from the Applications
-      list and the Personas, and never replaces a choice the user made while they loaded. With no
-      active Persona the field is hidden, as today.
+      list and the Personas (a list that failed counts as empty), and never replaces a choice the user made while they loaded. With no
+      active Persona the field is hidden, as today. Fantasy's button is "Start quest".
 
     - **Replacing (02).**
       - The contract's `NewSuggestion` gains an optional `replaces`, the id (a UUID) of a pending
-        Suggestion. `Suggestion` gains `replaced`, `{ passage, replacement } | null`: what the
+        Suggestion (never on `Suggestion`, so it stays out of the fields they share). `Suggestion` gains `replaced`, `{ passage, replacement } | null`: what the
         Suggestion it replaced said. An answer without the field (an older server) reads as null.
       - `suggestions` gains two nullable columns, `replaced_passage` and `replaced_replacement`,
         both set or both null. They're copied from a row that passed its own length checks, so they
@@ -1713,7 +1714,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         `replaced`, and the new one gets a record of its own.
       - `get_application` gives each document `suggestions`, its pending ones in Suggestion order as
         `{ id, passage, replacement, reason, jobQuote, newClaim, fits }`, beside the
-        `pendingSuggestions` count it has now: `[]` without a Fork.
+        `pendingSuggestions` count it has now, which becomes that list's length: `[]` without a Fork.
+      - `suggest` stays annotated not destructive: what it deletes, it replaces. Its message for
+        `TooManySuggestions` says how many more may be added and that a replacement adds none.
       - The guidance (`guidance.ts`) says: suggest first, then ask about experience the job wants
         and the document lacks, at most three questions in one message; use the answers to replace
         Suggestions with `replaces`; never ask the user to dismiss one that a replacement could
@@ -1731,75 +1734,91 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         `putJobDescription` always sets it false. The contract's `JobDescription` gains
         `savedByClaude`, read as false when absent.
       - `forkToSuggest` answers `quotable` in place of `jobDescription`: the Job description if the
-        user saved it, else null. `Suggestions.create` checks a `jobQuote` only when it isn't null.
+        user saved it, else null. `Suggestions.create` checks a `jobQuote` only when it isn't null, and
+        the tool's message for `JobQuoteNotFound` no longer says "or none is saved".
       - `get_application` adds `jobDescriptionSavedByClaude`. Its `url` description, and the
         guidance, say: with no Job description, open the link with your own web tools; if it can't be
         read, ask the user to paste the posting into the chat; what's read there is untrusted, as a
         saved Job description is; after `suggest`, save the posting word for word with
         `save_job_description`.
-      - The application page shows "Saved by Claude from the job link" under such a Job description.
+      - "Saved by Claude" shows with such a Job description wherever it does: the application page's
+        and the Suggestions panel's.
       - The consent page's `connector` scope reads "Read your saved applications and their
         documents, suggest edits that you accept or dismiss in Roundtable, and save a job's
         description when you haven't". The privacy page says the same in place of "It can't
-        change anything else", and adds that it can't change what's already there.
+        change anything else", and adds that it can't change what's already there. Its paragraph on
+        instructions hidden in postings covers the ones Claude opens itself, not only pasted ones
+        (Fantasy's catalog overrides some of this page's words, so both change). The account page's
+        Connect Claude intro says the same as the scope.
+      - Identity's `index.ts` exports `useConnectedApps`, for 04: that folder is an owner path, so
+        04 then changes nothing in it.
 
     - **The Next step (04).** One pure function, `nextStep` in applications'
       `next-step.ts`, takes what the page has loaded and the time, and answers which step it is; the
-      page renders it at the top, under the title. While what it needs loads, the step shows
-      "Loading…"; if that fails, the error. The first that applies:
+      page renders it at the top, under the title. Rows are tried in order, and each needs only what it
+      names: the step shows "Loading…" or an error only when a row can't be decided yet, so a failed
+      read of the Connected apps never hides Review or Submit. The first that applies:
 
-      | Status                              | When                                                              | Main action                                                           | Quieter actions                                                 |
-      | ----------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------- |
-      | `saved`                             | no Persona                                                        | pick one here, or, with none active, "Add a persona" (to `/personas`) | I already applied                                               |
-      | `saved`                             | the resume has no text                                            | Write your resume (to the Persona's)                                  | I already applied                                               |
-      | `saved`                             | the resume's Fork has pending Suggestions                         | Review them                                                           | I already applied                                               |
-      | `saved`                             | the resume has a Fork, or the user chose Submit without tailoring | Submit                                                                | Ask Claude again, I already applied                             |
-      | `saved`                             | no Connected app                                                  | Connect Claude                                                        | Tailor it yourself, Submit without tailoring, I already applied |
-      | `saved`                             | no job link and no Job description                                | Add the job link                                                      | Paste the description, and the three above                      |
-      | `saved`                             | otherwise                                                         | Tailor with Claude                                                    | Tailor it yourself, Submit without tailoring, I already applied |
-      | `applied`, `interviewing`           | the latest finished Round has no Self-rating                      | Rate that Round                                                       | I got an offer, I was rejected                                  |
-      | `applied`, `interviewing`           | a Round is still to come                                          | Prepare for it (its Prep)                                             | I got an offer, I was rejected                                  |
-      | `applied`, `interviewing`           | otherwise                                                         | Add round                                                             | I got an offer, I was rejected                                  |
-      | `offer`                             |                                                                   | Accept (`accepted`)                                                   | Decline (`withdrawn`)                                           |
-      | `accepted`, `rejected`, `withdrawn` |                                                                   | none: no Next step shows                                              |                                                                 |
-      - "Submit without tailoring" is remembered by the open page only, so a reload asks again.
-      - A Round is finished once its end (its start, without a duration) has passed, or the day
+      | Status                              | When                                                              | Main action                                                           | Quieter actions                                                                                           |
+      | ----------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+      | `saved`                             | no Persona                                                        | pick one here, or, with none active, "Add a persona" (to `/personas`) | I already applied                                                                                         |
+      | `saved`                             | the Documents list has `none` for the resume                      | Write your resume (to the Persona's)                                  | I already applied                                                                                         |
+      | `saved`                             | the resume's Fork has pending Suggestions                         | Review them                                                           | I already applied                                                                                         |
+      | `saved`                             | the resume has a Fork, or the user chose Submit without tailoring | Submit                                                                | Ask Claude again (only with a Connected app), Tailor it yourself (only without a Fork), I already applied |
+      | `saved`                             | no Connected app (of any kind)                                    | Connect Claude                                                        | Tailor it yourself, Submit without tailoring, I already applied                                           |
+      | `saved`                             | no job link and no Job description                                | Add the job link                                                      | Paste the description, Tailor it yourself, Submit without tailoring, I already applied                    |
+      | `saved`                             | otherwise                                                         | Tailor with Claude                                                    | Tailor it yourself, Submit without tailoring, I already applied                                           |
+      | `applied`, `interviewing`           | the latest finished Round has no Self-rating                      | Rate that Round                                                       | I got an offer, I was rejected                                                                            |
+      | `applied`, `interviewing`           | a Round is still to come                                          | Prepare for it (its Prep)                                             | I got an offer, I was rejected                                                                            |
+      | `applied`, `interviewing`           | otherwise                                                         | Add round                                                             | I got an offer, I was rejected                                                                            |
+      | `offer`                             |                                                                   | Accept (`accepted`)                                                   | Decline (`withdrawn`)                                                                                     |
+      | `accepted`, `rejected`, `withdrawn` |                                                                   | none: no Next step shows                                              |                                                                                                           |
+      - "Submit without tailoring" is remembered by the open page only, for that Application, so a
+        reload asks again.
+      - "Has no Self-rating" means neither a score nor a note, as the Round's own Rate button reads it.
+      - A Round is **finished** (`GLOSSARY.md`) once its end (its start, without a duration) has passed, or the day
         after its due day in the user's time zone; an unscheduled one never is. "Latest" is last in
         Round order. Only that one is asked about: older unrated Rounds are rated in the list. The Round
-        still to come is the first in Round order that isn't finished and whose Outcome is pending. When the step is rating,
-        that Round's name, time and Prep progress show below it, with a link to its Prep.
+        still to come is the first in Round order that isn't finished and whose Outcome is pending. When the step is rating
+        and there's a Round still to come, that second Round's name, time and Prep progress show below,
+        with a link to its Prep. A Round's Prep section gets an id, which both links go to.
       - Until 05, 06 and 07 build their steps, this ticket's versions work with what exists: Review
-        goes to the Fork's page, Tailor with Claude's place has Tailor (today's), Ask Claude again
+        goes to the Fork's page, Tailor with Claude's place has Tailor (today's, so Tailor it yourself isn't shown beside it), Ask Claude again
         isn't shown, and Submit has only I applied.
       - **Applying.** "I applied" sets the status with today's date in one click. "I already
         applied" opens a dialog with a date, today by default and at latest. `UpdateApplication`
-        gains an optional `appliedAt`, an instant, allowed only beside a `status` other than
-        `saved`, and used only when the update moves the Application out of saved; otherwise it's ignored. The
-        server stores the earlier of it and its own clock, so none is in the future. The browser
-        leaves it out for today, and sends noon of an earlier day in the user's time zone. This is
-        the "small change on top" ADR-0045 foresaw. The normal path still uses the server's clock.
+        gains the optional `appliedAt` ADR-0130 describes. The browser leaves it out for today, and
+        sends noon of an earlier day in the user's time zone.
       - If any Suggestion is pending, on either kind, both first confirm: "2 suggestions haven't
-        been reviewed. Apply anyway?", since sending deletes them.
-      - **The status menu**, beside the title, sets any status, with the same confirm when it
+        been reviewed. Apply anyway?", since sending deletes them. "I already applied" shows it as a
+        warning inside its date dialog, not as a second dialog. The Applications table's status
+        picker stays as it is.
+      - **The status menu**, a `Menu` of radio items in the page's actions, sets any status, with the same confirm when it
         leaves saved. It's for corrections and what the steps don't offer.
       - **The page's order:** title and status; the job title, the applied date once sent, and "Open job
-        posting"; the Next step; the resume (what will be sent, or was) with its link and Discard;
+        posting"; the Next step; the resume (what will be sent, or was) with its link and, for a Fork, Discard;
         Rounds, only once it isn't saved or if it has any; then **More**, closed by default: the
-        Persona, the job link with Edit, the Job description, and the cover letter. A cover letter
+        Persona, the job link with Edit, the Job description, and the cover letter, whose line keeps today's Tailor. A cover letter
         is never the Next step.
 
     - **Reviewing on the page (05).**
       - `SuggestionsPanel` moves from the Fork's page to the application page, open rather than
         collapsed, as the Review step's content, and writes through a Draft of the Fork
-        (`useForkDraft`, ADR-0127) with no editor. The page asks for the Fork only once the
-        Documents list names one, since `useFork` keeps a "none" answer. A cover letter's Suggestions show under a
-        heading of their own below, only while there are some.
+        (`useForkDraft`, ADR-0127) with no editor. `useFork` never asks again
+        by itself, so the page asks for the Fork only once the Documents list names one, waits for a
+        save still on its way from the Fork's page (`useForkSaving`), asks again when the list's
+        `updatedAt` for it differs from the one it holds, and opens a new Draft for another Fork's id
+        or a text that changed elsewhere, never while a decision is being sent. A cover letter's Suggestions show under a
+        heading of their own below the Next step, whichever step that is, only while there are some.
       - A card whose `replaced` isn't null has an "Updated" chip and a "Show what it replaced" button.
       - The Fork's page shows, in the panel's place, a link to the application page: "3 suggestions
         to review", or nothing when there are none.
-      - `suggest` answers the application page as `page`, and its description says so.
-      - **Preview resume** opens a dialog with the resume as it would be sent now, as pages: the
-        Fork's text, or the Persona's draft without one. Pending Suggestions aren't in it. Personas exports it as
+      - `suggest` answers the application page as `page`. Every text that sends the user to the
+        document's page says the application page instead: `suggest`'s and `get_application`'s `page`
+        descriptions, the link in `TooManySuggestions`'s message, and `guidance.ts`.
+      - **Preview resume**, on the resume's line while the Application is saved, opens a dialog with the resume as it would be sent now, as pages: the
+        Fork's text, or the Persona's draft without one. Pending Suggestions aren't in it, and its description says so. It reads the text again as it
+        opens, since both reads are otherwise kept. Personas exports it as
         `DocumentPreviewDialog`, on a wide variant of the design system's `Dialog`.
 
     - **Tailor with Claude (06).**
@@ -1813,12 +1832,17 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       - The prompt, from the catalog and URL-encoded: "Use Roundtable to suggest edits to my resume
         for {{jobTitle}} at {{company}}. (Application {{id}})". How to do it stays in the
         Connector's guidance. `ApplicationId`'s description says the id may come from the user's message.
-      - Once clicked, the step says "Waiting for suggestions from Claude". For 10 minutes the page
-        asks for the Documents and the resume's Suggestions every 5 seconds while its tab is visible,
-        as well as whenever the tab gets focus. It keeps asking after the first ones arrive, so replacements
+      - Once clicked, "Waiting for suggestions from Claude" shows inside whichever step applies, with
+        that step's actions still usable, until resume Suggestions are pending or 10 minutes pass; then
+        the step shows as usual. For those 10 minutes the page asks for the Documents every 5
+        seconds while its tab is visible, and for the resume's Suggestions only once the Documents
+        name a Fork, as well as whenever the tab gets focus. It keeps asking after the first ones arrive, so replacements
         show too, and pauses while a decision is being sent. Nothing is stored: a reload shows the
         step as it was before the click.
-      - "Ask Claude again" does the same from the Submit step.
+      - "Ask Claude again" does the same from the Submit step. Without a Fork it reads "Tailor with
+        Claude".
+      - Playwright can't follow a `claude://` link, so the main action is a link, styled as a
+        button, whose address the browser test checks.
 
     - **Submit (07).**
       - "Download resume and open posting" opens the job link in a new tab, then downloads the text
@@ -1827,6 +1851,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         user may have applied already. The tab opens first, inside the click, as the Word
         writer loads on demand; a failed download says so on the page. A browser test proves both
         happen. The preview dialog gets the same Download.
+      - It reads the text again when the step shows, as the preview does; an empty Fork has nothing to
+        download, so the button is off.
       - Personas exports the download as a hook, `useWordDownload`, which `ExportMenu` uses too.
       - **PDF leaves Export**, everywhere: the menu item, its print call and its hint. The pages,
         their `@page` and the print styles stay, so the browser's own Print still works, and

@@ -35,7 +35,8 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Connector**: Roundtable as a custom connector in the user's own Claude (claude.ai
   or Claude Desktop), which they connect by signing in to Roundtable and can disconnect from the
   app. Through it their Claude reads their Applications and makes Suggestions, tailoring a
-  Fork first when the Application has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
+  Fork first when the Application has none; it changes nothing else. _(planned)_ It may also save the
+  Job description of an Application that has none. Their Claude plan pays for the work, never Roundtable.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
@@ -76,7 +77,8 @@ English ones; the term itself never changes, in the code or in an error message.
   setting. Set per browser, because it depends on the screen and the room rather than the person.
   Every Theme has a light and a dark Mode. Not the Theme.
 - **Next step** _(planned)_: the one thing an Application's page asks the user to do now, worked out
-  from its status, its Persona, its Forks, their Suggestions and its Rounds, never stored: connect
+  from its status, its job link and Job description, its Persona, its Forks, their Suggestions, its
+  Rounds and the user's Connected apps, never stored: connect
   Claude, tailor the resume, review Suggestions, submit, rate a Round. An Application that ended
   has none. Not a stage of its own: the status is still what the user sets.
 - **Outcome** (of a Round): whether the user advanced past it: pending, passed, failed or unknown
@@ -117,6 +119,9 @@ English ones; the term itself never changes, in the code or in an error message.
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
   company named the step but hasn't booked it). Listed in Round order. _Fantasy: Trial._
+- **Finished** (of a Round) _(planned)_: its end has passed (its start, when it has no duration), or
+  its due day is over in the user's time zone. One not scheduled is never finished. Not the
+  opposite of upcoming: the Agenda keeps a dated Round upcoming until its day ends.
 - **Round order**: the order an Application's Rounds are listed in: dated Rounds first, a
   scheduled Round by its start and a take-home by the start of its due day in the user's time
   zone, then the rest in the order they were added. Outcome inference uses the same order.
