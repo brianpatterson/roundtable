@@ -1,8 +1,10 @@
 # 0081. Render Documents in the browser with raw HTML off, and make their PDFs with the browser's print
 
-- **Status:** Accepted; the unfixed `@page`, the preview as the page that prints, and the one; PDF leaves Export until it's brought back (roadmap Phase 4 step 10, ticket 07), and the print styles stay
+- **Status:** Accepted; the unfixed `@page`, the preview as the page that prints, and the one
   renderer are superseded by
-  [ADR-0126](0126-paged-documents-browser-conversion-and-user-preferences.md)
+  [ADR-0126](0126-paged-documents-browser-conversion-and-user-preferences.md);
+  PDF leaves Export until it's brought back (roadmap Phase 4 step 10, ticket 07), and the print
+  styles stay
 - **Date:** 2026-11-28
 
 ## Context
