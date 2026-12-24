@@ -41,7 +41,7 @@ English ones; the term itself never changes, in the code or in an error message.
   the user edits freely, saved as they type, and a history of Versions. Documents come only
   through a Persona: an Application with no Persona is sent with none. It exports as a PDF
   that looks the same as its preview, a Word file or Markdown.
-- **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
+- **Export** _(planned: Word and Markdown only, until PDF returns)_: downloading a Document's draft, a Version or a Fork as a file, as a
   PDF, a Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
   the Persona.
@@ -77,8 +77,8 @@ English ones; the term itself never changes, in the code or in an error message.
   Every Theme has a light and a dark Mode. Not the Theme.
 - **Next step** _(planned)_: the one thing an Application's page asks the user to do now, worked out
   from its status, its Persona, its Forks, their Suggestions and its Rounds, never stored: connect
-  Claude, tailor the resume, review Suggestions, submit, rate a Round. An Application that ended has
-  none.
+  Claude, tailor the resume, review Suggestions, submit, rate a Round. An Application that ended
+  has none. Not a stage of its own: the status is still what the user sets.
 - **Outcome** (of a Round): whether the user advanced past it: pending, passed, failed or unknown
   (never told). A new Round is pending. The user can set it, and one they set is never
   overridden. Inferred where possible: adding the next Round passes the earlier pending ones, and
@@ -156,8 +156,8 @@ English ones; the term itself never changes, in the code or in an error message.
   Fork and deleting the Application, and going back to saved doesn't bring them back. A resume's
   Fork holds at most 10 pending and a cover letter's 5. Every Suggestion leaves a **Suggestion
   record** without its text: whether it was for a resume or a cover letter, whether it was a new
-  claim, and whether it was accepted (alone or with Accept all), dismissed or deleted unanswered
-  (**expired**).
+  claim, and whether it was accepted (alone or with Accept all), dismissed, deleted unanswered
+  (**expired**) or, _(planned)_, replaced by Claude.
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.
