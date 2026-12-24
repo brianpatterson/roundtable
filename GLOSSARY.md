@@ -41,9 +41,11 @@ English ones; the term itself never changes, in the code or in an error message.
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
   through a Persona: an Application with no Persona is sent with none. It exports as a PDF
-  that looks the same as its preview, a Word file or Markdown.
-- **Export** _(planned: Word and Markdown only, until PDF returns)_: downloading a Document's draft, a Version or a Fork as a file, as a
-  PDF, a Word file or its Markdown, from every page that shows one. The file is named
+  that looks the same as its preview, a Word file or Markdown (_(planned)_ a Word file or Markdown
+  only, until PDF returns).
+- **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
+  PDF, a Word file or its Markdown (_(planned)_ no PDF, until it returns), from every page that
+  shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
   the Persona.
 - **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
@@ -89,8 +91,8 @@ English ones; the term itself never changes, in the code or in an error message.
   sets one. Compare Self-rating.
 - **Paper size**: Letter (the default) or A4, chosen per user, like the Theme, and kept
   with the user's other preferences rather than their session. A
-  Document's preview is drawn as sheets of that size, with its page count, and its PDF prints on
-  it, so the pages match.
+  Document's preview is drawn as sheets of that size, with its page count, and the browser
+  prints it on that size, so the pages match.
 - **Pass rate** _(planned)_: for a group of Rounds (one Interview type, say), the share of those with a known
   Outcome that passed. Pending and unknown Rounds don't count either way, and the number of
   Rounds behind it is always shown with it.
@@ -137,7 +139,7 @@ English ones; the term itself never changes, in the code or in an error message.
   shows as signed in. Owned by the identity module, which returns the user to sign-in with a
   notice ([ADR-0032](docs/adr/0032-web-identity-owns-session-expiry.md)).
 - **Sheet**: one page of a Document's preview, drawn at the user's Paper size with the
-  margins its PDF prints with, so the preview's pages are the PDF's. A preview too narrow for
+  margins the browser prints it with, so the preview's pages are the printed ones. A preview too narrow for
   sheets reflows the text instead and shows only the page count.
 - **Skill**: something the user practices ("system design", "behavioral stories"). Each user has
   one skill library, where they add, rename, archive and restore Skills; a name is up to 80

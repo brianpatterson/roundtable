@@ -62,6 +62,11 @@ there are other users, needs a scope of its own.
 - Following an injected instruction, Claude could swap pending Suggestions for worse ones on the
   same passages, or save a false Job description. The first shows as updated with what it replaced,
   the second is marked and can be cleared, and neither reaches the resume without an Accept.
+- Claude now opens a page from the web with the user's resume already in the conversation, so a
+  posting could ask it to send that text elsewhere, by visiting an address that holds it. ADR-0096
+  accepts that risk for pasted postings. The guidance narrows it (open only the Application's own
+  link, follow no other address, treat quotes from the posting as untrusted) and the privacy page
+  states it, but Roundtable can't prevent it.
 - A quote on a card may be wrong or invented when the user pasted no Job description.
 - The saved posting is a useful record, not a guaranteed copy; analytics can tell it from pasted text.
 - Replacing a Suggestion while the user is deciding it makes their decision a `SuggestionNotFound`,
