@@ -65,7 +65,9 @@ English ones; the term itself never changes, in the code or in an error message.
   compare like with like; finer detail goes in Tags.
 - **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
-  never fetches it from the job's link.
+  never fetches it from the job's link. _(planned)_ The user's Claude may save what it read there
+  through the Connector, only while the Application is saved and has none; it's then marked as
+  saved by Claude, which may have shortened or reworded it.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
   unique per user ignoring case and surrounding spaces; it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
@@ -73,6 +75,10 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Mode**: how bright the app is: light, dark, or following the device's system
   setting. Set per browser, because it depends on the screen and the room rather than the person.
   Every Theme has a light and a dark Mode. Not the Theme.
+- **Next step** _(planned)_: the one thing an Application's page asks the user to do now, worked out
+  from its status, its Persona, its Forks, their Suggestions and its Rounds, never stored: connect
+  Claude, tailor the resume, review Suggestions, submit, rate a Round. An Application that ended has
+  none.
 - **Outcome** (of a Round): whether the user advanced past it: pending, passed, failed or unknown
   (never told). A new Round is pending. The user can set it, and one they set is never
   overridden. Inferred where possible: adding the next Round passes the earlier pending ones, and
@@ -143,7 +149,9 @@ English ones; the term itself never changes, in the code or in an error message.
   (unless the user includes them), any that no longer fit by their turn, and any that would make the
   Fork too long. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no
   longer in the Fork exactly once **no longer fits** and can only be dismissed. The user's own edits
-  to the Fork never remove one, only make it no longer fit. It never changes the Fork by itself.
+  to the Fork never remove one, only make it no longer fit. _(planned)_ Claude may **replace** a
+  pending Suggestion with a new one for the same part of the Fork, never remove one without a
+  replacement; the new one is marked as updated and still shows what it replaced. It never changes the Fork by itself.
   Suggestions exist only while the Application is saved: sending deletes them, as do discarding the
   Fork and deleting the Application, and going back to saved doesn't bring them back. A resume's
   Fork holds at most 10 pending and a cover letter's 5. Every Suggestion leaves a **Suggestion
