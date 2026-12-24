@@ -1753,8 +1753,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         documents, suggest edits that you accept or dismiss in Roundtable, and save a job's
         description when you haven't". The privacy page says the same in place of "It can't
         change anything else", and adds that it can't change what's already there. Its paragraph on
-        instructions hidden in postings covers the ones Claude opens itself, not only pasted ones
-        The account page's
+        instructions hidden in postings covers the ones Claude opens itself, not only pasted ones. The account page's
         Connect Claude intro says the same as the scope. Fantasy, the default Theme, overrides all
         of these, and nothing fails when only the English changes: the scope and the intro change in `identity/en.ts` and
         `identity/en.fantasy.ts`, the privacy page in `shell/en.ts` and `shell/en.fantasy.ts`.
@@ -1881,9 +1880,11 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       - The text comes from `useLatestText`, read when the step shows and each time the tab gets focus, and the button is off until both it and the Paper size, which the Word writer needs, are known; an empty Fork has nothing to
         download, so the button is off.
       - Personas exports the download as a hook, `useWordDownload`, which `ExportMenu` uses too.
-      - **PDF leaves Export**, everywhere: the menu item, its print call and its hint. The pages,
+      - **PDF leaves Export**, everywhere: the menu item, its print call and its hint. The owner chose this
+        to keep submitting simple (2026-12-24): a PDF goes through the browser's print dialog, so one click
+        can't download it and open the posting, while a Word file downloads directly. The pages,
         their `@page` and the print styles stay, so the browser's own Print still works, and
-        ADR-0126 stands.
+        ADR-0126 stands; ADR-0081's status says its Download PDF is gone for now.
 
     - **Later:** PDF back in Export (minor: the menu item and its print call); a link that opens a chat in Claude's mobile
       app, if one is documented; edits to the consent flow once there are other users (ADR-0129).
