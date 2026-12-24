@@ -53,7 +53,8 @@ Option 2 for both.
   saved, a `jobQuote` is accepted as given: checking it against Claude's copy proves nothing.
 
 The OAuth scope stays `connector`; the consent and privacy pages say what it now allows. Existing connections gain
-this without a new consent, because the owner is the only user (2026-12-24). A later widening, once
+this without a new consent, because the owner is the only user (2026-12-24), which
+they confirm again before it deploys. A later widening, once
 there are other users, needs a scope of its own.
 
 ## Consequences

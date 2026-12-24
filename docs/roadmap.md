@@ -1732,7 +1732,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       - A fourth tool, `save_job_description { applicationId, text }`, with the contract's
         `JobDescriptionText` limits, not blank and free of NUL. It's one `update` that matches the
         user's Application only while it's `saved` and its `job_description` is null. When nothing
-        matched, it reads the row to say why: no saved Application with that id (as the other
+        matched, it reads the row, filtered on the user again, to say why: no saved Application with that id (as the other
         tools say it), or a Job description that's already there. It answers `{ saved: true }`. It's annotated not
         read-only, not destructive, not idempotent, closed-world, and is bounded by `/mcp`'s
         requests per minute: it succeeds only while there's no Job description.
@@ -1757,11 +1757,14 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         Connect Claude intro says the same as the scope. Fantasy, the default Theme, overrides all
         of these, and nothing fails when only the English changes: the scope and the intro change in `identity/en.ts` and
         `identity/en.fantasy.ts`, the privacy page in `shell/en.ts` and `shell/en.fantasy.ts`.
+      - **Before it deploys**, the owner confirms that no one else has connected an app: `select
+count(distinct user_id) from oauth_consents` in production is at most 1, their own. If someone else has, it needs a
+        scope of its own first (ADR-0129). The filed ticket says so, and so does its pull request's Check by hand.
       - Identity's `index.ts` exports `useConnectedApps`, for 04: that folder is an owner path, so
         04 then changes nothing in it.
-      - Tests, beside each rule above's: `save_job_description` on another user's saved Application
-        that has no Job description gets the same "no saved Application" answer as a missing id, and
-        their row is unchanged, `job_description_by_claude` included (the cross-user test).
+      - Tests, beside each rule above's: `save_job_description` on another user's saved Application, one without a Job description and one
+        with, gets the same "no saved Application" answer as a missing id each time, and their rows are
+        unchanged, `job_description_by_claude` included (the cross-user test).
 
     - **The Next step (04).** One pure function, `nextStep` in applications'
       `next-step.ts`, takes what the page has loaded and the time, and answers which step it is; the
@@ -1853,6 +1856,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         (`https://claude.ai/new?q=<prompt>` in a new tab, which isn't documented) and "Copy prompt".
         On a device whose main pointer is coarse (`(pointer: coarse)`), the main button opens the browser link instead, as no link
         to a chat in the mobile app is documented.
+      - **Before it's labeled `ready`**, the owner checks that `claude://claude.ai/new?q=test` (Claude
+        Desktop) and `https://claude.ai/new?q=test` (a browser) each open a new chat with "test" filled in
+        and not sent. The filed ticket says so. If one doesn't, this design changes first.
       - The prompt, from the catalog and URL-encoded: "Use Roundtable to suggest edits to my resume
         for {{jobTitle}} at {{company}}. (Application {{id}})". How to do it stays in the
         Connector's guidance. `ApplicationId`'s description says the id may come from the user's message.
