@@ -1719,7 +1719,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       - `suggest` stays annotated not destructive: what it deletes, it replaces. Its message for
         `TooManySuggestions` says how many more may be added and that a replacement adds none.
       - The privacy page's sentence on what's recorded of each suggestion (`connect.records`) adds
-        that Claude may replace it.
+        that Claude may replace it, in `shell/en.ts` and in Fantasy's own copy, `shell/en.fantasy.ts`.
       - The guidance (`guidance.ts`) says: suggest first, then ask about experience the job wants
         and the document lacks, at most three questions in one message; use the answers to replace
         Suggestions with `replaces`; never ask the user to dismiss one that a replacement could
@@ -1732,7 +1732,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         matched, it reads the row to say why: no saved Application with that id (as the other
         tools say it), or a Job description that's already there. It answers `{ saved: true }`. It's annotated not
         read-only, not destructive, not idempotent, closed-world, and is bounded by `/mcp`'s
-        requests per minute: it can succeed once per Application.
+        requests per minute: it succeeds only while there's no Job description.
       - `applications` gains `job_description_by_claude`, boolean, not null, default false. The tool sets it true;
         `putJobDescription` always sets it false. The contract's `JobDescription` gains
         `savedByClaude`, read as false when absent.
@@ -1751,8 +1751,10 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         description when you haven't". The privacy page says the same in place of "It can't
         change anything else", and adds that it can't change what's already there. Its paragraph on
         instructions hidden in postings covers the ones Claude opens itself, not only pasted ones
-        (Fantasy's catalog overrides some of this page's words, so both change). The account page's
-        Connect Claude intro says the same as the scope.
+        The account page's
+        Connect Claude intro says the same as the scope. Fantasy, the default Theme, overrides all
+        of these, and nothing fails when only the English changes: the scope and the intro change in `identity/en.ts` and
+        `identity/en.fantasy.ts`, the privacy page in `shell/en.ts` and `shell/en.fantasy.ts`.
       - Identity's `index.ts` exports `useConnectedApps`, for 04: that folder is an owner path, so
         04 then changes nothing in it.
 
@@ -1800,7 +1802,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         warning inside its date dialog, not as a second dialog. The Applications table's status
         picker stays as it is.
       - **The status menu**, a `Menu` of radio items in the page's actions, sets any status, with the same
-        confirm when it leaves saved. It's for corrections and what the steps don't offer. Every status
+        confirm when it leaves saved. It closes on a choice (an option on the design system's
+        `MenuRadioItem`, which stays open today), and the confirm returns focus to the menu's trigger.
+        It's for corrections and what the steps don't offer. Every status
         change, the steps', the menu's and the Applications table's, goes through one hook in
         `queries.ts`, which sends `inUserTimeZone()`, as the table does now: the server needs it to infer
         a rejection's Outcomes.
@@ -1831,8 +1835,10 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         text from the API again, since both reads are otherwise kept, and answers it, or that it's loading
         or failed, which shows in place of the pages. Personas exports the hook, not `useDocument` or
         `useDraftSaving`. The Fork's query key and read are applications', so it passes them in, as it does to
-        `useForkDraft`. Personas exports it as
-        `DocumentPreviewDialog`, on a wide variant of the design system's `Dialog`.
+        `useForkDraft`.
+      - The preview is personas' `DocumentPreviewDialog`, on a new design-system component,
+        `PreviewDialog`: wide, and an ordinary dialog (Base UI's `Dialog`) that a click outside closes, where
+        `Dialog` is an alert dialog for decisions.
 
     - **Tailor with Claude (06).**
       - The main button opens `claude://claude.ai/new?q=<prompt>`, which
@@ -1866,7 +1872,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         user may have applied already. The tab opens first, inside the click, as the Word
         writer loads on demand; a failed download says so on the page. A browser test proves both
         happen. The preview dialog gets the same Download.
-      - The text comes from `useLatestText`, read when the step shows and each time the tab gets focus, and the button is off until it has; an empty Fork has nothing to
+      - The text comes from `useLatestText`, read when the step shows and each time the tab gets focus, and the button is off until both it and the Paper size, which the Word writer needs, are known; an empty Fork has nothing to
         download, so the button is off.
       - Personas exports the download as a hook, `useWordDownload`, which `ExportMenu` uses too.
       - **PDF leaves Export**, everywhere: the menu item, its print call and its hint. The pages,
