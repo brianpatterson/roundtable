@@ -1718,6 +1718,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         `jobQuote`'s description calls it untrusted text from the posting, as `jobDescription`'s does.
       - `suggest` stays annotated not destructive: what it deletes, it replaces. Its message for
         `TooManySuggestions` says how many more may be added and that a replacement adds none.
+      - The privacy page's sentence on what's recorded of each suggestion (`connect.records`) adds
+        that Claude may replace it.
       - The guidance (`guidance.ts`) says: suggest first, then ask about experience the job wants
         and the document lacks, at most three questions in one message; use the answers to replace
         Suggestions with `replaces`; never ask the user to dismiss one that a replacement could
@@ -1757,8 +1759,10 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **The Next step (04).** One pure function, `nextStep` in applications'
       `next-step.ts`, takes what the page has loaded and the time, and answers which step it is; the
       page renders it at the top, under the title. Rows are tried in order, and each needs only what it
-      names: the step shows "Loading…" or an error only when a row can't be decided yet, so a failed
-      read of the Connected apps never hides Review or Submit. The first that applies:
+      names: the step shows "Loading…" or an error only when a row can't be decided yet, so a failed read of the Connected apps never hides Review or Submit. Beside "Loading…" or the
+      error, the step keeps the quieter actions that every row still possible offers: Submit without
+      tailoring, Tailor it yourself and I already applied, when it's the Connected apps or the Job
+      description that failed. The first that applies:
 
       | Status                              | When                                                              | Main action                                                           | Quieter actions                                                                                           |
       | ----------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -1822,9 +1826,12 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         document's page says the application page instead: `suggest`'s and `get_application`'s `page`
         descriptions, the link in `TooManySuggestions`'s message, and `guidance.ts`.
       - **Preview resume**, on the resume's line while the Application is saved, opens a dialog with the resume as it would be sent now, as pages: the
-        Fork's text, or the Persona's draft without one. Pending Suggestions aren't in it, and its description says so. As it opens, it waits for a save still on its way, of the Fork (`useForkSaving`) or of the Persona's
-        draft (`useDraftSaving`, which personas then exports), then reads the text again, since both reads
-        are otherwise kept. A save that failed is said in place of the pages. Personas exports it as
+        Fork's text, or the Persona's draft without one. Pending Suggestions aren't in it, and its description says so. As it opens, it reads the text through one personas hook, `useLatestText`, which Submit uses too: given the Fork's or the Persona's
+        draft, it waits for a save still on its way (`useForkSaving`, `useDraftSaving`), then reads the
+        text from the API again, since both reads are otherwise kept, and answers it, or that it's loading
+        or failed, which shows in place of the pages. Personas exports the hook, not `useDocument` or
+        `useDraftSaving`. The Fork's query key and read are applications', so it passes them in, as it does to
+        `useForkDraft`. Personas exports it as
         `DocumentPreviewDialog`, on a wide variant of the design system's `Dialog`.
 
     - **Tailor with Claude (06).**
@@ -1859,8 +1866,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         user may have applied already. The tab opens first, inside the click, as the Word
         writer loads on demand; a failed download says so on the page. A browser test proves both
         happen. The preview dialog gets the same Download.
-      - It waits for a save on its way and reads the text again when the step shows, as the preview
-        does, and the button is off until it has; an empty Fork has nothing to
+      - The text comes from `useLatestText`, read when the step shows and each time the tab gets focus, and the button is off until it has; an empty Fork has nothing to
         download, so the button is off.
       - Personas exports the download as a hook, `useWordDownload`, which `ExportMenu` uses too.
       - **PDF leaves Export**, everywhere: the menu item, its print call and its hint. The pages,
