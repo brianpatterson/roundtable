@@ -1748,7 +1748,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         checked, and the previous release still checks). `Suggestions.create` sets it false when an item
         has a `jobQuote` and `quotable` is null, and true otherwise. The contract's `Suggestion` gains
         `jobQuoteChecked`, read as true when absent. Under a quote with it false, the card shows "Not
-        checked against the posting", from personas' catalog. It says what was known when the Suggestion was
+        checked against the posting" (`SuggestionsPanel.tsx`, applications' catalog). It says what was known when the Suggestion was
         saved, so saving a Job description later doesn't change it. A component test covers both, and the
         connector's tests cover a quote with the user's Job description, with Claude's and with none.
       - `get_application` adds `jobDescriptionSavedByClaude`. Its `url` description, and the
