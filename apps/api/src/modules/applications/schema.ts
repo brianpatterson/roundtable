@@ -57,12 +57,17 @@ export const applications = pgTable(
     // before them still inserts.
     sentResumeId: uuid('sent_resume_id'),
     sentCoverLetterId: uuid('sent_cover_letter_id'),
-    // Its Job description (GLOSSARY.md): the posting's text the user pasted, trimmed, or null for
-    // none. Saved only through ./job-description.ts, and read there and by Fork access's `find`
-    // (./fork-access.ts) for `forkToSuggest`; never in the list or the Application's answers
-    // (`applicationColumns` in ./handlers.ts), so they stay small. Nullable, so the release before
-    // it still inserts.
+    // Its Job description (GLOSSARY.md): the posting's text the user or their Claude saved,
+    // trimmed, or null for none. Saved only through ./job-description.ts, and read there, by Fork
+    // access's `find` (./fork-access.ts) for `forkToSuggest` and by the Connector's reads; never in
+    // the list or the Application's answers (`applicationColumns` in ./handlers.ts), so they stay
+    // small. Nullable, so the release before it still inserts.
     jobDescription: text('job_description'),
+    // Whether the Job description was saved by the user's Claude, through the Connector's
+    // `save_job_description` (ADR-0129), rather than by the user: set only in
+    // ./job-description.ts, and false again once the user saves or clears it. Defaulted, so the
+    // release before it still inserts.
+    jobDescriptionByClaude: boolean('job_description_by_claude').notNull().default(false),
     ...timestamps,
   },
   (t) => [

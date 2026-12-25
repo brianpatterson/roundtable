@@ -197,22 +197,37 @@ export const MAX_JOB_DESCRIPTION = 20000;
  * trims what it sends; at most `MAX_JOB_DESCRIPTION` characters once trimmed, counted on the
  * trimmed value because the check also runs on encode, before the trim; and, unlike `Text`, allowed
  * to be empty, which clears it. UTF-16 units, never stricter than the database's `char_length`.
+ *
+ * `description`, when given, goes on the text as sent, which a JSON Schema of it describes: one
+ * annotated after the trimming transform would be lost there. The Connector's
+ * `save_job_description` takes it so (ADR-0129).
  */
-const JobDescriptionText = Schema.String.pipe(
-  Schema.decodeTo(
-    Schema.String.check(
-      Schema.makeFilter((value: string) =>
-        value.trim().length > MAX_JOB_DESCRIPTION
-          ? `must be at most ${MAX_JOB_DESCRIPTION} characters`
-          : undefined,
+export const jobDescriptionText = (description?: string) =>
+  (description === undefined ? Schema.String : Schema.String.annotate({ description })).pipe(
+    Schema.decodeTo(
+      Schema.String.check(
+        Schema.makeFilter((value: string) =>
+          value.trim().length > MAX_JOB_DESCRIPTION
+            ? `must be at most ${MAX_JOB_DESCRIPTION} characters`
+            : undefined,
+        ),
       ),
+      new SchemaTransformation.Transformation(SchemaGetter.trim(), SchemaGetter.trim()),
     ),
-    new SchemaTransformation.Transformation(SchemaGetter.trim(), SchemaGetter.trim()),
-  ),
-);
+  );
 
-/** An Application's Job description (GLOSSARY.md): the posting's text, or null for none. */
-export const JobDescription = Schema.Struct({ text: Schema.NullOr(Schema.String) });
+const JobDescriptionText = jobDescriptionText();
+
+/**
+ * An Application's Job description (GLOSSARY.md): the posting's text, or null for none.
+ * `savedByClaude` is true while the text is one the user's Claude saved through the Connector
+ * (ADR-0129), until the user saves or clears it themselves; a server from before the field leaves
+ * it out, which reads as false.
+ */
+export const JobDescription = Schema.Struct({
+  text: Schema.NullOr(Schema.String),
+  savedByClaude: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+});
 
 export type JobDescription = typeof JobDescription.Type;
 

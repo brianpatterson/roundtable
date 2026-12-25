@@ -228,6 +228,10 @@ export const suggestions = pgTable(
     replacedId: uuid('replaced_id'),
     replacedPassage: text('replaced_passage'),
     replacedReplacement: text('replaced_replacement'),
+    // Whether its `jobQuote` was checked against the user's own Job description (ADR-0129): false
+    // only for a quote saved while there was none to check it against, or only one Claude saved.
+    // Never changes after. Defaulted, so the release before it still inserts, as checked.
+    jobQuoteChecked: boolean('job_quote_checked').notNull().default(true),
     createdAt: timestamps.createdAt,
   },
   (t) => [

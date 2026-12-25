@@ -43,7 +43,7 @@ const TailoringSkill = McpServer.skill({
   files: {
     'SKILL.md': `---
 name: tailoring
-description: Make Suggestions on a saved Application's resume or cover letter in Roundtable, with its list_applications, get_application and suggest tools.
+description: Make Suggestions on a saved Application's resume or cover letter in Roundtable, with its list_applications, get_application, suggest and save_job_description tools.
 ---
 
 ${SUGGESTING}

@@ -569,7 +569,9 @@ export type ReplacedSuggestion = typeof ReplacedSuggestion.Type;
  * A Suggestion as stored, pending on its Fork: `jobQuote` is null when it quoted nothing.
  * `replaced` is what the Suggestion it replaced said, null when it replaced none; replacing one
  * that itself replaced another keeps only the latest one's text. A server from before the field
- * leaves it out, which reads as null.
+ * leaves it out, which reads as null. `jobQuoteChecked` is false for a quote saved while the user
+ * had saved no Job description to check it against (none, or only Claude's: ADR-0129), true for
+ * every other; left out, it reads as true.
  */
 export const Suggestion = Schema.Struct({
   id: Schema.String,
@@ -578,6 +580,7 @@ export const Suggestion = Schema.Struct({
   replaced: Schema.NullOr(ReplacedSuggestion).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
+  jobQuoteChecked: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   createdAt: Schema.DateFromString,
 });
 

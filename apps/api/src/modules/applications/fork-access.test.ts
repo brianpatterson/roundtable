@@ -14,6 +14,7 @@ import {
 import { Database } from '../../platform/database/effect.js';
 import {
   env,
+  saveJobDescriptionAsClaude,
   seedSuggestions,
   setupTestApp,
   signUp,
@@ -340,7 +341,7 @@ describe('forkToSuggest', () => {
   const failure = (userId: string, applicationId: string) =>
     Effect.runPromise(Effect.flip(resolve(userId, applicationId)));
 
-  it('answers the user’s id, the Persona’s id and the Job description of a saved Application', async () => {
+  it('answers the user’s id, the Persona’s id and, as quotable, the Job description the user saved', async () => {
     const personaId = await createPersona();
     const applicationId = await createApplication({ personaId });
 
@@ -353,15 +354,33 @@ describe('forkToSuggest', () => {
       userId: me.id,
       personaId,
       applicationId,
-      jobDescription: 'We ship engines.',
+      quotable: 'We ship engines.',
     });
   });
 
-  it('answers a null Job description for none', async () => {
+  it('answers a null quotable for no Job description', async () => {
     const personaId = await createPersona();
     const applicationId = await createApplication({ personaId });
 
-    expect(await answer(me.id, applicationId)).toMatchObject({ personaId, jobDescription: null });
+    expect(await answer(me.id, applicationId)).toMatchObject({ personaId, quotable: null });
+  });
+
+  it('answers a null quotable for a Job description Claude saved, and the text once the user saves it', async () => {
+    const personaId = await createPersona();
+    const applicationId = await createApplication({ personaId });
+
+    await saveJobDescriptionAsClaude(me.id, applicationId, 'We ship engines.');
+
+    expect(await answer(me.id, applicationId)).toMatchObject({ personaId, quotable: null });
+
+    await request('PUT', `/api/applications/${applicationId}/job-description`, {
+      text: 'We ship engines.',
+    });
+
+    expect(await answer(me.id, applicationId)).toMatchObject({
+      personaId,
+      quotable: 'We ship engines.',
+    });
   });
 
   it('is ApplicationNotFound for another user’s or a missing one, ApplicationSent for a sent one, ForkNotFound with no Persona', async () => {
