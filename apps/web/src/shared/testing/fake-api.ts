@@ -168,6 +168,8 @@ export const suggestion = (
   reason: 'The posting asks for it.',
   jobQuote: null,
   newClaim: false,
+  replaced: null,
+  jobQuoteChecked: true,
   createdAt: CREATED,
   ...fields,
 });
@@ -303,8 +305,11 @@ export function createFakeApi() {
   /** Pending Suggestions, each with its Fork's id, in Suggestion order (the order seeded). */
   let suggestions: { forkId: string; suggestion: Suggestion }[] = [];
   let connectedApps: ConnectedApp[] = [];
-  /** Each Application's Job description, by its id: one without an entry has none. */
-  let jobDescriptions = new Map<string, string>();
+  /**
+   * Each Application's Job description, by its id, and whether Claude saved it: one without an
+   * entry has none.
+   */
+  let jobDescriptions = new Map<string, { text: string; savedByClaude: boolean }>();
   /** Ada's account, kept across sign-out and sign-in: what `user` is while she's signed in. */
   let account: FakeUser = ADA;
   /** The account's stored Paper size: Letter, as the API answers for a user with no row. */
@@ -621,7 +626,8 @@ export function createFakeApi() {
             }),
           ),
 
-        // Stores the change and dates an application leaving `saved`. Infers nothing.
+        // Stores the change and dates an application leaving `saved`, with the earlier of
+        // `appliedAt` and now (ADR-0130). Infers nothing.
         update: ({ params, payload }) =>
           answer(
             'applications.update',
@@ -632,7 +638,7 @@ export function createFakeApi() {
 
                 if (!existing) return Effect.fail(notFound());
 
-                const { timeZone: _, ...changes } = payload;
+                const { timeZone: _, appliedAt: given, ...changes } = payload;
 
                 if (
                   changes.personaId !== undefined &&
@@ -644,7 +650,8 @@ export function createFakeApi() {
 
                 const now = new Date();
                 const status = changes.status ?? existing.status;
-                const appliedAt = status === 'saved' ? null : (existing.appliedAt ?? now);
+                const sentAt = given && given < now ? given : now;
+                const appliedAt = status === 'saved' ? null : (existing.appliedAt ?? sentAt);
 
                 const updated: Application = {
                   ...existing,
@@ -762,13 +769,15 @@ export function createFakeApi() {
             params,
             Effect.suspend(() =>
               findApplication(params.id)
-                ? Effect.succeed({ text: jobDescriptions.get(params.id) ?? null })
+                ? Effect.succeed(
+                    jobDescriptions.get(params.id) ?? { text: null, savedByClaude: false },
+                  )
                 : Effect.fail(notFound()),
             ),
           ),
 
-        // Like the API: the text as the contract trimmed it, empty stored as none, and the
-        // Application moved to the top of the list.
+        // Like the API: the text as the contract trimmed it, empty stored as none, the user's
+        // either way, and the Application moved to the top of the list.
         putJobDescription: ({ params, payload }) =>
           answer(
             'applications.putJobDescription',
@@ -779,13 +788,16 @@ export function createFakeApi() {
               if (!existing) return Effect.fail(notFound());
 
               if (payload.text === '') jobDescriptions.delete(params.id);
-              else jobDescriptions.set(params.id, payload.text);
+              else jobDescriptions.set(params.id, { text: payload.text, savedByClaude: false });
 
               const updated: Application = { ...existing, updatedAt: new Date() };
 
               applications = applications.map((a) => (a.id === updated.id ? updated : a));
 
-              return Effect.succeed({ text: payload.text === '' ? null : payload.text });
+              return Effect.succeed({
+                text: payload.text === '' ? null : payload.text,
+                savedByClaude: false,
+              });
             }),
           ),
 
@@ -1717,9 +1729,12 @@ export function createFakeApi() {
       return seeded;
     },
 
-    /** Gives Application `applicationId` the Job description `text`, stored as the API would. */
-    seedJobDescription(applicationId: string, text: string) {
-      jobDescriptions.set(applicationId, text);
+    /**
+     * Gives Application `applicationId` the Job description `text`, stored as the API would: the
+     * user's, unless `savedByClaude` says Claude saved it through the Connector.
+     */
+    seedJobDescription(applicationId: string, text: string, savedByClaude = false) {
+      jobDescriptions.set(applicationId, { text, savedByClaude });
     },
 
     /**
@@ -1824,6 +1839,16 @@ export function createFakeApi() {
       suggestions = [...suggestions, { forkId: fork.id, suggestion: seeded }];
 
       return seeded;
+    },
+
+    /**
+     * Deletes Suggestions `ids` (all, without) of Application `applicationId`'s Fork of `kind`, as
+     * Claude replacing them or a decision elsewhere would.
+     */
+    removeSuggestions(applicationId: string, kind: DocumentKind, ids?: readonly string[]) {
+      const fork = findFork(applicationId, kind);
+
+      if (fork) dropSuggestions(fork.id, ids);
     },
 
     /** Application `applicationId`'s Fork of `kind`'s pending Suggestions, in Suggestion order. */

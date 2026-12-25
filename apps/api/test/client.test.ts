@@ -13,7 +13,7 @@ import {
   isApplicationId,
 } from '@roundtable/contract';
 import { ApiError, makeApiClient } from '@roundtable/contract/client';
-import { seedSuggestions, setupTestApp, signUp } from './helpers.js';
+import { saveJobDescriptionAsClaude, seedSuggestions, setupTestApp, signUp } from './helpers.js';
 
 const t = setupTestApp();
 
@@ -53,6 +53,12 @@ describe('the web client', () => {
     });
 
     expect(saved).toMatchObject({ status: 'saved', appliedAt: null });
+
+    const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+    expect(
+      await api.updateApplication(saved.id, { status: 'applied', appliedAt: lastWeek }),
+    ).toMatchObject({ status: 'applied', appliedAt: lastWeek });
 
     await api.deleteApplication(saved.id);
     await api.deleteApplication(created.id);
@@ -486,8 +492,8 @@ describe('the web client', () => {
 
       const fork = await client.tailorFork(application.id, 'resume');
 
-      const seed = (items: Parameters<typeof seedSuggestions>[4]) =>
-        seedSuggestions(signedUp.user.id, persona.id, application.id, 'resume', items);
+      const seed = (items: Parameters<typeof seedSuggestions>[4], quotable: string | null = null) =>
+        seedSuggestions(signedUp.user.id, persona.id, application.id, 'resume', items, quotable);
 
       return { client, application, fork, seed };
     }
@@ -513,6 +519,41 @@ describe('the web client', () => {
       const [resume] = await client.listApplicationDocuments(application.id);
 
       expect(resume).toMatchObject({ source: 'fork', fork: { pendingSuggestions: 2 } });
+    });
+
+    it('lists a replaced Suggestion with what the old one said, and an ordinary one with null', async () => {
+      const { client, application, seed } = await forked();
+      const [old] = await seed([item('engine', 'machine')]);
+
+      const [ordinary, replacement] = await seed([
+        item('Ada', 'Ada King'),
+        { ...item('the engine', 'the analytical engine'), replaces: old?.id },
+      ]);
+
+      const listed = await client.listSuggestions(application.id, 'resume');
+
+      expect(listed).toEqual([ordinary, replacement]);
+      expect(listed[0]?.replaced).toBeNull();
+      expect(listed[1]?.replaced).toEqual({
+        id: old?.id,
+        passage: 'engine',
+        replacement: 'machine',
+      });
+    });
+
+    it('lists a quote checked against the posting as checked, and one taken as given as not', async () => {
+      const { client, application, seed } = await forked();
+
+      const [checked] = await seed(
+        [{ ...item('Ada', 'Ada King'), jobQuote: 'shipped engines' }],
+        'We want someone who shipped engines.',
+      );
+
+      const [unchecked] = await seed([{ ...item('engine', 'machine'), jobQuote: 'invented' }]);
+      const listed = await client.listSuggestions(application.id, 'resume');
+
+      expect(listed).toEqual([checked, unchecked]);
+      expect(listed.map(({ jobQuoteChecked }) => jobQuoteChecked)).toEqual([true, false]);
     });
 
     it('accepts one, and says when it no longer fits, would make the text too long, or is gone', async () => {
@@ -674,7 +715,10 @@ describe('the web client', () => {
   it('reads an Application’s Job description as null when it has none', async () => {
     const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
 
-    expect(await api.getJobDescription(application.id)).toEqual({ text: null });
+    expect(await api.getJobDescription(application.id)).toEqual({
+      text: null,
+      savedByClaude: false,
+    });
   });
 
   it('saves an Application’s Job description trimmed, reads it back, and clears it', async () => {
@@ -682,9 +726,34 @@ describe('the web client', () => {
 
     expect(await api.putJobDescription(application.id, { text: ' Senior engineer\n' })).toEqual({
       text: 'Senior engineer',
+      savedByClaude: false,
     });
-    expect(await api.getJobDescription(application.id)).toEqual({ text: 'Senior engineer' });
-    expect(await api.putJobDescription(application.id, { text: '  ' })).toEqual({ text: null });
+    expect(await api.getJobDescription(application.id)).toEqual({
+      text: 'Senior engineer',
+      savedByClaude: false,
+    });
+    expect(await api.putJobDescription(application.id, { text: '  ' })).toEqual({
+      text: null,
+      savedByClaude: false,
+    });
+  });
+
+  it('reads a Job description Claude saved as Claude’s', async () => {
+    const signedUp = await signUp(t);
+    const client = clientFor(signedUp.cookie);
+
+    const application = await client.createApplication({
+      company: 'Acme',
+      jobTitle: 'SWE',
+      status: 'saved',
+    });
+
+    await saveJobDescriptionAsClaude(signedUp.user.id, application.id, 'Senior engineer');
+
+    expect(await client.getJobDescription(application.id)).toEqual({
+      text: 'Senior engineer',
+      savedByClaude: true,
+    });
   });
 
   it('reads another user’s application as not found', async () => {

@@ -59,7 +59,7 @@ describe('an Application’s Job description', () => {
     const res = await request('GET', url(id));
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ text: null });
+    expect(res.json()).toEqual({ text: null, savedByClaude: false });
   });
 
   it('is saved trimmed, and read back the same', async () => {
@@ -67,8 +67,11 @@ describe('an Application’s Job description', () => {
     const res = await request('PUT', url(id), { text: '  Senior engineer…\n' });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ text: 'Senior engineer…' });
-    expect((await request('GET', url(id))).json()).toEqual({ text: 'Senior engineer…' });
+    expect(res.json()).toEqual({ text: 'Senior engineer…', savedByClaude: false });
+    expect((await request('GET', url(id))).json()).toEqual({
+      text: 'Senior engineer…',
+      savedByClaude: false,
+    });
   });
 
   it.each([
@@ -82,8 +85,8 @@ describe('an Application’s Job description', () => {
     const res = await request('PUT', url(id), { text });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ text: null });
-    expect((await request('GET', url(id))).json()).toEqual({ text: null });
+    expect(res.json()).toEqual({ text: null, savedByClaude: false });
+    expect((await request('GET', url(id))).json()).toEqual({ text: null, savedByClaude: false });
 
     const [row] = await t.db
       .select({ jobDescription: applications.jobDescription })
@@ -99,7 +102,7 @@ describe('an Application’s Job description', () => {
     const res = await request('PUT', url(id), { text: ` ${longest}\n` });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ text: longest });
+    expect(res.json()).toEqual({ text: longest, savedByClaude: false });
   });
 
   it.each([
@@ -114,7 +117,10 @@ describe('an Application’s Job description', () => {
     const res = await request('PUT', url(id), { text });
 
     expect(res.statusCode).toBe(400);
-    expect((await request('GET', url(id))).json()).toEqual({ text: 'Senior engineer' });
+    expect((await request('GET', url(id))).json()).toEqual({
+      text: 'Senior engineer',
+      savedByClaude: false,
+    });
     expect((await getApplication(id)).updatedAt).toBe(before.updatedAt);
   });
 
@@ -134,7 +140,7 @@ describe('an Application’s Job description', () => {
     const res = await request('PUT', url(id), { text: 'Senior engineer' });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ text: 'Senior engineer' });
+    expect(res.json()).toEqual({ text: 'Senior engineer', savedByClaude: false });
     expect((await getApplication(id)).status).toBe(status);
   });
 
@@ -189,7 +195,10 @@ describe('an Application’s Job description', () => {
       expectNotFound(res);
     }
 
-    expect((await request('GET', url(id))).json()).toEqual({ text: 'Senior engineer' });
+    expect((await request('GET', url(id))).json()).toEqual({
+      text: 'Senior engineer',
+      savedByClaude: false,
+    });
   });
 
   it('never rides along with the Application in its answers', async () => {

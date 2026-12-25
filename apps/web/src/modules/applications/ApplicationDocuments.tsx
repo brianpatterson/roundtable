@@ -6,7 +6,13 @@ import { Alert, Button, Link } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
-import { useDocumentNames, usePersonas } from '../personas';
+import {
+  DocumentPreviewDialog,
+  useDocumentNames,
+  usePersonas,
+  type LatestTextSource,
+  type WordWriter,
+} from '../personas';
 import styles from './ApplicationPage.module.css';
 import { DiscardForkDialog } from './DiscardForkDialog';
 import { applicationDocumentsQueryKey, forkQueryKey, useApplicationDocuments } from './queries';
@@ -18,59 +24,112 @@ type VersionDocument = Extract<ApplicationDocument, { source: 'version' }>;
 type DraftDocument = Extract<ApplicationDocument, { source: 'draft' }>;
 
 /**
- * An Application's Documents (GLOSSARY.md, ADR-0092): while it's saved, what it will send of each
- * kind (its Fork, its Persona's draft, or nothing), with Tailor and Discard; once sent, what it went
- * out with. Everything it shows comes from the API's list of the Application's Documents, never
- * from the Application's own fields.
+ * An Application's Document of one `kind` (GLOSSARY.md, ADR-0092), under that kind's heading: while
+ * it's saved, what it will send (its Fork, its Persona's draft, or nothing), with Discard for a
+ * Fork, and Tailor for a draft only with `tailor` (the resume's Tailor is the Next step's); once
+ * sent, what it went out with. Everything it shows comes from the API's list of the Application's
+ * Documents, never from the Application's own fields.
  */
-export function ApplicationDocuments({ application }: { readonly application: Application }) {
+export function ApplicationDocuments({
+  application,
+  kind,
+  tailor,
+  preview = false,
+  wordWriter,
+}: {
+  readonly application: Application;
+  readonly kind: DocumentKind;
+  readonly tailor: boolean;
+  /** Whether a saved Application's Fork or draft line has Preview, which opens it as it'll be sent. */
+  readonly preview?: boolean;
+  /** What loads the preview's Word writer: personas' `loadWordWriter`, or a stand-in in tests. */
+  readonly wordWriter?: () => Promise<WordWriter>;
+}) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const headingId = useId();
+  const names = useDocumentNames();
   const documents = useApplicationDocuments(application.id);
   const saved = application.status === 'saved';
 
   // The status and the list are fetched separately: while a refetch brings the list up to the
   // status, what it holds describes the other state, so it says nothing yet.
   const behind = documents.isSuccess && documents.isFetching && !describes(saved, documents.data);
+  const ofKind = documents.data?.filter((document) => document.kind === kind) ?? [];
 
   return (
     <section className={styles.sent} aria-labelledby={headingId}>
-      <h3 id={headingId}>
-        {saved ? t('applicationDocuments.willSend') : t('applicationDocuments.sentDocuments')}
-      </h3>
+      <h3 id={headingId}>{names.kind(kind)}</h3>
       {documents.isPending || behind ? (
         <p>{t('common.loading')}</p>
-      ) : documents.isError ? (
+      ) : documents.isError && documents.data === undefined ? (
         <Alert tone="error">
           {t('applicationDocuments.loadFailed', { error: errorText(documents.error) })}
         </Alert>
       ) : saved ? (
-        <WillSend application={application} documents={documents.data} />
+        <WillSend
+          application={application}
+          documents={ofKind}
+          tailor={tailor}
+          preview={preview}
+          wordWriter={wordWriter}
+        />
       ) : (
-        <Sent applicationId={application.id} documents={documents.data} />
+        <Sent applicationId={application.id} documents={ofKind} />
       )}
     </section>
   );
 }
 
 /**
+ * Tailor: copies the Persona's draft of `kind` into a Fork for the Application and opens its page,
+ * which opens from what the API answered rather than asking again.
+ */
+export function useTailor(applicationId: string, kind: DocumentKind) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  return useMutation({
+    mutationFn: () => api.tailorFork(applicationId, kind),
+    onSuccess: async (fork) => {
+      queryClient.setQueryData(forkQueryKey(applicationId, fork.kind), fork);
+      await navigate({
+        to: '/applications/$applicationId/documents/$kind',
+        params: { applicationId, kind: fork.kind },
+      });
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: applicationDocumentsQueryKey(applicationId),
+        // Stryker disable next-line BooleanLiteral: no other query's key starts with the documents list's, so a prefix match refreshes the same one
+        exact: true,
+      }),
+  });
+}
+
+/**
  * Whether the list fits the status: a saved Application has no recorded Version, and a sent one
  * has no draft to send.
  */
-function describes(saved: boolean, documents: readonly ApplicationDocument[]) {
+export function describes(saved: boolean, documents: readonly ApplicationDocument[]) {
   const other = saved ? 'version' : 'draft';
 
   return documents.every((document) => document.source !== other);
 }
 
-/** A saved Application's lines: one per kind, or a pointer to the Persona it needs first. */
+/** A saved Application's line, or a pointer to the Persona it needs first. */
 function WillSend({
   application,
   documents,
+  tailor,
+  preview,
+  wordWriter,
 }: {
   readonly application: Application;
   readonly documents: readonly ApplicationDocument[];
+  readonly tailor: boolean;
+  readonly preview: boolean;
+  readonly wordWriter?: () => Promise<WordWriter>;
 }) {
   const { t } = useTranslation('applications');
   const personaId = application.personaId;
@@ -81,7 +140,15 @@ function WillSend({
     <ul className={styles.documents}>
       {documents.map((document) => (
         <li key={document.kind} className={styles.document}>
-          <WillSendLine applicationId={application.id} personaId={personaId} document={document} />
+          <WillSendLine
+            applicationId={application.id}
+            company={application.company}
+            personaId={personaId}
+            document={document}
+            tailor={tailor}
+            preview={preview}
+            wordWriter={wordWriter}
+          />
         </li>
       ))}
     </ul>
@@ -90,12 +157,20 @@ function WillSend({
 
 function WillSendLine({
   applicationId,
+  company,
   personaId,
   document,
+  tailor,
+  preview,
+  wordWriter,
 }: {
   readonly applicationId: string;
+  readonly company: string;
   readonly personaId: string;
   readonly document: ApplicationDocument;
+  readonly tailor: boolean;
+  readonly preview: boolean;
+  readonly wordWriter?: () => Promise<WordWriter>;
 }) {
   const { t } = useTranslation('applications');
   const names = useDocumentNames();
@@ -103,12 +178,38 @@ function WillSendLine({
   // A sent Application's Version can't be a saved one's: the list is a step behind its status.
   if (document.source === 'version') return null;
 
+  const source = textSource(applicationId, document);
+
   if (document.source === 'fork') {
-    return <ForkLine applicationId={applicationId} document={document} />;
+    return (
+      <>
+        <ForkLine applicationId={applicationId} document={document} />
+        {preview && source && (
+          <PreviewButton
+            kind={document.kind}
+            source={source}
+            company={company}
+            wordWriter={wordWriter}
+          />
+        )}
+      </>
+    );
   }
 
   if (document.source === 'draft') {
-    return <DraftLine applicationId={applicationId} document={document} />;
+    return (
+      <>
+        <DraftLine applicationId={applicationId} document={document} tailor={tailor} />
+        {preview && source && (
+          <PreviewButton
+            kind={document.kind}
+            source={source}
+            company={company}
+            wordWriter={wordWriter}
+          />
+        )}
+      </>
+    );
   }
 
   const name = names.kindInSentence(document.kind);
@@ -119,6 +220,66 @@ function WillSendLine({
       <Link to="/personas/$personaId/documents/$kind" params={{ personaId, kind: document.kind }}>
         {t('applicationDocuments.write', { document: name })}
       </Link>
+    </>
+  );
+}
+
+/**
+ * Whose text a saved Application will send of `document`'s kind, as personas' `useLatestText`
+ * reads it: its Fork, or its Persona's draft; nothing for a Version or nothing written.
+ */
+export function textSource(
+  applicationId: string,
+  document: ApplicationDocument,
+): LatestTextSource | undefined {
+  if (document.source === 'fork') {
+    return {
+      of: 'fork',
+      applicationId,
+      kind: document.kind,
+      queryKey: forkQueryKey(applicationId, document.kind),
+      read: () => api.getFork(applicationId, document.kind),
+    };
+  }
+
+  if (document.source === 'draft') {
+    return { of: 'draft', personaId: document.personaId, kind: document.kind };
+  }
+
+  return undefined;
+}
+
+/**
+ * Preview resume: opens the Document as it will be sent, read again as it opens, in personas'
+ * dialog, whose Download names the file with `company`. Focus returns here when it closes.
+ */
+function PreviewButton({
+  kind,
+  source,
+  company,
+  wordWriter,
+}: {
+  readonly kind: DocumentKind;
+  readonly source: LatestTextSource;
+  readonly company: string;
+  readonly wordWriter?: () => Promise<WordWriter>;
+}) {
+  const { t } = useTranslation('applications');
+  const [open, setOpen] = useState(false);
+  const name = useDocumentNames().kindInSentence(kind);
+
+  return (
+    <>
+      <Button variant="text" onClick={() => setOpen(true)}>
+        {t('applicationDocuments.preview', { document: name })}
+      </Button>
+      <DocumentPreviewDialog
+        open={open}
+        onOpenChange={setOpen}
+        source={source}
+        company={company}
+        wordWriter={wordWriter}
+      />
     </>
   );
 }
@@ -162,42 +323,26 @@ function ForkLine({
 }
 
 /**
- * The Persona's draft a saved Application will send, frozen as the Version it says, and Tailor,
- * which copies it into a Fork for this Application and opens it. A failure stays on this line.
+ * The Persona's draft a saved Application will send, frozen as the Version it says, and, with
+ * `tailor`, Tailor, which copies it into a Fork for this Application and opens it. A failure stays
+ * on this line.
  */
 function DraftLine({
   applicationId,
   document,
+  tailor: tailorShown,
 }: {
   readonly applicationId: string;
   readonly document: DraftDocument;
+  readonly tailor: boolean;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const personas = usePersonas();
   const names = useDocumentNames();
   const kindName = names.kind(document.kind);
   const kindNameInSentence = names.kindInSentence(document.kind);
-
-  const tailor = useMutation({
-    mutationFn: () => api.tailorFork(applicationId, document.kind),
-    onSuccess: async (fork) => {
-      // The Fork's page opens from it rather than asking again.
-      queryClient.setQueryData(forkQueryKey(applicationId, fork.kind), fork);
-      await navigate({
-        to: '/applications/$applicationId/documents/$kind',
-        params: { applicationId, kind: fork.kind },
-      });
-    },
-    onSettled: () =>
-      queryClient.invalidateQueries({
-        queryKey: applicationDocumentsQueryKey(applicationId),
-        // Stryker disable next-line BooleanLiteral: no other query's key starts with the documents list's, so a prefix match refreshes the same one
-        exact: true,
-      }),
-  });
+  const tailor = useTailor(applicationId, document.kind);
 
   // Waits for the Personas, so the link's name doesn't change once they arrive.
   if (personas.isPending) return t('common.loading');
@@ -227,16 +372,18 @@ function DraftLine({
           ),
         }}
       />
-      <Button
-        variant="text"
-        aria-label={t('applicationDocuments.tailorDocument', { document: kindNameInSentence })}
-        disabled={tailor.isPending}
-        onClick={() => {
-          if (!tailor.isPending) tailor.mutate();
-        }}
-      >
-        {t('applicationDocuments.tailor')}
-      </Button>
+      {tailorShown && (
+        <Button
+          variant="text"
+          aria-label={t('applicationDocuments.tailorDocument', { document: kindNameInSentence })}
+          disabled={tailor.isPending}
+          onClick={() => {
+            if (!tailor.isPending) tailor.mutate();
+          }}
+        >
+          {t('applicationDocuments.tailor')}
+        </Button>
+      )}
       {tailor.error && <Alert tone="error">{errorText(tailor.error)}</Alert>}
     </>
   );

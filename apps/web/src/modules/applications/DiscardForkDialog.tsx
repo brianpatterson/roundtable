@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { DocumentKind } from '@roundtable/contract';
+import type { ApplicationDocument, DocumentKind } from '@roundtable/contract';
 import { Alert, Button, Dialog } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
@@ -9,10 +9,10 @@ import { applicationDocumentsQueryKey, forkQueryKey, suggestionsQueryKey } from 
 
 /**
  * Discard's confirm for an Application's Fork of `kind` (GLOSSARY.md): on confirm it deletes the
- * Fork, then calls `onDiscarded` (which may navigate away) before dropping it from the cache, so
- * the page that showed it never reads it again (its Suggestions with it), and refreshes what the
- * Application sends. The dialog waits for the answer and shows a
- * failure in place.
+ * Fork, marks it as having no pending Suggestions in the cached list of what the Application sends,
+ * then calls `onDiscarded` (which may navigate away) before dropping it from the cache, so no page
+ * that showed it reads it again (its Suggestions with it), and refreshes that list. The dialog
+ * waits for the answer and shows a failure in place.
  */
 export function DiscardForkDialog({
   applicationId,
@@ -35,6 +35,18 @@ export function DiscardForkDialog({
   const discard = useMutation({
     mutationFn: () => api.discardFork(applicationId, kind),
     onSuccess: async () => {
+      // The application's page asks for a Fork, and its Suggestions, only while the list names it
+      // with some pending: until the list is asked again, the one it holds says none are, so
+      // neither is asked for again, on the page open now or the one `onDiscarded` opens.
+      queryClient.setQueryData<readonly ApplicationDocument[]>(
+        applicationDocumentsQueryKey(applicationId),
+        (documents) =>
+          documents?.map((document) =>
+            document.kind === kind && document.source === 'fork'
+              ? { ...document, fork: { ...document.fork, pendingSuggestions: 0 } }
+              : document,
+          ),
+      );
       await onDiscarded();
       queryClient.removeQueries({
         queryKey: forkQueryKey(applicationId, kind),

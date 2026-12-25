@@ -126,6 +126,33 @@ describe("the Connector's tool calls", () => {
     expect(errorEvents).toEqual([]);
   });
 
+  it('log save_job_description’s calls, ok or refused, never with the text', async () => {
+    const { cookie, user } = await signUp(t);
+
+    const created = await t.inject({
+      method: 'POST',
+      url: '/api/applications',
+      payload: { company: 'Acme', jobTitle: 'SWE', status: 'saved' },
+      headers: { cookie },
+    });
+
+    const applicationId = created.json<{ id: string }>().id;
+    const mcp = await mcpSession(t, await connectorToken(t, user.id));
+    const text = `Posting ${SECRET}`;
+    const saved = await mcp.tool('save_job_description', { applicationId, text });
+    const refused = await mcp.tool('save_job_description', { applicationId, text });
+
+    expect(saved.isError).toBe(false);
+    expect(refused.isError).toBe(true);
+
+    expect(toolCalls()).toEqual([
+      expect.objectContaining({ tool: 'save_job_description', outcome: 'ok', userId: user.id }),
+      expect.objectContaining({ tool: 'save_job_description', outcome: 'error', userId: user.id }),
+    ]);
+    expect(lines.join('\n')).not.toContain(SECRET);
+    expect(errorEvents).toEqual([]);
+  });
+
   it('log a call the client cancels as cancelled', async () => {
     const { user } = await signUp(t);
     const token = await connectorToken(t, user.id);

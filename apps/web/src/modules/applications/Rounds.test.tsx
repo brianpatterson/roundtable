@@ -3,16 +3,18 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { InterviewType, Round } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SnackbarProvider } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { AgendaPage } from './AgendaPage';
-import { ApplicationPage } from './ApplicationPage';
+import { statusShown } from './testing';
+import { signedInPages } from './testing-pages';
 
 // The page calls the real typed client, answered by the in-memory API, which keeps one applied
 // application and its Rounds. It infers nothing: a test that needs an inferred Outcome, or the
-// move to interviewing, makes it in an override, as the API would.
+// move to interviewing, makes it in an override, as the API would. Signed in as Ada inside
+// AuthGate, as in the app.
 const fake = setUpFakeApi();
+
+const { modules, ApplicationPage, AgendaPage } = signedInPages();
 
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -57,6 +59,7 @@ const ratings = () => fake.received('applications.rateRound');
 const outcomes = () => fake.received('applications.setRoundOutcome');
 
 const renderPage = async () => {
+  const { AuthGate, SnackbarProvider } = modules();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createTestRouter(<ApplicationPage applicationId={ACME_ID} />, '/elsewhere');
 
@@ -64,7 +67,7 @@ const renderPage = async () => {
   render(
     <SnackbarProvider dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );
@@ -112,13 +115,6 @@ const addTag = async (name: string, tag: string) => {
 
   await userEvent.type(within(group).getByRole('textbox', { name: 'Tag' }), tag);
   await userEvent.click(within(group).getByRole('button', { name: 'Add tag' }));
-};
-
-/** The status the page's fields show. */
-const statusShown = () => {
-  const index = screen.getAllByRole('term').findIndex((term) => term.textContent === 'Status');
-
-  return screen.getAllByRole('definition')[index]?.textContent;
 };
 
 /** The button beside the Rounds heading that opens the Add round dialog. */
@@ -1491,6 +1487,7 @@ describe('a Round’s Outcome', () => {
 describe('the Agenda, when a Round changes', () => {
   /** The application's page with the Agenda beside it, sharing one cache as in the app. */
   const renderWithAgenda = async () => {
+    const { AuthGate, SnackbarProvider } = modules();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     const router = createTestRouter(
@@ -1504,7 +1501,7 @@ describe('the Agenda, when a Round changes', () => {
     render(
       <SnackbarProvider dismissLabel="Dismiss">
         <QueryClientProvider client={queryClient}>
-          <TestRouterProvider router={router} />
+          <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
         </QueryClientProvider>
       </SnackbarProvider>,
     );

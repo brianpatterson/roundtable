@@ -96,6 +96,20 @@ describe('what the contract accepts', () => {
     ],
     'clears the Persona': [{ personaId: null }, { personaId: null }],
     'malformed Persona id': [{ personaId: 'abc' }, false],
+    'an applied date with a send': [
+      { status: 'applied', appliedAt: '2000-01-01T00:00:00.000Z' },
+      { status: 'applied', appliedAt: new Date('2000-01-01T00:00:00.000Z') },
+    ],
+    'an applied date before 2000': [
+      { status: 'applied', appliedAt: '1999-12-31T23:59:59.999Z' },
+      false,
+    ],
+    'an applied date that isn’t one': [{ status: 'applied', appliedAt: 'yesterday' }, false],
+    'an applied date without a status': [{ appliedAt: '2026-01-01T12:00:00.000Z' }, false],
+    'an applied date with saved': [
+      { status: 'saved', appliedAt: '2026-01-01T12:00:00.000Z' },
+      false,
+    ],
   } satisfies Record<string, Case>;
 
   const idCases = {
@@ -515,6 +529,19 @@ describe('what the contract accepts', () => {
     );
   });
 
+  it('reads a Job description without savedByClaude, from a server before it, as the user’s', () => {
+    const decode = Schema.decodeUnknownSync(contract.JobDescription);
+
+    expect(decode({ text: 'Senior engineer' })).toEqual({
+      text: 'Senior engineer',
+      savedByClaude: false,
+    });
+    expect(decode({ text: 'Senior engineer', savedByClaude: true })).toEqual({
+      text: 'Senior engineer',
+      savedByClaude: true,
+    });
+  });
+
   // Accept all: a revision, at most MAX_ACCEPT_ALL_IDS Suggestion ids (UUIDs), and whether to take
   // new claims. Empty and duplicate ids are allowed.
   const uuid = '00000000-0000-4000-8000-000000000001';
@@ -832,6 +859,20 @@ describe('responses from the release before the status rework still decode', () 
     });
 
     expect(document).toMatchObject({ fork: { pendingSuggestions: 0 } });
+  });
+
+  it('reads a Suggestion from before replacing as having replaced none', () => {
+    const suggestion = Schema.decodeSync(contract.Suggestion)({
+      id: '00000000-0000-4000-8000-000000000005',
+      passage: 'Led',
+      replacement: 'Ran',
+      reason: 'Shorter.',
+      jobQuote: null,
+      newClaim: false,
+      createdAt: before.updatedAt,
+    });
+
+    expect(suggestion.replaced).toBeNull();
   });
 });
 

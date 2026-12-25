@@ -11,6 +11,7 @@ import {
 import { appWebHandler } from '../src/server.js';
 import { Database } from '../src/platform/database/effect.js';
 import { Personas, Suggestions } from '../src/modules/personas/index.js';
+import { saveJobDescriptionByClaude } from '../src/modules/applications/index.js';
 import { createDb } from '../src/platform/database/promise.js';
 import { runMigrations } from '../src/platform/database/migrate.js';
 import { EmailTransport, type Email, type SendEmail } from '../src/modules/email/index.js';
@@ -340,6 +341,7 @@ export function linkPath(email: Email): string {
  * Saves `items` as pending Suggestions on the Application's Fork of `kind` through personas'
  * `Suggestions.create`, as the Connector will, and answers them in Suggestion order. Rejects with
  * `create`'s error, if it fails. The Application must be the user's and saved, with a Fork.
+ * `quotable` is what a `jobQuote` is checked against: null takes any quote as given, unchecked.
  */
 export async function seedSuggestions(
   userId: string,
@@ -347,11 +349,11 @@ export async function seedSuggestions(
   applicationId: string,
   kind: DocumentKind,
   items: readonly NewSuggestion[],
-  jobDescription: string | null = null,
+  quotable: string | null = null,
 ): Promise<Suggestion[]> {
   const created = await Effect.runPromise(
     Suggestions.use((suggestions) =>
-      suggestions.create(userId, personaId, applicationId, kind, jobDescription, items),
+      suggestions.create(userId, personaId, applicationId, kind, quotable, items),
     ).pipe(
       Effect.provide(
         Suggestions.layer.pipe(
@@ -365,10 +367,27 @@ export async function seedSuggestions(
   return [...created.saved];
 }
 
+/**
+ * Saves `text` as user `userId`'s saved Application's Job description as their Claude does,
+ * through applications' `saveJobDescriptionByClaude` (the Connector's `save_job_description`).
+ * Rejects with its error, if it fails.
+ */
+export async function saveJobDescriptionAsClaude(
+  userId: string,
+  applicationId: string,
+  text: string,
+): Promise<void> {
+  await Effect.runPromise(
+    Database.use((db) => saveJobDescriptionByClaude(db, userId, applicationId, text)).pipe(
+      Effect.provide(Database.layer(env.DATABASE_URL)),
+    ),
+  );
+}
+
 /** A Suggestion record as a test reads it: its outcome and when it was decided, null while pending. */
 export interface SuggestionRecord {
   readonly id: string;
-  readonly outcome: 'accepted' | 'accepted_all' | 'dismissed' | 'expired' | null;
+  readonly outcome: 'accepted' | 'accepted_all' | 'dismissed' | 'expired' | 'replaced' | null;
   readonly decidedAt: Date | null;
 }
 

@@ -35,20 +35,18 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Connector**: Roundtable as a custom connector in the user's own Claude (claude.ai
   or Claude Desktop), which they connect by signing in to Roundtable and can disconnect from the
   app. Through it their Claude reads their Applications and makes Suggestions, tailoring a
-  Fork first when the Application has none; it changes nothing else. _(planned)_ It may also save the
-  Job description of an Application that has none. Their Claude plan pays for the work, never Roundtable.
+  Fork first when the Application has none, and saves the Job description of an Application that
+  has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
-  through a Persona: an Application with no Persona is sent with none. It exports as a PDF
-  that looks the same as its preview, a Word file or Markdown (_(planned)_ a Word file or Markdown
-  only, until PDF returns).
+  through a Persona: an Application with no Persona is sent with none. It exports as a Word file
+  or Markdown; the browser's own Print prints it as it looks in its preview.
 - **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
-  PDF, a Word file or its Markdown (_(planned)_ no PDF, until it returns), from every page that
-  shows one. The file is named
+  Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
   the Persona.
-- **Finished** (of a Round) _(planned)_: its end has passed (its start, when it has no duration), or
+- **Finished** (of a Round): its end has passed (its start, when it has no duration), or
   its due day is over in the user's time zone. One not scheduled is never finished. Not the
   opposite of upcoming: the Agenda keeps a dated Round upcoming until its day ends.
 - **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
@@ -71,9 +69,10 @@ English ones; the term itself never changes, in the code or in an error message.
   compare like with like; finer detail goes in Tags.
 - **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
-  never fetches it from the job's link. _(planned)_ The user's Claude may save what it read there
+  never fetches it from the job's link. The user's Claude may save what it read there
   through the Connector, only while the Application is saved and has none; it's then marked as
-  saved by Claude, which may have shortened or reworded it.
+  saved by Claude, which may have shortened or reworded it, until the user saves or clears it
+  themselves.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
   unique per user ignoring case and surrounding spaces; it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
@@ -81,7 +80,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Mode**: how bright the app is: light, dark, or following the device's system
   setting. Set per browser, because it depends on the screen and the room rather than the person.
   Every Theme has a light and a dark Mode. Not the Theme.
-- **Next step** _(planned)_: the one thing an Application's page asks the user to do now, worked out
+- **Next step**: the one thing an Application's page asks the user to do now, worked out
   from its status, its job link and Job description, its Persona, its Forks, their Suggestions, its
   Rounds and the user's Connected apps, never stored: connect
   Claude, tailor the resume, review Suggestions, submit, rate a Round. An Application that ended
@@ -149,22 +148,26 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.
+  A quote is checked word for word against the Job description only when the user saved it; with
+  none, or only one Claude saved, it's taken as given and its card says it wasn't checked against
+  the posting.
   The replacement may be empty, which deletes the passage. It may add something the Fork doesn't say
   yet, as long as it's plausible from what's there; it's then marked a **new claim**, for the user
-  to check is true. A Fork can have several, which the user accepts or dismisses one at a time, or
-  accepts all at once: **Accept all** takes them oldest first and leaves pending the new claims
+  to check is true. A Fork can have several, which the user decides on the Application's page,
+  accepting or dismissing them one at a time, or accepting all at once: **Accept all** takes them oldest first and leaves pending the new claims
   (unless the user includes them), any that no longer fit by their turn, and any that would make the
   Fork too long. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no
   longer in the Fork exactly once **no longer fits** and can only be dismissed. The user's own edits
-  to the Fork never remove one, only make it no longer fit. _(planned)_ Claude may **replace** a
-  pending Suggestion with a new one for the same part of the Fork, never remove one without a
-  replacement; the new one is marked as updated and still shows what it replaced. It never changes the Fork by itself.
+  to the Fork never remove one, only make it no longer fit. Claude may **replace** a
+  pending Suggestion with a new one for the same part of the Fork (any part, once the old one no
+  longer fits), never remove one without a replacement; the new one keeps what it replaced, and
+  its card is marked as updated and shows it. It never changes the Fork by itself.
   Suggestions exist only while the Application is saved: sending deletes them, as do discarding the
   Fork and deleting the Application, and going back to saved doesn't bring them back. A resume's
   Fork holds at most 10 pending and a cover letter's 5. Every Suggestion leaves a **Suggestion
   record** without its text: whether it was for a resume or a cover letter, whether it was a new
   claim, and whether it was accepted (alone or with Accept all), dismissed, deleted unanswered
-  (**expired**) or, _(planned)_, replaced by Claude.
+  (**expired**) or replaced by Claude.
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.

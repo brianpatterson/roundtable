@@ -19,6 +19,17 @@ import { NO_SKILL, skillGroups, skillIdOf, titleProblem, useRefreshPrep } from '
 import { PrepTaskItem } from './PrepTaskItem';
 import styles from './Rounds.module.css';
 
+/** The id of a Round's Prep section: `prep-<round id>`. */
+export const prepSectionId = (roundId: string) => `prep-${roundId}`;
+
+/** Scrolls to the Round's Prep section and focuses it, if it's on the page. */
+export function goToPrep(roundId: string) {
+  const section = document.getElementById(prepSectionId(roundId));
+
+  section?.scrollIntoView?.({ block: 'start' });
+  section?.focus();
+}
+
 interface RoundPrepProps {
   round: Round;
   name: string;
@@ -43,9 +54,12 @@ export function RoundPrep({ round, name, personaId }: RoundPrepProps) {
   const progressLabel =
     progress && t('roundPrep.progress', { done: progress.done, total: progress.total });
 
-  // Named with the Round too, so each Round's Prep section has a name of its own.
+  // Named with the Round too, so each Round's Prep section has a name of its own. Its id is what the
+  // Next step's Prepare, and its link to the Round still to come, scroll to and focus.
   return (
     <section
+      id={prepSectionId(round.id)}
+      tabIndex={-1}
       className={styles.prep}
       aria-label={
         progressLabel
