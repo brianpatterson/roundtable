@@ -25,6 +25,7 @@ export const enFantasy = {
   },
   newApplicationDialog: {
     title: 'New quest',
+    start: 'Start quest',
   },
   applicationPage: {
     kind: 'Quest',

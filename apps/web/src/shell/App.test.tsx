@@ -55,7 +55,7 @@ const addApplication = async () => {
   await screen.findByRole('dialog', { name: 'New application' });
   await userEvent.type(screen.getByLabelText('Company'), 'Globex');
   await userEvent.type(screen.getByLabelText('Job title'), 'Designer');
-  await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 };
 
 const signOut = async () => {
@@ -84,10 +84,10 @@ describe('App: session expiry', () => {
     expect(answered(401)).toHaveLength(2);
   });
 
-  // The page's two reads (the applications, and the Personas for the dialogs) and AuthGate's read
-  // of the preferences are signed in.
+  // The page's two reads (the applications, and the Personas for the dialogs), AuthGate's read
+  // of the preferences and the New application dialog's read of the applications are signed in.
   it('returns to the sign-in page, with a notice, when an applications mutation answers 401', async () => {
-    fake.expireSessionAfter(3);
+    fake.expireSessionAfter(4);
     const queryClient = await renderShell();
 
     expect(await screen.findByRole('row', { name: /Acme/ })).toBeDefined();

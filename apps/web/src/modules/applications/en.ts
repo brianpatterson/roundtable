@@ -99,8 +99,7 @@ export const en = {
   newApplicationDialog: {
     title: 'New application',
     jobLink: 'Job description link',
-    addAsApplied: 'Add as applied',
-    saveForLater: 'Save for later',
+    start: 'Start application',
   },
   applicationPage: {
     // The heading while the Application loads or fails, before its company is known.

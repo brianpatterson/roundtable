@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   APPLICATION_STATUSES,
@@ -13,7 +13,7 @@ import { useDialog, useDialogMutation, type DialogState } from '../../shared/dia
 import { useErrorText } from '../../shared/i18n';
 import styles from './ApplicationsTable.module.css';
 import { appliedLabel, formatDate, inUserTimeZone, statusLabel } from './format';
-import { applicationsQueryKey } from './queries';
+import { applicationsQueryKey, useApplications } from './queries';
 
 /**
  * Deletes an application. One that is already gone (deleted in another tab) is the outcome the
@@ -39,7 +39,7 @@ export function ApplicationsTable() {
     label: statusLabel(status, t),
   }));
 
-  const applications = useQuery({ queryKey: applicationsQueryKey, queryFn: api.listApplications });
+  const applications = useApplications();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: applicationsQueryKey });
 
   // A failure goes in a snackbar (the shell shows it), so the table doesn't move. The list is asked

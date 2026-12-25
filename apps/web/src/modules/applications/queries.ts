@@ -8,6 +8,14 @@ import { isApplicationNotFound, isForkNotFound } from './errors';
 // application's own page.
 export const applicationsQueryKey = ['applications'] as const;
 
+/**
+ * The user's Applications: the Applications table's rows, and what the New application dialog
+ * picks its default Persona from.
+ */
+export function useApplications() {
+  return useQuery({ queryKey: applicationsQueryKey, queryFn: api.listApplications });
+}
+
 /** One application, for its page. */
 export const applicationQueryKey = (id: string) => [...applicationsQueryKey, id] as const;
 
