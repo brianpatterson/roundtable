@@ -276,7 +276,7 @@ describe('NextStep: getting ready', () => {
     expect(await offered()).toEqual(['I already applied']);
   });
 
-  it('links to the resume’s Suggestions, counting only the resume’s', async () => {
+  it('shows the resume’s Suggestions in place, counting only the resume’s', async () => {
     const persona = seedReady();
 
     fake.seedSuggestion(ACME_ID, 'resume', { passage: 'Ada' });
@@ -284,14 +284,10 @@ describe('NextStep: getting ready', () => {
     seedWaiting(persona.id, 1);
     renderPage();
 
-    expect(
-      await within(await step()).findByText('2 suggestions for your resume are waiting for you.'),
-    ).toBeDefined();
-    expect(
-      within(await step())
-        .getByRole('link', { name: 'Review them' })
-        .getAttribute('href'),
-    ).toBe(`/applications/${ACME_ID}/documents/resume`);
+    const cards = await within(await step()).findByRole('region', { name: 'Suggestions (2)' });
+
+    expect(await within(cards).findAllByRole('listitem')).toHaveLength(2);
+    expect(within(await step()).queryByRole('link', { name: /review/i })).toBeNull();
   });
 
   it('links to the account page’s Connect Claude section', async () => {

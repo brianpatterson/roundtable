@@ -139,9 +139,6 @@ export const en = {
     addPersona: 'Add a persona',
     writeResume: 'Your persona has no resume yet.',
     writeResumeAction: 'Write your resume',
-    review_one: '{{count}} suggestion for your resume is waiting for you.',
-    review_other: '{{count}} suggestions for your resume are waiting for you.',
-    reviewAction: 'Review them',
     submit: 'Ready to send. Once you have, say so here.',
     submitAction: 'I applied',
     connectClaude: 'Connect Claude, and it can tailor your resume to this job.',
@@ -214,6 +211,8 @@ export const en = {
       "{{kind}}: <draft>the Persona's current draft</draft>, sent as v{{number}}, unchanged",
     tailor: 'Tailor',
     tailorDocument: 'Tailor {{document}}',
+    // Opens the Document as it will be sent, in a dialog.
+    preview: 'Preview {{document}}',
     noneRecorded: 'No documents were recorded when this was sent.',
     // How many Suggestions a Fork has pending, after its link.
     suggestionCount_one: '{{count}} suggestion',
@@ -249,10 +248,17 @@ export const en = {
     // The editor's names for the Fork, on its own and mid-sentence.
     tailored: 'Tailored {{document}}',
     tailoredInSentence: 'tailored {{document}}',
+    // Where the Suggestions panel was: a link to the application's page, where they're decided.
+    toReview_one: '{{count}} suggestion to review',
+    toReview_other: '{{count}} suggestions to review',
   },
   suggestionsPanel: {
     heading_one: 'Suggestions ({{count}})',
     heading_other: 'Suggestions ({{count}})',
+    // Below the Next step, for a Document the step isn't about: "Cover letter suggestions (2)".
+    namedHeading_one: '{{document}} suggestions ({{count}})',
+    namedHeading_other: '{{document}} suggestions ({{count}})',
+    loadFailed: "Couldn't load the suggestions. {{error}}",
     acceptAll: 'Accept all ({{number}})',
     includeNewClaims: 'Include new claims',
     // A card's labels, shown, so a screen reader (which doesn't announce struck-through or
@@ -261,6 +267,12 @@ export const en = {
     with: 'With',
     deletesPassage: 'Deletes this passage',
     newClaim: 'New claim',
+    // A Suggestion that took the place of another, and what that one said, behind a button.
+    updated: 'Updated',
+    showReplaced: 'Show what it replaced',
+    replacedPassage: 'It replaced',
+    replacedReplacement: 'with',
+    replacedDeletion: 'by deleting it',
     // Under a quote saved with no Job description of the user's to check it against (ADR-0129).
     quoteNotChecked: 'Not checked against the posting',
     noLongerFits: 'No longer fits',
@@ -274,11 +286,6 @@ export const en = {
     acceptedAndLeft:
       '$t(suggestionsPanel.accepted, {"count": {{accepted}} }), $t(suggestionsPanel.left, {"count": {{left}} })',
     textChanged: 'The text changed elsewhere, so it was reloaded. Look again before you decide.',
-    // While there are none: what to ask Claude, then, as a link, where to connect it.
-    empty:
-      'No suggestions yet. In Claude, ask “Suggest edits to my {{document}} for {{company}}”, and they’ll show here for you to accept or dismiss.',
-    // `<connect>` is the link to the account page's Connect Claude section.
-    connect: 'Not connected yet? <connect>Connect Claude</connect> from your account page.',
   },
   forkComparisonPage: {
     tailored: 'Tailored',

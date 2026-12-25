@@ -17,6 +17,7 @@ import { AlreadyAppliedDialog } from './AlreadyAppliedDialog';
 import { describes, useTailor } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { useNow } from './clock';
+import { ForkSuggestions, type ForkDocument } from './ForkSuggestions';
 import { roundNames, scheduleLabel, userTimeZone } from './format';
 import { EditJobDescription } from './JobDescription';
 import { JobLinkDialog } from './JobLinkDialog';
@@ -29,7 +30,6 @@ import { goToPrep, prepSectionId } from './RoundPrep';
 import { AddRound } from './Rounds';
 import {
   ConfirmUnreviewed,
-  pendingSuggestions,
   useReadPendingSuggestions,
   type Unreviewed,
 } from './UnreviewedSuggestions';
@@ -281,6 +281,7 @@ export function NextStep({
             onAddRound={() => addRound.open({ returnTo: returnTo('addRound') })}
             onAddJobLink={() => jobLink.open({ returnTo: returnTo('addJobLink') })}
             onAccept={() => setStatus('accepted')}
+            focusHeading={() => headingRef.current?.focus()}
           />
           {step.quiet.length > 0 && (
             <div className={styles.quiet}>
@@ -327,6 +328,8 @@ interface StepMainProps {
   readonly onAddRound: () => void;
   readonly onAddJobLink: () => void;
   readonly onAccept: () => void;
+  /** Sends focus to the page's heading. */
+  readonly focusHeading: () => void;
 }
 
 /** What the step says, and its main action. */
@@ -360,23 +363,24 @@ function StepMain(props: StepMainProps) {
         </>
       );
     case 'review': {
-      const count =
+      // The step is Review only while the list names the resume's Fork, with Suggestions pending.
+      const resume =
         props.documents.state === 'ready'
-          ? pendingSuggestions(props.documents.data.filter((d) => d.kind === 'resume'))
-          : 0;
+          ? props.documents.data.find(
+              (document): document is ForkDocument =>
+                document.kind === 'resume' && document.source === 'fork',
+            )
+          : undefined;
 
-      return (
-        <>
-          <p>{t('nextStep.review', { count })}</p>
-          <div>
-            <ButtonLink
-              to="/applications/$applicationId/documents/$kind"
-              params={{ applicationId: application.id, kind: 'resume' }}
-            >
-              {t('nextStep.reviewAction')}
-            </ButtonLink>
-          </div>
-        </>
+      return resume ? (
+        <ForkSuggestions
+          applicationId={application.id}
+          document={resume}
+          headingLevel={4}
+          focusHeading={props.focusHeading}
+        />
+      ) : (
+        <p>{t('common.loading')}</p>
       );
     }
 

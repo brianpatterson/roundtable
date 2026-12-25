@@ -1,0 +1,10 @@
+/* The preview's content: the Paper size's alert above the pages, or the line said in their place. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.line {
+  margin: 0;
+}
