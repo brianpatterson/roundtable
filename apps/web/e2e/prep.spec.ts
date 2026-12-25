@@ -1,5 +1,5 @@
 // Covers: applications, personas
-import { checkLooks, expect, test } from './support';
+import { checkLooks, expect, openMore, test } from './support';
 
 test('writes Prep notes and keeps a checklist of prep tasks on a Round', async ({
   page,
@@ -244,6 +244,7 @@ test('lists the Persona’s Skills first in the prep task’s Skill picker', asy
   expect(round.status()).toBe(201);
 
   await page.goto(`/applications/${id}`);
+  await openMore(page);
   await expect(page.getByRole('combobox', { name: 'Persona' })).toHaveText(personaName);
 
   // From the keyboard: "No skill" first, then the Persona's group, then the others. Fantasy calls

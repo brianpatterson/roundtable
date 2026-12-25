@@ -1,5 +1,5 @@
 // Covers: applications, personas
-import { checkLooks, expect, test } from './support';
+import { checkLooks, expect, openMore, test } from './support';
 
 test('picks an application’s Persona when starting it, then clears and chooses it on its page', async ({
   page,
@@ -48,8 +48,12 @@ test('picks an application’s Persona when starting it, then clears and chooses
   // It opens the new Application's page, which shows the Persona it was started with.
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
 
-  const persona = page.getByRole('combobox', { name: 'Persona' });
+  // In More: with none picked, the Next step has a picker of its own.
+  const persona = page
+    .getByRole('region', { name: 'More' })
+    .getByRole('combobox', { name: 'Persona' });
 
+  await openMore(page);
   await expect(persona).toHaveText(personaName);
 
   // The dialog now opens on that Persona: the one used last.
@@ -61,11 +65,14 @@ test('picks an application’s Persona when starting it, then clears and chooses
   await page.getByRole('link', { name: company }).click();
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
 
+  await openMore(page);
+
   // Clear it: a snackbar confirms, and it stays cleared once read again from the server.
   await persona.click();
   await page.getByRole('option', { name: 'None', exact: true }).click();
   await expect(page.getByText('Persona cleared.')).toBeVisible();
   await page.reload();
+  await openMore(page);
   await expect(persona).toHaveText('None');
 
   // Choose it again.
@@ -73,8 +80,9 @@ test('picks an application’s Persona when starting it, then clears and chooses
   await page.getByRole('option', { name: personaName, exact: true }).click();
   await expect(page.getByText(`Persona set to ${personaName}.`)).toBeVisible();
   await expect(persona).toHaveText(personaName);
-  await checkLooks(page, testInfo, 'application-persona-chosen');
+  await checkLooks(page, testInfo, 'application-persona-chosen', () => openMore(page));
 
   await page.reload();
+  await openMore(page);
   await expect(persona).toHaveText(personaName);
 });
