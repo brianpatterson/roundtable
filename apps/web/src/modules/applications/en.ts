@@ -140,6 +140,11 @@ export const en = {
     writeResume: 'Your persona has no resume yet.',
     writeResumeAction: 'Write your resume',
     submit: 'Ready to send. Once you have, say so here.',
+    // Submit's download: with a job link, it opens the posting too.
+    downloadAndOpen: 'Download resume and open posting',
+    download: 'Download resume',
+    resumeFailed: 'Couldn’t load your resume to download it. {{error}}',
+    paperSizeFailed: 'Couldn’t load your paper size, so the download is Letter. {{error}}',
     submitAction: 'I applied',
     connectClaude: 'Connect Claude, and it can tailor your resume to this job.',
     connectClaudeAction: 'Connect Claude',

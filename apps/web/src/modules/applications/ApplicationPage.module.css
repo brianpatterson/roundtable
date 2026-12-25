@@ -118,6 +118,13 @@
   gap: var(--ds-space-2);
 }
 
+/* Submit's two actions, side by side: the download, then "I applied". */
+.submit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
 /* "Waiting for suggestions from Claude", below the step's actions while the page waits. */
 .waiting > p {
   margin: var(--ds-space-3) 0 0;

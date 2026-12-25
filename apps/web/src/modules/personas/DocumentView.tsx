@@ -5,7 +5,8 @@ import { Alert, PagedDocument, Surface } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { usePreferences } from '../identity';
 import styles from './DocumentPage.module.css';
-import { ExportMenu, loadWordWriter, type WordWriter } from './ExportMenu';
+import { ExportMenu } from './ExportMenu';
+import { loadWordWriter, type WordWriter } from './useWordDownload';
 
 /**
  * A Document's text wherever it shows (a draft, a Fork, a sent Fork, a Version): the alert when
@@ -14,10 +15,10 @@ import { ExportMenu, loadWordWriter, type WordWriter } from './ExportMenu';
  * text as the pages it prints on, at the Paper size.
  *
  * Those pages are the copy `PagedDocument` marks to print, with the `@page` it writes, so they're
- * what Export's PDF prints. With `children` (an editor), they go in a Preview beside them, stacked
+ * what the browser's own Print prints. With `children` (an editor), they go in a Preview beside them, stacked
  * on a phone with the editor first, and an empty text shows a placeholder in their place; without,
- * the pages are the Text. Export is off while the text is empty: an editor's draft then has no
- * pages to print, and an empty file of any format is of no use.
+ * the pages are the Text. Export is off while the text is empty: an empty file of any format is of
+ * no use.
  */
 export function DocumentView({
   text,
@@ -66,13 +67,7 @@ export function DocumentView({
     <>
       {error && <Alert tone="error">{errorText(error)}</Alert>}
       <div className={styles.toolbar}>
-        <ExportMenu
-          text={text}
-          kind={kind}
-          company={company}
-          paperSize={paperSize}
-          wordWriter={wordWriter}
-        />
+        <ExportMenu text={text} kind={kind} company={company} wordWriter={wordWriter} />
         {actions}
         {status !== undefined && (
           <p role="status" className={styles.status}>

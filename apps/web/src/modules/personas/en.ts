@@ -131,13 +131,11 @@ export const en = {
       "Headers, footers and text boxes in the file weren't imported. Check that your name and contact details came through.",
     dismiss: 'Dismiss',
   },
-  // Export (`ExportMenu.tsx`): its button, its three formats, and the hint once PDF is chosen.
+  // Export (`ExportMenu.tsx`): its button and its two formats.
   exportMenu: {
     export: 'Export',
-    pdf: 'PDF',
     word: 'Word (.docx)',
     markdown: 'Markdown (.md)',
-    printHint: 'In the print dialog, choose “Save as PDF”.',
   },
   draftEditor: {
     changedElsewhere:
@@ -191,6 +189,8 @@ export const en = {
     title: '{{document}}, as it will be sent',
     description: 'Suggestions you haven’t accepted aren’t in it.',
     empty: 'This {{document}} is empty.',
+    // Saves the same text as a Word file.
+    download: 'Download',
   },
   versionPage: {
     kind: 'Version',

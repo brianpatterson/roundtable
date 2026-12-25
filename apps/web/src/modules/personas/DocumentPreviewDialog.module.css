@@ -8,3 +8,8 @@
 .line {
   margin: 0;
 }
+
+/* Where the content puts Download, among the dialog's actions: lays out as if it weren't there. */
+.download {
+  display: contents;
+}

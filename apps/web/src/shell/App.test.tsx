@@ -112,9 +112,15 @@ describe('App: session expiry', () => {
 
   it('returns to the sign-in page, with a notice and no snackbar, when a Document’s autosave answers 401', async () => {
     const persona = fake.seedPersona();
+
+    // A draft with text, so Export (which reads the preferences as it mounts) is there before the
+    // session ends: the autosave is the first request to answer 401.
+    fake.seedDocument(persona.id, 'resume', 'Resume of ');
+
     const queryClient = await renderShell(`/personas/${persona.id}/documents/resume`);
     const field = await screen.findByRole('textbox', { name: 'Resume' });
 
+    await screen.findByRole('button', { name: 'Export', disabled: false });
     fake.endSession();
     await userEvent.type(field, 'Ada');
 

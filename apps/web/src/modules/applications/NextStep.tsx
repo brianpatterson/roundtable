@@ -19,10 +19,17 @@ import {
 } from '../../design-system';
 import { useDialog, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
-import { CONNECT_CLAUDE, useConnectedApps } from '../identity';
-import { usePersonas } from '../personas';
+import { CONNECT_CLAUDE, useConnectedApps, usePreferences } from '../identity';
+import {
+  useLatestText,
+  usePersonas,
+  useWordDownload,
+  type LatestTextSource,
+  type WordDownload,
+  type WordWriter,
+} from '../personas';
 import { AlreadyAppliedDialog } from './AlreadyAppliedDialog';
-import { describes, useTailor } from './ApplicationDocuments';
+import { describes, textSource, useTailor } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { useNow } from './clock';
 import { ForkSuggestions, type ForkDocument } from './ForkSuggestions';
@@ -62,6 +69,15 @@ interface Quiet {
   readonly href?: string;
   /** A link that opens in a tab of its own. */
   readonly newTab?: boolean;
+}
+
+/** Submit's download of the resume, as the page keeps it. */
+interface ResumeDownload {
+  readonly word: WordDownload;
+  /** Whether the download was pressed on this page, for this Application. */
+  readonly pressed: boolean;
+  /** Downloads `text`, and remembers the press. */
+  readonly start: (text: string) => void;
 }
 
 /** The quieter actions Tailor with Claude adds once clicked. */
@@ -120,15 +136,21 @@ function useCurrentDocuments(
  * opens Claude with the prompt filled in (`tailor-with-claude.ts`) and starts the page's wait
  * (`claude`). Once one was clicked, the step that has it adds "Use Claude in the browser" and
  * "Copy prompt"; while the page waits, it says so, once, whichever step shows.
+ *
+ * Submit's download of the resume (`useWordDownload`) is this component's too: one running, its
+ * error, and that it was pressed outlast a change of step.
  */
 export function NextStep({
   application,
   headingRef,
   claude,
+  wordWriter,
 }: {
   readonly application: Application;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly claude: ClaudeWait;
+  /** What loads the resume's Word writer: personas' `loadWordWriter`, or a stand-in in tests. */
+  readonly wordWriter?: () => Promise<WordWriter>;
 }) {
   const { t } = useTranslation('applications');
   const showSnackbar = useSnackbar();
@@ -146,6 +168,20 @@ export function NextStep({
 
   // Submit without tailoring is remembered by the open page only, for this Application.
   const [skippedFor, setSkippedFor] = useState<string>();
+
+  // Submit's download is the page's, not the step's: running, failed or pressed, it outlasts a
+  // change of step, and pressed lasts until the page is left, for this Application.
+  const word = useWordDownload({ kind: 'resume', company: application.company, wordWriter });
+  const [downloadedFor, setDownloadedFor] = useState<string>();
+
+  const resumeDownload: ResumeDownload = {
+    word,
+    pressed: downloadedFor === application.id,
+    start: (text) => {
+      setDownloadedFor(application.id);
+      word.download(text);
+    },
+  };
 
   const step = nextStep({
     application,
@@ -368,6 +404,8 @@ export function NextStep({
             step={step}
             application={application}
             documents={documents}
+            download={resumeDownload}
+            actionId={actionId}
             roundName={roundName}
             main={main}
             tailorWithClaude={tailorWithClaude}
@@ -433,6 +471,10 @@ interface StepMainProps {
   readonly step: Step;
   readonly application: Application;
   readonly documents: Read<readonly ApplicationDocument[]>;
+  /** Submit's download of the resume, which the page keeps. */
+  readonly download: ResumeDownload;
+  /** What `action` of this step is, as its `data-step-action` says. */
+  readonly actionId: (action: string) => string;
   readonly roundName: (round: Round) => string;
   readonly main: (action: string, label: string, act: () => void, ariaLabel?: string) => ReactNode;
   /** The Tailor step's main action: the link that opens Claude. */
@@ -498,13 +540,28 @@ function StepMain(props: StepMainProps) {
       );
     }
 
-    case 'submit':
-      return (
-        <>
-          <p>{t('nextStep.submit')}</p>
-          <div>{main('submit', t('nextStep.submitAction'), props.onApply)}</div>
-        </>
+    case 'submit': {
+      const resume =
+        props.documents.state === 'ready'
+          ? props.documents.data.find((document) => document.kind === 'resume')
+          : undefined;
+
+      const source = resume && textSource(application.id, resume);
+
+      // The step is Submit only while the list names the resume's Fork or draft.
+      return source ? (
+        <Submit
+          application={application}
+          source={source}
+          download={props.download}
+          appliedId={props.actionId('submit')}
+          onApply={props.onApply}
+        />
+      ) : (
+        <p>{t('common.loading')}</p>
       );
+    }
+
     case 'connectClaude':
       return (
         <>
@@ -583,6 +640,84 @@ function StepMain(props: StepMainProps) {
         </>
       );
   }
+}
+
+/**
+ * The Submit step: "Download resume and open posting" (with no job link, "Download resume") and "I
+ * applied", beside it. The first is a link to the posting, opened in a new tab by the click itself
+ * so no pop-up blocker stops it, whose click also downloads the text that will be sent
+ * (`useLatestText`) as a Word file. It's a button, off, until the text and the Paper size are known,
+ * and while the text is empty or failed to load; the step says why the text or the Paper size
+ * failed, and why a download did. Once it was pressed, "I applied" is the filled button.
+ */
+function Submit({
+  application,
+  source,
+  download,
+  appliedId,
+  onApply,
+}: {
+  readonly application: Application;
+  readonly source: LatestTextSource;
+  readonly download: ResumeDownload;
+  /** "I applied"'s `data-step-action`, where a dialog it opened returns focus. */
+  readonly appliedId: string;
+  readonly onApply: () => void;
+}) {
+  const { t } = useTranslation('applications');
+  const errorText = useErrorText();
+  const latest = useLatestText(source);
+  const preferences = usePreferences();
+  const { word, pressed } = download;
+  const { jobUrl } = application;
+  const text = latest.state === 'ready' ? latest.text : '';
+  const label = jobUrl ? t('nextStep.downloadAndOpen') : t('nextStep.download');
+  const variant = pressed ? 'outlined' : 'filled';
+  const start = () => download.start(text);
+
+  const first =
+    !word.ready || text === '' ? (
+      <Button variant={variant} disabled>
+        {label}
+      </Button>
+    ) : jobUrl ? (
+      <ButtonAnchor
+        variant={variant}
+        href={jobUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={start}
+      >
+        {label}
+      </ButtonAnchor>
+    ) : (
+      <Button variant={variant} onClick={start}>
+        {label}
+      </Button>
+    );
+
+  return (
+    <>
+      <p>{t('nextStep.submit')}</p>
+      <div className={styles.submit}>
+        {first}
+        <Button variant={pressed ? 'filled' : 'outlined'} data-step-action={appliedId} onClick={onApply}>
+          {t('nextStep.submitAction')}
+        </Button>
+      </div>
+      {latest.state === 'failed' && (
+        <Alert tone="error">
+          {t('nextStep.resumeFailed', { error: errorText(latest.error) })}
+        </Alert>
+      )}
+      {preferences.error && (
+        <Alert tone="error">
+          {t('nextStep.paperSizeFailed', { error: errorText(preferences.error) })}
+        </Alert>
+      )}
+      {pressed && word.error && <Alert tone="error">{word.error}</Alert>}
+    </>
+  );
 }
 
 /** The Round still to come, below a rating step: its name, time and Prep progress, and its Prep. */

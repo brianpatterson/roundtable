@@ -11,6 +11,7 @@ import {
   useDocumentNames,
   usePersonas,
   type LatestTextSource,
+  type WordWriter,
 } from '../personas';
 import styles from './ApplicationPage.module.css';
 import { DiscardForkDialog } from './DiscardForkDialog';
@@ -34,12 +35,15 @@ export function ApplicationDocuments({
   kind,
   tailor,
   preview = false,
+  wordWriter,
 }: {
   readonly application: Application;
   readonly kind: DocumentKind;
   readonly tailor: boolean;
   /** Whether a saved Application's Fork or draft line has Preview, which opens it as it'll be sent. */
   readonly preview?: boolean;
+  /** What loads the preview's Word writer: personas' `loadWordWriter`, or a stand-in in tests. */
+  readonly wordWriter?: () => Promise<WordWriter>;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
@@ -63,7 +67,13 @@ export function ApplicationDocuments({
           {t('applicationDocuments.loadFailed', { error: errorText(documents.error) })}
         </Alert>
       ) : saved ? (
-        <WillSend application={application} documents={ofKind} tailor={tailor} preview={preview} />
+        <WillSend
+          application={application}
+          documents={ofKind}
+          tailor={tailor}
+          preview={preview}
+          wordWriter={wordWriter}
+        />
       ) : (
         <Sent applicationId={application.id} documents={ofKind} />
       )}
@@ -113,11 +123,13 @@ function WillSend({
   documents,
   tailor,
   preview,
+  wordWriter,
 }: {
   readonly application: Application;
   readonly documents: readonly ApplicationDocument[];
   readonly tailor: boolean;
   readonly preview: boolean;
+  readonly wordWriter?: () => Promise<WordWriter>;
 }) {
   const { t } = useTranslation('applications');
   const personaId = application.personaId;
@@ -130,10 +142,12 @@ function WillSend({
         <li key={document.kind} className={styles.document}>
           <WillSendLine
             applicationId={application.id}
+            company={application.company}
             personaId={personaId}
             document={document}
             tailor={tailor}
             preview={preview}
+            wordWriter={wordWriter}
           />
         </li>
       ))}
@@ -143,16 +157,20 @@ function WillSend({
 
 function WillSendLine({
   applicationId,
+  company,
   personaId,
   document,
   tailor,
   preview,
+  wordWriter,
 }: {
   readonly applicationId: string;
+  readonly company: string;
   readonly personaId: string;
   readonly document: ApplicationDocument;
   readonly tailor: boolean;
   readonly preview: boolean;
+  readonly wordWriter?: () => Promise<WordWriter>;
 }) {
   const { t } = useTranslation('applications');
   const names = useDocumentNames();
@@ -160,20 +178,18 @@ function WillSendLine({
   // A sent Application's Version can't be a saved one's: the list is a step behind its status.
   if (document.source === 'version') return null;
 
+  const source = textSource(applicationId, document);
+
   if (document.source === 'fork') {
     return (
       <>
         <ForkLine applicationId={applicationId} document={document} />
-        {preview && (
+        {preview && source && (
           <PreviewButton
             kind={document.kind}
-            source={{
-              of: 'fork',
-              applicationId,
-              kind: document.kind,
-              queryKey: forkQueryKey(applicationId, document.kind),
-              read: () => api.getFork(applicationId, document.kind),
-            }}
+            source={source}
+            company={company}
+            wordWriter={wordWriter}
           />
         )}
       </>
@@ -184,10 +200,12 @@ function WillSendLine({
     return (
       <>
         <DraftLine applicationId={applicationId} document={document} tailor={tailor} />
-        {preview && (
+        {preview && source && (
           <PreviewButton
             kind={document.kind}
-            source={{ of: 'draft', personaId: document.personaId, kind: document.kind }}
+            source={source}
+            company={company}
+            wordWriter={wordWriter}
           />
         )}
       </>
@@ -207,15 +225,44 @@ function WillSendLine({
 }
 
 /**
+ * Whose text a saved Application will send of `document`'s kind, as personas' `useLatestText`
+ * reads it: its Fork, or its Persona's draft; nothing for a Version or nothing written.
+ */
+export function textSource(
+  applicationId: string,
+  document: ApplicationDocument,
+): LatestTextSource | undefined {
+  if (document.source === 'fork') {
+    return {
+      of: 'fork',
+      applicationId,
+      kind: document.kind,
+      queryKey: forkQueryKey(applicationId, document.kind),
+      read: () => api.getFork(applicationId, document.kind),
+    };
+  }
+
+  if (document.source === 'draft') {
+    return { of: 'draft', personaId: document.personaId, kind: document.kind };
+  }
+
+  return undefined;
+}
+
+/**
  * Preview resume: opens the Document as it will be sent, read again as it opens, in personas'
- * dialog. Focus returns here when it closes.
+ * dialog, whose Download names the file with `company`. Focus returns here when it closes.
  */
 function PreviewButton({
   kind,
   source,
+  company,
+  wordWriter,
 }: {
   readonly kind: DocumentKind;
   readonly source: LatestTextSource;
+  readonly company: string;
+  readonly wordWriter?: () => Promise<WordWriter>;
 }) {
   const { t } = useTranslation('applications');
   const [open, setOpen] = useState(false);
@@ -226,7 +273,13 @@ function PreviewButton({
       <Button variant="text" onClick={() => setOpen(true)}>
         {t('applicationDocuments.preview', { document: name })}
       </Button>
-      <DocumentPreviewDialog open={open} onOpenChange={setOpen} source={source} />
+      <DocumentPreviewDialog
+        open={open}
+        onOpenChange={setOpen}
+        source={source}
+        company={company}
+        wordWriter={wordWriter}
+      />
     </>
   );
 }
