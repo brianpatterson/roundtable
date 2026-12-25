@@ -773,6 +773,48 @@ describe('NextStep: waiting for Claude’s Suggestions', () => {
     );
   });
 
+  it('drops a read already on its way when a decision starts', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+
+    const first = claudeSuggests({ passage: 'Ada' });
+    const second = claudeSuggests({ passage: '# Ada' });
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const panel = await within(await step()).findByRole('region', { name: 'Suggestions (2)' });
+
+    // The next read answers with the list from before the decision.
+    const releaseRead = fake.hold('applications.listSuggestions', () =>
+      Response.json([first, second]),
+    );
+
+    const asked = fake.received('applications.listSuggestions').length;
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await waitFor(() =>
+      expect(fake.received('applications.listSuggestions').length).toBe(asked + 1),
+    );
+
+    const releaseDismiss = fake.hold('applications.dismissSuggestion');
+    const [dismiss] = within(panel).getAllByRole('button', { name: 'Dismiss' });
+
+    if (dismiss) await userEvent.click(dismiss);
+
+    fake.off('applications.listSuggestions');
+    releaseRead();
+    releaseDismiss();
+
+    expect(
+      await within(await step()).findByRole('region', { name: 'Suggestions (1)' }),
+    ).toBeDefined();
+    // The decided card doesn't come back: the decision's start drops the read, as does its refresh.
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(within(await step()).getByRole('region', { name: 'Suggestions (1)' })).toBeDefined();
+  });
+
   it('moves focus after a decision to the card that replaced the decided one first', async () => {
     fake.seedConnectedApp();
     seedSaved();

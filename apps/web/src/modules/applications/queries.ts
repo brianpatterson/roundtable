@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { ApplicationStatus, DocumentKind } from '@roundtable/contract';
 import { api } from '../../shared/api';
 import { isApplicationNotFound, isForkNotFound } from './errors';
@@ -56,12 +56,27 @@ export const forkQueryKey = (id: string, kind: DocumentKind) =>
 export const suggestionsQueryKey = (id: string, kind: DocumentKind) =>
   [...forkQueryKey(id, kind), 'suggestions'] as const;
 
-/** Application `id`'s Fork of `kind`'s pending Suggestions, in the order the API answers them. */
-export function useSuggestions(id: string, kind: DocumentKind) {
+/**
+ * Application `id`'s Fork of `kind`'s pending Suggestions, in the order the API answers them. With
+ * `refetchInterval`, asked for again that often while the tab is visible (`useWaitReads`).
+ */
+export function useSuggestions(
+  id: string,
+  kind: DocumentKind,
+  { enabled = true, refetchInterval }: ReadOptions = {},
+) {
   return useQuery({
     queryKey: suggestionsQueryKey(id, kind),
     queryFn: () => api.listSuggestions(id, kind),
+    enabled,
+    refetchInterval,
   });
+}
+
+interface ReadOptions {
+  /** Whether this reader asks itself; either way it sees what others read. */
+  readonly enabled?: boolean;
+  readonly refetchInterval?: () => number | false;
 }
 
 /**
@@ -78,7 +93,7 @@ export const applicationDocumentsQueryKey = (id: string) =>
  */
 export function useApplicationDocuments(
   id: string,
-  { enabled = true, refetchInterval }: DocumentsOptions = {},
+  { enabled = true, refetchInterval }: ReadOptions = {},
 ) {
   return useQuery({
     queryKey: applicationDocumentsQueryKey(id),
@@ -86,12 +101,6 @@ export function useApplicationDocuments(
     enabled,
     refetchInterval,
   });
-}
-
-interface DocumentsOptions {
-  /** Whether this reader asks itself; either way it sees what others read. */
-  readonly enabled?: boolean;
-  readonly refetchInterval?: () => number | false;
 }
 
 /**
@@ -104,12 +113,13 @@ export const decisionMutationKey = (id: string) => [...applicationQueryKey(id), 
 export const WAIT_READ_MS = 5_000;
 
 /**
- * Asks for Application `id`'s Documents again whenever the window gets focus (its `focus` event:
- * TanStack Query watches only the tab's visibility, which doesn't change with Claude Desktop beside
- * it), while `enabled`: coming back from Claude, the page shows the Suggestions it made. Not while
- * a decision is being sent: its own refresh says what's current.
+ * Asks for Application `id`'s query `queryKey` again whenever the window gets focus (its `focus`
+ * event: TanStack Query watches only the tab's visibility, which doesn't change with Claude Desktop
+ * beside it), while `enabled`. Not while a decision is being sent: its own refresh says what's
+ * current. `queryKey` is one no other key extends, so only that query is asked again; the caller
+ * memoizes it, or the listener is replaced on every render.
  */
-export function useDocumentsOnFocus(id: string, enabled: boolean) {
+function useRefetchOnFocus(id: string, queryKey: readonly unknown[], enabled: boolean) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -119,8 +129,8 @@ export function useDocumentsOnFocus(id: string, enabled: boolean) {
       if (queryClient.isMutating({ mutationKey: decisionMutationKey(id) }) > 0) return;
 
       void queryClient.invalidateQueries({
-        queryKey: applicationDocumentsQueryKey(id),
-        // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
+        queryKey,
+        // Stryker disable next-line BooleanLiteral: no query key extends the ones asked for here, so a prefix match refreshes the same one
         exact: true,
       });
     };
@@ -128,7 +138,17 @@ export function useDocumentsOnFocus(id: string, enabled: boolean) {
     window.addEventListener('focus', again);
 
     return () => window.removeEventListener('focus', again);
-  }, [id, enabled, queryClient]);
+  }, [id, queryKey, enabled, queryClient]);
+}
+
+/**
+ * Asks for Application `id`'s Documents again whenever the window gets focus, while `enabled`:
+ * coming back from Claude, the page shows the Suggestions it made.
+ */
+export function useDocumentsOnFocus(id: string, enabled: boolean) {
+  const queryKey = useMemo(() => applicationDocumentsQueryKey(id), [id]);
+
+  useRefetchOnFocus(id, queryKey, enabled);
 }
 
 /**
@@ -160,33 +180,12 @@ export function useWaitReads(id: string, deadline: number | null) {
 
   const asking = deadline !== null && hasFork;
 
-  useQuery({
-    queryKey: suggestionsQueryKey(id, 'resume'),
-    queryFn: () => api.listSuggestions(id, 'resume'),
-    enabled: asking,
-    refetchInterval: every,
-  });
+  useSuggestions(id, 'resume', { enabled: asking, refetchInterval: every });
 
   // The Documents are asked for on focus anyway (`useDocumentsOnFocus`); the Suggestions only now.
-  const queryClient = useQueryClient();
+  const suggestionsKey = useMemo(() => suggestionsQueryKey(id, 'resume'), [id]);
 
-  useEffect(() => {
-    if (!asking) return;
-
-    const again = () => {
-      if (queryClient.isMutating({ mutationKey: decisionMutationKey(id) }) > 0) return;
-
-      void queryClient.invalidateQueries({
-        queryKey: suggestionsQueryKey(id, 'resume'),
-        // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match refreshes the same one
-        exact: true,
-      });
-    };
-
-    window.addEventListener('focus', again);
-
-    return () => window.removeEventListener('focus', again);
-  }, [id, asking, queryClient]);
+  useRefetchOnFocus(id, suggestionsKey, asking);
 
   return resume?.source === 'fork' && resume.fork.pendingSuggestions > 0;
 }
