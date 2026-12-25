@@ -96,6 +96,20 @@ describe('what the contract accepts', () => {
     ],
     'clears the Persona': [{ personaId: null }, { personaId: null }],
     'malformed Persona id': [{ personaId: 'abc' }, false],
+    'an applied date with a send': [
+      { status: 'applied', appliedAt: '2000-01-01T00:00:00.000Z' },
+      { status: 'applied', appliedAt: new Date('2000-01-01T00:00:00.000Z') },
+    ],
+    'an applied date before 2000': [
+      { status: 'applied', appliedAt: '1999-12-31T23:59:59.999Z' },
+      false,
+    ],
+    'an applied date that isn’t one': [{ status: 'applied', appliedAt: 'yesterday' }, false],
+    'an applied date without a status': [{ appliedAt: '2026-01-01T12:00:00.000Z' }, false],
+    'an applied date with saved': [
+      { status: 'saved', appliedAt: '2026-01-01T12:00:00.000Z' },
+      false,
+    ],
   } satisfies Record<string, Case>;
 
   const idCases = {

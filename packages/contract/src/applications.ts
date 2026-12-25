@@ -133,6 +133,14 @@ export const CreateApplication = Schema.Struct({
 
 export type CreateApplication = typeof CreateApplication.Type;
 
+/** The earliest applied date an update can give (ADR-0130). */
+export const EARLIEST_APPLIED_AT = new Date('2000-01-01T00:00:00Z');
+
+/** An applied date the user gives (ADR-0130): an instant, from `EARLIEST_APPLIED_AT` on. */
+const AppliedAt = Schema.DateFromString.check(
+  Schema.isGreaterThanOrEqualToDate(EARLIEST_APPLIED_AT),
+);
+
 export const UpdateApplication = Schema.Struct({
   company: Schema.optional(Text),
   jobTitle: Schema.optional(Text),
@@ -142,11 +150,22 @@ export const UpdateApplication = Schema.Struct({
   personaId: Schema.optional(ApplicationPersonaId),
   /** The user's time zone: a change to rejected fails the latest Rounds of their day. */
   timeZone: Schema.optional(TimeZone),
+  /**
+   * When it was sent, for one sent earlier than now (ADR-0130): only beside a `status` other than
+   * `saved`. Used only when the update moves it out of `saved`, as the earlier of it and the
+   * server's clock; ignored for one already sent. Without it, the server's clock.
+   */
+  appliedAt: Schema.optional(AppliedAt),
 }).check(
   Schema.makeFilter((value) =>
     Object.keys(value).some((key) => key !== 'timeZone')
       ? undefined
       : 'At least one field is required',
+  ),
+  Schema.makeFilter((value) =>
+    value.appliedAt !== undefined && (value.status === undefined || value.status === 'saved')
+      ? 'An applied date needs a status other than saved'
+      : undefined,
   ),
 );
 
