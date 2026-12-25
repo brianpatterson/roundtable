@@ -34,6 +34,15 @@ export const enFantasy = {
   applicationDocuments: {
     loadFailed: "Couldn't load this quest's documents. {{error}}",
   },
+  nextStep: {
+    addRound: 'Add a trial when you hear back.',
+    addRoundAction: 'Add trial',
+    prepProgress: 'Training {{done}} of {{total}} done',
+    goToPrep: 'Go to its training',
+  },
+  unreviewedSuggestions: {
+    description: 'Sending the quest deletes the suggestions you haven’t reviewed.',
+  },
   discardForkDialog: {
     description: "This deletes this quest's copy. Your Persona's {{document}} is unchanged.",
   },

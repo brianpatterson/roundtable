@@ -626,7 +626,8 @@ export function createFakeApi() {
             }),
           ),
 
-        // Stores the change and dates an application leaving `saved`. Infers nothing.
+        // Stores the change and dates an application leaving `saved`, with the earlier of
+        // `appliedAt` and now (ADR-0130). Infers nothing.
         update: ({ params, payload }) =>
           answer(
             'applications.update',
@@ -637,7 +638,7 @@ export function createFakeApi() {
 
                 if (!existing) return Effect.fail(notFound());
 
-                const { timeZone: _, ...changes } = payload;
+                const { timeZone: _, appliedAt: given, ...changes } = payload;
 
                 if (
                   changes.personaId !== undefined &&
@@ -649,7 +650,8 @@ export function createFakeApi() {
 
                 const now = new Date();
                 const status = changes.status ?? existing.status;
-                const appliedAt = status === 'saved' ? null : (existing.appliedAt ?? now);
+                const sentAt = given && given < now ? given : now;
+                const appliedAt = status === 'saved' ? null : (existing.appliedAt ?? sentAt);
 
                 const updated: Application = {
                   ...existing,

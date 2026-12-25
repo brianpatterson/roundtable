@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_JOB_DESCRIPTION } from '@roundtable/contract';
 import { Alert, Button, Chip, FormDialog, TextArea } from '../../design-system';
@@ -74,17 +74,20 @@ export function JobDescription({ applicationId }: { readonly applicationId: stri
 }
 
 /**
- * The dialog that writes, changes or clears the Job description, opened on its text. What's sent
- * is trimmed, and it's too long only once trimmed, as the API counts it.
+ * The dialog that writes, changes or clears the Job description, opened on its text: from the
+ * section, or from the Next step's Paste the description, which says where focus goes when it
+ * closes. What's sent is trimmed, and it's too long only once trimmed, as the API counts it.
  */
-function EditJobDescription({
+export function EditJobDescription({
   dialog,
   applicationId,
   text,
+  returnFocusTo,
 }: {
   readonly dialog: DialogState<void>;
   readonly applicationId: string;
   readonly text: string;
+  readonly returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
@@ -125,6 +128,7 @@ function EditJobDescription({
       description={t('jobDescription.dialogDescription')}
       onSubmit={onSubmit}
       pending={save.isPending}
+      returnFocusTo={returnFocusTo}
       actions={
         <>
           <Button variant="text" disabled={save.isPending} onClick={dialog.close}>

@@ -1,32 +1,43 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Trans, useTranslation } from 'react-i18next';
-import { isApplicationId, type Application } from '@roundtable/contract';
-import { Alert, Link, Page, Select, useSnackbar, type SelectOption } from '../../design-system';
-import { api } from '../../shared/api';
+import { useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  APPLICATION_STATUSES,
+  isApplicationId,
+  type Application,
+  type ApplicationStatus,
+} from '@roundtable/contract';
+import { Alert, Button, Menu, MenuRadioGroup, MenuRadioItem, Page } from '../../design-system';
+import { useDialog } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
-import { usePersonas } from '../personas';
 import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { BackToApplications } from './backLinks';
+import { formatDate, statusLabel } from './format';
 import { JobDescription } from './JobDescription';
-import { appliedLabel, statusLabel } from './format';
-import { personaChoice, personaIdOf, personaOptions } from './persona';
-import {
-  applicationDocumentsQueryKey,
-  applicationQueryKey,
-  applicationsQueryKey,
-  useApplication,
-} from './queries';
+import { JobLinkDialog } from './JobLinkDialog';
+import { NextStep } from './NextStep';
+import { PersonaField } from './PersonaField';
+import { useApplication, useChangeStatus } from './queries';
 import { Rounds } from './Rounds';
+import {
+  ConfirmUnreviewed,
+  useReadPendingSuggestions,
+  type Unreviewed,
+} from './UnreviewedSuggestions';
 
 /**
  * An application's own page (ADR-0049). The shell passes the id from the URL. A malformed id is
  * never sent to the server: it shows the same "not found" as a missing one.
+ *
+ * In order: the title and status, with the status menu in its actions; the job title, the applied
+ * date once sent, and the posting's link; the Next step; the resume, what will be sent or was;
+ * the Rounds, unless it's saved and has none; then More, closed by default.
  */
 export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const wellFormed = isApplicationId(applicationId);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const application = useApplication(applicationId, wellFormed);
 
@@ -59,108 +70,152 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
   // the New application dialog (whose opener is gone, or on the page left behind) lands here, and
   // a refetch (a status change) leaves focus where the user put it.
   return (
-    <Page title={company} back={<BackToApplications />} focusKey={applicationId}>
-      <dl className={styles.fields}>
-        <dt>{t('common.jobTitle')}</dt>
-        <dd>{jobTitle}</dd>
-        {jobUrl && (
-          <>
-            <dt>{t('applicationPage.jobLink')}</dt>
-            <dd>
-              <a href={jobUrl} target="_blank" rel="noreferrer">
-                {jobUrl}
-              </a>
-            </dd>
-          </>
+    <Page
+      title={company}
+      subtitle={statusLabel(status, t)}
+      back={<BackToApplications />}
+      actions={<StatusMenu application={application.data} />}
+      focusKey={applicationId}
+      headingRef={heading}
+    >
+      <p className={styles.summary}>
+        <span>{jobTitle}</span>
+        {appliedAt && (
+          <span>{t('applicationPage.appliedOn', { date: formatDate(appliedAt) })}</span>
         )}
-        <dt>{t('common.status')}</dt>
-        <dd>{statusLabel(status, t)}</dd>
-        <dt>{t('common.applied')}</dt>
-        <dd>{appliedLabel(appliedAt, t)}</dd>
-        <dt>{t('common.persona')}</dt>
-        <dd className={styles.persona}>
-          <PersonaField application={application.data} />
-        </dd>
-      </dl>
-      <JobDescription applicationId={applicationId} />
-      <ApplicationDocuments application={application.data} />
-      <Rounds applicationId={applicationId} personaId={personaId} />
+        {jobUrl && (
+          <a href={jobUrl} target="_blank" rel="noopener noreferrer">
+            {t('applicationPage.openPosting')}
+          </a>
+        )}
+      </p>
+      <NextStep application={application.data} headingRef={heading} />
+      <ApplicationDocuments application={application.data} kind="resume" tailor={false} />
+      <Rounds applicationId={applicationId} personaId={personaId} saved={status === 'saved'} />
+      <More application={application.data} />
     </Page>
   );
 }
 
 /**
- * The Persona an Application is made as, and the picker that changes it. Names come from
- * `usePersonas()` by id, so a Persona renamed elsewhere shows its new name here. While a change is
- * saved the picker shows it; if it fails, the picker goes back to the stored Persona and the row
- * says why (one with tailored Documents keeps its Persona until they're discarded).
+ * The status menu, in the page's actions: one radio item per status, the current one checked,
+ * for corrections and what the steps don't offer. A choice closes the menu and sets the status;
+ * the current one sends nothing. One that leaves saved while Suggestions wait asks first, once the
+ * menu has closed, and the confirm returns focus to the menu's trigger. A failure shows in a
+ * snackbar, or in the confirm when it was made there.
  */
-function PersonaField({ application }: { readonly application: Application }) {
+function StatusMenu({ application }: { readonly application: Application }) {
   const { t } = useTranslation('applications');
-  const errorText = useErrorText();
-  const queryClient = useQueryClient();
-  const showSnackbar = useSnackbar();
-  const personas = usePersonas();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const changeStatus = useChangeStatus(application.id);
+  const readPending = useReadPendingSuggestions(application.id);
 
-  const update = useMutation({
-    mutationFn: (picked: SelectOption<string>) =>
-      api.updateApplication(application.id, { personaId: personaIdOf(picked.value) }),
-    onSuccess: (updated, picked) => {
-      queryClient.setQueryData(applicationQueryKey(application.id), updated);
-      showSnackbar(
-        updated.personaId === null
-          ? t('applicationPage.personaCleared')
-          : t('applicationPage.personaSet', { name: picked.label }),
-        'status',
-      );
-    },
-    // The list shows when each application was last updated. Only the list, this application and
-    // what it will send, not its Rounds, which a Persona doesn't change.
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: applicationsQueryKey, exact: true }),
-        queryClient.invalidateQueries({
-          queryKey: applicationQueryKey(application.id),
-          exact: true,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: applicationDocumentsQueryKey(application.id),
-          exact: true,
-        }),
-      ]),
-  });
+  const confirm = useDialog<Unreviewed>((dialog) => (
+    <ConfirmUnreviewed dialog={dialog} applicationId={application.id} returnFocusTo={trigger} />
+  ));
 
-  if (personas.isPending) return t('common.loading');
+  const choose = async (status: ApplicationStatus) => {
+    if (status === application.status) return;
 
-  if (personas.isError) return errorText(personas.error);
+    if (application.status !== 'saved' || status === 'saved') {
+      changeStatus.mutate({ status });
 
-  // Nothing to pick: point the way to adding a Persona instead.
-  if (personas.data.length === 0 && application.personaId === null) {
-    return (
-      <Trans
-        t={t}
-        i18nKey="applicationPage.noPersonas"
-        components={{ personas: <Link to="/personas" /> }}
-      />
-    );
-  }
+      return;
+    }
 
-  const options = personaOptions(personas.data, application.personaId, t);
+    const count = await readPending();
+
+    if (count === 0) changeStatus.mutate({ status });
+    else confirm.open({ status, count });
+  };
 
   return (
     <>
-      <Select
-        label={t('common.persona')}
-        hideLabel
-        options={options}
-        value={update.isPending ? update.variables.value : personaChoice(application.personaId)}
-        onValueChange={(choice) => {
-          const picked = options.find((option) => option.value === choice);
-
-          if (picked) update.mutate(picked);
-        }}
-      />
-      {update.error && <Alert tone="error">{errorText(update.error)}</Alert>}
+      <Menu
+        trigger={
+          <Button ref={trigger} variant="outlined">
+            {t('applicationPage.changeStatus', { status: statusLabel(application.status, t) })}
+          </Button>
+        }
+      >
+        <MenuRadioGroup
+          label={t('common.status')}
+          value={application.status}
+          onValueChange={(status) => void choose(status)}
+        >
+          {APPLICATION_STATUSES.map((status) => (
+            <MenuRadioItem key={status} value={status} closeOnClick>
+              {statusLabel(status, t)}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </Menu>
+      {confirm.dialog}
     </>
+  );
+}
+
+/**
+ * More, closed by default: the Persona, the job link with Edit, the Job description, and the cover
+ * letter's line, Tailor included. What the Next step opens doesn't need it open.
+ */
+function More({ application }: { readonly application: Application }) {
+  const { t } = useTranslation('applications');
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
+  const editButton = useRef<HTMLButtonElement>(null);
+
+  const jobLink = useDialog((dialog) => (
+    <JobLinkDialog dialog={dialog} application={application} returnFocusTo={editButton} />
+  ));
+
+  const { jobUrl } = application;
+
+  return (
+    <section className={styles.more} aria-label={t('applicationPage.more')}>
+      <div>
+        <Button
+          variant="text"
+          aria-expanded={open}
+          aria-controls={contentId}
+          onClick={() => setOpen((was) => !was)}
+        >
+          {t('applicationPage.more')}
+        </Button>
+      </div>
+      <div id={contentId} hidden={!open} className={styles.moreContent}>
+        <dl className={styles.fields}>
+          <dt>{t('common.persona')}</dt>
+          <dd className={styles.persona}>
+            <PersonaField application={application} />
+          </dd>
+          <dt>{t('applicationPage.jobLink')}</dt>
+          <dd className={styles.jobLink}>
+            {jobUrl ? (
+              <a href={jobUrl} target="_blank" rel="noopener noreferrer">
+                {jobUrl}
+              </a>
+            ) : (
+              t('applicationPage.noJobLink')
+            )}
+            <Button
+              ref={editButton}
+              variant="text"
+              aria-label={
+                jobUrl
+                  ? t('applicationPage.editJobLinkLabel')
+                  : t('applicationPage.addJobLinkLabel')
+              }
+              onClick={jobLink.open}
+            >
+              {jobUrl ? t('applicationPage.editJobLink') : t('applicationPage.addJobLink')}
+            </Button>
+          </dd>
+        </dl>
+        <JobDescription applicationId={application.id} />
+        <ApplicationDocuments application={application} kind="cover-letter" tailor />
+      </div>
+      {jobLink.dialog}
+    </section>
   );
 }

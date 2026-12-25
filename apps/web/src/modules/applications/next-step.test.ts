@@ -35,9 +35,17 @@ const fork = (pendingSuggestions = 0): ApplicationDocument => ({
 const none: ApplicationDocument = { kind: 'resume', source: 'none' };
 
 const coverLetterFork: ApplicationDocument = {
-  ...fork(3),
   kind: 'cover-letter',
-} as ApplicationDocument;
+  source: 'fork',
+  fork: {
+    id: 'f2',
+    versionId: 'v2',
+    versionNumber: 1,
+    sentAt: null,
+    updatedAt: NOW,
+    pendingSuggestions: 3,
+  },
+};
 
 const saved = (overrides: Partial<StepInput> = {}): StepInput => ({
   application: { status: 'saved', personaId: 'p1', jobUrl: 'https://jobs.example.com/1' },

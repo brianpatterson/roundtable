@@ -186,7 +186,8 @@ function savedRows(input: StepInput): Row[] {
   return [
     {
       offers: ['alreadyApplied'],
-      answer: () => (personaId === null ? { kind: 'pickPersona', quiet: ['alreadyApplied'] } : 'no'),
+      answer: () =>
+        personaId === null ? { kind: 'pickPersona', quiet: ['alreadyApplied'] } : 'no',
     },
     {
       offers: ['alreadyApplied'],

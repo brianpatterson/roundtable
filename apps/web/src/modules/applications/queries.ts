@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
-import type { DocumentKind } from '@roundtable/contract';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ApplicationStatus, DocumentKind } from '@roundtable/contract';
 import { api } from '../../shared/api';
 import { isApplicationNotFound, isForkNotFound } from './errors';
+import { inLocalOrder, inUserTimeZone } from './format';
 
 // The applications module's server state. Its query keys start with 'applications', so no other
 // module's cache entries collide with them, and invalidating the list also refreshes every
@@ -28,6 +29,15 @@ export const agendaQueryKey = [...applicationsQueryKey, 'agenda'] as const;
 
 /** One application's Rounds: invalidating the application refreshes them too. */
 export const roundsQueryKey = (id: string) => [...applicationQueryKey(id), 'rounds'] as const;
+
+/** Application `id`'s Rounds, in Round order in the user's time zone. */
+export function useRounds(id: string) {
+  return useQuery({
+    queryKey: roundsQueryKey(id),
+    queryFn: () => api.listRounds(id),
+    select: inLocalOrder,
+  });
+}
 
 /**
  * One application's Fork of `kind` (GLOSSARY.md). Personas' Draft (`draft.ts`) writes it: every
@@ -105,6 +115,37 @@ export function useApplication(id: string, enabled: boolean) {
     queryKey: applicationQueryKey(id),
     queryFn: () => getApplication(id),
     enabled,
+  });
+}
+
+/** A change of status, and, for one sent earlier than today, when (ADR-0130). */
+export interface StatusChange {
+  readonly status: ApplicationStatus;
+  readonly appliedAt?: Date;
+}
+
+/**
+ * Changes Application `id`'s status: every status change goes through here, the Next step's, the
+ * status menu's and the Applications table's. It sends the user's time zone, which the API needs
+ * to infer a rejection's Outcomes (ADR-0061). The list is asked again either way, which refreshes
+ * the Application, its Documents, Rounds and the Agenda under its key, so a failure leaves the
+ * status the server has. A failure shows in the shell's snackbar, unless `showsError` says the
+ * caller shows it itself (a dialog, which stays open); each attempt is its own, so two failures
+ * show two.
+ */
+export function useChangeStatus(id: string, { showsError = false } = {}) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ status, appliedAt }: StatusChange) =>
+      api.updateApplication(id, {
+        status,
+        ...(appliedAt && { appliedAt }),
+        ...inUserTimeZone(),
+      }),
+    meta: { errorSnackbar: !showsError },
+    onSuccess: (updated) => queryClient.setQueryData(applicationQueryKey(id), updated),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: applicationsQueryKey }),
   });
 }
 
