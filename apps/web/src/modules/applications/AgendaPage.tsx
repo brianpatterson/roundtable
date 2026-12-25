@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { prepProgress, type AgendaRound } from '@roundtable/contract';
 import { Alert, Link, Page, SectionHeader, Surface } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import styles from './AgendaPage.module.css';
+import { useNow } from './clock';
 import {
   agendaTime,
   byDay,
@@ -16,23 +16,6 @@ import {
   userTimeZone,
 } from './format';
 import { agendaQueryKey } from './queries';
-
-const MS_PER_MINUTE = 60_000;
-
-/** The time now, updated every minute while the page is open, so time left counts down. */
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-
-  // Stryker disable ArrayDeclaration: a dependency that never changes runs the effect once, as [] does
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), MS_PER_MINUTE);
-
-    return () => clearInterval(timer);
-  }, []);
-
-  // Stryker restore ArrayDeclaration
-  return now;
-}
 
 /**
  * A Round's Prep progress (GLOSSARY.md): "Prep 2 of 5 done", or "Prep done" with a check mark once
