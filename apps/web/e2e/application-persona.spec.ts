@@ -1,7 +1,7 @@
 // Covers: applications, personas
 import { checkLooks, expect, test } from './support';
 
-test('picks an application’s Persona when adding it, then clears and chooses it on its page', async ({
+test('picks an application’s Persona when starting it, then clears and chooses it on its page', async ({
   page,
 }, testInfo) => {
   // Each project and each retry adds its own, so no attempt finds another's (the database is
@@ -21,7 +21,8 @@ test('picks an application’s Persona when adding it, then clears and chooses i
   // It opens the new Persona's page.
   await expect(page.getByRole('heading', { name: personaName, exact: true })).toBeVisible();
 
-  // The New application dialog offers it, None by default.
+  // The New application dialog offers it. Earlier specs share this user, so what it starts on
+  // depends on them.
   await page.goto('/applications');
 
   const dialog = page.getByRole('dialog', { name: /^New (application|quest)$/ });
@@ -35,7 +36,6 @@ test('picks an application’s Persona when adding it, then clears and chooses i
       .click();
     await dialog.getByLabel('Company').fill(company);
     await dialog.getByLabel('Job title').fill('Platform Engineer');
-    await expect(formPersona).toHaveText('None');
     await formPersona.click();
     await page.getByRole('option', { name: personaName, exact: true }).click();
     await expect(formPersona).toHaveText(personaName);
@@ -43,14 +43,23 @@ test('picks an application’s Persona when adding it, then clears and chooses i
 
   await fillDialog();
   await checkLooks(page, testInfo, 'new-application-persona-picked', fillDialog);
-  await dialog.getByRole('button', { name: 'Add as applied' }).click();
+  await dialog.getByRole('button', { name: /^Start (application|quest)$/ }).click();
 
-  // It opens the new Application's page, which shows the Persona it was added with.
+  // It opens the new Application's page, which shows the Persona it was started with.
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
 
   const persona = page.getByRole('combobox', { name: 'Persona' });
 
   await expect(persona).toHaveText(personaName);
+
+  // The dialog now opens on that Persona: the one used last.
+  await page.getByRole('link', { name: 'Back to my applications' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'New application' }).click();
+  await expect(formPersona).toHaveText(personaName);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('link', { name: company }).click();
+  await expect(page.getByRole('heading', { name: company })).toBeVisible();
 
   // Clear it: a snackbar confirms, and it stays cleared once read again from the server.
   await persona.click();

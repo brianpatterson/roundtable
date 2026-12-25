@@ -23,7 +23,7 @@ test('sends an application with a Persona’s resume and opens it from the appli
   await page.getByRole('textbox', { name: 'Resume' }).fill('# Ada Lovelace\n\nThe one I sent.');
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 
-  // Sent with that Persona: the API records its resume's Version.
+  // Started with that Persona.
   await page.goto('/applications');
   await page.getByRole('main').getByRole('button', { name: 'New application' }).click();
 
@@ -33,8 +33,16 @@ test('sends an application with a Persona’s resume and opens it from the appli
   await dialog.getByLabel('Job title').fill('Engineer');
   await dialog.getByRole('combobox', { name: 'Persona' }).click();
   await page.getByRole('option', { name: personaName, exact: true }).click();
-  await dialog.getByRole('button', { name: 'Add as applied' }).click();
+  await dialog.getByRole('button', { name: 'Start application' }).click();
   // It opens the new Application's page.
+  await expect(page.getByRole('heading', { name: company })).toBeVisible();
+
+  // Sent from the Applications table: the API records its resume's Version.
+  await page.getByRole('link', { name: 'Back to my applications' }).click();
+  await page.getByRole('combobox', { name: `Status for ${company}` }).click();
+  await page.getByRole('option', { name: 'Applied' }).click();
+  await expect(page.getByRole('combobox', { name: `Status for ${company}` })).toHaveText(/Applied/);
+  await page.getByRole('link', { name: company }).click();
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
 
   // Only the resume is listed: the empty cover letter had nothing to record.

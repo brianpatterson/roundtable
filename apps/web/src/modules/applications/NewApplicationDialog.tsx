@@ -1,15 +1,15 @@
-import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { ApplicationStatus, Persona } from '@roundtable/contract';
+import type { Persona } from '@roundtable/contract';
 import { Alert, Button, FormDialog, Select, TextField } from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { usePersonas } from '../personas';
-import { NO_PERSONA, personaIdOf, personaOptions } from './persona';
-import { applicationsQueryKey } from './queries';
+import { defaultPersonaId, personaChoice, personaIdOf, personaOptions } from './persona';
+import { applicationsQueryKey, useApplications } from './queries';
 
 export interface NewApplicationDialogOptions {
   /**
@@ -27,9 +27,9 @@ export interface NewApplicationDialog {
 }
 
 /**
- * New application (UX rework step 2): a form in a dialog, opened from wherever the caller puts its
- * button (the top bar, the Applications page). Once added, it closes and opens the new
- * Application's page, whose heading then takes focus.
+ * New application: a form in a dialog, opened from wherever the caller puts its button (the top
+ * bar, the Applications page). Start application adds it as saved, with the Persona used last
+ * already picked, then closes and opens the new Application's page, whose heading then takes focus.
  */
 export function useNewApplicationDialog({
   returnFocusTo,
@@ -56,17 +56,23 @@ function NewApplicationForm({
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // Asked when the dialog opens, not by the hook, which every page mounts: the default Persona
+  // comes from them.
+  const applications = useApplications();
   const [company, setCompany] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [jobUrl, setJobUrl] = useState('');
-  const [personaChoice, setPersonaChoice] = useState(NO_PERSONA);
+  // What the user chose in the field, None included; until then, the field follows the default.
+  const [chosenPersona, setChosenPersona] = useState<string>();
   // Only an active Persona can be picked, so without one there's nothing to choose.
   const canPickPersona = personas?.some((persona) => persona.archivedAt === null) ?? false;
-  // Which button submitted the form. Enter in a field clicks the only submit button, Add as
-  // applied, so it's set either way; a ref, because the submit event follows the click before
-  // React re-renders.
-  // Stryker disable next-line StringLiteral: every submit sets it first, so its initial value is never sent
-  const status = useRef<ApplicationStatus>('applied');
+  // A list that failed counts as empty; one still loading leaves the default at None.
+  const applicationsSettled = applications.data ?? (applications.isError ? [] : undefined);
+
+  const suggested =
+    personas && applicationsSettled ? defaultPersonaId(applicationsSettled, personas) : null;
+
+  const shownPersona = chosenPersona ?? personaChoice(suggested);
   // Once added, the new page's heading takes focus: `returnFocusTo` would take it back.
   const [added, setAdded] = useState(false);
 
@@ -93,9 +99,9 @@ function NewApplicationForm({
       company,
       jobTitle,
       jobUrl: jobUrl || null,
-      status: status.current,
+      status: 'saved',
       // Without the field, None: a choice left from before the last active Persona went.
-      personaId: canPickPersona ? personaIdOf(personaChoice) : null,
+      personaId: canPickPersona ? personaIdOf(shownPersona) : null,
     });
   }
 
@@ -114,20 +120,8 @@ function NewApplicationForm({
           <Button variant="text" disabled={pending} onClick={dialog.close}>
             {t('common.cancel')}
           </Button>
-          <Button
-            variant="outlined"
-            disabled={pending}
-            onClick={(event) => {
-              status.current = 'saved';
-              // Validates the fields as Enter does; the browser refuses an incomplete form.
-              // Stryker disable next-line OptionalChaining: the button always renders inside FormDialog's form, so form is never null
-              event.currentTarget.form?.requestSubmit();
-            }}
-          >
-            {t('newApplicationDialog.saveForLater')}
-          </Button>
-          <Button type="submit" disabled={pending} onClick={() => (status.current = 'applied')}>
-            {t('newApplicationDialog.addAsApplied')}
+          <Button type="submit" disabled={pending}>
+            {t('newApplicationDialog.start')}
           </Button>
         </>
       }
@@ -156,8 +150,8 @@ function NewApplicationForm({
           label={t('common.persona')}
           // Stryker disable next-line ArrayDeclaration: the field shows only once Personas have loaded, so the fallback is never used
           options={personaOptions(personas ?? [], null, t)}
-          value={personaChoice}
-          onValueChange={setPersonaChoice}
+          value={shownPersona}
+          onValueChange={setChosenPersona}
         />
       )}
       {create.isError && <Alert tone="error">{errorText(create.error)}</Alert>}

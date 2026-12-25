@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-25_
 
 ## 1. What the system does
 
@@ -146,8 +146,12 @@ component, passing the URL's params as props:
 
 Every signed-in page sits in the shell's frame, which the router renders (so its links know the
 current page). A top app bar holds "Roundtable", a **New application** button (it opens
-applications' `useNewApplicationDialog()`, a `FormDialog` that closes once the Application is added
-and opens its page, whose heading takes focus) and the user's initials,
+applications' `useNewApplicationDialog()`, a `FormDialog` with Cancel and one submit button,
+Start application, which adds the Application as `saved`, closes and opens its page, whose heading
+takes focus; its Persona starts as `defaultPersonaId()`'s answer from the Applications list
+(`useApplications()`, asked when the dialog opens) and the Personas: the Persona of the Application
+started or sent last among those whose Persona is active, else the only active Persona, else None)
+and the user's initials,
 which open the account menu: name and email, Appearance (the Mode: system, light, dark; and the
 Theme: Fantasy, Corporate), Paper size (Letter, A4), Account, Report a problem and Sign out. Beside the page, a navigation drawer named "Pages" lists "Agenda", "Applications" and
 "Personas", the one for the page you're on marked `aria-current="page"`; from 840px wide
