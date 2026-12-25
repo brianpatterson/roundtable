@@ -8,6 +8,7 @@ import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { AgendaPage } from './AgendaPage';
 import { ApplicationPage } from './ApplicationPage';
+import { statusShown } from './testing';
 
 // The page calls the real typed client, answered by the in-memory API, which keeps one applied
 // application and its Rounds. It infers nothing: a test that needs an inferred Outcome, or the
@@ -112,13 +113,6 @@ const addTag = async (name: string, tag: string) => {
 
   await userEvent.type(within(group).getByRole('textbox', { name: 'Tag' }), tag);
   await userEvent.click(within(group).getByRole('button', { name: 'Add tag' }));
-};
-
-/** The status the page's fields show. */
-const statusShown = () => {
-  const index = screen.getAllByRole('term').findIndex((term) => term.textContent === 'Status');
-
-  return screen.getAllByRole('definition')[index]?.textContent;
 };
 
 /** The button beside the Rounds heading that opens the Add round dialog. */

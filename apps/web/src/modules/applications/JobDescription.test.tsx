@@ -8,6 +8,7 @@ import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { ApplicationPage } from './ApplicationPage';
 import { applicationsQueryKey, jobDescriptionQueryKey } from './queries';
+import { openMore } from './testing';
 
 // The Job description on the application's page, through the real typed client and the in-memory
 // API.
@@ -19,7 +20,7 @@ beforeEach(() => {
   fake.seedApplication({ id: ACME_ID, status: 'interviewing' });
 });
 
-/** The application's page, in a cache the test can look into. */
+/** The application's page with More open, which holds the section, in a cache the test can look into. */
 const renderPage = async () => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createTestRouter(<ApplicationPage applicationId={ACME_ID} />, '/elsewhere');
@@ -32,6 +33,7 @@ const renderPage = async () => {
     </SnackbarProvider>,
   );
 
+  await openMore();
   await screen.findByRole('region', { name: 'Job description' });
 
   return queryClient;
@@ -69,7 +71,7 @@ const valueOf = (element: HTMLElement) =>
   element instanceof HTMLTextAreaElement ? element.value : undefined;
 
 describe('JobDescription', () => {
-  it('sits below the details and above the Documents, saying there is none yet', async () => {
+  it('sits in More below its fields and above the cover letter, saying there is none yet', async () => {
     await renderPage();
 
     expect(await within(section()).findByText('No job description yet.')).toBeDefined();
@@ -81,8 +83,8 @@ describe('JobDescription', () => {
     const follows = (before: Node, after: Node) =>
       (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-    expect(follows(screen.getByText('Job title'), section())).toBe(true);
-    expect(follows(section(), screen.getByRole('region', { name: 'Sent documents' }))).toBe(true);
+    expect(follows(screen.getByText('Job link'), section())).toBe(true);
+    expect(follows(section(), screen.getByRole('region', { name: 'Cover letter' }))).toBe(true);
   });
 
   it('shows the text with its line breaks, and Edit', async () => {
