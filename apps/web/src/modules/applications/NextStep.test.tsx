@@ -1174,6 +1174,43 @@ describe('NextStep: Submit’s download', () => {
     expect(within(await step()).queryByRole('alert')).toBeNull();
   });
 
+  it('still says why the Word writer failed after the step changes and comes back', async () => {
+    fake.seedConnectedApp();
+    seedReady();
+    renderPage(
+      <ApplicationPageWith
+        wordWriter={() =>
+          Promise.reject(new TypeError('Failed to fetch dynamically imported module'))
+        }
+      />,
+    );
+    await userEvent.click(await postingLink());
+
+    expect((await within(await step()).findByRole('alert')).textContent).toBe(
+      "Couldn't load this. Reload the page.",
+    );
+
+    // Claude suggests an edit while the page waits: the step is the Suggestions'.
+    await userEvent.click(
+      await within(await step()).findByRole('link', { name: 'Ask Claude again' }),
+    );
+    fake.seedSuggestion(ACME_ID, 'resume', { passage: 'Ada' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const panel = await within(await step()).findByRole('region', { name: 'Suggestions (1)' });
+
+    expect(within(await step()).queryByRole('link', { name: DOWNLOAD_AND_OPEN })).toBeNull();
+
+    // Dismissed, it's Submit again, and the step still says why the download failed.
+    await userEvent.click(within(panel).getByRole('button', { name: 'Dismiss' }));
+
+    expect(await postingLink()).toBeDefined();
+    expect((await within(await step()).findByRole('alert')).textContent).toBe(
+      "Couldn't load this. Reload the page.",
+    );
+    expect(downloads).toEqual([]);
+  });
+
   it('starts no other download while one runs', async () => {
     seedReady();
 

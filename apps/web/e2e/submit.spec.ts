@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { unzipText } from '../src/shared/testing/unzip';
-import { checkLooks, expect, test } from './support';
+import { checkLooks, expect, screenshotThemes, test } from './support';
 
 /**
  * A saved Application at `company`, with `jobUrl`, made as a new Persona whose resume is written,
@@ -66,20 +66,33 @@ test('downloads the resume as Word and opens the posting, from one click', async
   await expect(step.getByRole('button', { name: 'I applied' })).toBeVisible();
   await checkLooks(page, testInfo, 'submit-step');
 
-  // One click: the posting opens in a tab of its own, and the tailored resume downloads.
-  const posting = page.waitForEvent('popup');
-  const file = page.waitForEvent('download');
+  /** One click: the posting opens in a tab of its own, and the tailored resume downloads. */
+  const pressDownload = async () => {
+    const posting = page.waitForEvent('popup');
+    const file = page.waitForEvent('download');
 
-  await download.click();
+    await download.click();
 
-  expect((await posting).url()).toBe(jobUrl);
+    const tab = await posting;
 
-  const docx = await file;
+    await tab.waitForURL(jobUrl);
+    await tab.close();
+
+    return file;
+  };
+
+  const docx = await pressDownload();
 
   expect(docx.suggestedFilename()).toBe(`Browser Test - Resume - ${company}.docx`);
   expect(
     unzipText(new Uint8Array(await readFile(await docx.path())), 'word/document.xml'),
   ).toContain('Ada Lovelace');
+
+  // Once pressed, I applied is the filled button and the download the outlined one. Each Theme is
+  // a reload, which forgets the press, so it's pressed again there.
+  await screenshotThemes(page, testInfo, 'submit-step-pressed', async () => {
+    await pressDownload();
+  });
 
   // I applied, beside it, still sends it.
   await step.getByRole('button', { name: 'I applied' }).click();
