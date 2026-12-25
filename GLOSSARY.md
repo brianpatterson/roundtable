@@ -48,7 +48,7 @@ English ones; the term itself never changes, in the code or in an error message.
   shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
   the Persona.
-- **Finished** (of a Round) _(planned)_: its end has passed (its start, when it has no duration), or
+- **Finished** (of a Round): its end has passed (its start, when it has no duration), or
   its due day is over in the user's time zone. One not scheduled is never finished. Not the
   opposite of upcoming: the Agenda keeps a dated Round upcoming until its day ends.
 - **Fork**: an Application's own copy of a Version, tailored for that company (a cover letter
@@ -82,7 +82,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Mode**: how bright the app is: light, dark, or following the device's system
   setting. Set per browser, because it depends on the screen and the room rather than the person.
   Every Theme has a light and a dark Mode. Not the Theme.
-- **Next step** _(planned)_: the one thing an Application's page asks the user to do now, worked out
+- **Next step**: the one thing an Application's page asks the user to do now, worked out
   from its status, its job link and Job description, its Persona, its Forks, their Suggestions, its
   Rounds and the user's Connected apps, never stored: connect
   Claude, tailor the resume, review Suggestions, submit, rate a Round. An Application that ended
