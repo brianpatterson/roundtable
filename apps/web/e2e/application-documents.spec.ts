@@ -1,5 +1,6 @@
 // Covers: applications, personas
-import { checkLooks, expect, openMore, test } from './support';
+import { openMore } from './application-page';
+import { checkLooks, expect, test } from './support';
 
 test('sends an application with a Persona’s resume and opens it from the application’s page', async ({
   page,

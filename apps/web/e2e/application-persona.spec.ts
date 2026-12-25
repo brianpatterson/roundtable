@@ -1,5 +1,6 @@
 // Covers: applications, personas
-import { checkLooks, expect, openMore, test } from './support';
+import { openMore } from './application-page';
+import { checkLooks, expect, test } from './support';
 
 test('picks an application’s Persona when starting it, then clears and chooses it on its page', async ({
   page,

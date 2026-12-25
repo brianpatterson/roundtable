@@ -1,5 +1,6 @@
 // Covers: applications, personas
-import { checkLooks, expect, openMore, test } from './support';
+import { openMore } from './application-page';
+import { checkLooks, expect, test } from './support';
 
 test('writes Prep notes and keeps a checklist of prep tasks on a Round', async ({
   page,
