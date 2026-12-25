@@ -186,6 +186,12 @@ export const en = {
     pageCount_one: '{{count}} page',
     pageCount_other: '{{count}} pages',
   },
+  // A Document as it will be sent, in a dialog (`DocumentPreviewDialog.tsx`).
+  documentPreviewDialog: {
+    title: '{{document}}, as it will be sent',
+    description: 'Suggestions you haven’t accepted aren’t in it.',
+    empty: 'This {{document}} is empty.',
+  },
   versionPage: {
     kind: 'Version',
     notFound: 'Version not found',

@@ -101,12 +101,13 @@ test('tailors a resume from the application’s page, and sees it sent', async (
 
   await page.goto(`/applications/${id}`);
 
-  // What it will send: the Persona's resume, frozen as v1 when it's sent, and no cover letter.
+  // What it will send: the Persona's resume, frozen as v1 when it's sent, with Preview, and no
+  // cover letter.
   const resume = page.getByRole('region', { name: 'Resume' });
   const coverLetter = page.getByRole('region', { name: 'Cover letter' });
 
   await expect(resume.getByRole('listitem')).toHaveText([
-    `Resume: ${personaName}'s current draft, sent as v1`,
+    `Resume: ${personaName}'s current draft, sent as v1Preview resume`,
   ]);
   await openMore(page);
   await expect(coverLetter.getByRole('listitem')).toHaveText([
@@ -125,7 +126,9 @@ test('tailors a resume from the application’s page, and sees it sent', async (
 
   // Back on the application's page, it will send the Fork.
   await page.getByRole('link', { name: `Back to ${company}` }).click();
-  await expect(resume.getByRole('listitem')).toHaveText('Resume, tailored from v1Discard');
+  await expect(resume.getByRole('listitem')).toHaveText(
+    'Resume, tailored from v1DiscardPreview resume',
+  );
   await expect(resume.getByRole('link', { name: 'Resume, tailored from v1' })).toBeVisible();
   await checkLooks(page, testInfo, 'application-will-send-fork');
 

@@ -547,7 +547,7 @@ describe('ApplicationPage: sent documents', () => {
     release();
     await waitFor(() =>
       expect(within(section).getAllByRole('listitem')[0]?.textContent).toBe(
-        "Resume: Backend focus's current draft, sent as v4",
+        "Resume: Backend focus's current draft, sent as v4Preview resume",
       ),
     );
   });
@@ -584,7 +584,7 @@ describe('ApplicationPage: will send', () => {
 
     await waitFor(async () =>
       expect(await lines()).toEqual([
-        "Resume: Backend's current draft, sent as v3",
+        "Resume: Backend's current draft, sent as v3Preview resume",
         'No cover letter written. Write the cover letter',
       ]),
     );
@@ -594,8 +594,12 @@ describe('ApplicationPage: will send', () => {
     expect(
       within(section).getByRole('link', { name: "Backend's current draft" }).getAttribute('href'),
     ).toBe(`/personas/${persona.id}/documents/resume`);
-    // The Next step has the resume's Tailor.
-    expect(within(section).queryByRole('button')).toBeNull();
+    // The Next step has the resume's Tailor: the line has only Preview.
+    expect(
+      within(section)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Preview resume']);
 
     await userEvent.click(
       within(await coverLetterSection()).getByRole('link', { name: 'Write the cover letter' }),
@@ -610,7 +614,9 @@ describe('ApplicationPage: will send', () => {
     renderPage(ACME_ID);
 
     await waitFor(async () =>
-      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v2, unchanged"),
+      expect((await lines())[0]).toBe(
+        "Resume: Backend's current draft, sent as v2, unchangedPreview resume",
+      ),
     );
   });
 
@@ -662,7 +668,7 @@ describe('ApplicationPage: will send', () => {
     // Refreshed, so it never shows the draft it no longer sends.
     await waitFor(async () =>
       expect(await lines()).toEqual([
-        "Resume: Backend's current draft, sent as v3",
+        "Resume: Backend's current draft, sent as v3Preview resume",
         'Cover letter, tailored from v1Discard',
       ]),
     );
@@ -725,7 +731,7 @@ describe('ApplicationPage: will send', () => {
     );
     expect(section.textContent).not.toContain('Loading…');
     expect(await lines()).toEqual([
-      "Resume: Backend's current draft, sent as v3",
+      "Resume: Backend's current draft, sent as v3Preview resume",
       "Cover letter: Backend's current draft, sent as v1Tailor",
     ]);
 
@@ -743,7 +749,7 @@ describe('ApplicationPage: will send', () => {
 
     await waitFor(async () =>
       expect(await lines()).toEqual([
-        'Loading…',
+        'Loading…Preview resume',
         'No cover letter written. Write the cover letter',
       ]),
     );
@@ -751,7 +757,7 @@ describe('ApplicationPage: will send', () => {
 
     release();
     await waitFor(async () =>
-      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3"),
+      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3Preview resume"),
     );
   });
 
@@ -762,7 +768,9 @@ describe('ApplicationPage: will send', () => {
     renderPage(ACME_ID);
 
     await waitFor(async () =>
-      expect((await lines())[0]).toBe("Resume: the Persona's current draft, sent as v3"),
+      expect((await lines())[0]).toBe(
+        "Resume: the Persona's current draft, sent as v3Preview resume",
+      ),
     );
     expect(
       within(await resumeSection())
@@ -844,7 +852,9 @@ describe('ApplicationPage: will send', () => {
     fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
     renderPage(ACME_ID);
 
-    await waitFor(async () => expect((await lines())[0]).toBe('Resume, tailored from v2Discard'));
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe('Resume, tailored from v2DiscardPreview resume'),
+    );
 
     const section = await resumeSection();
 
@@ -861,7 +871,7 @@ describe('ApplicationPage: will send', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
 
     await waitFor(async () =>
-      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3"),
+      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3Preview resume"),
     );
     expect(fake.fork(ACME_ID, 'resume')).toBeUndefined();
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -882,7 +892,7 @@ describe('ApplicationPage: will send', () => {
     renderPage(ACME_ID);
 
     await waitFor(async () =>
-      expect((await lines())[0]).toBe(`Resume, tailored from v2${words}Discard`),
+      expect((await lines())[0]).toBe(`Resume, tailored from v2${words}DiscardPreview resume`),
     );
   });
 
@@ -892,7 +902,9 @@ describe('ApplicationPage: will send', () => {
     fake.seedFork(ACME_ID, 'resume', v2.id, 'Second, for Acme');
     renderPage(ACME_ID);
 
-    await waitFor(async () => expect((await lines())[0]).toBe('Resume, tailored from v2Discard'));
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe('Resume, tailored from v2DiscardPreview resume'),
+    );
     expect(within(await resumeSection()).queryByText(/suggestion/)).toBeNull();
   });
 
@@ -919,11 +931,11 @@ describe('ApplicationPage: will send', () => {
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     // The list hasn't answered yet, so the line still shows the Fork.
-    expect((await lines())[0]).toBe('Resume, tailored from v2Discard');
+    expect((await lines())[0]).toBe('Resume, tailored from v2DiscardPreview resume');
 
     release();
     await waitFor(async () =>
-      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3"),
+      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3Preview resume"),
     );
   });
 
@@ -941,7 +953,7 @@ describe('ApplicationPage: will send', () => {
     );
 
     expect(fake.received('applications.discardFork')).toEqual([]);
-    expect((await lines())[0]).toBe('Resume, tailored from v2Discard');
+    expect((await lines())[0]).toBe('Resume, tailored from v2DiscardPreview resume');
   });
 
   it('refreshes what it will send once the Persona changes', async () => {
@@ -952,7 +964,7 @@ describe('ApplicationPage: will send', () => {
     renderPage(ACME_ID);
     await openMore();
     await waitFor(async () =>
-      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3"),
+      expect((await lines())[0]).toBe("Resume: Backend's current draft, sent as v3Preview resume"),
     );
 
     await userEvent.click(await screen.findByRole('combobox', { name: 'Persona' }));

@@ -109,7 +109,7 @@ const ApplicationDetail = Schema.Struct({
   }),
   page: Schema.String.annotate({
     description:
-      "The Application's page in Roundtable. Its resume and cover letter each have a page of their own, linked from there, where the user accepts or dismisses Suggestions.",
+      "The Application's page in Roundtable, where the user accepts or dismisses the Suggestions on its resume and its cover letter.",
   }),
   persona: Schema.NullOr(Schema.String),
   jobDescription: Schema.NullOr(Schema.String).annotate({
@@ -182,7 +182,7 @@ ${SUGGESTING}`,
     max: Count.annotate({ description: 'The most that may be pending at once.' }),
     page: Schema.String.annotate({
       description:
-        "The document's page in Roundtable, where the user decides them: give it to them.",
+        "The Application's page in Roundtable, where the user decides them: give it to them.",
     }),
   }),
   failure: ToolProblem,
@@ -478,7 +478,7 @@ export const ConnectorToolsLive = (env: Env) =>
                     TooManySuggestions: ({ max, pending }) =>
                       Effect.fail(
                         new ToolProblem({
-                          message: `Nothing was saved: the ${name} already has ${pending} pending Suggestions of at most ${max}, so send at most ${Math.max(max - pending, 0)} that don't replace one: a replacement (replaces) adds none. Replace outdated ones; only if none is, ask the user to decide some at ${origin}/applications/${applicationId}/documents/${kind}.${kept}`,
+                          message: `Nothing was saved: the ${name} already has ${pending} pending Suggestions of at most ${max}, so send at most ${Math.max(max - pending, 0)} that don't replace one: a replacement (replaces) adds none. Replace outdated ones; only if none is, ask the user to decide some at ${origin}/applications/${applicationId}.${kept}`,
                         }),
                       ),
                     SuggestionDoesNotFit: ({ index }) =>
@@ -501,7 +501,7 @@ export const ConnectorToolsLive = (env: Env) =>
                 saved: created.saved.length,
                 pending: created.pending,
                 max: MAX_PENDING_SUGGESTIONS[kind],
-                page: `${origin}/applications/${applicationId}/documents/${kind}`,
+                page: `${origin}/applications/${applicationId}`,
               };
             }),
           ),

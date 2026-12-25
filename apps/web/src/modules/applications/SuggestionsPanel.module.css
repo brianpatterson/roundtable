@@ -1,29 +1,18 @@
-/* The Suggestions panel's layout, above a Fork's editor: layout only (CLAUDE.md rule 12). The
+/* The Suggestions panel's layout, on the application's page: layout only (CLAUDE.md rule 12). The
    struck-through and inserted passages keep the browser's own marks, and the quote is indented. */
 .panel {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ds-space-2);
+  gap: var(--ds-space-4);
 }
 
 .heading {
   margin: 0;
 }
 
-.content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-  inline-size: 100%;
-}
-
-.content[hidden] {
-  display: none;
-}
-
 .acceptAll,
-.actions {
+.actions,
+.chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -58,6 +47,18 @@
   padding-inline-start: var(--ds-space-4);
 }
 
+/* What an updated card replaced, under its button. */
+.replaced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  padding-inline-start: var(--ds-space-4);
+}
+
+.replaced[hidden] {
+  display: none;
+}
+
 .posting {
   display: flex;
   flex-direction: column;
@@ -73,8 +74,6 @@
   gap: var(--ds-space-2);
 }
 
-.empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-2);
+.line {
+  margin: 0;
 }

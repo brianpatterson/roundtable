@@ -12,7 +12,16 @@ export { useDocumentNames } from './documents';
 // the same editor.
 export { DraftEditor, ReadOnlyDocument } from './DraftEditor';
 
-export { useForkDraft, useForkSaving } from './useDraft';
+export {
+  useForkDraft,
+  useForkSaving,
+  useLatestText,
+  type LatestText,
+  type LatestTextSource,
+} from './useDraft';
+
+// A Document as it will be sent, in a dialog: an Application's page previews its resume.
+export { DocumentPreviewDialog } from './DocumentPreviewDialog';
 
 // What the Suggestions panel writes a Fork through (`write`), as an Import writes a draft.
 export type { Draft, Written } from './draft';

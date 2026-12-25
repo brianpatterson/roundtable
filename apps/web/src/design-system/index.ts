@@ -83,6 +83,8 @@ export { PagedDocument, type PagedDocumentProps } from './components/PagedDocume
 
 export { PasswordField, type PasswordFieldProps } from './components/PasswordField/PasswordField';
 
+export { PreviewDialog, type PreviewDialogProps } from './components/PreviewDialog/PreviewDialog';
+
 export { Roundel } from './art/fantasy/Roundel';
 
 export { Scene, type SceneName, type SceneProps } from './components/Scene/Scene';

@@ -118,6 +118,12 @@
   gap: var(--ds-space-2);
 }
 
+/* The cover letter's Suggestions, below the Next step. */
+.suggestions {
+  display: flex;
+  flex-direction: column;
+}
+
 /* The Next step's Persona picker is as wide as its value. */
 .picker {
   align-self: start;

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   APPLICATION_STATUSES,
@@ -6,18 +6,32 @@ import {
   type Application,
   type ApplicationStatus,
 } from '@roundtable/contract';
-import { Alert, Button, Menu, MenuRadioGroup, MenuRadioItem, Page } from '../../design-system';
+import {
+  Alert,
+  Button,
+  Menu,
+  MenuRadioGroup,
+  MenuRadioItem,
+  Page,
+  Surface,
+} from '../../design-system';
 import { useDialog } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { BackToApplications } from './backLinks';
+import { ForkSuggestions, type ForkDocument } from './ForkSuggestions';
 import { formatDate, statusLabel } from './format';
 import { JobDescription } from './JobDescription';
 import { JobLinkDialog } from './JobLinkDialog';
 import { NextStep } from './NextStep';
 import { PersonaField } from './PersonaField';
-import { useApplication, useChangeStatus } from './queries';
+import {
+  useApplication,
+  useApplicationDocuments,
+  useChangeStatus,
+  useDocumentsOnFocus,
+} from './queries';
 import { Rounds } from './Rounds';
 import {
   ConfirmUnreviewed,
@@ -30,8 +44,10 @@ import {
  * never sent to the server: it shows the same "not found" as a missing one.
  *
  * In order: the title and status, with the status menu in its actions; the job title, the applied
- * date once sent, and the posting's link; the Next step; the resume, what will be sent or was;
- * the Rounds, unless it's saved and has none; then More, closed by default.
+ * date once sent, and the posting's link; the Next step; the cover letter's Suggestions, while
+ * some are pending; the resume, what will be sent or was, with Preview while saved; the Rounds,
+ * unless it's saved and has none; then More, closed by default. Its Documents are asked for
+ * again whenever the window gets focus, as Claude may have made Suggestions meanwhile.
  */
 export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const { t } = useTranslation('applications');
@@ -40,6 +56,8 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
 
   const application = useApplication(applicationId, wellFormed);
+
+  useDocumentsOnFocus(applicationId, wellFormed);
 
   // Every state is a `Page` in the same place, so the one Page remembers which Application it
   // focused: coming back from "not found" to the same id leaves focus where the user put it.
@@ -90,7 +108,8 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
         )}
       </p>
       <NextStep application={application.data} headingRef={heading} />
-      <ApplicationDocuments application={application.data} kind="resume" tailor={false} />
+      <CoverLetterSuggestions application={application.data} headingRef={heading} />
+      <ApplicationDocuments application={application.data} kind="resume" tailor={false} preview />
       <Rounds applicationId={applicationId} personaId={personaId} saved={status === 'saved'} />
       <More application={application.data} />
     </Page>
@@ -152,6 +171,43 @@ function StatusMenu({ application }: { readonly application: Application }) {
       </Menu>
       {confirm.dialog}
     </>
+  );
+}
+
+/**
+ * The cover letter's pending Suggestions, under a heading of their own below the Next step,
+ * whichever step that is, while the saved Application's list names its Fork with some pending;
+ * nothing otherwise.
+ */
+function CoverLetterSuggestions({
+  application,
+  headingRef,
+}: {
+  readonly application: Application;
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+  const documents = useApplicationDocuments(application.id);
+
+  const coverLetter = documents.data?.find(
+    (document): document is ForkDocument =>
+      document.kind === 'cover-letter' && document.source === 'fork',
+  );
+
+  if (application.status !== 'saved' || !coverLetter || coverLetter.fork.pendingSuggestions === 0)
+    return null;
+
+  return (
+    <Surface as="div">
+      <div className={styles.suggestions}>
+        <ForkSuggestions
+          applicationId={application.id}
+          document={coverLetter}
+          named
+          headingLevel={3}
+          focusHeading={() => headingRef.current?.focus()}
+        />
+      </div>
+    </Surface>
   );
 }
 

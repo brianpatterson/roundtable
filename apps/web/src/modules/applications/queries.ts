@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type { ApplicationStatus, DocumentKind } from '@roundtable/contract';
 import { api } from '../../shared/api';
 import { isApplicationNotFound, isForkNotFound } from './errors';
@@ -77,6 +78,30 @@ export function useApplicationDocuments(id: string) {
     queryKey: applicationDocumentsQueryKey(id),
     queryFn: () => api.listApplicationDocuments(id),
   });
+}
+
+/**
+ * Asks for Application `id`'s Documents again whenever the window gets focus (its `focus` event:
+ * TanStack Query watches only the tab's visibility), while `enabled`: coming back from Claude, the
+ * page shows the Suggestions it made.
+ */
+export function useDocumentsOnFocus(id: string, enabled: boolean) {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const again = () =>
+      void queryClient.invalidateQueries({
+        queryKey: applicationDocumentsQueryKey(id),
+        // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
+        exact: true,
+      });
+
+    window.addEventListener('focus', again);
+
+    return () => window.removeEventListener('focus', again);
+  }, [id, enabled, queryClient]);
 }
 
 /**

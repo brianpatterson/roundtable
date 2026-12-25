@@ -6,7 +6,12 @@ import { Alert, Button, Link } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
-import { useDocumentNames, usePersonas } from '../personas';
+import {
+  DocumentPreviewDialog,
+  useDocumentNames,
+  usePersonas,
+  type LatestTextSource,
+} from '../personas';
 import styles from './ApplicationPage.module.css';
 import { DiscardForkDialog } from './DiscardForkDialog';
 import { applicationDocumentsQueryKey, forkQueryKey, useApplicationDocuments } from './queries';
@@ -28,10 +33,13 @@ export function ApplicationDocuments({
   application,
   kind,
   tailor,
+  preview = false,
 }: {
   readonly application: Application;
   readonly kind: DocumentKind;
   readonly tailor: boolean;
+  /** Whether a saved Application's Fork or draft line has Preview, which opens it as it'll be sent. */
+  readonly preview?: boolean;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
@@ -55,7 +63,7 @@ export function ApplicationDocuments({
           {t('applicationDocuments.loadFailed', { error: errorText(documents.error) })}
         </Alert>
       ) : saved ? (
-        <WillSend application={application} documents={ofKind} tailor={tailor} />
+        <WillSend application={application} documents={ofKind} tailor={tailor} preview={preview} />
       ) : (
         <Sent applicationId={application.id} documents={ofKind} />
       )}
@@ -104,10 +112,12 @@ function WillSend({
   application,
   documents,
   tailor,
+  preview,
 }: {
   readonly application: Application;
   readonly documents: readonly ApplicationDocument[];
   readonly tailor: boolean;
+  readonly preview: boolean;
 }) {
   const { t } = useTranslation('applications');
   const personaId = application.personaId;
@@ -123,6 +133,7 @@ function WillSend({
             personaId={personaId}
             document={document}
             tailor={tailor}
+            preview={preview}
           />
         </li>
       ))}
@@ -135,11 +146,13 @@ function WillSendLine({
   personaId,
   document,
   tailor,
+  preview,
 }: {
   readonly applicationId: string;
   readonly personaId: string;
   readonly document: ApplicationDocument;
   readonly tailor: boolean;
+  readonly preview: boolean;
 }) {
   const { t } = useTranslation('applications');
   const names = useDocumentNames();
@@ -148,11 +161,37 @@ function WillSendLine({
   if (document.source === 'version') return null;
 
   if (document.source === 'fork') {
-    return <ForkLine applicationId={applicationId} document={document} />;
+    return (
+      <>
+        <ForkLine applicationId={applicationId} document={document} />
+        {preview && (
+          <PreviewButton
+            kind={document.kind}
+            source={{
+              of: 'fork',
+              applicationId,
+              kind: document.kind,
+              queryKey: forkQueryKey(applicationId, document.kind),
+              read: () => api.getFork(applicationId, document.kind),
+            }}
+          />
+        )}
+      </>
+    );
   }
 
   if (document.source === 'draft') {
-    return <DraftLine applicationId={applicationId} document={document} tailor={tailor} />;
+    return (
+      <>
+        <DraftLine applicationId={applicationId} document={document} tailor={tailor} />
+        {preview && (
+          <PreviewButton
+            kind={document.kind}
+            source={{ of: 'draft', personaId: document.personaId, kind: document.kind }}
+          />
+        )}
+      </>
+    );
   }
 
   const name = names.kindInSentence(document.kind);
@@ -163,6 +202,31 @@ function WillSendLine({
       <Link to="/personas/$personaId/documents/$kind" params={{ personaId, kind: document.kind }}>
         {t('applicationDocuments.write', { document: name })}
       </Link>
+    </>
+  );
+}
+
+/**
+ * Preview resume: opens the Document as it will be sent, read again as it opens, in personas'
+ * dialog. Focus returns here when it closes.
+ */
+function PreviewButton({
+  kind,
+  source,
+}: {
+  readonly kind: DocumentKind;
+  readonly source: LatestTextSource;
+}) {
+  const { t } = useTranslation('applications');
+  const [open, setOpen] = useState(false);
+  const name = useDocumentNames().kindInSentence(kind);
+
+  return (
+    <>
+      <Button variant="text" onClick={() => setOpen(true)}>
+        {t('applicationDocuments.preview', { document: name })}
+      </Button>
+      <DocumentPreviewDialog open={open} onOpenChange={setOpen} source={source} />
     </>
   );
 }

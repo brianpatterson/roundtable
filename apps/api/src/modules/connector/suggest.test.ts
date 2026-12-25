@@ -144,7 +144,7 @@ describe('suggest', () => {
         saved: 1,
         pending: 1,
         max: MAX_PENDING_SUGGESTIONS.resume,
-        page: `${ORIGIN}/applications/${id}/documents/resume`,
+        page: `${ORIGIN}/applications/${id}`,
       },
     });
 
@@ -383,9 +383,9 @@ describe('suggest', () => {
 
     expect(over.isError).toBe(true);
     expect(over.text).toContain(
-      `the cover letter already has 3 pending Suggestions of at most 5, so send at most 2 that don't replace one: a replacement (replaces) adds none. Replace outdated ones; only if none is, ask the user to decide some at ${ORIGIN}/applications/${id}/documents/cover-letter.`,
+      `the cover letter already has 3 pending Suggestions of at most 5, so send at most 2 that don't replace one: a replacement (replaces) adds none. Replace outdated ones; only if none is, ask the user to decide some at ${ORIGIN}/applications/${id}.`,
     );
-    expect(over.text).toMatch(/documents\/cover-letter\.\W*$/);
+    expect(over.text).toMatch(new RegExp(`/applications/${id}\\.\\W*$`));
     expect(await pendingOn(id, 'cover-letter')).toBe(3);
   });
 
@@ -867,6 +867,40 @@ describe('the guidance', () => {
     expect(description).toContain(
       'Never ask the user to dismiss a Suggestion a replacement could take the place of.',
     );
+  });
+
+  it("sends the user to the Application's page to decide, never a document's", async () => {
+    const session = await mcpSession(t, await connectorToken(t, me.id));
+
+    const { tools } = Schema.decodeUnknownSync(ToolSchemas)(
+      (await session.call('tools/list')).result,
+    );
+
+    const described = Schema.Struct({ description: Schema.String });
+    const pageOf = Schema.Struct({ properties: Schema.Struct({ page: described }) });
+    const suggestTool = tools.find(({ name }) => name === 'suggest');
+    const suggesting = suggestTool?.description ?? '';
+    const suggestPage = Schema.decodeUnknownSync(pageOf)(suggestTool?.outputSchema);
+
+    const getPage = Schema.decodeUnknownSync(pageOf)(
+      tools.find(({ name }) => name === 'get_application')?.outputSchema,
+    );
+
+    expect(suggesting).toContain("the user accepts or dismisses each on the Application's page");
+    expect(suggesting).toContain("give the user its page link, the Application's page");
+    expect(suggestPage.properties.page.description).toContain("The Application's page");
+    expect(getPage.properties.page.description).toContain(
+      'where the user accepts or dismisses the Suggestions on its resume and its cover letter',
+    );
+
+    for (const text of [
+      suggesting,
+      suggestPage.properties.page.description,
+      getPage.properties.page.description,
+    ]) {
+      expect(text).not.toContain("document's page");
+      expect(text).not.toContain('a page of their own');
+    }
   });
 
   it("tells the model, in suggest and in get_application's url, how to read the posting and keep it", async () => {

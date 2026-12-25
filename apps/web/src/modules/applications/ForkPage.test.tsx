@@ -120,6 +120,42 @@ describe('ForkPage: the Fork', () => {
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
     expect(shown(preview()).getByText('Engineer at Acme')).toBeDefined();
   });
+
+  it('links to the application page to review its Suggestions, counting them', async () => {
+    const { application } = seed();
+
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Engineer' });
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Acme' });
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Ada' });
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    const link = await screen.findByRole('link', { name: '3 suggestions to review' });
+
+    expect(link.getAttribute('href')).toBe(`/applications/${application.id}`);
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+  });
+
+  it('says one suggestion in the singular', async () => {
+    const { application } = seed();
+
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Engineer' });
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    expect(await screen.findByRole('link', { name: '1 suggestion to review' })).toBeDefined();
+  });
+
+  it('shows no link to review when the Fork has no Suggestions', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    await editor();
+    await waitFor(() =>
+      expect(fake.calls().map((call) => call.endpoint)).toContain('applications.listSuggestions'),
+    );
+
+    expect(screen.queryByRole('link', { name: /to review$/ })).toBeNull();
+    expect(screen.queryByText(/suggestion/i)).toBeNull();
+  });
 });
 
 // The Draft's own tests (draft.test.ts) cover its races on a controlled clock; these check that the
