@@ -2,7 +2,6 @@ import type { ComponentProps } from 'react';
 import { freshModules } from '../../shared/testing/fresh-modules';
 import type { PersonaPage as PersonaPageComponent } from '../personas';
 import type {
-  AgendaPage as AgendaPageComponent,
   ApplicationPage as ApplicationPageComponent,
   ForkComparisonPage as ForkComparisonPageComponent,
   ForkPage as ForkPageComponent,
@@ -29,10 +28,10 @@ export function signedInPages() {
     return <Page {...props} />;
   }
 
-  function AgendaPage(props: ComponentProps<typeof AgendaPageComponent>) {
+  function AgendaPage() {
     const { AgendaPage: Page } = modules();
 
-    return <Page {...props} />;
+    return <Page />;
   }
 
   function ForkPage(props: ComponentProps<typeof ForkPageComponent>) {

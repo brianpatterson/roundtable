@@ -40,12 +40,10 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
-  through a Persona: an Application with no Persona is sent with none. It exports as a PDF
-  that looks the same as its preview, a Word file or Markdown (_(planned)_ a Word file or Markdown
-  only, until PDF returns).
+  through a Persona: an Application with no Persona is sent with none. It exports as a Word file
+  or Markdown; the browser's own Print prints it as it looks in its preview.
 - **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
-  PDF, a Word file or its Markdown (_(planned)_ no PDF, until it returns), from every page that
-  shows one. The file is named
+  Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
   the Persona.
 - **Finished** (of a Round): its end has passed (its start, when it has no duration), or

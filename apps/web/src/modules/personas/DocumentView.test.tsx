@@ -291,6 +291,7 @@ describe('DocumentView: Export', () => {
 
   it('downloads one Word file however often it’s chosen while one is written', async () => {
     let finish = () => {};
+
     const started = new Promise<void>((resolve) => {
       finish = resolve;
     });

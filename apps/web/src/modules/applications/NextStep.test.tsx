@@ -1178,6 +1178,7 @@ describe('NextStep: Submit’s download', () => {
     seedReady();
 
     let finish = () => {};
+
     const loaded = new Promise<void>((resolve) => {
       finish = resolve;
     });

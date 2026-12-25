@@ -327,7 +327,8 @@ describe('Preview resume: Download', () => {
     vi.restoreAllMocks();
   });
 
-  const download = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Download' });
+  const download = (dialog: HTMLElement) =>
+    within(dialog).getByRole('button', { name: 'Download' });
 
   it('downloads the text it shows as a Word file, beside Close, and opens no posting', async () => {
     const { application } = seed();

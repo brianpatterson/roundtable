@@ -120,7 +120,9 @@ describe('App: session expiry', () => {
     const queryClient = await renderShell(`/personas/${persona.id}/documents/resume`);
     const field = await screen.findByRole('textbox', { name: 'Resume' });
 
-    await screen.findByRole('button', { name: 'Export', disabled: false });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false),
+    );
     fake.endSession();
     await userEvent.type(field, 'Ada');
 

@@ -701,14 +701,16 @@ function Submit({
       <p>{t('nextStep.submit')}</p>
       <div className={styles.submit}>
         {first}
-        <Button variant={pressed ? 'filled' : 'outlined'} data-step-action={appliedId} onClick={onApply}>
+        <Button
+          variant={pressed ? 'filled' : 'outlined'}
+          data-step-action={appliedId}
+          onClick={onApply}
+        >
           {t('nextStep.submitAction')}
         </Button>
       </div>
       {latest.state === 'failed' && (
-        <Alert tone="error">
-          {t('nextStep.resumeFailed', { error: errorText(latest.error) })}
-        </Alert>
+        <Alert tone="error">{t('nextStep.resumeFailed', { error: errorText(latest.error) })}</Alert>
       )}
       {preferences.error && (
         <Alert tone="error">

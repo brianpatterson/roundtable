@@ -1683,7 +1683,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     | 04  | The Next step on the application page, the status menu, More, and the applied date                                 | 01, 03     |
     | 05  | Review Suggestions on the application page, and preview the resume                                                 | 02, 04     |
     | 06  | Tailor with Claude: open Claude with the prompt ready                                                              | 03, 05     |
-    | 07  | Submit: download the resume and open the posting; PDF leaves Export                                                | 05         |
+    | 07  | Submit: download the resume and open the posting; PDF leaves Export                                                | 05, 06     |
     - **Start application (01).** The New application dialog has Cancel and one submit button,
       "Start application", which creates the Application as `saved` and opens its page. Company and
       job title stay required, the link optional. The Persona starts as the one on the Application
