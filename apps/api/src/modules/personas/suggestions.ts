@@ -56,8 +56,8 @@ export class SuggestionDoesNotFit extends Schema.TaggedError<
 }
 
 /**
- * Item `index`'s `jobQuote` isn't in the Application's Job description verbatim, or it has none.
- * Nothing is saved.
+ * Item `index`'s `jobQuote` isn't verbatim in the Job description the user saved. Nothing is
+ * saved.
  */
 export class JobQuoteNotFound extends Schema.TaggedError<
   JobQuoteNotFound,
@@ -93,6 +93,7 @@ const suggestionColumns = {
   replacedId: suggestions.replacedId,
   replacedPassage: suggestions.replacedPassage,
   replacedReplacement: suggestions.replacedReplacement,
+  jobQuoteChecked: suggestions.jobQuoteChecked,
   createdAt: suggestions.createdAt,
 };
 
@@ -222,7 +223,9 @@ export class Suggestions extends Context.Service<
      * in the same transaction, the old one is deleted, its record closed `replaced`, and the new
      * one keeps what it said as `replaced`. Answers the new ones in Suggestion order as `saved`,
      * and as `pending` how many the Fork then has pending, these included, as counted under its
-     * lock. `jobDescription` is the Application's, or null for none.
+     * lock. `quotable` is what a `jobQuote` is checked against (applications' `forkToSuggest`):
+     * the Job description the user saved, or null, when any quote is taken as given and saved with
+     * `jobQuoteChecked` false (ADR-0129).
      *
      * The caller decodes `items` with the contract's `NewSuggestion` (the Connector, as the
      * HttpApi does for routes), and checks the Application is the user's and saved: personas can't
@@ -235,7 +238,7 @@ export class Suggestions extends Context.Service<
      * plus every item, past the kind's cap; `pending` is the count before); then for each item in
      * index order, `SuggestionDoesNotFit` (its passage doesn't occur exactly once in the Fork's
      * text as it is), `CannotReplace` `elsewhere` (the old one still fits and the passages don't
-     * overlap, `passagesOverlap`), `JobQuoteNotFound` (its quote isn't in `jobDescription`). Any
+     * overlap, `passagesOverlap`), `JobQuoteNotFound` (its quote isn't in `quotable`, a text). Any
      * of them saves and deletes nothing. Saving also deletes the user's oldest decided records
      * past `MAX_SUGGESTION_RECORDS`.
      */
@@ -244,7 +247,7 @@ export class Suggestions extends Context.Service<
       personaId: string,
       applicationId: string,
       kind: DocumentKind,
-      jobDescription: string | null,
+      quotable: string | null,
       items: ReadonlyArray<NewSuggestion>,
     ) => Effect.Effect<
       { readonly saved: readonly Suggestion[]; readonly pending: number },
@@ -334,7 +337,7 @@ export class Suggestions extends Context.Service<
           personaId: string,
           applicationId: string,
           kind: DocumentKind,
-          jobDescription: string | null,
+          quotable: string | null,
           items: ReadonlyArray<NewSuggestion>,
         ) {
           // The Fork's row first, held until the end: a Discard, a send or another create on it
@@ -412,7 +415,8 @@ export class Suggestions extends Context.Service<
 
                 if (
                   item.jobQuote !== undefined &&
-                  (jobDescription === null || !jobDescription.includes(item.jobQuote))
+                  quotable !== null &&
+                  !quotable.includes(item.jobQuote)
                 ) {
                   return yield* new JobQuoteNotFound({ index });
                 }
@@ -440,6 +444,8 @@ export class Suggestions extends Context.Service<
                       replacedId: old?.id ?? null,
                       replacedPassage: old?.passage ?? null,
                       replacedReplacement: old?.replacement ?? null,
+                      // A quote with nothing to check it against was taken as given (ADR-0129).
+                      jobQuoteChecked: item.jobQuote === undefined || quotable !== null,
                     };
                   }),
                 )

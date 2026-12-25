@@ -256,6 +256,7 @@ describe('Suggestion', () => {
     const decoded = Schema.decodeSync(Suggestion)({
       ...stored,
       replaced: { id: 'old', passage: 'q', replacement: 'r' },
+      jobQuoteChecked: false,
     });
 
     expect(decoded).toEqual({
@@ -266,14 +267,20 @@ describe('Suggestion', () => {
       jobQuote: null,
       newClaim: false,
       replaced: { id: 'old', passage: 'q', replacement: 'r' },
+      jobQuoteChecked: false,
       createdAt: new Date('2026-12-13T00:00:00.000Z'),
     });
   });
 
-  it('has no replaces, and reads replaced as null when an older server leaves it out', () => {
+  it('has no replaces, and reads replaced as null and jobQuoteChecked as true when an older server leaves them out', () => {
     const decoded = Schema.decodeUnknownSync(Suggestion)({ ...stored, replaces: 'x' });
 
-    expect(decoded).toEqual({ ...stored, replaced: null, createdAt: new Date(stored.createdAt) });
+    expect(decoded).toEqual({
+      ...stored,
+      replaced: null,
+      jobQuoteChecked: true,
+      createdAt: new Date(stored.createdAt),
+    });
     expect(decoded).not.toHaveProperty('replaces');
   });
 });

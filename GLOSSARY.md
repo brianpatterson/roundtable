@@ -35,8 +35,8 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Connector**: Roundtable as a custom connector in the user's own Claude (claude.ai
   or Claude Desktop), which they connect by signing in to Roundtable and can disconnect from the
   app. Through it their Claude reads their Applications and makes Suggestions, tailoring a
-  Fork first when the Application has none; it changes nothing else. _(planned)_ It may also save the
-  Job description of an Application that has none. Their Claude plan pays for the work, never Roundtable.
+  Fork first when the Application has none, and saves the Job description of an Application that
+  has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
@@ -71,9 +71,10 @@ English ones; the term itself never changes, in the code or in an error message.
   compare like with like; finer detail goes in Tags.
 - **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
-  never fetches it from the job's link. _(planned)_ The user's Claude may save what it read there
+  never fetches it from the job's link. The user's Claude may save what it read there
   through the Connector, only while the Application is saved and has none; it's then marked as
-  saved by Claude, which may have shortened or reworded it.
+  saved by Claude, which may have shortened or reworded it, until the user saves or clears it
+  themselves.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
   unique per user ignoring case and surrounding spaces; it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
@@ -149,6 +150,9 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.
+  A quote is checked word for word against the Job description only when the user saved it; with
+  none, or only one Claude saved, it's taken as given and its card says it wasn't checked against
+  the posting.
   The replacement may be empty, which deletes the passage. It may add something the Fork doesn't say
   yet, as long as it's plausible from what's there; it's then marked a **new claim**, for the user
   to check is true. A Fork can have several, which the user accepts or dismisses one at a time, or

@@ -173,6 +173,7 @@ describe('creating Suggestions', () => {
         jobQuote: null,
         newClaim: false,
         replaced: null,
+        jobQuoteChecked: true,
         createdAt: expect.any(Date),
       },
       {
@@ -183,6 +184,7 @@ describe('creating Suggestions', () => {
         jobQuote: 'leader of teams',
         newClaim: true,
         replaced: null,
+        jobQuoteChecked: true,
         createdAt: expect.any(Date),
       },
       {
@@ -193,6 +195,7 @@ describe('creating Suggestions', () => {
         jobQuote: null,
         newClaim: false,
         replaced: null,
+        jobQuoteChecked: true,
         createdAt: expect.any(Date),
       },
     ]);
@@ -256,7 +259,7 @@ describe('creating Suggestions', () => {
     expect(await storedRecords()).toEqual([]);
   });
 
-  it('is JobQuoteNotFound for a quote not in the Job description, or any quote without one', async () => {
+  it('is JobQuoteNotFound for a quote not in the quotable text word for word', async () => {
     const { personaId, applicationId } = await forked();
 
     expect(
@@ -268,13 +271,38 @@ describe('creating Suggestions', () => {
         'We want a leader.',
       ),
     ).toEqual(new JobQuoteNotFound({ index: 1 }));
-    expect(
-      await createError(userId, personaId, applicationId, [
-        item('Shipped', { jobQuote: 'leader' }),
-      ]),
-    ).toEqual(new JobQuoteNotFound({ index: 0 }));
     expect(await storedSuggestions()).toEqual([]);
     expect(await storedRecords()).toEqual([]);
+  });
+
+  it('takes any quote as given with nothing quotable, and marks only quoted ones unchecked', async () => {
+    const { personaId, applicationId } = await forked();
+
+    const created = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Shipped', { jobQuote: 'leader' }),
+      item('Ada Lovelace'),
+    ]);
+
+    expect(created).toEqual([
+      expect.objectContaining({ jobQuote: 'leader', jobQuoteChecked: false }),
+      expect.objectContaining({ jobQuote: null, jobQuoteChecked: true }),
+    ]);
+    expect((await storedSuggestions()).map((row) => row.jobQuoteChecked)).toEqual([false, true]);
+  });
+
+  it('marks a quote checked against quotable text', async () => {
+    const { personaId, applicationId } = await forked();
+
+    const created = await seedSuggestions(
+      userId,
+      personaId,
+      applicationId,
+      'resume',
+      [item('Shipped', { jobQuote: 'leader' })],
+      'We want a leader.',
+    );
+
+    expect(created).toEqual([expect.objectContaining({ jobQuoteChecked: true })]);
   });
 
   it('saves nothing and answers none for no items', async () => {
@@ -388,15 +416,22 @@ describe('creating Suggestions', () => {
       const { personaId, applicationId } = await forked();
 
       expect(
-        await createError(userId, personaId, applicationId, [
-          item('Shipped', { jobQuote: 'missing' }),
-          item('Not in it'),
-        ]),
+        await createError(
+          userId,
+          personaId,
+          applicationId,
+          [item('Shipped', { jobQuote: 'missing' }), item('Not in it')],
+          'We want a leader.',
+        ),
       ).toEqual(new JobQuoteNotFound({ index: 0 }));
       expect(
-        await createError(userId, personaId, applicationId, [
-          item('Not in it', { jobQuote: 'missing' }),
-        ]),
+        await createError(
+          userId,
+          personaId,
+          applicationId,
+          [item('Not in it', { jobQuote: 'missing' })],
+          'We want a leader.',
+        ),
       ).toEqual(new SuggestionDoesNotFit({ index: 0 }));
     });
 
@@ -841,10 +876,13 @@ describe('its errors, as a caller handles them', () => {
     const { personaId, applicationId } = await forked();
 
     const encoded = await Effect.runPromise(
-      creating(userId, personaId, applicationId, [
-        item('Shipped'),
-        item('Ada Lovelace', { jobQuote: 'missing' }),
-      ]).pipe(
+      creating(
+        userId,
+        personaId,
+        applicationId,
+        [item('Shipped'), item('Ada Lovelace', { jobQuote: 'missing' })],
+        'We want a leader.',
+      ).pipe(
         Effect.catchTag('JobQuoteNotFound', (error) =>
           Effect.succeed(Schema.encodeSync(JobQuoteNotFound)(error)),
         ),

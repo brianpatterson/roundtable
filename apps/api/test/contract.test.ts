@@ -515,6 +515,19 @@ describe('what the contract accepts', () => {
     );
   });
 
+  it('reads a Job description without savedByClaude, from a server before it, as the user’s', () => {
+    const decode = Schema.decodeUnknownSync(contract.JobDescription);
+
+    expect(decode({ text: 'Senior engineer' })).toEqual({
+      text: 'Senior engineer',
+      savedByClaude: false,
+    });
+    expect(decode({ text: 'Senior engineer', savedByClaude: true })).toEqual({
+      text: 'Senior engineer',
+      savedByClaude: true,
+    });
+  });
+
   // Accept all: a revision, at most MAX_ACCEPT_ALL_IDS Suggestion ids (UUIDs), and whether to take
   // new claims. Empty and duplicate ids are allowed.
   const uuid = '00000000-0000-4000-8000-000000000001';

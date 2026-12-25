@@ -49,10 +49,16 @@ async function personaWithResume(page: Page, name: string) {
 }
 
 /**
- * A saved Application at `company`, with the Persona `personaName` (its resume written) and a Job
- * description, all through the API. Returns the Application's id.
+ * A saved Application at `company`, with the Persona `personaName` (its resume written) and,
+ * unless `withPosting` is false, a Job description the user saved, all through the API. Returns
+ * the Application's id.
  */
-async function savedApplication(page: Page, personaName: string, company: string) {
+async function savedApplication(
+  page: Page,
+  personaName: string,
+  company: string,
+  withPosting = true,
+) {
   const personaId = await personaWithResume(page, personaName);
 
   const created = await page.request.post('/api/applications', {
@@ -63,6 +69,8 @@ async function savedApplication(page: Page, personaName: string, company: string
 
   // SAFETY: a 201 from POST /api/applications is the contract's Application, which has an id.
   const { id } = (await created.json()) as { id: string };
+
+  if (!withPosting) return id;
 
   const posted = await page.request.put(`/api/applications/${id}/job-description`, {
     data: { text: 'We want an engineer who knows computing engines.' },
@@ -92,7 +100,7 @@ async function connectorToken(page: Page) {
 
 /** A JSON-RPC answer from /mcp, sent as JSON or as one server-sent event. */
 interface RpcAnswer {
-  readonly result?: { readonly isError?: boolean; readonly structuredContent?: Suggested };
+  readonly result?: { readonly isError?: boolean; readonly structuredContent?: ToolResult };
   readonly error?: { readonly message: string };
 }
 
@@ -121,6 +129,25 @@ interface SuggestArgs {
   readonly suggestions: readonly NewSuggestion[];
 }
 
+/** What `save_job_description` answers. */
+interface SavedJobDescription {
+  readonly saved: true;
+}
+
+/** What a tool this client calls answers. */
+type ToolResult = Suggested | SavedJobDescription;
+
+/** `save_job_description`'s arguments. */
+interface SaveJobDescriptionArgs {
+  readonly applicationId: string;
+  readonly text: string;
+}
+
+/** A tool this client calls, with its arguments. */
+type ToolCall =
+  | { readonly name: 'suggest'; readonly arguments: SuggestArgs }
+  | { readonly name: 'save_job_description'; readonly arguments: SaveJobDescriptionArgs };
+
 /** A JSON-RPC message this client sends: `initialize`, its notification, or `tools/call`. */
 interface RpcMessage {
   readonly jsonrpc: '2.0';
@@ -132,7 +159,7 @@ interface RpcMessage {
         readonly capabilities: Record<never, never>;
         readonly clientInfo: { readonly name: string; readonly version: string };
       }
-    | { readonly name: 'suggest'; readonly arguments: SuggestArgs };
+    | ToolCall;
 }
 
 /** Calls the Connector's `suggest` as an MCP client does: initialize, then the tool. */
@@ -141,6 +168,16 @@ async function suggest(
   token: string,
   args: SuggestArgs,
 ): Promise<Suggested> {
+  // SAFETY: a `suggest` call answers `suggest`'s success schema (apps/api/src/modules/connector/tools.ts).
+  return (await callTool(request, token, { name: 'suggest', arguments: args })) as Suggested;
+}
+
+/** Calls one of the Connector's tools as an MCP client does, and answers its structured result. */
+async function callTool(
+  request: APIRequestContext,
+  token: string,
+  call: ToolCall,
+): Promise<ToolResult> {
   const post = (body: RpcMessage, session?: string) =>
     request.post('/mcp', {
       headers: {
@@ -169,10 +206,7 @@ async function suggest(
 
   await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, session);
 
-  const called = await post(
-    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'suggest', arguments: args } },
-    session,
-  );
+  const called = await post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: call }, session);
 
   const text = await called.text();
   const json = text.startsWith('{') ? text : /^data: (.*)$/m.exec(text)?.[1];
@@ -183,7 +217,7 @@ async function suggest(
   const { result, error } = JSON.parse(json) as RpcAnswer;
 
   if (!result?.structuredContent || result.isError)
-    throw new Error(`suggest failed: ${error?.message ?? text}`);
+    throw new Error(`${call.name} failed: ${error?.message ?? text}`);
 
   return result.structuredContent;
 }
@@ -284,4 +318,65 @@ test('Suggestions made through /mcp show on the Fork’s page, and Accept applie
     /Analyst of computing engines\./,
   );
   await expect(page.getByRole('region', { name: 'Suggestions (1)' })).toBeVisible();
+});
+
+test('a Job description Claude saved through /mcp says so, and an unchecked quote says it wasn’t checked', async ({
+  page,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const company = `Menabrea ${suffix}`;
+  const id = await savedApplication(page, `Suggester ${testInfo.project.name}`, company, false);
+  const token = await connectorToken(page);
+
+  // Suggested before any posting is saved, so its quote is taken as given; then Claude saves the
+  // posting it read, as the guidance says.
+  await suggest(page.request, token, {
+    applicationId: id,
+    kind: 'resume',
+    suggestions: [
+      {
+        passage: 'Analyst of engines.',
+        replacement: 'Analyst of computing engines.',
+        reason: 'The posting asks for computing engines.',
+        jobQuote: 'computing engines',
+        newClaim: false,
+      },
+    ],
+  });
+
+  expect(
+    await callTool(page.request, token, {
+      name: 'save_job_description',
+      arguments: { applicationId: id, text: 'We want an engineer who knows computing engines.' },
+    }),
+  ).toEqual({ saved: true });
+
+  await page.goto(`/applications/${id}`);
+
+  const posting = page.getByRole('region', { name: 'Job description' });
+
+  await expect(posting.getByText('We want an engineer who knows computing engines.')).toBeVisible();
+  await expect(posting.getByText('Saved by Claude', { exact: true })).toBeVisible();
+
+  await checkLooks(page, testInfo, 'job-description-saved-by-claude');
+
+  await page.goto(`/applications/${id}/documents/resume`);
+
+  const panel = page.getByRole('region', { name: 'Suggestions (1)' });
+  const toggle = panel.getByRole('button', { name: 'Suggestions (1)' });
+
+  // Opens the panel, collapsed again when another Theme reloads the page.
+  const open = async () => {
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+
+    await expect(panel.getByRole('listitem')).toHaveCount(1);
+  };
+
+  await open();
+  await expect(
+    panel.getByRole('listitem').getByText('Not checked against the posting', { exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByText('Saved by Claude', { exact: true })).toBeVisible();
+
+  await checkLooks(page, testInfo, 'suggestions-quote-not-checked', open);
 });

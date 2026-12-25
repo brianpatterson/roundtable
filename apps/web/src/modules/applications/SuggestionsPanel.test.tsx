@@ -280,6 +280,44 @@ describe('SuggestionsPanel: a card', () => {
     expect(second.querySelector('blockquote')).toBeNull();
   });
 
+  it('says a quote wasn’t checked against the posting under it, only when it wasn’t', async () => {
+    const { application } = seed();
+
+    fake.seedSuggestion(application.id, 'resume', {
+      passage: 'Engineer',
+      replacement: 'Senior engineer',
+      jobQuote: 'senior engineers',
+      jobQuoteChecked: false,
+    });
+    fake.seedSuggestion(application.id, 'resume', {
+      passage: 'Led a team.',
+      replacement: 'Led a team of five.',
+      jobQuote: 'leadership',
+    });
+    fake.seedSuggestion(application.id, 'resume', {
+      passage: 'Shipped Go services.',
+      replacement: '',
+    });
+    renderPage(application.id);
+    await openPanel();
+
+    const [unchecked, checked, unquoted] = cards();
+    const note = within(unchecked ?? document.body).getByText('Not checked against the posting');
+
+    // Under its quote.
+    const quote = unchecked?.querySelector('blockquote');
+
+    expect(
+      (quote?.compareDocumentPosition(note) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(checked ?? document.body).queryByText('Not checked against the posting'),
+    ).toBeNull();
+    expect(
+      within(unquoted ?? document.body).queryByText('Not checked against the posting'),
+    ).toBeNull();
+  });
+
   it('marks a new claim', async () => {
     const { application } = seed();
 
@@ -848,6 +886,40 @@ describe('SuggestionsPanel: the Job description', () => {
 
     await waitFor(() => expect(fake.received('applications.getJobDescription')).toHaveLength(1));
     expect(within(panel).queryByRole('button', { name: 'Job description' })).toBeNull();
+  });
+
+  it('says "Saved by Claude" beside its button when Claude saved it, collapsed or not', async () => {
+    const { application } = seed();
+
+    seedThree(application.id);
+    fake.seedJobDescription(application.id, 'We want senior engineers.', true);
+    renderPage(application.id);
+
+    const panel = await openPanel();
+    const toggle = await within(panel).findByRole('button', { name: 'Job description' });
+    const chip = within(panel).getByText('Saved by Claude');
+
+    expect(toggle.nextElementSibling?.contains(chip)).toBe(true);
+    // Shown while the posting is collapsed, and still once it's open.
+    expect(chip.closest('[hidden]')).toBeNull();
+
+    await userEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(within(panel).getByText('Saved by Claude').closest('[hidden]')).toBeNull();
+  });
+
+  it('says nothing of Claude when the user saved it', async () => {
+    const { application } = seed();
+
+    seedThree(application.id);
+    fake.seedJobDescription(application.id, 'We want senior engineers.');
+    renderPage(application.id);
+
+    const panel = await openPanel();
+
+    await within(panel).findByRole('button', { name: 'Job description' });
+    expect(within(panel).queryByText('Saved by Claude')).toBeNull();
   });
 });
 

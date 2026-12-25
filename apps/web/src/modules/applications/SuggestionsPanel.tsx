@@ -331,7 +331,8 @@ function NoSuggestions({
 
 /**
  * One Suggestion: "Replace" the passage struck through, "With" the replacement (or that it deletes
- * the passage), why, the posting's words it echoes, whether it's a new claim, and its actions.
+ * the passage), why, the posting's words it echoes (and that they weren't checked against the
+ * posting, when there was none the user saved: ADR-0129), whether it's a new claim, and its actions.
  */
 function SuggestionCard({
   suggestion,
@@ -350,7 +351,7 @@ function SuggestionCard({
   readonly onDismiss: () => void;
 }) {
   const { t } = useTranslation('applications');
-  const { passage, replacement, reason, jobQuote, newClaim } = suggestion;
+  const { passage, replacement, reason, jobQuote, jobQuoteChecked, newClaim } = suggestion;
 
   return (
     <Surface as="li">
@@ -367,6 +368,9 @@ function SuggestionCard({
         )}
         <p className={styles.text}>{reason}</p>
         {jobQuote !== null && <blockquote className={styles.quote}>{jobQuote}</blockquote>}
+        {jobQuote !== null && !jobQuoteChecked && (
+          <p className={styles.text}>{t('suggestionsPanel.quoteNotChecked')}</p>
+        )}
         {newClaim && (
           <div>
             <Chip label={t('suggestionsPanel.newClaim')} />
@@ -393,7 +397,10 @@ function SuggestionCard({
   );
 }
 
-/** The Application's Job description, collapsed below the cards; nothing when it has none. */
+/**
+ * The Application's Job description, collapsed below the cards, with "Saved by Claude" beside its
+ * button while it's the text the user's Claude saved; nothing when it has none.
+ */
 function PostingText({ applicationId }: { readonly applicationId: string }) {
   const { t } = useTranslation('applications');
   const textId = useId();
@@ -405,14 +412,17 @@ function PostingText({ applicationId }: { readonly applicationId: string }) {
 
   return (
     <div className={styles.posting}>
-      <Button
-        variant="text"
-        aria-expanded={open}
-        aria-controls={textId}
-        onClick={() => setOpen((opened) => !opened)}
-      >
-        {t('common.jobDescription')}
-      </Button>
+      <div className={styles.postingToggle}>
+        <Button
+          variant="text"
+          aria-expanded={open}
+          aria-controls={textId}
+          onClick={() => setOpen((opened) => !opened)}
+        >
+          {t('common.jobDescription')}
+        </Button>
+        {jobDescription.data?.savedByClaude && <Chip label={t('common.savedByClaude')} />}
+      </div>
       <p id={textId} className={styles.text} hidden={!open}>
         {posting}
       </p>

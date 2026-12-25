@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 import { en } from './en';
 import { enFantasy } from './en.fantasy';
+import { FANTASY_LANGUAGE } from './i18n';
 import { PrivacyPage } from './PrivacyPage';
 
 // The privacy page (ADR-0096): every part of it is something a reader deciding whether to sign up
@@ -49,6 +51,41 @@ describe('PrivacyPage', () => {
     );
     expect(records).toContain('the app replaces it');
   });
+
+  // A connected app may now save a missing Job description, and opens job links itself (ADR-0129).
+  // Fantasy, the default Theme, overrides `reads` in its own words, and reads `injection` as is.
+  it.each([
+    [
+      'en',
+      'It can also save a job’s description when you haven’t. It can’t change a description that’s already there, your documents or an application’s status.',
+    ],
+    [
+      FANTASY_LANGUAGE,
+      'It can also save a quest’s job description when you haven’t. It can’t change a description that’s already there, your documents or a quest’s status.',
+    ],
+  ])(
+    'says in %s what else a connected app may change, and what a posting could try',
+    async (language, reads) => {
+      await i18next.changeLanguage(language);
+      render(<PrivacyPage />);
+
+      const shown = (words: string) =>
+        screen.getByText(
+          (_, element) => element?.tagName === 'P' && (element.textContent ?? '').includes(words),
+        );
+
+      expect(shown(reads)).toBeDefined();
+      expect(screen.queryByText(/It can’t change anything else\./)).toBeNull();
+
+      for (const words of [
+        'whether you paste it or the app opens a job’s link itself',
+        'a posting could try to make the app send what it read elsewhere, by opening an address that holds it',
+        'so save links and paste postings only from sources you trust',
+      ]) {
+        expect(shown(words)).toBeDefined();
+      }
+    },
+  );
 
   it('lists everyone else who handles the data, in order', () => {
     render(<PrivacyPage />);

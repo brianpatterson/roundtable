@@ -13,4 +13,10 @@ export { forkToSuggest, forkToTailor, type ForkToSuggest } from './fork-access.j
 
 export { ApplicationsLive } from './handlers.js';
 
+export {
+  JobDescriptionAlreadySaved,
+  JobDescriptionChanged,
+  saveJobDescriptionByClaude,
+} from './job-description.js';
+
 export { applications, applicationStatus } from './schema.js';

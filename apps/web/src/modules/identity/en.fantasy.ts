@@ -7,13 +7,13 @@ export const enFantasy = {
   accountPage: {
     connectClaude: {
       intro:
-        'Add Roundtable to Claude as a connector, and Claude can read your saved quests and suggest edits to their documents, which you accept or dismiss here.',
+        "Add Roundtable to Claude as a connector, and Claude can read your saved quests and their documents, suggest edits that you accept or dismiss here, and save a quest's job description when you haven't.",
     },
   },
   connectPage: {
     scope: {
       connector:
-        'Read your saved quests and their documents, and suggest edits that you accept or dismiss in Roundtable',
+        "Read your saved quests and their documents, suggest edits that you accept or dismiss in Roundtable, and save a quest's job description when you haven't",
     },
   },
 } satisfies CatalogVariant<typeof en>;
