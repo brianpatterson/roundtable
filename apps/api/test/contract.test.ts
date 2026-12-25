@@ -833,6 +833,20 @@ describe('responses from the release before the status rework still decode', () 
 
     expect(document).toMatchObject({ fork: { pendingSuggestions: 0 } });
   });
+
+  it('reads a Suggestion from before replacing as having replaced none', () => {
+    const suggestion = Schema.decodeSync(contract.Suggestion)({
+      id: '00000000-0000-4000-8000-000000000005',
+      passage: 'Led',
+      replacement: 'Ran',
+      reason: 'Shorter.',
+      jobQuote: null,
+      newClaim: false,
+      createdAt: before.updatedAt,
+    });
+
+    expect(suggestion.replaced).toBeNull();
+  });
 });
 
 describe('real responses from the current API decode with the contract', () => {

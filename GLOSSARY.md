@@ -156,15 +156,16 @@ English ones; the term itself never changes, in the code or in an error message.
   (unless the user includes them), any that no longer fit by their turn, and any that would make the
   Fork too long. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no
   longer in the Fork exactly once **no longer fits** and can only be dismissed. The user's own edits
-  to the Fork never remove one, only make it no longer fit. _(planned)_ Claude may **replace** a
-  pending Suggestion with a new one for the same part of the Fork, never remove one without a
-  replacement; the new one is marked as updated and still shows what it replaced. It never changes the Fork by itself.
+  to the Fork never remove one, only make it no longer fit. Claude may **replace** a
+  pending Suggestion with a new one for the same part of the Fork (any part, once the old one no
+  longer fits), never remove one without a replacement; the new one keeps what it replaced, and
+  _(planned)_ its card is marked as updated and shows it. It never changes the Fork by itself.
   Suggestions exist only while the Application is saved: sending deletes them, as do discarding the
   Fork and deleting the Application, and going back to saved doesn't bring them back. A resume's
   Fork holds at most 10 pending and a cover letter's 5. Every Suggestion leaves a **Suggestion
   record** without its text: whether it was for a resume or a cover letter, whether it was a new
   claim, and whether it was accepted (alone or with Accept all), dismissed, deleted unanswered
-  (**expired**) or, _(planned)_, replaced by Claude.
+  (**expired**) or replaced by Claude.
 - **Tag**: a free-form label on a Round for detail the Interview type doesn't carry ("React",
   "SQL", "live debugging"). Up to 10 per Round, each up to 40 characters; two that differ only in
   case or surrounding spaces are the same Tag.
