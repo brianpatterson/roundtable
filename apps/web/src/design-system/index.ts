@@ -7,6 +7,13 @@ export { Avatar, type AvatarProps } from './components/Avatar/Avatar';
 
 export { Button, type ButtonProps, type ButtonVariant } from './components/Button/Button';
 
+export {
+  ButtonAnchor,
+  ButtonLink,
+  type ButtonAnchorProps,
+  type ButtonLinkProps,
+} from './components/ButtonLink/ButtonLink';
+
 export { Checkbox, type CheckboxProps } from './components/Checkbox/Checkbox';
 
 export { Chip, type ChipProps } from './components/Chip/Chip';

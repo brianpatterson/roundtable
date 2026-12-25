@@ -111,17 +111,26 @@ export interface MenuRadioItemProps<Value extends string> {
   readonly value: Value;
   /** A Lucide icon, shown before the label. */
   readonly icon?: ReactNode;
+  /**
+   * Closes the menu once it's chosen, for a choice that leads somewhere else (a confirm, a page
+   * that changes). False by default: the menu stays open, so the change shows.
+   */
+  readonly closeOnClick?: boolean;
   readonly children: ReactNode;
 }
 
-/** One choice in a `MenuRadioGroup`. Choosing it keeps the menu open, so the change shows. */
+/**
+ * One choice in a `MenuRadioGroup`. Choosing it keeps the menu open, so the change shows, unless
+ * `closeOnClick`.
+ */
 export function MenuRadioItem<Value extends string>({
   value,
   icon,
+  closeOnClick = false,
   children,
 }: MenuRadioItemProps<Value>) {
   return (
-    <BaseMenu.RadioItem className={styles.item} value={value} closeOnClick={false}>
+    <BaseMenu.RadioItem className={styles.item} value={value} closeOnClick={closeOnClick}>
       <span className={styles.leading} aria-hidden="true">
         {icon}
       </span>
