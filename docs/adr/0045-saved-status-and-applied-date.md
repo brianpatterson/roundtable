@@ -1,6 +1,6 @@
 # 0045. Add a saved status and an applied date; fold screening into interviewing, over three releases
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0130](0130-let-the-user-date-an-application-sent-earlier.md) (a user may date one sent earlier)
 - **Date:** 2026-11-21
 
 ## Context

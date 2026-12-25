@@ -1,6 +1,6 @@
 # 0124. Decide Suggestions on the server, and keep one text-free record of each
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0127](0127-server-side-writes-through-the-draft.md) and [ADR-0129](0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md) (a `replaced` outcome)
 - **Date:** 2026-12-11
 
 ## Context
