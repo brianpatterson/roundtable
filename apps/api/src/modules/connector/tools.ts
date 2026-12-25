@@ -43,9 +43,13 @@ export class ToolProblem extends Schema.TaggedError<ToolProblem>()('ToolProblem'
   message: Schema.String,
 }) {}
 
-/** An Application's id, as `list_applications` gives it. */
+/**
+ * An Application's id, as `list_applications` gives it, or as the user's message names it: Tailor
+ * with Claude's prompt ends with "(Application <id>)".
+ */
 const ApplicationId = Schema.String.check(Schema.isUUID()).annotate({
-  description: "The Application's id, from list_applications.",
+  description:
+    "The Application's id, from list_applications or from the user's message, which may name it as (Application <id>).",
 });
 
 const ListedApplication = Schema.Struct({

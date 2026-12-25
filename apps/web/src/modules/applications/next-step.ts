@@ -29,8 +29,14 @@ export function readOf<T>(query: {
   return query.error ? { state: 'failed', error: query.error } : { state: 'loading' };
 }
 
-/** The quieter actions a step offers beside its main one, in the order they show. */
+/**
+ * The quieter actions a step offers beside its main one, in the order they show. Submit's Tailor
+ * with Claude is `askClaudeAgain` once the resume has a Fork, `tailorWithClaude` before: the same
+ * action, worded for each.
+ */
 export type QuietAction =
+  | 'askClaudeAgain'
+  | 'tailorWithClaude'
   | 'pasteDescription'
   | 'tailorYourself'
   | 'submitWithoutTailoring'
@@ -120,6 +126,8 @@ const needs = <T>(read: Read<T>, decide: (data: T) => Step | 'no'): Answer =>
   read.state === 'ready' ? decide(read.data) : { waitingFor: read };
 
 const QUIET_ORDER: readonly QuietAction[] = [
+  'askClaudeAgain',
+  'tailorWithClaude',
   'pasteDescription',
   'tailorYourself',
   'submitWithoutTailoring',
@@ -208,11 +216,22 @@ function savedRows(input: StepInput): Row[] {
         ),
     },
     {
-      offers: ['tailorYourself', 'alreadyApplied'],
+      offers: ['askClaudeAgain', 'tailorWithClaude', 'tailorYourself', 'alreadyApplied'],
       answer: () => {
+        // Tailor with Claude only with a Connected app; a read of them that failed, or is still
+        // loading, never holds Submit back: it's left out until there's one.
+        const connected =
+          input.connectedApps.state === 'ready' && input.connectedApps.data.length > 0;
+
         const submit = (hasFork: boolean): Step => ({
           kind: 'submit',
-          quiet: hasFork ? ['alreadyApplied'] : ['tailorYourself', 'alreadyApplied'],
+          quiet: hasFork
+            ? [...(connected ? (['askClaudeAgain'] as const) : []), 'alreadyApplied']
+            : [
+                ...(connected ? (['tailorWithClaude'] as const) : []),
+                'tailorYourself',
+                'alreadyApplied',
+              ],
         });
 
         return needs(documents, (list) => {
@@ -254,9 +273,12 @@ function savedRows(input: StepInput): Row[] {
           : 'no',
     },
     {
-      // Until Tailor with Claude is built, its main action is Tailor, which is Tailor it yourself.
+      // Its main action is Tailor with Claude.
       offers: ['tailorYourself', 'submitWithoutTailoring', 'alreadyApplied'],
-      answer: () => ({ kind: 'tailor', quiet: ['submitWithoutTailoring', 'alreadyApplied'] }),
+      answer: () => ({
+        kind: 'tailor',
+        quiet: ['tailorYourself', 'submitWithoutTailoring', 'alreadyApplied'],
+      }),
     },
   ];
 }

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   APPLICATION_STATUSES,
@@ -24,13 +24,14 @@ import { ForkSuggestions, type ForkDocument } from './ForkSuggestions';
 import { formatDate, statusLabel } from './format';
 import { JobDescription } from './JobDescription';
 import { JobLinkDialog } from './JobLinkDialog';
-import { NextStep } from './NextStep';
+import { NextStep, type ClaudeWait } from './NextStep';
 import { PersonaField } from './PersonaField';
 import {
   useApplication,
   useApplicationDocuments,
   useChangeStatus,
   useDocumentsOnFocus,
+  useWaitReads,
 } from './queries';
 import { Rounds } from './Rounds';
 import {
@@ -47,7 +48,8 @@ import {
  * date once sent, and the posting's link; the Next step; the cover letter's Suggestions, while
  * some are pending; the resume, what will be sent or was, with Preview while saved; the Rounds,
  * unless it's saved and has none; then More, closed by default. Its Documents are asked for
- * again whenever the window gets focus, as Claude may have made Suggestions meanwhile.
+ * again whenever the window gets focus, as Claude may have made Suggestions meanwhile, and more
+ * often while it waits for them after Tailor with Claude (`useClaudeWait`).
  */
 export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const { t } = useTranslation('applications');
@@ -56,6 +58,7 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
 
   const application = useApplication(applicationId, wellFormed);
+  const claude = useClaudeWait(applicationId, application.data?.status === 'saved');
 
   useDocumentsOnFocus(applicationId, wellFormed);
 
@@ -107,13 +110,67 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
           </a>
         )}
       </p>
-      <NextStep application={application.data} headingRef={heading} />
+      <NextStep application={application.data} headingRef={heading} claude={claude} />
       <CoverLetterSuggestions application={application.data} headingRef={heading} />
       <ApplicationDocuments application={application.data} kind="resume" tailor={false} preview />
       <Rounds applicationId={applicationId} personaId={personaId} saved={status === 'saved'} />
       <More application={application.data} />
     </Page>
   );
+}
+
+/** How long the page waits for Claude's Suggestions after Tailor with Claude. */
+const WAIT_MS = 10 * 60_000;
+
+/** A wait for Claude's Suggestions: for which Application, until when, and whether some came. */
+interface Wait {
+  readonly applicationId: string;
+  /** A time in ms, compared with the clock. */
+  readonly deadline: number;
+  readonly arrived: boolean;
+}
+
+/**
+ * Tailor with Claude, as the open page remembers it: `start` (each click of the step's Claude
+ * links) waits 10 minutes from now, replacing any wait before. Nothing is stored, so a reload
+ * forgets it. `deadline` is the wait's while it lasts, for what the page asks
+ * (`useWaitReads`): until 10 minutes pass or the Application isn't saved. `waiting`, which the step
+ * says, ends sooner, once the resume first has pending Suggestions. `clicked` stays until the
+ * page is left: the step keeps "Use Claude in the browser" and "Copy prompt".
+ */
+function useClaudeWait(applicationId: string, saved: boolean): ClaudeWait {
+  const [wait, setWait] = useState<Wait | null>(null);
+  const [clickedFor, setClickedFor] = useState<string>();
+  const ours = wait?.applicationId === applicationId ? wait : null;
+  const deadline = ours && saved ? ours.deadline : null;
+  const pending = useWaitReads(applicationId, deadline);
+
+  // React's "adjusting state while rendering": the wait ends once the Application isn't saved, and
+  // stops being said once Suggestions arrive.
+  if (ours && !saved) setWait(null);
+  else if (ours && pending && !ours.arrived) setWait({ ...ours, arrived: true });
+
+  // One timer, for the latest wait; a hidden tab's may run late, which `useWaitReads` allows for.
+  useEffect(() => {
+    if (!ours) return;
+
+    const timer = setTimeout(
+      () => setWait((now) => (now === ours ? null : now)),
+      ours.deadline - Date.now(),
+    );
+
+    return () => clearTimeout(timer);
+  }, [ours]);
+
+  return {
+    clicked: clickedFor === applicationId,
+    waiting: ours !== null && saved && !ours.arrived,
+    deadline,
+    start: () => {
+      setWait({ applicationId, deadline: Date.now() + WAIT_MS, arrived: false });
+      setClickedFor(applicationId);
+    },
+  };
 }
 
 /**

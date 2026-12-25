@@ -2,7 +2,7 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import type { Application, ApplicationStatus } from '@roundtable/contract';
+import type { Application, ApplicationStatus, Suggestion } from '@roundtable/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
@@ -157,6 +157,28 @@ const sent = () =>
   });
 
 const stored = () => fake.application(ACME_ID);
+
+/** Tailor with Claude's prompt for Acme. */
+const PROMPT = `Use Roundtable to suggest edits to my resume for Engineer at Acme. (Application ${ACME_ID})`;
+
+const TEN_MINUTES = 10 * 60_000;
+
+/** The Tailor step's main action, a link to Claude. */
+const claudeLink = async () =>
+  within(await step()).findByRole('link', { name: 'Tailor with Claude' });
+
+/**
+ * Fakes `setTimeout` too, for a test that lets the 10-minute wait pass: the page ends it with a
+ * timer. Time still runs on by itself, so Testing Library's waits keep working.
+ */
+const fakeTimeouts = () => {
+  vi.useRealTimers();
+  vi.useFakeTimers({
+    toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+    now: NOW,
+    shouldAdvanceTime: true,
+  });
+};
 
 describe('NextStep: getting ready', () => {
   it('picks one of the active Personas, and moves on with focus on the heading', async () => {
@@ -328,7 +350,7 @@ describe('NextStep: getting ready', () => {
 
     await closed('dialog', 'Job link');
     expect(sent()).toEqual([{ jobUrl: JOB_URL }]);
-    expect(await action('Tailor')).toBeDefined();
+    expect(await claudeLink()).toBeDefined();
     await expectHeadingFocused();
   });
 
@@ -370,25 +392,25 @@ describe('NextStep: getting ready', () => {
 
     await closed('dialog', 'Job description');
     expect(fake.received('applications.putJobDescription')).toEqual([{ text: 'We want engines.' }]);
-    expect(await action('Tailor')).toBeDefined();
+    expect(await claudeLink()).toBeDefined();
     await expectHeadingFocused();
   });
 
-  it.each([
-    ['Tailor', true],
-    ['Tailor it yourself', false],
-  ])('%s copies the resume into a Fork and opens its page', async (name, connected) => {
-    if (connected) fake.seedConnectedApp();
+  it.each([true, false])(
+    'Tailor it yourself copies the resume into a Fork and opens its page (connected: %s)',
+    async (connected) => {
+      if (connected) fake.seedConnectedApp();
 
-    seedSaved();
-    const { router } = renderPage();
+      seedSaved();
+      const { router } = renderPage();
 
-    await press(name);
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/applications/${ACME_ID}/documents/resume`),
-    );
-    expect(fake.received('applications.tailorFork')).toEqual([{ id: ACME_ID, kind: 'resume' }]);
-  });
+      await press('Tailor it yourself');
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(`/applications/${ACME_ID}/documents/resume`),
+      );
+      expect(fake.received('applications.tailorFork')).toEqual([{ id: ACME_ID, kind: 'resume' }]);
+    },
+  );
 
   it('says why tailoring failed', async () => {
     fake.seedConnectedApp();
@@ -397,13 +419,481 @@ describe('NextStep: getting ready', () => {
       Response.json({ _tag: 'DocumentEmpty' }, { status: 409 }),
     );
     renderPage();
-    await press('Tailor');
+    await press('Tailor it yourself');
 
     expect((await within(await step()).findByRole('alert')).textContent).toBe(
       "There's nothing to save yet: this document is empty.",
     );
   });
+});
 
+describe('NextStep: Tailor with Claude', () => {
+  it('links to Claude Desktop with the prompt, with Tailor it yourself among the quieter actions', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+
+    const link = await claudeLink();
+
+    expect(link.getAttribute('href')).toBe(
+      `claude://claude.ai/new?q=${encodeURIComponent(PROMPT)}`,
+    );
+    expect(link.getAttribute('target')).toBeNull();
+    expect(await offered()).toEqual([
+      'Tailor with Claude',
+      'Tailor it yourself',
+      'Submit without tailoring',
+      'I already applied',
+    ]);
+  });
+
+  it('links to claude.ai in a new tab where the main pointer is coarse', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+
+    const link = await claudeLink();
+
+    expect(link.getAttribute('href')).toBe(`https://claude.ai/new?q=${encodeURIComponent(PROMPT)}`);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+
+    await userEvent.click(link);
+
+    // The browser's link was the main action: only Copy prompt is added.
+    expect(await offered()).toEqual([
+      'Tailor with Claude',
+      'Copy prompt',
+      'Tailor it yourself',
+      'Submit without tailoring',
+      'I already applied',
+    ]);
+    vi.unstubAllGlobals();
+  });
+
+  it('once clicked, adds the browser’s link and Copy prompt, and says it’s waiting, once', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+
+    expect(within(await step()).getByRole('status').textContent).toBe('');
+
+    await userEvent.click(await claudeLink());
+
+    const browser = await within(await step()).findByRole('link', {
+      name: 'Use Claude in the browser',
+    });
+
+    expect(browser.getAttribute('href')).toBe(
+      `https://claude.ai/new?q=${encodeURIComponent(PROMPT)}`,
+    );
+    expect(browser.getAttribute('target')).toBe('_blank');
+    expect(browser.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(await offered()).toEqual([
+      'Tailor with Claude',
+      'Use Claude in the browser',
+      'Copy prompt',
+      'Tailor it yourself',
+      'Submit without tailoring',
+      'I already applied',
+    ]);
+    expect(
+      within(await step())
+        .getAllByRole('status')
+        .map((s) => s.textContent),
+    ).toEqual(['Waiting for suggestions from Claude']);
+  });
+
+  it('Copy prompt copies the prompt and says so, and starts no wait', async () => {
+    fakeTimeouts();
+
+    // Its own clipboard, which the copy writes to.
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await user.click(await claudeLink());
+    // The wait the click started has passed.
+    await act(() => vi.advanceTimersByTimeAsync(TEN_MINUTES));
+    expect(within(await step()).getByRole('status').textContent).toBe('');
+
+    await user.click(await action('Copy prompt'));
+
+    expect(await navigator.clipboard.readText()).toBe(PROMPT);
+    expect(await screen.findByText('Prompt copied.')).toBeDefined();
+    expect(within(await step()).getByRole('status').textContent).toBe('');
+  });
+
+  it('says so when the clipboard refuses', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+
+    const user = userEvent.setup();
+
+    await user.click(await claudeLink());
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    await user.click(await action('Copy prompt'));
+
+    // The snackbar shows it, and its alert says it.
+    expect(
+      await screen.findAllByText('Couldn’t copy the prompt. Use Claude in the browser instead.'),
+    ).not.toHaveLength(0);
+  });
+
+  it.each([
+    ['Ask Claude again', seedReady],
+    [
+      'Tailor with Claude',
+      () => {
+        seedSaved();
+      },
+    ],
+  ])('offers %s from Submit with a Connected app, doing the same', async (name, seed) => {
+    fake.seedConnectedApp();
+    seed();
+    renderPage();
+
+    if (name === 'Tailor with Claude') await press('Submit without tailoring');
+
+    const link = await within(await step()).findByRole('link', { name });
+
+    expect(link.getAttribute('href')).toBe(
+      `claude://claude.ai/new?q=${encodeURIComponent(PROMPT)}`,
+    );
+
+    await userEvent.click(link);
+
+    expect(await offered()).toEqual([
+      'I applied',
+      name,
+      'Use Claude in the browser',
+      'Copy prompt',
+      ...(name === 'Tailor with Claude' ? ['Tailor it yourself'] : []),
+      'I already applied',
+    ]);
+    expect(within(await step()).getByRole('status').textContent).toBe(
+      'Waiting for suggestions from Claude',
+    );
+  });
+
+  it('offers no Claude from Submit without a Connected app', async () => {
+    seedReady();
+    renderPage();
+
+    expect(await action('I applied')).toBeDefined();
+    expect(await offered()).toEqual(['I applied', 'I already applied']);
+  });
+});
+
+describe('NextStep: waiting for Claude’s Suggestions', () => {
+  /** A Suggestion of Claude's, made as `suggest` makes it: tailoring the Fork first, if there's none. */
+  const claudeSuggests = (fields: Partial<Suggestion> & Pick<Suggestion, 'passage'>) => {
+    if (!fake.fork(ACME_ID, 'resume')) {
+      const personaId = fake.application(ACME_ID)?.personaId ?? '';
+      const version = fake.seedVersion(personaId, 'resume', '# Ada');
+
+      fake.seedFork(ACME_ID, 'resume', version.id, '# Ada');
+    }
+
+    return fake.seedSuggestion(ACME_ID, 'resume', fields);
+  };
+
+  /** Claude replaces Suggestion `old` with one on the same passage. */
+  const claudeReplaces = (old: Suggestion, replacement: string) => {
+    fake.removeSuggestions(ACME_ID, 'resume', [old.id]);
+
+    return claudeSuggests({
+      passage: old.passage,
+      replacement,
+      replaced: { id: old.id, passage: old.passage, replacement: old.replacement },
+    });
+  };
+
+  it('asks every 5 seconds, shows the Suggestions with no reload, and stops saying it waits', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+
+    const before = fake.received('applications.listDocuments').length;
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(fake.received('applications.listDocuments').length).toBe(before + 1);
+
+    claudeSuggests({ passage: 'Ada' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(
+      await within(await step()).findByRole('region', { name: 'Suggestions (1)' }),
+    ).toBeDefined();
+    await waitFor(async () =>
+      expect(within(await step()).getByRole('status').textContent).toBe(''),
+    );
+  });
+
+  it('keeps asking for the rest of the 10 minutes, so a replacement shows too', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+
+    const first = claudeSuggests({ passage: 'Ada' });
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await within(await step()).findByRole('region', { name: 'Suggestions (1)' });
+
+    claudeReplaces(first, 'Ada L.');
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(await within(await step()).findByText('Updated')).toBeDefined();
+    // The message doesn't come back.
+    expect(within(await step()).getByRole('status').textContent).toBe('');
+  });
+
+  it('stops after 10 minutes, and asks only on another click', async () => {
+    fakeTimeouts();
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+    await act(() => vi.advanceTimersByTimeAsync(TEN_MINUTES));
+
+    expect(within(await step()).getByRole('status').textContent).toBe('');
+
+    const after = fake.received('applications.listDocuments').length;
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(fake.received('applications.listDocuments').length).toBe(after);
+
+    // A second click waits 10 minutes again, from now.
+    await userEvent.click(await claudeLink());
+    expect(within(await step()).getByRole('status').textContent).toBe(
+      'Waiting for suggestions from Claude',
+    );
+    await act(() => vi.advanceTimersByTimeAsync(TEN_MINUTES - 10_000));
+    expect(within(await step()).getByRole('status').textContent).toBe(
+      'Waiting for suggestions from Claude',
+    );
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(within(await step()).getByRole('status').textContent).toBe('');
+  });
+
+  it('asks on window focus, for the Suggestions only once the Documents name a Fork', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+
+    const documents = fake.received('applications.listDocuments').length;
+
+    act(() => window.dispatchEvent(new Event('focus')));
+    await waitFor(() =>
+      expect(fake.received('applications.listDocuments').length).toBe(documents + 1),
+    );
+    expect(fake.received('applications.listSuggestions')).toEqual([]);
+
+    claudeSuggests({ passage: 'Ada' });
+    act(() => window.dispatchEvent(new Event('focus')));
+    await within(await step()).findByRole('region', { name: 'Suggestions (1)' });
+
+    const suggestions = fake.received('applications.listSuggestions').length;
+
+    act(() => window.dispatchEvent(new Event('focus')));
+    await waitFor(() =>
+      expect(fake.received('applications.listSuggestions').length).toBe(suggestions + 1),
+    );
+  });
+
+  it('keeps what it showed when a read fails, and the next one tries again', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+    claudeSuggests({ passage: 'Ada' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await within(await step()).findByRole('region', { name: 'Suggestions (1)' });
+
+    fake.on('applications.listDocuments', serverError);
+    fake.on('applications.listSuggestions', serverError);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(within(await step()).getByRole('region', { name: 'Suggestions (1)' })).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fake.off('applications.listDocuments');
+    fake.off('applications.listSuggestions');
+    claudeSuggests({ passage: '# Ada' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(
+      await within(await step()).findByRole('region', { name: 'Suggestions (2)' }),
+    ).toBeDefined();
+  });
+
+  it('asks nothing while a decision is being sent, and goes on after it', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+    claudeSuggests({ passage: 'Ada' });
+    claudeSuggests({ passage: '# Ada' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const panel = await within(await step()).findByRole('region', { name: 'Suggestions (2)' });
+    const release = fake.hold('applications.dismissSuggestion');
+
+    const reads = () => [
+      ...fake.received('applications.listDocuments'),
+      ...fake.received('applications.listSuggestions'),
+    ];
+
+    const [dismiss] = within(panel).getAllByRole('button', { name: 'Dismiss' });
+
+    if (dismiss) await userEvent.click(dismiss);
+
+    const before = reads().length;
+
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    act(() => window.dispatchEvent(new Event('focus')));
+    expect(reads()).toHaveLength(before);
+
+    release();
+    expect(
+      await within(await step()).findByRole('region', { name: 'Suggestions (1)' }),
+    ).toBeDefined();
+
+    const after = fake.received('applications.listSuggestions').length;
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await waitFor(() =>
+      expect(fake.received('applications.listSuggestions').length).toBeGreaterThan(after),
+    );
+  });
+
+  it('drops a read already on its way when a decision starts', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+
+    const first = claudeSuggests({ passage: 'Ada' });
+    const second = claudeSuggests({ passage: '# Ada' });
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const panel = await within(await step()).findByRole('region', { name: 'Suggestions (2)' });
+
+    // The next read answers with the list from before the decision.
+    const releaseRead = fake.hold('applications.listSuggestions', () =>
+      Response.json([first, second]),
+    );
+
+    const asked = fake.received('applications.listSuggestions').length;
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await waitFor(() =>
+      expect(fake.received('applications.listSuggestions').length).toBe(asked + 1),
+    );
+
+    const releaseDismiss = fake.hold('applications.dismissSuggestion');
+    const [dismiss] = within(panel).getAllByRole('button', { name: 'Dismiss' });
+
+    if (dismiss) await userEvent.click(dismiss);
+
+    fake.off('applications.listSuggestions');
+    releaseRead();
+    releaseDismiss();
+
+    expect(
+      await within(await step()).findByRole('region', { name: 'Suggestions (1)' }),
+    ).toBeDefined();
+    // The decided card doesn't come back: the decision's start drops the read, as does its refresh.
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(within(await step()).getByRole('region', { name: 'Suggestions (1)' })).toBeDefined();
+  });
+
+  it('moves focus after a decision to the card that replaced the decided one first', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+
+    const first = claudeSuggests({ passage: 'Ada' });
+
+    claudeSuggests({ passage: '# Ada' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const panel = await within(await step()).findByRole('region', { name: 'Suggestions (2)' });
+    const release = fake.hold('applications.dismissSuggestion');
+    const [dismiss] = within(panel).getAllByRole('button', { name: 'Dismiss' });
+
+    if (dismiss) await userEvent.click(dismiss);
+
+    // Claude replaced it while the Dismiss was on its way.
+    claudeReplaces(first, 'Ada L.');
+    release();
+
+    const replacement = await within(panel).findByText('Ada L.');
+
+    await waitFor(() =>
+      expect(replacement.closest('li')?.contains(document.activeElement)).toBe(true),
+    );
+  });
+
+  it('stops once the Application isn’t saved', async () => {
+    fake.seedConnectedApp();
+    seedReady();
+    renderPage();
+    await userEvent.click(
+      await within(await step()).findByRole('link', { name: 'Ask Claude again' }),
+    );
+    await press('I applied');
+    await waitFor(() => expect(stored()?.status).toBe('applied'));
+    expect(await action('Add round')).toBeDefined();
+    expect(within(await step()).getByRole('status').textContent).toBe('');
+
+    const after = fake.received('applications.listDocuments').length;
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(fake.received('applications.listDocuments').length).toBe(after);
+  });
+
+  it('moves focus to the card that replaced the focused one, and to the heading when a read changes the step', async () => {
+    fake.seedConnectedApp();
+    seedSaved();
+    renderPage();
+    await userEvent.click(await claudeLink());
+
+    const first = claudeSuggests({ passage: 'Ada' });
+
+    claudeSuggests({ passage: '# Ada' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const panel = await within(await step()).findByRole('region', { name: 'Suggestions (2)' });
+    const [accept] = within(panel).getAllByRole('button', { name: 'Accept' });
+
+    act(() => accept?.focus());
+    claudeReplaces(first, 'Ada L.');
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const replacement = await within(panel).findByText('Ada L.');
+
+    await waitFor(() =>
+      expect(replacement.closest('li')?.contains(document.activeElement)).toBe(true),
+    );
+
+    // Claude withdraws them all: the step is Submit, and focus goes to the heading.
+    fake.removeSuggestions(ACME_ID, 'resume');
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(await action('I applied')).toBeDefined();
+    await expectHeadingFocused();
+  });
+});
+
+describe('NextStep: Submit without tailoring', () => {
   it('submits without tailoring until the page is left, with focus on the heading', async () => {
     seedSaved();
     renderPage();

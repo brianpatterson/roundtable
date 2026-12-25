@@ -58,7 +58,7 @@ export function ApplicationDocuments({
       <h3 id={headingId}>{names.kind(kind)}</h3>
       {documents.isPending || behind ? (
         <p>{t('common.loading')}</p>
-      ) : documents.isError ? (
+      ) : documents.isError && documents.data === undefined ? (
         <Alert tone="error">
           {t('applicationDocuments.loadFailed', { error: errorText(documents.error) })}
         </Alert>

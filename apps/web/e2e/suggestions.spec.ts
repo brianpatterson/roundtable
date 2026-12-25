@@ -1,5 +1,5 @@
 // Covers: applications, identity, personas
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { CONNECTOR_TOKEN_PORT } from './paths';
 import { openMore } from './application-page';
 import { checkLooks, expect, test } from './support';
@@ -456,6 +456,139 @@ test('a replaced Suggestion says it was updated, and the cover letter’s show u
   await checkLooks(page, testInfo, 'application-page-updated-and-cover-letter-suggestions', () =>
     showReplaced(),
   );
+});
+
+/**
+ * Clicks a link that opens Claude: on the phone project (a coarse pointer) claude.ai in a new tab,
+ * which closes again; on desktop Claude Desktop's `claude://` link, which Playwright can't follow,
+ * so the click does everything but leave the page.
+ */
+async function openClaude(page: Page, link: Locator, phone: boolean) {
+  if (phone) {
+    const tab = page.context().waitForEvent('page');
+
+    await link.click();
+    await (await tab).close();
+
+    return;
+  }
+
+  await link.evaluate((anchor) =>
+    anchor.addEventListener('click', (event) => event.preventDefault(), { once: true }),
+  );
+  await link.click();
+}
+
+test('Tailor with Claude opens Claude with the prompt, then shows its Suggestions as they come', async ({
+  page,
+}, testInfo) => {
+  const phone = testInfo.project.name === 'phone';
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const company = `Somerville ${suffix}`;
+  const id = await savedApplication(page, `Suggester ${testInfo.project.name}`, company);
+
+  // An app connected first, so the step is Tailor with Claude; claude.ai answered here.
+  const session = await mcpSession(page.request, await connectorToken(page));
+
+  await page
+    .context()
+    .route('https://claude.ai/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Claude</title>' }),
+    );
+
+  await page.goto(`/applications/${id}`);
+
+  const step = page.getByRole('region', { name: 'Next step' });
+  const tailor = step.getByRole('link', { name: 'Tailor with Claude' });
+  const prompt = `Use Roundtable to suggest edits to my resume for Engineer at ${company}. (Application ${id})`;
+  const browserLink = `https://claude.ai/new?q=${encodeURIComponent(prompt)}`;
+
+  await expect(tailor).toHaveAttribute(
+    'href',
+    phone ? browserLink : `claude://claude.ai/new?q=${encodeURIComponent(prompt)}`,
+  );
+  await expect(step.getByRole('button', { name: 'Tailor it yourself' })).toBeVisible();
+
+  await checkLooks(page, testInfo, 'next-step-tailor-with-claude');
+
+  await openClaude(page, tailor, phone);
+
+  const waiting = step.getByRole('status');
+
+  await expect(waiting).toHaveText('Waiting for suggestions from Claude');
+  await expect(step.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
+  // On the phone the browser's link was the main action already.
+  await expect(step.getByRole('link', { name: 'Use Claude in the browser' })).toHaveCount(
+    phone ? 0 : 1,
+  );
+
+  await checkLooks(page, testInfo, 'next-step-waiting-for-claude', () =>
+    openClaude(page, tailor, phone),
+  );
+
+  if ((await waiting.textContent()) === '') await openClaude(page, tailor, phone);
+
+  // Claude suggests through /mcp: the Review step shows them, with no reload.
+  await suggest(session, {
+    applicationId: id,
+    kind: 'resume',
+    suggestions: [
+      {
+        passage: 'Analyst of engines.',
+        replacement: 'Analyst of engines and looms.',
+        reason: 'Looms show breadth.',
+        newClaim: false,
+      },
+      {
+        passage: '- Notes on the Analytical Engine',
+        replacement: '- Published notes on the Analytical Engine',
+        reason: 'Saying they were published shows reach.',
+        newClaim: true,
+      },
+    ],
+  });
+
+  const panel = page.getByRole('region', { name: 'Suggestions (2)' });
+
+  await expect(panel.getByRole('listitem')).toHaveCount(2, { timeout: 15_000 });
+  await expect(waiting).toHaveText('');
+
+  const listed = await page.request.get(
+    `/api/applications/${id}/documents/resume/fork/suggestions`,
+  );
+
+  // SAFETY: GET .../fork/suggestions answers the contract's Suggestion list, each with an id and passage.
+  const suggestions = (await listed.json()) as { id: string; passage: string }[];
+  const looms = suggestions.find(({ passage }) => passage === 'Analyst of engines.');
+
+  await panel
+    .getByRole('listitem')
+    .filter({ hasText: 'Looms show breadth.' })
+    .getByRole('button', { name: 'Accept' })
+    .focus();
+
+  // Claude replaces the focused one: focus goes to its replacement.
+  await suggest(session, {
+    applicationId: id,
+    kind: 'resume',
+    suggestions: [
+      {
+        passage: 'Analyst of engines.',
+        replacement: 'Analyst of computing engines.',
+        reason: 'The posting asks for computing engines.',
+        jobQuote: 'computing engines',
+        newClaim: false,
+        replaces: looms?.id,
+      },
+    ],
+  });
+
+  const replacement = panel
+    .getByRole('listitem')
+    .filter({ hasText: 'The posting asks for computing engines.' });
+
+  await expect(replacement.getByText('Updated', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(replacement.getByRole('button', { name: 'Accept' })).toBeFocused();
 });
 
 test('a Job description Claude saved through /mcp says so, and an unchecked quote says it wasn’t checked', async ({

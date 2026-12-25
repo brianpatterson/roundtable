@@ -118,6 +118,12 @@
   gap: var(--ds-space-2);
 }
 
+/* "Waiting for suggestions from Claude", below the step's actions while the page waits. */
+.waiting > p {
+  margin: var(--ds-space-3) 0 0;
+  color: var(--ds-color-on-surface-variant);
+}
+
 /* The cover letter's Suggestions, below the Next step. */
 .suggestions {
   display: flex;

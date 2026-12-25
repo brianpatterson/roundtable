@@ -114,10 +114,10 @@ describe('nextStep for a saved Application', () => {
     });
   });
 
-  it('is Submit with a Fork, without Tailor it yourself', () => {
+  it('is Submit with a Fork, with Ask Claude again and without Tailor it yourself', () => {
     expect(nextStep(saved({ documents: ready([fork()]) }))).toEqual({
       kind: 'submit',
-      quiet: ['alreadyApplied'],
+      quiet: ['askClaudeAgain', 'alreadyApplied'],
     });
   });
 
@@ -125,6 +125,24 @@ describe('nextStep for a saved Application', () => {
     expect(nextStep(saved({ skipTailoring: true, connectedApps: ready([]) }))).toEqual({
       kind: 'submit',
       quiet: ['tailorYourself', 'alreadyApplied'],
+    });
+  });
+
+  it('offers Tailor with Claude from Submit without a Fork, with a Connected app', () => {
+    expect(nextStep(saved({ skipTailoring: true }))).toEqual({
+      kind: 'submit',
+      quiet: ['tailorWithClaude', 'tailorYourself', 'alreadyApplied'],
+    });
+  });
+
+  it.each([
+    ['none', ready([])],
+    ['loading', loading],
+    ['failed', failed],
+  ])('offers no Claude from Submit when the Connected apps are %s', (_, connectedApps) => {
+    expect(nextStep(saved({ connectedApps, documents: ready([fork()]) }))).toEqual({
+      kind: 'submit',
+      quiet: ['alreadyApplied'],
     });
   });
 
@@ -144,8 +162,11 @@ describe('nextStep for a saved Application', () => {
     });
   });
 
-  it('is Tailor otherwise: with a link, or with a Job description', () => {
-    const tailor = { kind: 'tailor', quiet: ['submitWithoutTailoring', 'alreadyApplied'] };
+  it('is Tailor with Claude otherwise: with a link, or with a Job description', () => {
+    const tailor = {
+      kind: 'tailor',
+      quiet: ['tailorYourself', 'submitWithoutTailoring', 'alreadyApplied'],
+    };
 
     expect(nextStep(saved())).toEqual(tailor);
     expect(

@@ -643,6 +643,16 @@ describe('tools/list', () => {
       required: ['id'],
     });
 
+    // Tailor with Claude's prompt names the Application by its id, so Claude may take it from there.
+    const idDescription = Schema.decodeUnknownSync(
+      Schema.Struct({
+        properties: Schema.Struct({ id: Schema.Struct({ description: Schema.String }) }),
+      }),
+    )(get?.inputSchema).properties.id.description;
+
+    expect(idDescription).toContain('list_applications');
+    expect(idDescription).toContain("the user's message");
+
     expect(list?.outputSchema).toMatchObject({
       properties: {
         applications: {
