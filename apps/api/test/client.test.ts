@@ -515,6 +515,26 @@ describe('the web client', () => {
       expect(resume).toMatchObject({ source: 'fork', fork: { pendingSuggestions: 2 } });
     });
 
+    it('lists a replaced Suggestion with what the old one said, and an ordinary one with null', async () => {
+      const { client, application, seed } = await forked();
+      const [old] = await seed([item('engine', 'machine')]);
+
+      const [ordinary, replacement] = await seed([
+        item('Ada', 'Ada King'),
+        { ...item('the engine', 'the analytical engine'), replaces: old?.id },
+      ]);
+
+      const listed = await client.listSuggestions(application.id, 'resume');
+
+      expect(listed).toEqual([ordinary, replacement]);
+      expect(listed[0]?.replaced).toBeNull();
+      expect(listed[1]?.replaced).toEqual({
+        id: old?.id,
+        passage: 'engine',
+        replacement: 'machine',
+      });
+    });
+
     it('accepts one, and says when it no longer fits, would make the text too long, or is gone', async () => {
       const { client, application, seed } = await forked();
       const [ada, gone] = await seed([item('Ada', 'Ada King'), item('shipped', 'built')]);

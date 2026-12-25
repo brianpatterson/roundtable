@@ -168,6 +168,7 @@ export const suggestion = (
   reason: 'The posting asks for it.',
   jobQuote: null,
   newClaim: false,
+  replaced: null,
   createdAt: CREATED,
   ...fields,
 });

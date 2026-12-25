@@ -15,6 +15,9 @@ export const SUGGESTING = `Suggestions are edits to one document of a saved Appl
    - replacement: the new text, in the document's own Markdown; empty deletes the passage.
    - reason: one or two sentences for the user saying why it helps for this job.
    - jobQuote: the words of the job description it answers, copied exactly, if it answers any.
-   - newClaim: true when the replacement says something about the user the document doesn't already say. Never invent experience, skills, numbers or titles: ask the user, or mark it newClaim so they check it.
-5. Prefer a few edits that matter for this job over many small ones. A resume holds at most ${MAX_PENDING_SUGGESTIONS.resume} pending Suggestions and a cover letter ${MAX_PENDING_SUGGESTIONS['cover-letter']}, so send what fits; suggest says how many are pending.
-6. When suggest answers, give the user its page link: that is where they decide each one.`;
+   - newClaim: true when the replacement says something about the user the document doesn't already say. Never invent experience, skills, numbers or titles: leave out a claim you can't support, or mark it newClaim so the user checks it.
+   - replaces: the id of one of the document's pending Suggestions this one takes the place of, on an overlapping passage. Leave it out for a new one.
+5. Prefer a few edits that matter for this job over many small ones. A resume holds at most ${MAX_PENDING_SUGGESTIONS.resume} pending Suggestions and a cover letter ${MAX_PENDING_SUGGESTIONS['cover-letter']}, so send what fits; suggest says how many are pending. A replacement adds none.
+6. When suggest answers, give the user its page link: that is where they decide each one.
+7. Suggest first, then ask about experience the job wants and the document lacks: one message with at most three questions.
+8. With the answers, call get_application again: it lists the pending Suggestions with their ids, which suggest doesn't give. Replace those the answers improve, naming each in replaces, rather than adding more beside them. Never ask the user to dismiss a Suggestion a replacement could take the place of.`;

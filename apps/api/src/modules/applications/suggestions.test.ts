@@ -232,6 +232,7 @@ describe('listing Suggestions', () => {
         reason: 'Stronger',
         jobQuote: null,
         newClaim: false,
+        replaced: null,
         createdAt: expect.any(String),
       },
       expect.objectContaining({ id: ids[1], passage: 'Shipped' }),

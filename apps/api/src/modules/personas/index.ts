@@ -18,6 +18,7 @@ export { Personas } from './personas.js';
 export { Skills } from './skills.js';
 
 export {
+  CannotReplace,
   JobQuoteNotFound,
   SuggestionDoesNotFit,
   Suggestions,

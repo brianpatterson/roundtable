@@ -1,7 +1,8 @@
 import { and, count, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
-import { Context, Effect, Layer } from 'effect';
+import { Context, Effect, Layer, Schema } from 'effect';
 import {
   DOCUMENT_KINDS,
+  fitsOnce,
   DocumentEmpty,
   DraftChanged,
   ForkNotFound,
@@ -102,17 +103,62 @@ const saveDraft = (reader: Reader, personaId: string, kind: DocumentKind, draft:
 const versionsOf = (personaId: string, kind: DocumentKind) =>
   and(eq(documentVersions.personaId, personaId), eq(documentVersions.kind, kind));
 
+/** A pending Suggestion as `textsFor` reads it, for the Connector (ADR-0129). */
+const PendingSuggestion = Schema.Struct({
+  id: Schema.String,
+  passage: Schema.String,
+  replacement: Schema.String,
+  reason: Schema.String,
+  jobQuote: Schema.NullOr(Schema.String),
+  newClaim: Schema.Boolean,
+});
+
+/** A pending Suggestion with whether it fits the text read with it (`fitsOnce`). */
+export interface PendingSuggestion extends Schema.Schema.Type<typeof PendingSuggestion> {
+  readonly fits: boolean;
+}
+
 /** An Application's document as `textsFor` reads it: where its text comes from, and the text. */
 export interface ApplicationText {
   readonly source: 'fork' | 'draft' | 'none';
   /** Null for none. */
   readonly text: string | null;
-  /** The Fork's pending Suggestions; 0 without a Fork. */
+  /** The Fork's pending Suggestions, in Suggestion order; none without a Fork. */
+  readonly suggestions: readonly PendingSuggestion[];
+  /** How many `suggestions` there are. */
   readonly pendingSuggestions: number;
 }
 
 /** An Application's document with no text: no Persona, or neither a Fork nor a non-empty draft. */
-export const NO_TEXT: ApplicationText = { source: 'none', text: null, pendingSuggestions: 0 };
+export const NO_TEXT: ApplicationText = {
+  source: 'none',
+  text: null,
+  suggestions: [],
+  pendingSuggestions: 0,
+};
+
+/**
+ * The Fork's pending Suggestions, in Suggestion order, as a subquery of a select from
+ * `document_forks`: so its text and its Suggestions are read in one statement, at one moment.
+ */
+const pendingSuggestionsOf = sql`(
+  select coalesce(
+    json_agg(
+      json_build_object(
+        'id', ${suggestions.id},
+        'passage', ${suggestions.passage},
+        'replacement', ${suggestions.replacement},
+        'reason', ${suggestions.reason},
+        'jobQuote', ${suggestions.jobQuote},
+        'newClaim', ${suggestions.newClaim}
+      )
+      order by ${suggestions.createdAt}, ${suggestions.ordinal}, ${suggestions.id}
+    ),
+    '[]'::json
+  )
+  from ${suggestions}
+  where ${suggestions.forkId} = ${documentForks.id}
+)`.mapWith(Schema.decodeUnknownSync(Schema.Array(PendingSuggestion)));
 
 /**
  * A Fork as `ApplicationDocument` names it, without its text: with the number of the Version it
@@ -167,10 +213,25 @@ const findFork = (
       Effect.map(([fork]) => fork),
     );
 
+/** Where a document with no Fork takes its text from: the Persona's draft, if it isn't empty; else none. */
+const draftSource = (reader: Reader, personaId: string, kind: DocumentKind) =>
+  Effect.gen(function* () {
+    const [draft] = yield* reader
+      .select({ text: documents.text })
+      .from(documents)
+      .where(namedDocument(personaId, kind))
+      .pipe(Effect.orDie);
+
+    if (!draft || draft.text === '') return { source: 'none' as const };
+
+    return { source: 'draft' as const, text: draft.text };
+  });
+
 /**
  * Where the Application's document of `kind`, with the Persona `personaId`, takes its text from:
- * its Fork, with the text; else the Persona's draft, if it isn't empty; else none. `toSend` and
- * `textsFor` both decide through it, so what the Connector reads is what a send would record.
+ * its Fork, with the text; else the Persona's draft, if it isn't empty; else none. `toSend` decides
+ * through it, and `textsFor` through the same `namedFork` and `draftSource`, so what the Connector
+ * reads is what a send would record.
  */
 const sourceOf = (reader: Reader, personaId: string, applicationId: string, kind: DocumentKind) =>
   Effect.gen(function* () {
@@ -183,15 +244,7 @@ const sourceOf = (reader: Reader, personaId: string, applicationId: string, kind
 
     if (fork) return { source: 'fork' as const, fork: fork.fork, text: fork.text };
 
-    const [draft] = yield* reader
-      .select({ text: documents.text })
-      .from(documents)
-      .where(namedDocument(personaId, kind))
-      .pipe(Effect.orDie);
-
-    if (!draft || draft.text === '') return { source: 'none' as const };
-
-    return { source: 'draft' as const, text: draft.text };
+    return yield* draftSource(reader, personaId, kind);
   });
 
 /**
@@ -396,8 +449,9 @@ export class Documents extends Context.Service<
     /**
      * The text of each of the saved Application `applicationId`'s documents, with the user's
      * Persona `personaId`, by kind: for the Connector's `get_application`. Each is taken from
-     * where `toSend` would send it (its Fork; else the non-empty draft; else none), with how many
-     * Suggestions wait on the Fork (0 without one).
+     * where `toSend` would send it (its Fork; else the non-empty draft; else none), with the
+     * Suggestions pending on the Fork, read in the same statement as its text, each with whether it
+     * fits it, and how many (none without a Fork).
      */
     readonly textsFor: (
       userId: string,
@@ -716,14 +770,33 @@ export class Documents extends Context.Service<
           yield* owned.findOwned(userId, personaId);
 
           const textOf = (kind: DocumentKind) =>
-            Effect.map(sourceOf(db, personaId, applicationId, kind), (found): ApplicationText => {
-              if (found.source === 'none') return NO_TEXT;
+            Effect.gen(function* () {
+              // The text and its Suggestions in one statement, so `fits` compares one moment.
+              const [fork] = yield* db
+                .select({ text: documentForks.text, suggestions: pendingSuggestionsOf })
+                .from(documentForks)
+                .where(namedFork(personaId, applicationId, kind))
+                .pipe(Effect.orDie);
 
-              return {
-                source: found.source,
-                text: found.text,
-                pendingSuggestions: found.source === 'fork' ? found.fork.pendingSuggestions : 0,
-              };
+              if (fork) {
+                const pending = fork.suggestions.map((suggestion) => ({
+                  ...suggestion,
+                  fits: fitsOnce(fork.text, suggestion.passage),
+                }));
+
+                return {
+                  source: 'fork',
+                  text: fork.text,
+                  suggestions: pending,
+                  pendingSuggestions: pending.length,
+                } satisfies ApplicationText;
+              }
+
+              const draft = yield* draftSource(db, personaId, kind);
+
+              if (draft.source === 'none') return NO_TEXT;
+
+              return { ...NO_TEXT, source: 'draft', text: draft.text } satisfies ApplicationText;
             });
 
           const resume = yield* textOf('resume');

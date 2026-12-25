@@ -368,7 +368,7 @@ export async function seedSuggestions(
 /** A Suggestion record as a test reads it: its outcome and when it was decided, null while pending. */
 export interface SuggestionRecord {
   readonly id: string;
-  readonly outcome: 'accepted' | 'accepted_all' | 'dismissed' | 'expired' | null;
+  readonly outcome: 'accepted' | 'accepted_all' | 'dismissed' | 'expired' | 'replaced' | null;
   readonly decidedAt: Date | null;
 }
 

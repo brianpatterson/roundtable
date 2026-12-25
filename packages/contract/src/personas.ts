@@ -2,7 +2,7 @@
 // the kinds of candidate they apply as, each with the Skills it needs (GLOSSARY.md), behind the
 // identity module's Authorization middleware. Both are archived and restored, never deleted:
 // prep tasks refer to Skills and Applications to Personas (ADR-0044 rule 3).
-import { ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
+import { Effect, ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Authorization } from './identity.js';
 import { isFreeOfNul } from './requests.js';
@@ -534,20 +534,50 @@ const SuggestionFields = Schema.Struct({
   newClaim: Schema.Boolean,
 });
 
+/** A Suggestion's id: a UUID, in either case. A malformed one fails the params schema: 400. */
+const SuggestionId = Schema.String.check(Schema.isUUID());
+
 /**
  * A Suggestion (GLOSSARY.md) as the user's Claude proposes it: an edit to an Application's Fork
  * that replaces `passage`, which must occur in the Fork's text exactly once (`fitsOnce`), with
- * `replacement`. Every text is free of NUL.
+ * `replacement`. `replaces` names the pending Suggestion on the same Fork it takes the place of
+ * (ADR-0129): upper and lower case name the same one. Every text is free of NUL.
  */
-export const NewSuggestion = SuggestionFields.check(isFreeOfNul);
+export const NewSuggestion = Schema.Struct({
+  ...SuggestionFields.fields,
+  // A key that's left out, never null or undefined: a null is refused as malformed.
+  replaces: Schema.optionalKey(
+    SuggestionId.annotate({
+      description:
+        "The id of one of this document's pending Suggestions, from get_application, that this one takes the place of, on an overlapping passage. Leave it out for a new one.",
+    }),
+  ),
+}).check(isFreeOfNul);
 
 export type NewSuggestion = typeof NewSuggestion.Type;
 
-/** A Suggestion as stored, pending on its Fork: `jobQuote` is null when it quoted nothing. */
+/** What a replaced Suggestion said, kept on the one that replaced it for the user to see. */
+export const ReplacedSuggestion = Schema.Struct({
+  id: Schema.String,
+  passage: Schema.String,
+  replacement: Schema.String,
+});
+
+export type ReplacedSuggestion = typeof ReplacedSuggestion.Type;
+
+/**
+ * A Suggestion as stored, pending on its Fork: `jobQuote` is null when it quoted nothing.
+ * `replaced` is what the Suggestion it replaced said, null when it replaced none; replacing one
+ * that itself replaced another keeps only the latest one's text. A server from before the field
+ * leaves it out, which reads as null.
+ */
 export const Suggestion = Schema.Struct({
   id: Schema.String,
   ...SuggestionFields.fields,
   jobQuote: Schema.NullOr(Schema.String),
+  replaced: Schema.NullOr(ReplacedSuggestion).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
   createdAt: Schema.DateFromString,
 });
 
@@ -564,6 +594,21 @@ export const fitsOnce = (text: string, passage: string): boolean => {
   const first = text.indexOf(passage);
 
   return first !== -1 && text.indexOf(passage, first + 1) === -1;
+};
+
+/**
+ * Whether passages `a` and `b`, each occurring once in `text` (`fitsOnce`), share a character of
+ * it: ones that only touch, one ending where the other starts, don't. A passage that doesn't occur
+ * shares none. A replacement must overlap the Suggestion it replaces, unless that one no longer
+ * fits (ADR-0129).
+ */
+export const passagesOverlap = (text: string, a: string, b: string): boolean => {
+  const atA = text.indexOf(a);
+  const atB = text.indexOf(b);
+
+  if (atA === -1 || atB === -1 || a === '' || b === '') return false;
+
+  return atA < atB + b.length && atB < atA + a.length;
 };
 
 /**

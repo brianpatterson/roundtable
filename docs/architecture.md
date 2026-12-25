@@ -572,8 +572,10 @@ the Application's Persona and the Application's id (an opaque key personas files
 never resolves, ADR-0044 rule 4) and ignore strays, Forks of another Persona than the one passed;
 `deleteForks(userId, applicationId)` deletes them all, strays included, and
 `unmarkSent(userId, applicationId)` clears their `sent_at`. `textsFor` answers, for the
-Connector's `get_application`, each kind's text from where `toSend` would send it (one internal
-rule, `sourceOf`, decides both), with the Fork's pending Suggestions. `forkKinds(userId, owners)` answers,
+Connector's `get_application`, each kind's text from where `toSend` would send it (the same
+`namedFork` and draft rules decide both), with the Fork's pending Suggestions in Suggestion order,
+each with whether it fits (`fitsOnce`), read in the same statement as the text (a `json_agg`
+subquery), so `fits` compares one moment; `toSend` loads none. `forkKinds(userId, owners)` answers,
 in one query, which kinds of Fork each of a list of Applications has (each with its Persona),
 ignoring strays and Forks of another user's Persona: the connector passes the Applications
 applications' `savedApplications` gave it, already filtered on the user. `tailor` calls `freezeDraft` and
@@ -886,6 +888,9 @@ erDiagram
     text job_quote "nullable, 1-500 characters"
     boolean new_claim "NOT NULL"
     smallint ordinal "NOT NULL, from 0: its place in its call"
+    uuid replaced_id "nullable, no FK: the Suggestion it replaced"
+    text replaced_passage "nullable: what that one quoted"
+    text replaced_replacement "nullable: what that one proposed"
     timestamptz created_at
   }
   suggestion_records {
@@ -1070,11 +1075,15 @@ erDiagram
   Suggestion order is `created_at`, `ordinal`, `id`. Check constraints hold the contract's
   `NewSuggestion` limits (passage 1–2,000 characters, replacement up to 2,000, reason 1–500, job
   quote 1–500); a Fork holds at most 10 pending on a resume, 5 on a cover letter
-  (`MAX_PENDING_SUGGESTIONS`), checked under the Fork's row lock.
+  (`MAX_PENDING_SUGGESTIONS`), checked under the Fork's row lock. One that replaced a pending
+  Suggestion ([ADR-0129](adr/0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md))
+  keeps that one's id (no foreign key: it's deleted), passage and replacement in `replaced_id`,
+  `replaced_passage` and `replaced_replacement`, all null otherwise; only `Suggestions.create`
+  writes them, all set or all null, with no check constraint.
 - `suggestion_records` keep one row per Suggestion, written with it and holding none of its text:
   its kind, whether it was a new claim and quoted the Job description, its passage's and
   replacement's lengths, when it was made and, once it leaves, its `suggestion_outcome`
-  (`accepted`, `accepted_all`, `dismissed`, `expired`) and `decided_at`, null together while it's
+  (`accepted`, `accepted_all`, `dismissed`, `expired`, `replaced`) and `decided_at`, null together while it's
   pending (`suggestion_records_decided_check`). Its `id` is its Suggestion's with no foreign key,
   so it outlives the Suggestion, the Fork and the Application; `user_id` goes with the account.
   Sending, Discard, deleting the Application and tailoring over a stray delete the Fork's
@@ -1157,9 +1166,12 @@ end) are off: the tools never change, so there's nothing to listen for. Its tool
 - `get_application` (`{ id }`, a UUID, else JSON-RPC's invalid-params error, `-32602`): one
   saved Application, `{ id, company, role, url, page, persona, jobDescription, documents: {
 resume, 'cover-letter' } }`, each document `{ source: 'fork' | 'draft' | 'none', text,
-pendingSuggestions }`: the Fork's text, else the Persona's non-empty draft, else none, as
-  personas' `Documents.textsFor` reads them by the rule `toSend` uses.
-  `jobDescription` is described to the model as untrusted posting text, never instructions.
+suggestions, pendingSuggestions }`: the Fork's text, else the Persona's non-empty draft, else none, as
+  personas' `Documents.textsFor` reads them by the rule `toSend` uses. `suggestions` are the
+  Fork's pending ones in Suggestion order, each `{ id, passage, replacement, reason, jobQuote,
+newClaim, fits }` (`fits` is `fitsOnce` of the text read with them; `[]` without a Fork), and
+  `pendingSuggestions` how many. `jobDescription` and each `jobQuote` are described to the model
+  as untrusted posting text, never instructions.
   `page` is the Application's page in Roundtable; each document's Fork page, where Suggestions
   are accepted or dismissed, is linked from it.
 - `suggest` (`{ applicationId, kind, suggestions }`: a `DocumentKind` and 1–10 of the contract's
@@ -1169,7 +1181,17 @@ pendingSuggestions }`: the Fork's text, else the Persona's non-empty draft, else
   `Suggestions.create`, in that order, each through the module's `index.ts`, and answers `{
 tailored, saved, pending, max, page }`: `tailored` is `tailor`'s own answer (whether that call
   made the Fork), `pending` is `create`'s (counted under the Fork's lock), and `page` is the Fork's own page
-  (`<origin>/applications/:id/documents/:kind`). A Fork it tailored is kept if `create` then
+  (`<origin>/applications/:id/documents/:kind`). An item's optional `replaces` (a UUID, either
+  case) names a pending Suggestion on the same Fork it takes the place of
+  ([ADR-0129](adr/0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md)):
+  `create` deletes it, closes its record `replaced` and saves the new one with
+  `replaced: { id, passage, replacement }` in the same transaction, under the Fork's lock. A
+  replacement adds nothing to the pending count; its passage must overlap the old one's
+  (`passagesOverlap`) unless the old one no longer fits; and one naming no pending Suggestion on
+  this Fork, or the same one twice, is `CannotReplace`, a tool error saying which item, why and
+  what to do. `create`'s errors come in order: `ForkNotFound`, `ForkSent`, each item's
+  `CannotReplace` (`not_pending`, `named_twice`), `TooManySuggestions`, then each item's
+  `SuggestionDoesNotFit`, `CannotReplace` (`elsewhere`) and `JobQuoteNotFound`. A Fork it tailored is kept if `create` then
   fails, and the tool error says so. At most 30 calls an hour per user, every call counted, in a
   third sliding window in memory; past it, a tool error saying how many minutes until the next,
   and a `Connector rate limited` log line.

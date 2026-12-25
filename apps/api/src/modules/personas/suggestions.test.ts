@@ -5,7 +5,7 @@
 // test/suggestion-rules.test.ts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, asc, count, eq, isNotNull, sql } from 'drizzle-orm';
-import { Cause, Effect, ErrorReporter, Layer, Schema } from 'effect';
+import { Cause, Effect, ErrorReporter, Exit, Layer, Schema } from 'effect';
 import {
   ForkSent,
   MAX_PENDING_SUGGESTIONS,
@@ -13,10 +13,18 @@ import {
   type NewSuggestion,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import { env, seedSuggestions, setupTestApp, signUp, type Json } from '#test/helpers';
+import {
+  env,
+  seedSuggestions,
+  setupTestApp,
+  signUp,
+  suggestionRecords as suggestionRecordsOf,
+  type Json,
+} from '#test/helpers';
 import { Personas } from './personas.js';
 import { documentForks, suggestionRecords, suggestions } from './schema.js';
 import {
+  CannotReplace,
   JobQuoteNotFound,
   MAX_SUGGESTION_RECORDS,
   SuggestionDoesNotFit,
@@ -164,6 +172,7 @@ describe('creating Suggestions', () => {
         reason: 'Stronger',
         jobQuote: null,
         newClaim: false,
+        replaced: null,
         createdAt: expect.any(Date),
       },
       {
@@ -173,6 +182,7 @@ describe('creating Suggestions', () => {
         reason: 'Stronger',
         jobQuote: 'leader of teams',
         newClaim: true,
+        replaced: null,
         createdAt: expect.any(Date),
       },
       {
@@ -182,6 +192,7 @@ describe('creating Suggestions', () => {
         reason: 'Stronger',
         jobQuote: null,
         newClaim: false,
+        replaced: null,
         createdAt: expect.any(Date),
       },
     ]);
@@ -403,6 +414,378 @@ describe('creating Suggestions', () => {
       );
     });
   });
+});
+
+/** The Fork's pending Suggestions, as `Suggestions.list` answers them. */
+const listed = (personaId: string, applicationId: string, kind: DocumentKind = 'resume') =>
+  Effect.runPromise(
+    Suggestions.use((service) => service.list(userId, personaId, applicationId, kind)).pipe(
+      Effect.provide(layer),
+    ),
+  );
+
+/** The records of `ids`, in that order. */
+const recordsOf = (...ids: string[]) =>
+  suggestionRecordsOf(t, ids).then((records) =>
+    records.map(({ outcome, decidedAt }) => ({ outcome, decided: decidedAt !== null })),
+  );
+
+describe('replacing Suggestions (ADR-0129)', () => {
+  it('deletes the old one, closes its record replaced, and saves the new one with what the old one said', async () => {
+    const { personaId, applicationId } = await forked();
+
+    const [kept, old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Ada Lovelace'),
+      item('Shipped', { replacement: 'Built' }),
+    ]);
+
+    const created = await Effect.runPromise(
+      creating(userId, personaId, applicationId, [
+        item('Shipped the analytical engine.', { replaces: old?.id }),
+        item('Led a team of five.'),
+      ]),
+    );
+
+    expect(created.pending).toBe(3);
+    expect(created.saved).toEqual([
+      expect.objectContaining({
+        passage: 'Shipped the analytical engine.',
+        replaced: { id: old?.id, passage: 'Shipped', replacement: 'Built' },
+      }),
+      expect.objectContaining({ passage: 'Led a team of five.', replaced: null }),
+    ]);
+
+    // Ordered by when it was made: after the one made before it.
+    expect(await listed(personaId, applicationId)).toEqual([
+      { ...kept, replaced: null },
+      ...created.saved,
+    ]);
+
+    const [replacement, other] = created.saved;
+
+    expect(await recordsOf(old?.id ?? '', replacement?.id ?? '', other?.id ?? '')).toEqual([
+      { outcome: 'replaced', decided: true },
+      { outcome: null, decided: false },
+      { outcome: null, decided: false },
+    ]);
+  });
+
+  it('takes the id in upper case as the same Suggestion', async () => {
+    const { personaId, applicationId } = await forked();
+
+    const [old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Shipped'),
+    ]);
+
+    const created = await Effect.runPromise(
+      creating(userId, personaId, applicationId, [
+        item('Shipped', { replaces: old?.id.toUpperCase() }),
+      ]),
+    );
+
+    expect(created.saved[0]?.replaced?.id).toBe(old?.id);
+    expect(created.pending).toBe(1);
+  });
+
+  it('keeps only the latest text when replacing one that itself replaced another', async () => {
+    const { personaId, applicationId } = await forked();
+
+    const [first] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Shipped', { replacement: 'Built' }),
+    ]);
+
+    const [second] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Shipped', { replacement: 'Delivered', replaces: first?.id }),
+    ]);
+
+    const [third] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Shipped', { replacement: 'Launched', replaces: second?.id }),
+    ]);
+
+    expect(third?.replaced).toEqual({
+      id: second?.id,
+      passage: 'Shipped',
+      replacement: 'Delivered',
+    });
+    expect(await listed(personaId, applicationId)).toEqual([third]);
+  });
+
+  it(`accepts ${MAX_PENDING_SUGGESTIONS.resume} replacements on a full resume, and refuses one more that isn’t`, async () => {
+    const { personaId, applicationId } = await forked();
+
+    const full = await seedSuggestions(
+      userId,
+      personaId,
+      applicationId,
+      'resume',
+      Array.from({ length: 10 }, () => item('Shipped')),
+    );
+
+    const replacing = full.map(({ id }) => item('Shipped', { replaces: id }));
+
+    expect(
+      await createError(userId, personaId, applicationId, [...replacing, item('Ada Lovelace')]),
+    ).toEqual(new TooManySuggestions({ max: 10, pending: 10 }));
+    expect(await recordsOf(...full.map(({ id }) => id))).toEqual(
+      full.map(() => ({ outcome: null, decided: false })),
+    );
+
+    const created = await Effect.runPromise(creating(userId, personaId, applicationId, replacing));
+
+    expect(created.pending).toBe(10);
+    expect(created.saved.map(({ replaced }) => replaced?.id)).toEqual(full.map(({ id }) => id));
+  });
+
+  it('is CannotReplace not_pending for a decided Suggestion, one never made, or one on the other document', async () => {
+    const { personaId, applicationId } = await forked();
+    await tailor(applicationId, 'cover-letter');
+
+    const [dismissed] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Shipped'),
+    ]);
+
+    const [onLetter] = await seedSuggestions(userId, personaId, applicationId, 'cover-letter', [
+      item('Shipped'),
+    ]);
+
+    const dismissal = await request(
+      'DELETE',
+      `${forkUrl(applicationId, 'resume')}/suggestions/${dismissed?.id}`,
+    );
+
+    expect(dismissal.statusCode).toBe(204);
+
+    for (const replaces of [dismissed?.id, crypto.randomUUID(), onLetter?.id]) {
+      expect(
+        await createError(userId, personaId, applicationId, [
+          item('Ada Lovelace'),
+          item('Shipped', { replaces }),
+        ]),
+      ).toEqual(new CannotReplace({ index: 1, reason: 'not_pending' }));
+    }
+
+    expect(await listed(personaId, applicationId)).toEqual([]);
+    expect(await recordsOf(onLetter?.id ?? '')).toEqual([{ outcome: null, decided: false }]);
+  });
+
+  it('is CannotReplace named_twice for the later of two items naming the same Suggestion', async () => {
+    const { personaId, applicationId } = await forked();
+
+    const [old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+      item('Shipped'),
+    ]);
+
+    expect(
+      await createError(userId, personaId, applicationId, [
+        item('Shipped', { replaces: old?.id }),
+        item('Ada Lovelace'),
+        item('Shipped', { replaces: old?.id.toUpperCase() }),
+      ]),
+    ).toEqual(new CannotReplace({ index: 2, reason: 'named_twice' }));
+    expect(await listed(personaId, applicationId)).toEqual([old]);
+  });
+
+  describe('which passages may replace one', () => {
+    // RESUME: 'Ada Lovelace\nLed a team of five. Shipped the analytical engine.'
+    const replacing = async (oldPassage: string, newPassage: string) => {
+      const personaId = await persona(`${oldPassage} by ${newPassage}`);
+      const applicationId = await application(personaId);
+      await tailor(applicationId);
+
+      const [old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+        item(oldPassage),
+      ]);
+
+      return Effect.runPromise(
+        creating(userId, personaId, applicationId, [item(newPassage, { replaces: old?.id })]).pipe(
+          Effect.flip,
+          Effect.orElseSucceed(() => 'saved'),
+        ),
+      );
+    };
+
+    it('is CannotReplace elsewhere for one sharing no character of the old one’s, or only touching it', async () => {
+      const elsewhere = new CannotReplace({ index: 0, reason: 'elsewhere' });
+
+      expect(await replacing('Ada Lovelace', 'Shipped')).toEqual(elsewhere);
+      expect(await replacing('Led a team of five.', ' Shipped')).toEqual(elsewhere);
+    });
+
+    it('takes one sharing even one character, or holding the old one', async () => {
+      expect(await replacing('Led a team of five.', '. Shipped')).toBe('saved');
+      expect(await replacing('Shipped', 'Shipped the analytical engine.')).toBe('saved');
+      expect(await replacing('the analytical engine.', 'Shipped the')).toBe('saved');
+    });
+
+    it('takes any passage that fits when the old one no longer does', async () => {
+      const { personaId, applicationId } = await forked();
+
+      const [old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+        item('Shipped'),
+      ]);
+
+      const saved = await request('PUT', forkUrl(applicationId, 'resume'), {
+        text: 'Ada Lovelace\nLed a team of five. Built the analytical engine.',
+        revision: 1,
+      });
+
+      expect(saved.statusCode).toBe(200);
+
+      const created = await Effect.runPromise(
+        creating(userId, personaId, applicationId, [item('Ada Lovelace', { replaces: old?.id })]),
+      );
+
+      expect(created.saved[0]?.replaced?.id).toBe(old?.id);
+    });
+  });
+
+  describe('which error comes first, saving and deleting nothing', () => {
+    it('not_pending and named_twice, item by item, before TooManySuggestions', async () => {
+      const { personaId, applicationId } = await forked();
+
+      const [old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+        item('Shipped'),
+      ]);
+
+      const eleven = Array.from({ length: 11 }, () => item('Not in it'));
+
+      expect(
+        await createError(userId, personaId, applicationId, [
+          ...eleven,
+          item('Shipped', { replaces: crypto.randomUUID() }),
+        ]),
+      ).toEqual(new CannotReplace({ index: 11, reason: 'not_pending' }));
+      expect(
+        await createError(userId, personaId, applicationId, [
+          item('Shipped', { replaces: old?.id }),
+          item('Shipped', { replaces: old?.id }),
+          item('Shipped', { replaces: crypto.randomUUID() }),
+          ...eleven,
+        ]),
+      ).toEqual(new CannotReplace({ index: 1, reason: 'named_twice' }));
+      expect(
+        await createError(userId, personaId, applicationId, [
+          item('Shipped', { replaces: crypto.randomUUID() }),
+          item('Shipped', { replaces: old?.id }),
+          item('Shipped', { replaces: old?.id }),
+        ]),
+      ).toEqual(new CannotReplace({ index: 0, reason: 'not_pending' }));
+      expect(await listed(personaId, applicationId)).toEqual([old]);
+    });
+
+    it('TooManySuggestions before any item’s passage', async () => {
+      const { personaId, applicationId } = await forked();
+
+      const [old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+        item('Shipped'),
+      ]);
+
+      expect(
+        await createError(userId, personaId, applicationId, [
+          item('Ada Lovelace', { replaces: old?.id }),
+          ...Array.from({ length: 10 }, () => item('Not in it')),
+        ]),
+      ).toEqual(new TooManySuggestions({ max: 10, pending: 1 }));
+    });
+
+    it('then, item by item, SuggestionDoesNotFit, elsewhere, JobQuoteNotFound', async () => {
+      const { personaId, applicationId } = await forked();
+
+      const [old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+        item('Shipped'),
+      ]);
+
+      const error = (...items: NewSuggestion[]) =>
+        createError(userId, personaId, applicationId, items, 'We want a leader.');
+
+      expect(await error(item('Not in it', { replaces: old?.id, jobQuote: 'missing' }))).toEqual(
+        new SuggestionDoesNotFit({ index: 0 }),
+      );
+      expect(await error(item('Ada Lovelace', { replaces: old?.id, jobQuote: 'missing' }))).toEqual(
+        new CannotReplace({ index: 0, reason: 'elsewhere' }),
+      );
+      expect(
+        await error(
+          item('Led a team of five.', { jobQuote: 'missing' }),
+          item('Ada Lovelace', { replaces: old?.id }),
+        ),
+      ).toEqual(new JobQuoteNotFound({ index: 0 }));
+      expect(
+        await error(item('Led a team of five.'), item('Ada Lovelace', { replaces: old?.id })),
+      ).toEqual(new CannotReplace({ index: 1, reason: 'elsewhere' }));
+      expect(await listed(personaId, applicationId)).toEqual([old]);
+      expect(await recordsOf(old?.id ?? '')).toEqual([{ outcome: null, decided: false }]);
+    });
+  });
+
+  it("is not_pending for another user's Suggestion, which stays as it was", async () => {
+    const mine = await forked();
+    const me = { cookie, userId };
+
+    // The helpers act for `cookie` and `userId`: user B's, while their Suggestion is made.
+    ({
+      cookie,
+      user: { id: userId },
+    } = await signUp(t));
+
+    const other = await forked();
+
+    const [their] = await seedSuggestions(userId, other.personaId, other.applicationId, 'resume', [
+      item('Shipped'),
+    ]);
+
+    ({ cookie, userId } = me);
+
+    expect(
+      await createError(userId, mine.personaId, mine.applicationId, [
+        item('Shipped', { replaces: their?.id }),
+      ]),
+    ).toEqual(new CannotReplace({ index: 0, reason: 'not_pending' }));
+
+    expect(await storedSuggestions()).toEqual([expect.objectContaining({ id: their?.id })]);
+    expect(await recordsOf(their?.id ?? '')).toEqual([{ outcome: null, decided: false }]);
+  });
+
+  it.each(['accept', 'dismiss'])(
+    'lets exactly one win when the user decides (%s) the Suggestion being replaced, closing its record once',
+    async (decision) => {
+      for (let round = 0; round < 5; round++) {
+        await t.reset();
+        ({
+          cookie,
+          user: { id: userId },
+        } = await signUp(t));
+
+        const { personaId, applicationId } = await forked();
+
+        const [old] = await seedSuggestions(userId, personaId, applicationId, 'resume', [
+          item('Shipped', { replacement: 'Built' }),
+        ]);
+
+        const url = `${forkUrl(applicationId, 'resume')}/suggestions/${old?.id}`;
+
+        const [decided, replaced] = await Promise.all([
+          decision === 'accept'
+            ? request('POST', `${url}/accept`, { revision: 1 })
+            : request('DELETE', url),
+          Effect.runPromiseExit(
+            creating(userId, personaId, applicationId, [item('Shipped', { replaces: old?.id })]),
+          ),
+        ]);
+
+        const userWon = decided.statusCode < 300;
+
+        expect(userWon).toBe(Exit.isFailure(replaced));
+        expect(await recordsOf(old?.id ?? '')).toEqual([
+          {
+            outcome: userWon ? (decision === 'accept' ? 'accepted' : 'dismissed') : 'replaced',
+            decided: true,
+          },
+        ]);
+        expect(await listed(personaId, applicationId)).toHaveLength(userWon ? 0 : 1);
+      }
+    },
+  );
 });
 
 describe('its errors, as a caller handles them', () => {

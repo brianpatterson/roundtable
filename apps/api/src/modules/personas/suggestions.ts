@@ -16,6 +16,7 @@ import {
   SuggestionNotFound,
   applySuggestion,
   fitsOnce,
+  passagesOverlap,
   planAcceptAll,
   type AcceptAllPlan,
   type DocumentKind,
@@ -35,8 +36,9 @@ import { documentForks, suggestionRecords, suggestions } from './schema.js';
 export const MAX_SUGGESTION_RECORDS = 20_000;
 
 /**
- * Pending plus new Suggestions would pass the Fork's kind's `MAX_PENDING_SUGGESTIONS` (`max`);
- * `pending` is how many it has already. Nothing is saved.
+ * Pending Suggestions, minus those replaced, plus new ones would pass the Fork's kind's
+ * `MAX_PENDING_SUGGESTIONS` (`max`); `pending` is how many it has already, so `max - pending` more
+ * may be added that don't replace one. Nothing is saved.
  */
 export class TooManySuggestions extends Schema.TaggedError<
   TooManySuggestions,
@@ -64,16 +66,57 @@ export class JobQuoteNotFound extends Schema.TaggedError<
   readonly [ErrorReporter.ignore] = true;
 }
 
-/** A Suggestion's columns, as the contract's `Suggestion` names them. */
-export const suggestionColumns = {
+/**
+ * Item `index` can't replace the Suggestion its `replaces` names (ADR-0129), because:
+ * `not_pending`, it isn't pending on this Fork (decided, never made, on the other document, or
+ * another user's); `named_twice`, an earlier item names it too; `elsewhere`, it still fits and the
+ * two passages share no character of the Fork's text. Nothing is saved or deleted.
+ */
+export class CannotReplace extends Schema.TaggedError<
+  CannotReplace,
+  { readonly brand: unique symbol }
+>()('CannotReplace', {
+  index: Schema.Int,
+  reason: Schema.Literals(['not_pending', 'named_twice', 'elsewhere']),
+}) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/** A Suggestion's columns, flat: `toSuggestion` makes the contract's `Suggestion` of them. */
+const suggestionColumns = {
   id: suggestions.id,
   passage: suggestions.passage,
   replacement: suggestions.replacement,
   reason: suggestions.reason,
   jobQuote: suggestions.jobQuote,
   newClaim: suggestions.newClaim,
+  replacedId: suggestions.replacedId,
+  replacedPassage: suggestions.replacedPassage,
+  replacedReplacement: suggestions.replacedReplacement,
   createdAt: suggestions.createdAt,
 };
+
+/** A row of `suggestionColumns`. */
+interface SuggestionRow extends Omit<Suggestion, 'replaced'> {
+  readonly replacedId: string | null;
+  readonly replacedPassage: string | null;
+  readonly replacedReplacement: string | null;
+}
+
+/** A row of `suggestionColumns` as the contract's `Suggestion`. */
+const toSuggestion = ({
+  replacedId,
+  replacedPassage,
+  replacedReplacement,
+  ...suggestion
+}: SuggestionRow): Suggestion => ({
+  ...suggestion,
+  // `create` writes the three together, so one set means all are.
+  replaced:
+    replacedId === null || replacedPassage === null || replacedReplacement === null
+      ? null
+      : { id: replacedId, passage: replacedPassage, replacement: replacedReplacement },
+});
 
 /** Suggestion order, everywhere: when it was made, then its place in that call, then its id. */
 export const suggestionOrder = [
@@ -139,7 +182,7 @@ const decide = (
   tx: Transaction,
   forkId: string,
   ids: readonly string[],
-  outcome: 'accepted' | 'accepted_all' | 'dismissed',
+  outcome: 'accepted' | 'accepted_all' | 'dismissed' | 'replaced',
 ) =>
   Effect.gen(function* () {
     if (ids.length === 0) return;
@@ -175,20 +218,26 @@ export class Suggestions extends Context.Service<
     /**
      * Saves `items` as pending Suggestions on the Application `applicationId`'s Fork of `kind`, of
      * the user's Persona `personaId` (the Application's), each with its pending record, in one
-     * transaction. Answers them in Suggestion order as `saved`, and as `pending` how many the Fork
-     * then has pending, these included, as counted under its lock. `jobDescription` is the
-     * Application's, or null for none.
+     * transaction. An item with `replaces` takes the place of that pending Suggestion (ADR-0129):
+     * in the same transaction, the old one is deleted, its record closed `replaced`, and the new
+     * one keeps what it said as `replaced`. Answers the new ones in Suggestion order as `saved`,
+     * and as `pending` how many the Fork then has pending, these included, as counted under its
+     * lock. `jobDescription` is the Application's, or null for none.
      *
      * The caller decodes `items` with the contract's `NewSuggestion` (the Connector, as the
      * HttpApi does for routes), and checks the Application is the user's and saved: personas can't
      * see its status.
      *
      * Errors, the first that applies: `ForkNotFound` (no Fork of that kind, a stray only, or a
-     * Persona that isn't the user's), `ForkSent`, `TooManySuggestions` (`pending` counting those
-     * already pending), then each item in index order, `SuggestionDoesNotFit` (its passage
-     * doesn't occur exactly once in the Fork's text as it is) before `JobQuoteNotFound` (its quote
-     * isn't in `jobDescription`). Any of them saves nothing. Saving also deletes the user's oldest
-     * decided records past `MAX_SUGGESTION_RECORDS`.
+     * Persona that isn't the user's), `ForkSent`; for each item in index order, `CannotReplace`
+     * `not_pending` (it names no pending Suggestion on this Fork) or `named_twice` (an earlier
+     * item names the same one); `TooManySuggestions` (the pending count, minus those replaced,
+     * plus every item, past the kind's cap; `pending` is the count before); then for each item in
+     * index order, `SuggestionDoesNotFit` (its passage doesn't occur exactly once in the Fork's
+     * text as it is), `CannotReplace` `elsewhere` (the old one still fits and the passages don't
+     * overlap, `passagesOverlap`), `JobQuoteNotFound` (its quote isn't in `jobDescription`). Any
+     * of them saves and deletes nothing. Saving also deletes the user's oldest decided records
+     * past `MAX_SUGGESTION_RECORDS`.
      */
     readonly create: (
       userId: string,
@@ -199,7 +248,12 @@ export class Suggestions extends Context.Service<
       items: ReadonlyArray<NewSuggestion>,
     ) => Effect.Effect<
       { readonly saved: readonly Suggestion[]; readonly pending: number },
-      ForkNotFound | ForkSent | TooManySuggestions | SuggestionDoesNotFit | JobQuoteNotFound
+      | ForkNotFound
+      | ForkSent
+      | CannotReplace
+      | TooManySuggestions
+      | SuggestionDoesNotFit
+      | JobQuoteNotFound
     >;
     /**
      * The Fork's pending Suggestions, in Suggestion order: none on a sent one, as sending expired
@@ -287,6 +341,43 @@ export class Suggestions extends Context.Service<
           // waits, so the count below stays true until this commits.
           return yield* forks.change(userId, personaId, applicationId, kind, (tx, fork) =>
             Effect.gen(function* () {
+              // A UUID names the same Suggestion in either case; Postgres compares them so too.
+              const named = items.map((item) => item.replaces?.toLowerCase());
+              const namedIds = [...new Set(named.filter((id) => id !== undefined))];
+
+              // The Suggestions to replace, held after the Fork and before their records (the
+              // lock order), so a decision of one at once waits, or this finds it gone.
+              const replaceable =
+                namedIds.length === 0
+                  ? []
+                  : yield* tx
+                      .select({
+                        id: suggestions.id,
+                        passage: suggestions.passage,
+                        replacement: suggestions.replacement,
+                      })
+                      .from(suggestions)
+                      .where(
+                        and(eq(suggestions.forkId, fork.id), inArray(suggestions.id, namedIds)),
+                      )
+                      .for('update')
+                      .pipe(Effect.orDie);
+
+              const pendingById = new Map(replaceable.map((old) => [old.id, old]));
+              const seen = new Set<string>();
+
+              for (const [index, id] of named.entries()) {
+                if (id === undefined) continue;
+
+                if (!pendingById.has(id)) {
+                  return yield* new CannotReplace({ index, reason: 'not_pending' });
+                }
+
+                if (seen.has(id)) return yield* new CannotReplace({ index, reason: 'named_twice' });
+
+                seen.add(id);
+              }
+
               const [pending] = yield* tx
                 .select({ count: count() })
                 .from(suggestions)
@@ -296,14 +387,27 @@ export class Suggestions extends Context.Service<
               // Stryker disable next-line OptionalChaining: count(*) without group by always returns one row
               const pendingCount = pending?.count ?? 0;
               const max = MAX_PENDING_SUGGESTIONS[kind];
+              // Each replacement takes the place of one pending, so it adds none.
+              const pendingAfter = pendingCount - seen.size + items.length;
 
-              if (pendingCount + items.length > max) {
+              if (pendingAfter > max) {
                 return yield* new TooManySuggestions({ max, pending: pendingCount });
               }
 
               for (const [index, item] of items.entries()) {
                 if (!fitsOnce(fork.text, item.passage)) {
                   return yield* new SuggestionDoesNotFit({ index });
+                }
+
+                const id = named[index];
+                const old = id === undefined ? undefined : pendingById.get(id);
+
+                if (
+                  old !== undefined &&
+                  fitsOnce(fork.text, old.passage) &&
+                  !passagesOverlap(fork.text, old.passage, item.passage)
+                ) {
+                  return yield* new CannotReplace({ index, reason: 'elsewhere' });
                 }
 
                 if (
@@ -316,18 +420,28 @@ export class Suggestions extends Context.Service<
 
               if (items.length === 0) return { saved: [], pending: pendingCount };
 
+              yield* decide(tx, fork.id, [...seen], 'replaced');
+
               const saved = yield* tx
                 .insert(suggestions)
                 .values(
-                  items.map((item, ordinal) => ({
-                    forkId: fork.id,
-                    passage: item.passage,
-                    replacement: item.replacement,
-                    reason: item.reason,
-                    jobQuote: item.jobQuote ?? null,
-                    newClaim: item.newClaim,
-                    ordinal,
-                  })),
+                  items.map((item, ordinal) => {
+                    const id = named[ordinal];
+                    const old = id === undefined ? undefined : pendingById.get(id);
+
+                    return {
+                      forkId: fork.id,
+                      passage: item.passage,
+                      replacement: item.replacement,
+                      reason: item.reason,
+                      jobQuote: item.jobQuote ?? null,
+                      newClaim: item.newClaim,
+                      ordinal,
+                      replacedId: old?.id ?? null,
+                      replacedPassage: old?.passage ?? null,
+                      replacedReplacement: old?.replacement ?? null,
+                    };
+                  }),
                 )
                 .returning(suggestionColumns)
                 .pipe(Effect.orDie);
@@ -362,7 +476,7 @@ export class Suggestions extends Context.Service<
                 .orderBy(...suggestionOrder)
                 .pipe(Effect.orDie);
 
-              return { saved: ordered, pending: pendingCount + ordered.length };
+              return { saved: ordered.map(toSuggestion), pending: pendingAfter };
             }),
           );
         }),
@@ -388,7 +502,10 @@ export class Suggestions extends Context.Service<
             .from(suggestions)
             .where(eq(suggestions.forkId, fork.id))
             .orderBy(...suggestionOrder)
-            .pipe(Effect.orDie);
+            .pipe(
+              Effect.orDie,
+              Effect.map((rows) => rows.map(toSuggestion)),
+            );
         }),
 
         accept: Effect.fn('Suggestions.accept')(function* (

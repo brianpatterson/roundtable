@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { en } from './en';
+import { enFantasy } from './en.fantasy';
 import { PrivacyPage } from './PrivacyPage';
 
 // The privacy page (ADR-0096): every part of it is something a reader deciding whether to sign up
@@ -36,6 +37,17 @@ describe('PrivacyPage', () => {
     ]) {
       expect(screen.getByText(text)).toBeDefined();
     }
+  });
+
+  // Fantasy overrides the statement, so both say what a connected app may now do (ADR-0129).
+  it.each([
+    ['English', en.privacyPage.connect.records],
+    ['Fantasy', enFantasy.privacyPage.connect.records],
+  ])('says in %s that a connected app may also replace a suggestion', (_, records) => {
+    expect(records).toContain(
+      'The app may also replace a suggestion you haven’t decided with a new one on the same passage',
+    );
+    expect(records).toContain('the app replaces it');
   });
 
   it('lists everyone else who handles the data, in order', () => {

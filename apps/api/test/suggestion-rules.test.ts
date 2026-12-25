@@ -10,6 +10,7 @@ import {
   Suggestion,
   applySuggestion,
   fitsOnce,
+  passagesOverlap,
   planAcceptAll,
 } from '@roundtable/contract';
 
@@ -38,6 +39,31 @@ describe('fitsOnce', () => {
   it('is false for an empty passage', () => {
     expect(fitsOnce('text', '')).toBe(false);
     expect(fitsOnce('', '')).toBe(false);
+  });
+});
+
+describe('passagesOverlap', () => {
+  const text = 'Led a team of five. Shipped the engine.';
+
+  it('is true for passages that share even one character of the text', () => {
+    expect(passagesOverlap(text, 'Led a team of five.', '. Shipped')).toBe(true);
+    expect(passagesOverlap(text, '. Shipped', 'Led a team of five.')).toBe(true);
+    expect(passagesOverlap(text, 'Shipped', 'Shipped the engine.')).toBe(true);
+    expect(passagesOverlap(text, 'team of five', 'a team')).toBe(true);
+    expect(passagesOverlap(text, 'Shipped', 'Shipped')).toBe(true);
+  });
+
+  it('is false for passages apart, or that only touch', () => {
+    expect(passagesOverlap(text, 'Led', 'engine')).toBe(false);
+    expect(passagesOverlap(text, 'Led a team of five.', ' Shipped')).toBe(false);
+    expect(passagesOverlap(text, ' Shipped', 'Led a team of five.')).toBe(false);
+  });
+
+  it('is false when either passage isn’t in the text', () => {
+    expect(passagesOverlap(text, 'Led', 'Missing')).toBe(false);
+    expect(passagesOverlap(text, 'Missing', 'Led')).toBe(false);
+    expect(passagesOverlap(text, '', 'Led')).toBe(false);
+    expect(passagesOverlap(text, 'Led', '')).toBe(false);
   });
 });
 
@@ -198,21 +224,38 @@ describe('NewSuggestion', () => {
     ['a NUL in the reason', { reason: 'a\u0000b' }],
     ['a NUL in the jobQuote', { jobQuote: 'a\u0000b' }],
     ['a missing newClaim', { newClaim: undefined }],
+    ['a malformed replaces', { replaces: 'not-a-uuid' }],
+    ['a null replaces', { replaces: null }],
   ])('refuses %s', (_, change) => {
     expect(() => decode({ ...valid, ...change })).toThrow();
+  });
+
+  it('takes an optional replaces, a UUID in either case', () => {
+    const id = '0b6c3c8e-6a1f-4f0e-9a43-2a4b1d1e8c10';
+
+    expect(decode({ ...valid, replaces: id })).toEqual({ ...valid, replaces: id });
+    expect(decode({ ...valid, replaces: id.toUpperCase() })).toEqual({
+      ...valid,
+      replaces: id.toUpperCase(),
+    });
   });
 });
 
 describe('Suggestion', () => {
-  it('is NewSuggestion’s fields with an id, a null jobQuote for none and a createdAt', () => {
+  const stored = {
+    id: 'id',
+    passage: 'p',
+    replacement: '',
+    reason: 'r',
+    jobQuote: null,
+    newClaim: false,
+    createdAt: '2026-12-13T00:00:00.000Z',
+  };
+
+  it('is NewSuggestion’s fields with an id, a null jobQuote for none, what it replaced and a createdAt', () => {
     const decoded = Schema.decodeSync(Suggestion)({
-      id: 'id',
-      passage: 'p',
-      replacement: '',
-      reason: 'r',
-      jobQuote: null,
-      newClaim: false,
-      createdAt: '2026-12-13T00:00:00.000Z',
+      ...stored,
+      replaced: { id: 'old', passage: 'q', replacement: 'r' },
     });
 
     expect(decoded).toEqual({
@@ -222,8 +265,16 @@ describe('Suggestion', () => {
       reason: 'r',
       jobQuote: null,
       newClaim: false,
+      replaced: { id: 'old', passage: 'q', replacement: 'r' },
       createdAt: new Date('2026-12-13T00:00:00.000Z'),
     });
+  });
+
+  it('has no replaces, and reads replaced as null when an older server leaves it out', () => {
+    const decoded = Schema.decodeUnknownSync(Suggestion)({ ...stored, replaces: 'x' });
+
+    expect(decoded).toEqual({ ...stored, replaced: null, createdAt: new Date(stored.createdAt) });
+    expect(decoded).not.toHaveProperty('replaces');
   });
 });
 
