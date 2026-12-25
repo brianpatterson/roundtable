@@ -21,7 +21,7 @@ import { roundNames, scheduleLabel, userTimeZone } from './format';
 import { EditJobDescription } from './JobDescription';
 import { JobLinkDialog } from './JobLinkDialog';
 import { nextStep, readOf, stepKey, type QuietAction, type Read, type Step } from './next-step';
-import { personaChoice, personaOptions } from './persona';
+import { NO_PERSONA, personaChoice, personaOptions } from './persona';
 import { useSetPersona } from './PersonaField';
 import { useApplicationDocuments, useChangeStatus, useJobDescription, useRounds } from './queries';
 import { RateRound } from './RoundRating';
@@ -474,8 +474,9 @@ function Upcoming({ round, name }: { readonly round: Round; readonly name: strin
 
   return (
     <p className={styles.upcoming}>
-      {t('nextStep.upcoming', { name, when: scheduleLabel(round, t) })}
-      {progress && <> · {t('nextStep.prepProgress', progress)}</>}{' '}
+      {progress
+        ? t('nextStep.upcomingWithProgress', { name, when: scheduleLabel(round, t), ...progress })
+        : t('nextStep.upcoming', { name, when: scheduleLabel(round, t) })}{' '}
       <a
         href={`#${prepSectionId(round.id)}`}
         onClick={(event) => {
@@ -527,7 +528,10 @@ function PickPersona({ application }: { readonly application: Application }) {
           options={options}
           value={update.isPending ? update.variables.value : personaChoice(null)}
           onValueChange={(choice) => {
-            const picked = options.find((option) => option.value === choice);
+            // "None" is what the Application has already: picking it sends nothing.
+            const picked = options.find(
+              (option) => option.value === choice && option.value !== NO_PERSONA,
+            );
 
             if (picked) update.mutate(picked);
           }}

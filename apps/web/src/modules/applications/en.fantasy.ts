@@ -37,7 +37,7 @@ export const enFantasy = {
   nextStep: {
     addRound: 'Add a trial when you hear back.',
     addRoundAction: 'Add trial',
-    prepProgress: 'Training {{done}} of {{total}} done',
+    upcomingWithProgress: 'Next: {{name}}, {{when}} · Training {{done}} of {{total}} done',
     goToPrep: 'Go to its training',
   },
   unreviewedSuggestions: {

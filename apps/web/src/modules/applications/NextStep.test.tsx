@@ -186,6 +186,21 @@ describe('NextStep: getting ready', () => {
     ).toBe(`/personas/${backend.id}/documents/resume`);
   });
 
+  it('sends nothing when None, what the Application already has, is picked', async () => {
+    fake.seedApplication({ id: ACME_ID, status: 'saved', appliedAt: null });
+    fake.seedPersona({ name: 'Backend' });
+    renderPage();
+
+    await userEvent.click(await within(await step()).findByRole('combobox', { name: 'Persona' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'None' }));
+
+    expect(within(await step()).getByRole('combobox', { name: 'Persona' }).textContent).toContain(
+      'None',
+    );
+    expect(sent()).toEqual([]);
+    expect(screen.queryByText('Persona cleared.')).toBeNull();
+  });
+
   it('never says a picked Persona has no resume while its Documents are read', async () => {
     fake.seedApplication({ id: ACME_ID, status: 'saved', appliedAt: null });
     const backend = fake.seedPersona({ name: 'Backend' });
@@ -622,6 +637,22 @@ describe('NextStep: I already applied', () => {
     await closed('dialog', 'When did you apply?');
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sent()).toEqual([{ status: 'applied' }]);
+  });
+
+  it('warns from the list it has while it reads the Suggestions again', async () => {
+    const persona = seedReady();
+
+    seedWaiting(persona.id, 2);
+    renderPage();
+    await action('I already applied');
+
+    const release = fake.hold('applications.listDocuments');
+    const { dialog } = await open();
+
+    expect(
+      within(dialog).getByText('2 suggestions haven’t been reviewed. Applying deletes them.'),
+    ).toBeDefined();
+    release();
   });
 
   it('says Suggestions may wait when they can’t be read', async () => {

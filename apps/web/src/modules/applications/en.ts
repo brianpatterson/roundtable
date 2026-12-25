@@ -154,7 +154,7 @@ export const en = {
     rateAction: 'Rate',
     rateLabel: 'Rate {{name}}',
     upcoming: 'Next: {{name}}, {{when}}',
-    prepProgress: 'Prep {{done}} of {{total}} done',
+    upcomingWithProgress: 'Next: {{name}}, {{when}} · Prep {{done}} of {{total}} done',
     goToPrep: 'Go to its prep',
     prepare: '{{name}}: {{when}}',
     prepareAction: 'Prepare',

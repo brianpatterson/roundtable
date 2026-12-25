@@ -76,7 +76,8 @@ const Text = Schema.String.pipe(
   ),
 );
 
-const isWebUrl = (value: string) =>
+/** Whether `value` is a web address the API takes as a job link: http(s) only. */
+export const isWebUrl = (value: string) =>
   URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol);
 
 /**

@@ -1,16 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Application } from '@roundtable/contract';
+import { isWebUrl, type Application } from '@roundtable/contract';
 import { Alert, Button, FormDialog, TextField } from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { applicationQueryKey, applicationsQueryKey } from './queries';
-
-/** Whether `value` is a web address the API takes as a job link: http(s) only. */
-const isWebUrl = (value: string) =>
-  URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol);
 
 /**
  * The job link's dialog, one URL field opened on the link it has: from the Next step's Add the job

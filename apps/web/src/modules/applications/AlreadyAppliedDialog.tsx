@@ -58,9 +58,11 @@ export function AlreadyAppliedDialog({
     refetchOnMount: 'always',
   });
 
-  const warning = documents.isFetching
-    ? null
-    : unreviewedWarning(documents.isError ? null : pendingSuggestions(documents.data ?? []), t);
+  // While it's read again, the cached list warns: a send in that window still deletes them.
+  const warning =
+    documents.isError && !documents.isFetching
+      ? unreviewedWarning(null, t)
+      : documents.data && unreviewedWarning(pendingSuggestions(documents.data), t);
 
   const submit = () => {
     const latest = today();
