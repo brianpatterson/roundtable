@@ -230,7 +230,8 @@ describe('Preview resume', () => {
     );
   });
 
-  // Where a click outside leaves focus is the browser's to say: the browser test checks it.
+  // Where a click outside leaves focus is the browser's to say: the browser test checks it, at
+  // desktop size (on a phone the preview covers the whole screen).
   it('closes on a click outside', async () => {
     const { application } = seed();
 

@@ -71,14 +71,22 @@ const sourceKey = (source: LatestTextSource) =>
     : `fork/${source.applicationId}/${source.kind}`;
 
 /**
+ * Whether `held` and `answer` are the same draft or Fork, so their revisions compare: a Persona's
+ * draft of a kind is always the same one, but a Fork discarded and tailored again is another,
+ * which starts again at revision 1.
+ */
+const sameSaved = (held: Saved, answer: Saved) =>
+  !('id' in answer) || ('id' in held && held.id === answer.id);
+
+/**
  * The text that will be sent of `source`, read from the API: when it mounts and whenever the window
  * gets focus, each time once any save on its way has landed (a Draft's, from any page), since the
  * cached copy is otherwise kept as it was read. What it reads goes in the same cache entry an
  * editor opens from. It answers loading until its first read since mounting has answered, then the
  * text, or failed with the error (a Fork that's gone is a failure). A later read keeps the last
  * text until it has answered, so a button that uses it never turns off under a click; if that read
- * fails, it answers failed. An answer older than the revision the cache holds is dropped, for the
- * text held.
+ * fails, it answers failed. An answer older than the revision the cache holds of the same draft or
+ * Fork is dropped, for the text held.
  */
 export function useLatestText(source: LatestTextSource): LatestText {
   const queryClient = useQueryClient();
@@ -132,7 +140,7 @@ export function useLatestText(source: LatestTextSource): LatestText {
         const entry = cacheKey();
         const held = queryClient.getQueryData<Saved | null>(entry);
 
-        if (held && held.revision > answer.revision) {
+        if (held && sameSaved(held, answer) && held.revision > answer.revision) {
           setLast({ key, text: held.text });
 
           return;

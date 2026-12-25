@@ -161,4 +161,17 @@ describe('useLatestText', () => {
       text: 'Senior engineer',
     });
   });
+
+  it('takes a new Fork’s answer over a later revision of a discarded one the cache holds', async () => {
+    const { queryClient, mount } = setUp();
+    const { fork, source } = seedFork('Engineer');
+
+    // The cache holds a Fork from before a discard; the one tailored since starts at revision 1.
+    queryClient.setQueryData(FORK_KEY, { ...fork, id: 'discarded', text: 'Old', revision: 5 });
+
+    const hook = mount(source);
+
+    await waitFor(() => expect(hook.result.current).toEqual({ state: 'ready', text: 'Engineer' }));
+    expect(queryClient.getQueryData(FORK_KEY)).toMatchObject({ id: fork.id, revision: 1 });
+  });
 });

@@ -1,4 +1,4 @@
-// Covers: applications, identity
+// Covers: applications, identity, personas
 import type { APIRequestContext, Page } from '@playwright/test';
 import { CONNECTOR_TOKEN_PORT } from './paths';
 import { openMore } from './application-page';
@@ -10,6 +10,7 @@ import { checkLooks, expect, test } from './support';
 // listener in place of claude.ai's sign-in.
 
 const RESUME = '# Ada Lovelace\n\nAnalyst of engines.\n\n- Notes on the Analytical Engine';
+const COVER_LETTER = 'Dear team,\n\nI would like to apply.\n\nAda';
 
 /**
  * The Persona `name`, with its resume written: made the first time, then reused, since a user has
@@ -34,20 +35,30 @@ async function personaWithResume(page: Page, name: string) {
       return ((await created.json()) as { id: string }).id;
     })());
 
-  const resume = await page.request.get(`/api/personas/${id}/documents/resume`);
-
-  // SAFETY: GET .../documents/resume answers the contract's Document, with its text and revision.
-  const { text, revision } = (await resume.json()) as { text: string; revision: number };
-
-  if (text !== RESUME) {
-    const written = await page.request.put(`/api/personas/${id}/documents/resume`, {
-      data: { text: RESUME, revision },
-    });
-
-    expect(written.status()).toBe(200);
-  }
+  await writeDocument(page, id, 'resume', RESUME);
 
   return id;
+}
+
+/** Writes Persona `personaId`'s draft of `kind` as `want`, unless it already says that. */
+async function writeDocument(
+  page: Page,
+  personaId: string,
+  kind: 'resume' | 'cover-letter',
+  want: string,
+) {
+  const current = await page.request.get(`/api/personas/${personaId}/documents/${kind}`);
+
+  // SAFETY: GET .../documents/:kind answers the contract's Document, with its text and revision.
+  const { text, revision } = (await current.json()) as { text: string; revision: number };
+
+  if (text === want) return;
+
+  const written = await page.request.put(`/api/personas/${personaId}/documents/${kind}`, {
+    data: { text: want, revision },
+  });
+
+  expect(written.status()).toBe(200);
 }
 
 /**
@@ -122,6 +133,7 @@ interface NewSuggestion {
   readonly reason: string;
   readonly jobQuote?: string;
   readonly newClaim: boolean;
+  readonly replaces?: string;
 }
 
 /** `suggest`'s arguments. */
@@ -164,22 +176,23 @@ interface RpcMessage {
     | ToolCall;
 }
 
-/** Calls the Connector's `suggest` as an MCP client does: initialize, then the tool. */
-async function suggest(
-  request: APIRequestContext,
-  token: string,
-  args: SuggestArgs,
-): Promise<Suggested> {
+/** Calls the Connector's `suggest` in an MCP `session`. */
+async function suggest(session: McpSession, args: SuggestArgs): Promise<Suggested> {
   // SAFETY: a `suggest` call answers `suggest`'s success schema (apps/api/src/modules/connector/tools.ts).
-  return (await callTool(request, token, { name: 'suggest', arguments: args })) as Suggested;
+  return (await session.call({ name: 'suggest', arguments: args })) as Suggested;
 }
 
-/** Calls one of the Connector's tools as an MCP client does, and answers its structured result. */
-async function callTool(
-  request: APIRequestContext,
-  token: string,
-  call: ToolCall,
-): Promise<ToolResult> {
+/** An MCP session: each call of one of the Connector's tools answers its structured result. */
+interface McpSession {
+  readonly call: (call: ToolCall) => Promise<ToolResult>;
+}
+
+/**
+ * Opens an MCP session as a client does, with initialize and its notification. A test opens one
+ * and reuses it, as a client does: a user may open only 10 in any 10 minutes (the Connector's
+ * `MCP_NEW_SESSIONS_PER_TEN_MINUTES`), and every test signs in as the same user.
+ */
+async function mcpSession(request: APIRequestContext, token: string): Promise<McpSession> {
   const post = (body: RpcMessage, session?: string) =>
     request.post('/mcp', {
       headers: {
@@ -208,20 +221,32 @@ async function callTool(
 
   await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, session);
 
-  const called = await post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: call }, session);
+  // Each request in the session has its own JSON-RPC id.
+  let lastId = 0;
 
-  const text = await called.text();
-  const json = text.startsWith('{') ? text : /^data: (.*)$/m.exec(text)?.[1];
+  return {
+    call: async (call) => {
+      lastId += 1;
 
-  if (!json) throw new Error(`no JSON-RPC answer: ${called.status()} ${text}`);
+      const called = await post(
+        { jsonrpc: '2.0', id: lastId, method: 'tools/call', params: call },
+        session,
+      );
 
-  // SAFETY: /mcp answers JSON-RPC, and tools/call's result is MCP's CallToolResult.
-  const { result, error } = JSON.parse(json) as RpcAnswer;
+      const text = await called.text();
+      const json = text.startsWith('{') ? text : /^data: (.*)$/m.exec(text)?.[1];
 
-  if (!result?.structuredContent || result.isError)
-    throw new Error(`${call.name} failed: ${error?.message ?? text}`);
+      if (!json) throw new Error(`no JSON-RPC answer: ${called.status()} ${text}`);
 
-  return result.structuredContent;
+      // SAFETY: /mcp answers JSON-RPC, and tools/call's result is MCP's CallToolResult.
+      const { result, error } = JSON.parse(json) as RpcAnswer;
+
+      if (!result?.structuredContent || result.isError)
+        throw new Error(`${call.name} failed: ${error?.message ?? text}`);
+
+      return result.structuredContent;
+    },
+  };
 }
 
 // Every test signs in as one user, whose Connected apps `connector.spec.ts` expects empty: the
@@ -257,7 +282,7 @@ test('Suggestions made through /mcp are reviewed on the application page, and th
   const id = await savedApplication(page, `Suggester ${testInfo.project.name}`, company);
 
   // `suggest` tailors the Fork itself, as it does for an Application that has none yet.
-  const answer = await suggest(page.request, await connectorToken(page), {
+  const answer = await suggest(await mcpSession(page.request, await connectorToken(page)), {
     applicationId: id,
     kind: 'resume',
     suggestions: [
@@ -334,6 +359,103 @@ test('Suggestions made through /mcp are reviewed on the application page, and th
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
   await expect(previewButton).toBeFocused();
+
+  // On a phone the preview covers the whole screen, so only a wider one has an outside to click.
+  if (testInfo.project.name === 'desktop') {
+    await openPreview();
+    await page.mouse.click(4, 4);
+    await expect(dialog).toBeHidden();
+    await expect(previewButton).toBeFocused();
+  }
+});
+
+test('a replaced Suggestion says it was updated, and the cover letter’s show under their own heading', async ({
+  page,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const personaName = `Letter writer ${testInfo.project.name}`;
+  const personaId = await personaWithResume(page, personaName);
+
+  await writeDocument(page, personaId, 'cover-letter', COVER_LETTER);
+
+  const id = await savedApplication(page, personaName, `Babbage ${suffix}`);
+  const session = await mcpSession(page.request, await connectorToken(page));
+
+  await suggest(session, {
+    applicationId: id,
+    kind: 'resume',
+    suggestions: [
+      {
+        passage: 'Analyst of engines.',
+        replacement: 'Analyst of engines and looms.',
+        reason: 'Looms show breadth.',
+        newClaim: false,
+      },
+    ],
+  });
+
+  const listed = await page.request.get(
+    `/api/applications/${id}/documents/resume/fork/suggestions`,
+  );
+
+  // SAFETY: GET .../fork/suggestions answers the contract's Suggestion list, each with an id.
+  const [first] = (await listed.json()) as { id: string }[];
+
+  // Claude takes the first one's place with a better one, on the same passage.
+  await suggest(session, {
+    applicationId: id,
+    kind: 'resume',
+    suggestions: [
+      {
+        passage: 'Analyst of engines.',
+        replacement: 'Analyst of computing engines.',
+        reason: 'The posting asks for computing engines.',
+        jobQuote: 'computing engines',
+        newClaim: false,
+        replaces: first?.id,
+      },
+    ],
+  });
+
+  await suggest(session, {
+    applicationId: id,
+    kind: 'cover-letter',
+    suggestions: [
+      {
+        passage: 'I would like to apply.',
+        replacement: 'I would like to apply to build your computing engines.',
+        reason: 'Name what the posting asks for.',
+        newClaim: false,
+      },
+    ],
+  });
+
+  await page.goto(`/applications/${id}`);
+
+  const resume = page.getByRole('region', { name: 'Suggestions (1)', exact: true });
+  const card = resume.getByRole('listitem');
+
+  await expect(card.getByText('Updated', { exact: true })).toBeVisible();
+
+  const showReplaced = async () => {
+    const toggle = card.getByRole('button', { name: 'Show what it replaced' });
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  };
+
+  await showReplaced();
+  await expect(card.getByText('Analyst of engines and looms.')).toBeVisible();
+
+  // The cover letter's, named, below the Next step.
+  const coverLetter = page.getByRole('region', { name: /^.+ suggestions \(1\)$/ });
+
+  await expect(coverLetter.getByRole('listitem')).toHaveCount(1);
+  await expect(coverLetter.getByText('Name what the posting asks for.')).toBeVisible();
+
+  await checkLooks(page, testInfo, 'application-page-updated-and-cover-letter-suggestions', () =>
+    showReplaced(),
+  );
 });
 
 test('a Job description Claude saved through /mcp says so, and an unchecked quote says it wasn’t checked', async ({
@@ -342,11 +464,11 @@ test('a Job description Claude saved through /mcp says so, and an unchecked quot
   const suffix = `${testInfo.project.name} ${testInfo.retry}`;
   const company = `Menabrea ${suffix}`;
   const id = await savedApplication(page, `Suggester ${testInfo.project.name}`, company, false);
-  const token = await connectorToken(page);
+  const session = await mcpSession(page.request, await connectorToken(page));
 
   // Suggested before any posting is saved, so its quote is taken as given; then Claude saves the
   // posting it read, as the guidance says.
-  await suggest(page.request, token, {
+  await suggest(session, {
     applicationId: id,
     kind: 'resume',
     suggestions: [
@@ -361,7 +483,7 @@ test('a Job description Claude saved through /mcp says so, and an unchecked quot
   });
 
   expect(
-    await callTool(page.request, token, {
+    await session.call({
       name: 'save_job_description',
       arguments: { applicationId: id, text: 'We want an engineer who knows computing engines.' },
     }),
