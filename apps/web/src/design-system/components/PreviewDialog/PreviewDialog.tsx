@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
-import type { ReactNode, RefObject } from 'react';
+import { useId, type ReactNode, type RefObject } from 'react';
 import styles from './PreviewDialog.module.css';
 
 export interface PreviewDialogProps {
@@ -38,16 +38,24 @@ export function PreviewDialog({
   actions,
   returnFocusTo,
 }: PreviewDialogProps) {
+  const titleId = useId();
+
   return (
     <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
       <Dialog.Portal>
         <Dialog.Backdrop className={styles.backdrop} />
         <Dialog.Popup className={styles.popup} finalFocus={returnFocusTo}>
-          <Dialog.Title className={styles.title}>{title}</Dialog.Title>
+          <Dialog.Title id={titleId} className={styles.title}>
+            {title}
+          </Dialog.Title>
           {description === undefined ? null : (
             <Dialog.Description className={styles.description}>{description}</Dialog.Description>
           )}
-          <div className={styles.body}>{children}</div>
+          {/* It scrolls, so the keyboard can reach it to scroll it (WCAG 2.1.1): a region named
+              by the title, in the Tab order. */}
+          <div className={styles.body} role="region" aria-labelledby={titleId} tabIndex={0}>
+            {children}
+          </div>
           <div className={styles.actions}>{actions}</div>
         </Dialog.Popup>
       </Dialog.Portal>

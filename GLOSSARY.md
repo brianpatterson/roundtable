@@ -155,15 +155,15 @@ English ones; the term itself never changes, in the code or in an error message.
   the posting.
   The replacement may be empty, which deletes the passage. It may add something the Fork doesn't say
   yet, as long as it's plausible from what's there; it's then marked a **new claim**, for the user
-  to check is true. A Fork can have several, which the user accepts or dismisses one at a time, or
-  accepts all at once: **Accept all** takes them oldest first and leaves pending the new claims
+  to check is true. A Fork can have several, which the user decides on the Application's page,
+  accepting or dismissing them one at a time, or accepting all at once: **Accept all** takes them oldest first and leaves pending the new claims
   (unless the user includes them), any that no longer fit by their turn, and any that would make the
   Fork too long. Accepting replaces the quoted passage in the Fork; a Suggestion whose passage is no
   longer in the Fork exactly once **no longer fits** and can only be dismissed. The user's own edits
   to the Fork never remove one, only make it no longer fit. Claude may **replace** a
   pending Suggestion with a new one for the same part of the Fork (any part, once the old one no
   longer fits), never remove one without a replacement; the new one keeps what it replaced, and
-  _(planned)_ its card is marked as updated and shows it. It never changes the Fork by itself.
+  its card is marked as updated and shows it. It never changes the Fork by itself.
   Suggestions exist only while the Application is saved: sending deletes them, as do discarding the
   Fork and deleting the Application, and going back to saved doesn't bring them back. A resume's
   Fork holds at most 10 pending and a cover letter's 5. Every Suggestion leaves a **Suggestion

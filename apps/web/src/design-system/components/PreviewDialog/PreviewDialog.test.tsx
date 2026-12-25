@@ -86,6 +86,20 @@ describe('PreviewDialog', () => {
     ).toBeTruthy();
   });
 
+  it('lets the keyboard reach what it shows to scroll it, a region named by its title', async () => {
+    render(<Example />);
+    const dialog = await open();
+    const body = screen.getByRole('region', { name: 'Resume, as it will be sent' });
+
+    expect(body.textContent).toBe('The pages');
+    expect(dialog.contains(body)).toBe(true);
+
+    body.blur();
+    screen.getByRole('button', { name: 'Close' }).focus();
+    await userEvent.tab();
+    await waitFor(() => expect(document.activeElement).toBe(body));
+  });
+
   it('closes on its Close and returns focus to what opened it', async () => {
     render(<Example />);
     await open();

@@ -68,6 +68,12 @@
   margin: calc(-1 * var(--ds-space-1));
   padding: var(--ds-space-1);
   overflow-y: auto;
+
+  /* It takes focus so the keyboard can scroll it: inside its edge, which the popup would clip. */
+  &:focus-visible {
+    outline: 2px solid var(--ds-color-primary);
+    outline-offset: -2px;
+  }
 }
 
 .actions {
