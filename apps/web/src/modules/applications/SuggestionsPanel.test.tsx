@@ -4,22 +4,25 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { Application, Fork, Suggestion } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
-import { Button, SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { ApplicationPage, ForkPage } from './index';
 import { forkQueryKey, suggestionsQueryKey } from './queries';
+import { signedInPages } from './testing-pages';
 
 // The Suggestions panel on the application's page (the Review step's, and the cover letter's below
 // the Next step), through the real typed client and the in-memory API, which decides Suggestions
-// with the contract's rules (`fitsOnce`, `planAcceptAll`) as the API does.
+// with the contract's rules (`fitsOnce`, `planAcceptAll`) as the API does. Signed in as Ada inside
+// AuthGate, as in the app.
 const fake = setUpFakeApi();
+
+const { modules, ApplicationPage, ForkPage } = signedInPages();
 
 const TEXT = 'Engineer at Acme\nShipped Go services.\nLed a team.';
 
 /** Acme's application page, or its resume's Fork's page in its place, as following a link would. */
 function EitherPage({ applicationId }: { readonly applicationId: string }) {
   const [onFork, setOnFork] = useState(false);
+  const { Button } = modules();
 
   return (
     <>
@@ -36,6 +39,7 @@ function EitherPage({ applicationId }: { readonly applicationId: string }) {
 }
 
 const renderPage = (applicationId: string) => {
+  const { AuthGate, SnackbarProvider, createSnackbars } = modules();
   const snackbars = createSnackbars();
 
   const queryClient = new QueryClient({
@@ -48,7 +52,7 @@ const renderPage = (applicationId: string) => {
   render(
     <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );
@@ -200,7 +204,9 @@ describe('SuggestionsPanel: in the Review step', () => {
     renderPage(application.id);
 
     expect(await screen.findByRole('button', { name: 'I applied' })).toBeDefined();
-    expect(count('applications.getFork')).toBe(0);
+    // Only Submit's read of the text it downloads, once it's shown.
+    await screen.findByRole('link', { name: 'Download resume and open posting' });
+    expect(count('applications.getFork')).toBe(1);
     expect(count('applications.listSuggestions')).toBe(0);
   });
 });

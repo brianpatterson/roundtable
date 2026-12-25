@@ -17,6 +17,7 @@ import {
 } from '../../design-system';
 import { useDialog } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
+import type { WordWriter } from '../personas';
 import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { BackToApplications } from './backLinks';
@@ -46,12 +47,20 @@ import {
  *
  * In order: the title and status, with the status menu in its actions; the job title, the applied
  * date once sent, and the posting's link; the Next step; the cover letter's Suggestions, while
- * some are pending; the resume, what will be sent or was, with Preview while saved; the Rounds,
+ * some are pending; the resume, what will be sent or was, with Preview (and its Download) while
+ * saved; the Rounds,
  * unless it's saved and has none; then More, closed by default. Its Documents are asked for
  * again whenever the window gets focus, as Claude may have made Suggestions meanwhile, and more
  * often while it waits for them after Tailor with Claude (`useClaudeWait`).
  */
-export function ApplicationPage({ applicationId }: { applicationId: string }) {
+export function ApplicationPage({
+  applicationId,
+  wordWriter,
+}: {
+  applicationId: string;
+  /** What loads the resume's Word writer: personas' `loadWordWriter`, or a stand-in in tests. */
+  wordWriter?: () => Promise<WordWriter>;
+}) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const wellFormed = isApplicationId(applicationId);
@@ -110,9 +119,20 @@ export function ApplicationPage({ applicationId }: { applicationId: string }) {
           </a>
         )}
       </p>
-      <NextStep application={application.data} headingRef={heading} claude={claude} />
+      <NextStep
+        application={application.data}
+        headingRef={heading}
+        claude={claude}
+        wordWriter={wordWriter}
+      />
       <CoverLetterSuggestions application={application.data} headingRef={heading} />
-      <ApplicationDocuments application={application.data} kind="resume" tailor={false} preview />
+      <ApplicationDocuments
+        application={application.data}
+        kind="resume"
+        tailor={false}
+        preview
+        wordWriter={wordWriter}
+      />
       <Rounds applicationId={applicationId} personaId={personaId} saved={status === 'saved'} />
       <More application={application.data} />
     </Page>

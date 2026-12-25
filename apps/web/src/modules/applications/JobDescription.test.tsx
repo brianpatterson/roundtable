@@ -3,16 +3,17 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { APPLICATION_STATUSES, MAX_JOB_DESCRIPTION } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { ApplicationPage } from './ApplicationPage';
 import { applicationsQueryKey, jobDescriptionQueryKey } from './queries';
 import { openMore } from './testing';
+import { signedInPages } from './testing-pages';
 
 // The Job description on the application's page, through the real typed client and the in-memory
-// API.
+// API, signed in as Ada inside AuthGate, as in the app.
 const fake = setUpFakeApi();
+
+const { modules, ApplicationPage } = signedInPages();
 
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -22,13 +23,14 @@ beforeEach(() => {
 
 /** The application's page with More open, which holds the section, in a cache the test can look into. */
 const renderPage = async () => {
+  const { AuthGate, SnackbarProvider, createSnackbars } = modules();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createTestRouter(<ApplicationPage applicationId={ACME_ID} />, '/elsewhere');
 
   render(
     <SnackbarProvider snackbars={createSnackbars()} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );

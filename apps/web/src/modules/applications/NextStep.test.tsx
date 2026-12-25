@@ -1,21 +1,30 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Application, ApplicationStatus, Suggestion } from '@roundtable/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { freshModules } from '../../shared/testing/fresh-modules';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { ApplicationPage } from './ApplicationPage';
+import { unzipText } from '../../shared/testing/unzip';
+import type { WordWriter } from '../personas';
 import { applicationsQueryKey } from './queries';
 import { statusShown } from './testing';
 
 // The Next step on the application's page, through the real typed client and the in-memory API:
 // what each step's actions do, and where focus goes. Which step it is has its own tests
 // (next-step.test.ts). Tests run in Los Angeles (vite.config.ts), where it's 10:00 on Thursday,
-// Dec 10, 2026.
+// Dec 10, 2026. Inside AuthGate, as in the app (Submit names the file with the account's name):
+// the session is the in-memory API's, signed in as Ada.
 const fake = setUpFakeApi();
+
+const modules = freshModules(async () => ({
+  ...(await import('./ApplicationPage')),
+  ...(await import('../identity')),
+  ...(await import('../personas')),
+  ...(await import('../../design-system')),
+}));
 
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 const HOOLI_ID = '00000000-0000-4000-8000-000000000002';
@@ -77,7 +86,27 @@ const seedWaiting = (personaId: string, count: number) => {
 const seedSent = (status: ApplicationStatus = 'interviewing') =>
   fake.seedApplication({ id: ACME_ID, status, appliedAt: new Date('2026-12-01T12:00:00Z') });
 
-const renderPage = () => {
+/** The real Word writer, given the print tokens' sizes: jsdom has no stylesheets. */
+const wordWriter = async (): Promise<WordWriter> => ({
+  ...(await modules().loadWordWriter()),
+  readPrintSizes: () => ({
+    fontFamily: 'Arial',
+    fontSizeBody: 11,
+    lineHeightBody: 14,
+    fontSizeName: 20,
+    fontSizeSection: 13,
+    fontSizeSubsection: 12,
+    spaceBlock: 4,
+    spaceSection: 10,
+    spaceSubsection: 6,
+    spaceListItem: 1,
+    indentList: 14,
+  }),
+});
+
+/** Acme's page, or `ui` in its place, in the app's providers. */
+const renderPage = (ui?: ReactNode) => {
+  const { ApplicationPage, AuthGate, SnackbarProvider, createSnackbars } = modules();
   // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
   const snackbars = createSnackbars();
 
@@ -90,12 +119,15 @@ const renderPage = () => {
     defaultOptions: { queries: { retry: false } },
   });
 
-  const router = createTestRouter(<ApplicationPage applicationId={ACME_ID} />, '/page');
+  const router = createTestRouter(
+    ui ?? <ApplicationPage applicationId={ACME_ID} wordWriter={wordWriter} />,
+    '/page',
+  );
 
   render(
     <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );
@@ -103,16 +135,28 @@ const renderPage = () => {
   return { router, queryClient };
 };
 
+/** Acme's page, downloading through `wordWriter`. */
+function ApplicationPageWith({
+  wordWriter: writer,
+}: {
+  readonly wordWriter: () => Promise<WordWriter>;
+}) {
+  const { ApplicationPage } = modules();
+
+  return <ApplicationPage applicationId={ACME_ID} wordWriter={writer} />;
+}
+
 /** Acme's page, and a button that shows Hooli's in its place, as following a link would. */
 function EitherPage() {
   const [id, setId] = useState(ACME_ID);
+  const { ApplicationPage } = modules();
 
   return (
     <>
       <button type="button" onClick={() => setId(HOOLI_ID)}>
         Show Hooli
       </button>
-      <ApplicationPage applicationId={id} />
+      <ApplicationPage applicationId={id} wordWriter={wordWriter} />
     </>
   );
 }
@@ -567,6 +611,7 @@ describe('NextStep: Tailor with Claude', () => {
     await userEvent.click(link);
 
     expect(await offered()).toEqual([
+      'Download resume and open posting',
       'I applied',
       name,
       'Use Claude in the browser',
@@ -584,7 +629,11 @@ describe('NextStep: Tailor with Claude', () => {
     renderPage();
 
     expect(await action('I applied')).toBeDefined();
-    expect(await offered()).toEqual(['I applied', 'I already applied']);
+    expect(await offered()).toEqual([
+      'Download resume and open posting',
+      'I applied',
+      'I already applied',
+    ]);
   });
 });
 
@@ -900,7 +949,12 @@ describe('NextStep: Submit without tailoring', () => {
     await opened();
     await press('Submit without tailoring');
 
-    expect(await offered()).toEqual(['I applied', 'Tailor it yourself', 'I already applied']);
+    expect(await offered()).toEqual([
+      'Download resume and open posting',
+      'I applied',
+      'Tailor it yourself',
+      'I already applied',
+    ]);
     await expectHeadingFocused();
     // Remembered here only: nothing was sent.
     expect(sent()).toEqual([]);
@@ -917,17 +971,7 @@ describe('NextStep: Submit without tailoring', () => {
       personaId: persona.id,
     });
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    const router = createTestRouter(<EitherPage />, '/page');
-
-    render(
-      <SnackbarProvider dismissLabel="Dismiss">
-        <QueryClientProvider client={queryClient}>
-          <TestRouterProvider router={router} />
-        </QueryClientProvider>
-      </SnackbarProvider>,
-    );
+    renderPage(<EitherPage />);
     await press('Submit without tailoring');
     expect(await action('I applied')).toBeDefined();
 
@@ -936,6 +980,288 @@ describe('NextStep: Submit without tailoring', () => {
     expect(await screen.findByRole('heading', { name: 'Hooli' })).toBeDefined();
     expect(await action('Submit without tailoring')).toBeDefined();
     expect(within(await step()).queryByRole('button', { name: 'I applied' })).toBeNull();
+  });
+});
+
+describe('NextStep: Submit’s download', () => {
+  /** Every file downloaded, by its name and contents, as the link clicked would save it. */
+  let downloads: { name: string; blob: Blob }[] = [];
+
+  beforeEach(() => {
+    downloads = [];
+
+    const blobs = new Map<string, Blob>();
+
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      const url = `blob:test/${blobs.size}`;
+
+      if (blob instanceof Blob) blobs.set(url, blob);
+
+      return url;
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    // The download's own link is clicked by code; the posting's, by the user, never through this.
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      const blob = blobs.get(this.href);
+
+      if (blob) downloads.push({ name: this.download, blob });
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The text of the downloaded Word file `index`, as its document's XML. */
+  const wordXml = async (index = 0) =>
+    unzipText(
+      new Uint8Array(await (downloads[index]?.blob ?? new Blob()).arrayBuffer()),
+      'word/document.xml',
+    );
+
+  const DOWNLOAD_AND_OPEN = 'Download resume and open posting';
+
+  /** The step's download, a link to the posting once it can download. */
+  const postingLink = async () =>
+    within(await step()).findByRole('link', { name: DOWNLOAD_AND_OPEN });
+
+  /** What the jsdom page does with a click on the posting's link: nothing, as a new tab would. */
+  const stayOnPage = (event: MouseEvent) => {
+    if (event.target instanceof HTMLAnchorElement && event.target.href === JOB_URL) {
+      event.preventDefault();
+    }
+  };
+
+  beforeEach(() => document.addEventListener('click', stayOnPage));
+  afterEach(() => document.removeEventListener('click', stayOnPage));
+
+  it('opens the posting in a new tab and downloads the tailored resume from one click', async () => {
+    fake.seedPaperSize('a4');
+    seedReady();
+    renderPage();
+
+    const link = await postingLink();
+
+    expect(link.getAttribute('href')).toBe(JOB_URL);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+
+    await userEvent.click(link);
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(downloads[0]?.name).toBe('Ada - Resume - Acme.docx');
+
+    const xml = await wordXml();
+
+    expect(xml).toContain('Ada, for Acme');
+    // The account's Paper size: A4.
+    expect(xml).toContain('<w:pgSz w:w="11906" w:h="16838"');
+  });
+
+  it('only downloads, as a button, without a job link', async () => {
+    seedSaved({ jobUrl: null });
+
+    const version = fake.seedVersion(fake.application(ACME_ID)?.personaId ?? '', 'resume', '# A');
+
+    fake.seedFork(ACME_ID, 'resume', version.id, '# Ada, for Acme');
+    renderPage();
+
+    await press('Download resume');
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(within(await step()).queryByRole('link', { name: /download/i })).toBeNull();
+  });
+
+  it('downloads the Persona’s draft when there’s no Fork', async () => {
+    seedSaved();
+    renderPage();
+    await press('Submit without tailoring');
+    await userEvent.click(await postingLink());
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(await wordXml()).toContain('Ada');
+    expect(await wordXml()).not.toContain('for Acme');
+  });
+
+  it('is an off button while the resume is empty', async () => {
+    const persona = seedSaved();
+    const version = fake.seedVersion(persona.id, 'resume', '# Ada');
+
+    fake.seedFork(ACME_ID, 'resume', version.id, '');
+    renderPage();
+
+    await waitFor(() => expect(fake.received('applications.getFork')).toHaveLength(1));
+    // Once the read has answered, it's still off.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await action(DOWNLOAD_AND_OPEN)).toHaveProperty('disabled', true);
+    expect(within(await step()).queryByRole('link', { name: DOWNLOAD_AND_OPEN })).toBeNull();
+  });
+
+  it('is an off button until the Paper size is known', async () => {
+    seedReady();
+    fake.on('me.getPreferences', () => new Promise(() => {}));
+    renderPage();
+
+    expect(await action(DOWNLOAD_AND_OPEN)).toHaveProperty('disabled', true);
+    expect(await action('I applied')).toHaveProperty('disabled', false);
+  });
+
+  it('is an off button while the resume is read', async () => {
+    seedReady();
+
+    const release = fake.hold('applications.getFork');
+
+    renderPage();
+
+    expect(await action(DOWNLOAD_AND_OPEN)).toHaveProperty('disabled', true);
+
+    release();
+    expect(await postingLink()).toBeDefined();
+  });
+
+  it('is an off button, saying why, when the resume can’t be read', async () => {
+    seedReady();
+    fake.on('applications.getFork', serverError);
+    renderPage();
+
+    expect((await within(await step()).findByRole('alert')).textContent).toBe(
+      'Couldn’t load your resume to download it. Something went wrong. Please try again.',
+    );
+    expect(await action(DOWNLOAD_AND_OPEN)).toHaveProperty('disabled', true);
+  });
+
+  it('downloads at Letter, saying why, when the Paper size can’t be read', async () => {
+    seedReady();
+    fake.on('me.getPreferences', serverError);
+    renderPage();
+
+    expect((await within(await step()).findByRole('alert')).textContent).toBe(
+      'Couldn’t load your paper size, so the download is Letter. Something went wrong. Please try again.',
+    );
+    await userEvent.click(await postingLink());
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(await wordXml()).toContain('<w:pgSz w:w="12240" w:h="15840"');
+  });
+
+  it('says in the step why the Word writer failed, until the next press', async () => {
+    seedReady();
+
+    let fail = true;
+
+    renderPage(
+      <ApplicationPageWith
+        wordWriter={() =>
+          fail
+            ? Promise.reject(new TypeError('Failed to fetch dynamically imported module'))
+            : wordWriter()
+        }
+      />,
+    );
+    await userEvent.click(await postingLink());
+
+    expect((await within(await step()).findByRole('alert')).textContent).toBe(
+      "Couldn't load this. Reload the page.",
+    );
+    expect(downloads).toEqual([]);
+
+    fail = false;
+    await userEvent.click(await postingLink());
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(within(await step()).queryByRole('alert')).toBeNull();
+  });
+
+  it('still says why the Word writer failed after the step changes and comes back', async () => {
+    fake.seedConnectedApp();
+    seedReady();
+    renderPage(
+      <ApplicationPageWith
+        wordWriter={() =>
+          Promise.reject(new TypeError('Failed to fetch dynamically imported module'))
+        }
+      />,
+    );
+    await userEvent.click(await postingLink());
+
+    expect((await within(await step()).findByRole('alert')).textContent).toBe(
+      "Couldn't load this. Reload the page.",
+    );
+
+    // Claude suggests an edit while the page waits: the step is the Suggestions'.
+    await userEvent.click(
+      await within(await step()).findByRole('link', { name: 'Ask Claude again' }),
+    );
+    fake.seedSuggestion(ACME_ID, 'resume', { passage: 'Ada' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    const panel = await within(await step()).findByRole('region', { name: 'Suggestions (1)' });
+
+    expect(within(await step()).queryByRole('link', { name: DOWNLOAD_AND_OPEN })).toBeNull();
+
+    // Dismissed, it's Submit again, and the step still says why the download failed.
+    await userEvent.click(within(panel).getByRole('button', { name: 'Dismiss' }));
+
+    expect(await postingLink()).toBeDefined();
+    expect((await within(await step()).findByRole('alert')).textContent).toBe(
+      "Couldn't load this. Reload the page.",
+    );
+    expect(downloads).toEqual([]);
+  });
+
+  it('starts no other download while one runs', async () => {
+    seedReady();
+
+    let finish = () => {};
+
+    const loaded = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+
+    renderPage(
+      <ApplicationPageWith
+        wordWriter={async () => {
+          await loaded;
+
+          return wordWriter();
+        }}
+      />,
+    );
+
+    const link = await postingLink();
+
+    await userEvent.click(link);
+    await userEvent.click(link);
+    finish();
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(downloads).toHaveLength(1);
+  });
+
+  it('never asks about pending Suggestions to download; I applied still does', async () => {
+    seedWaiting(seedReady().id, 1);
+    renderPage();
+
+    await userEvent.click(await postingLink());
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    await userEvent.click(await action('I applied'));
+    expect(await screen.findByRole('alertdialog')).toBeDefined();
+  });
+
+  it('keeps I applied working, before and after a download', async () => {
+    seedReady();
+    renderPage();
+    await userEvent.click(await postingLink());
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    await press('I applied');
+
+    await waitFor(() => expect(statusShown()).toBe('Applied'));
   });
 });
 

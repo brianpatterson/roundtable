@@ -8,16 +8,16 @@ import {
   type PrepTask,
 } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
-import { PersonaPage } from '../personas';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { AgendaPage } from './AgendaPage';
-import { ApplicationPage } from './ApplicationPage';
 import { openMore } from './testing';
+import { signedInPages } from './testing-pages';
 
-// A Round's Prep on the application's page, through the real typed client and the in-memory API.
+// A Round's Prep on the application's page, through the real typed client and the in-memory API,
+// signed in as Ada inside AuthGate, as in the app.
 const fake = setUpFakeApi();
+
+const { modules, ApplicationPage, AgendaPage, PersonaPage } = signedInPages();
 
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 const ROUND_ID = '00000000-0000-4000-8000-000000000002';
@@ -56,6 +56,7 @@ const renderPage = async (
   others: 'agenda' | 'none' = 'none',
   personaPage: string | null = null,
 ) => {
+  const { AuthGate, SnackbarProvider, createSnackbars } = modules();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   const router = createTestRouter(
@@ -70,7 +71,7 @@ const renderPage = async (
   render(
     <SnackbarProvider snackbars={createSnackbars()} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );

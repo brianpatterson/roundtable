@@ -2,22 +2,63 @@ import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { APPLICATION_STATUSES } from '@roundtable/contract';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { freshModules } from '../../shared/testing/fresh-modules';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { PersonaPage } from '../personas';
-import { ApplicationDocuments } from './ApplicationDocuments';
-import { ApplicationPage } from './ApplicationPage';
-import { ApplicationsTable } from './ApplicationsTable';
-import { ForkPage } from './ForkPage';
+import type { PersonaPage as PersonaPageComponent } from '../personas';
+import type { ApplicationDocuments as ApplicationDocumentsComponent } from './ApplicationDocuments';
+import type { ApplicationPage as ApplicationPageComponent } from './ApplicationPage';
+import type { ForkPage as ForkPageComponent } from './ForkPage';
 import { applicationQueryKey } from './queries';
 import { openMore, statusShown } from './testing';
 
 // The page calls the real typed client, answered by the in-memory API. Its Rounds have their
-// own tests (Rounds.test.tsx).
+// own tests (Rounds.test.tsx). Inside AuthGate, as in the app (Submit names the file it downloads
+// with the account's name), signed in as Ada: the pages come from fresh modules for each test.
 const fake = setUpFakeApi();
+
+const modules = freshModules(async () => ({
+  ...(await import('./ApplicationDocuments')),
+  ...(await import('./ApplicationPage')),
+  ...(await import('./ApplicationsTable')),
+  ...(await import('./ForkPage')),
+  ...(await import('../identity')),
+  ...(await import('../personas')),
+  ...(await import('../../design-system')),
+}));
+
+// Each page, from this test's modules.
+function ApplicationPage(props: ComponentProps<typeof ApplicationPageComponent>) {
+  const { ApplicationPage: Page } = modules();
+
+  return <Page {...props} />;
+}
+
+function ApplicationDocuments(props: ComponentProps<typeof ApplicationDocumentsComponent>) {
+  const { ApplicationDocuments: Documents } = modules();
+
+  return <Documents {...props} />;
+}
+
+function ApplicationsTable() {
+  const { ApplicationsTable: Table } = modules();
+
+  return <Table />;
+}
+
+function ForkPage(props: ComponentProps<typeof ForkPageComponent>) {
+  const { ForkPage: Page } = modules();
+
+  return <Page {...props} />;
+}
+
+function PersonaPage(props: ComponentProps<typeof PersonaPageComponent>) {
+  const { PersonaPage: Page } = modules();
+
+  return <Page {...props} />;
+}
 
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 const MISSING_ID = '00000000-0000-4000-8000-000000000009';
@@ -33,8 +74,12 @@ beforeEach(() => {
   });
 });
 
-/** The endpoints the page called, in order. */
-const called = () => fake.calls().map((call) => call.endpoint);
+/** The endpoints the page called, in order: not AuthGate's reads of the session and preferences. */
+const called = () =>
+  fake
+    .calls()
+    .map((call) => call.endpoint)
+    .filter((endpoint) => endpoint !== 'auth.getSession' && endpoint !== 'me.getPreferences');
 
 const renderPage = (
   applicationId: string,
@@ -42,6 +87,7 @@ const renderPage = (
   // A cache that already holds something, for a page opened after other pages used it.
   given?: QueryClient,
 ) => {
+  const { AuthGate, SnackbarProvider, createSnackbars } = modules();
   // The shell's cache shows an opted-in mutation's errors in a snackbar; this does the same.
   const appSnackbars = createSnackbars();
 
@@ -61,7 +107,7 @@ const renderPage = (
   render(
     <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );
