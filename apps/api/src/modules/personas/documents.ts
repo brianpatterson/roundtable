@@ -33,6 +33,7 @@ import {
 import type { Reader, Transaction } from './library.js';
 import { Personas } from './personas.js';
 import { documentForks, documentVersions, documents, personas, suggestions } from './schema.js';
+import { suggestionOrder } from './suggestions.js';
 
 /** A Version's columns, as the contract's `Version` names them. */
 const versionColumns = {
@@ -152,7 +153,7 @@ const pendingSuggestionsOf = sql`(
         'jobQuote', ${suggestions.jobQuote},
         'newClaim', ${suggestions.newClaim}
       )
-      order by ${suggestions.createdAt}, ${suggestions.ordinal}, ${suggestions.id}
+      order by ${sql.join([...suggestionOrder], sql`, `)}
     ),
     '[]'::json
   )
