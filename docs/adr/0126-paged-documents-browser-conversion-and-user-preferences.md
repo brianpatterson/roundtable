@@ -1,6 +1,7 @@
 # 0126. Page Documents to a fixed Paper size, convert files in the browser, and keep preferences in identity's own table
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0131](0131-leave-pdf-out-of-export-for-now.md) (PDF leaves
+  Export for now)
 - **Date:** 2026-12-20
 
 ## Context

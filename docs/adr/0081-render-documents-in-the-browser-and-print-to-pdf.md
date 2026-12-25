@@ -3,8 +3,7 @@
 - **Status:** Accepted; the unfixed `@page`, the preview as the page that prints, and the one
   renderer are superseded by
   [ADR-0126](0126-paged-documents-browser-conversion-and-user-preferences.md);
-  PDF leaves Export until it's brought back (roadmap Phase 4 step 10, ticket 07), and the print
-  styles stay
+  amended by [ADR-0131](0131-leave-pdf-out-of-export-for-now.md) (PDF leaves Export for now)
 - **Date:** 2026-11-28
 
 ## Context

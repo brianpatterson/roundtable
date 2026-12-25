@@ -1697,8 +1697,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         Suggestion (never on `Suggestion`, so it stays out of the fields they share). `Suggestion` gains `replaced`, `{ id, passage, replacement } | null`: what the
         Suggestion it replaced said. An answer without the field (an older server) reads as null.
       - `suggestions` gains three nullable columns, `replaced_id` (a plain id, as that row is gone),
-        `replaced_passage` and `replaced_replacement`, all set or all null. They're copied from a row that passed its own length checks, so they
-        have no check of their own, which would be a post-deploy migration. Replacing a Suggestion
+        `replaced_passage` and `replaced_replacement`, all set or all null. `Suggestions.create` alone keeps
+        that rule, and copies them from a row that passed its own length checks, so the migration adds no
+        check constraint on them. Replacing a Suggestion
         that itself replaced one keeps only the latest one's text. `suggestion_outcome` gains `replaced`.
       - `Suggestions.create` does it all under the Fork's lock, in ADR-0124's lock order. Its errors,
         the first that applies: `ForkNotFound`, `ForkSent`; for each item in order,
@@ -1766,9 +1767,19 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         Connect Claude intro says the same as the scope. Fantasy, the default Theme, overrides all
         of these, and nothing fails when only the English changes: the scope and the intro change in `identity/en.ts` and
         `identity/en.fantasy.ts`, the privacy page in `shell/en.ts` and `shell/en.fantasy.ts`.
-      - **Before it deploys**, the owner confirms that no one else has connected an app: `select
-count(distinct user_id) from oauth_consents` in production is at most 1, their own. If someone else has, it needs a
+      - **Before it deploys**, the owner confirms that no one else has connected an app, counted as
+        Connected apps counts one (`connected-apps.ts`): a consent, or a token that still works. In
+        production this lists at most their own user:
+
+        ```sql
+        select user_id from oauth_consents
+        union select user_id from oauth_refresh_tokens where revoked is null and expires_at > now()
+        union select user_id from oauth_access_tokens where revoked is null and expires_at > now();
+        ```
+
+        If someone else is listed, it needs a
         scope of its own first (ADR-0129). The filed ticket says so, and so does its pull request's Check by hand.
+
       - Identity's `index.ts` exports `useConnectedApps`, for 04: that folder is an owner path, so
         04 then changes nothing in it.
       - Tests, beside each rule above's: `save_job_description` on another user's saved Application, one without a Job description and one
@@ -1895,11 +1906,8 @@ count(distinct user_id) from oauth_consents` in production is at most 1, their o
       - The text comes from `useLatestText`, read when the step shows and each time the tab gets focus, and the button is off until both it and the Paper size, which the Word writer needs, are known; an empty Fork has nothing to
         download, so the button is off.
       - Personas exports the download as a hook, `useWordDownload`, which `ExportMenu` uses too.
-      - **PDF leaves Export**, everywhere: the menu item, its print call and its hint. The owner chose this
-        to keep submitting simple (2026-12-24): a PDF goes through the browser's print dialog, so one click
-        can't download it and open the posting, while a Word file downloads directly. The pages,
-        their `@page` and the print styles stay, so the browser's own Print still works, and
-        ADR-0126 stands; ADR-0081's status says its Download PDF is gone for now.
+      - **PDF leaves Export**, everywhere: the menu item, its print call and its hint. [ADR-0131](adr/0131-leave-pdf-out-of-export-for-now.md)
+        says why. The pages, their `@page` and the print styles stay, so the browser's own Print still works.
 
     - **Later:** PDF back in Export (minor: the menu item and its print call); a link that opens a chat in Claude's mobile
       app, if one is documented; edits to the consent flow once there are other users (ADR-0129).
