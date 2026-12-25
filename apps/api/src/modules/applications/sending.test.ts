@@ -345,6 +345,106 @@ describe('a saved Application, updated without being sent', () => {
   });
 });
 
+describe('an applied date the user gives (ADR-0130)', () => {
+  const LAST_WEEK = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  it('dates a saved Application sent with it on that day', async () => {
+    const { id } = await created({ status: 'saved' });
+
+    const sent = await updated(id, { status: 'applied', appliedAt: LAST_WEEK });
+
+    expect(sent).toMatchObject({ status: 'applied', appliedAt: LAST_WEEK });
+    expect(await read(id)).toMatchObject({ appliedAt: LAST_WEEK });
+  });
+
+  it('dates it now when the day given is later than the server’s clock', async () => {
+    const { id } = await created({ status: 'saved' });
+    const before = Date.now();
+
+    const sent = await updated(id, {
+      status: 'interviewing',
+      appliedAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    });
+
+    const at = Date.parse(sent.appliedAt ?? '');
+
+    expect(at).toBeGreaterThanOrEqual(before - 1000);
+    expect(at).toBeLessThanOrEqual(Date.now() + 1000);
+  });
+
+  it('is ignored for one already sent', async () => {
+    const { id, appliedAt } = await created({ status: 'applied' });
+
+    expect(await updated(id, { status: 'interviewing', appliedAt: LAST_WEEK })).toMatchObject({
+      status: 'interviewing',
+      appliedAt,
+    });
+  });
+
+  it('is judged on the row the update locks: ignored when a send wins the race', async () => {
+    const { id } = await created({ status: 'saved' });
+    const won = new Date('2026-01-02T12:00:00Z');
+
+    const final = await updatedWhile(
+      id,
+      { status: 'applied', appliedAt: LAST_WEEK },
+      { status: 'applied', appliedAt: won },
+    );
+
+    expect(final).toMatchObject({ appliedAt: won.toISOString() });
+  });
+
+  it('dates it now without one, as before', async () => {
+    const { id } = await created({ status: 'saved' });
+    const before = Date.now();
+
+    const sent = await send(id);
+
+    expect(Date.parse(sent.appliedAt ?? '')).toBeGreaterThanOrEqual(before - 1000);
+  });
+
+  it('is a 400 without a status, with saved, or before 2000, and changes nothing', async () => {
+    const { id } = await created({ status: 'saved' });
+
+    for (const payload of [
+      { appliedAt: LAST_WEEK },
+      { appliedAt: LAST_WEEK, jobTitle: 'Staff' },
+      { status: 'saved', appliedAt: LAST_WEEK },
+      { status: 'applied', appliedAt: '1999-12-31T23:59:59.999Z' },
+      { status: 'applied', appliedAt: 'last week' },
+    ]) {
+      const res = await request('PATCH', `/api/applications/${id}`, payload);
+
+      expect(res.statusCode).toBe(400);
+    }
+
+    expect(await read(id)).toMatchObject({ status: 'saved', jobTitle: 'SWE', appliedAt: null });
+    expect(
+      await updated(id, { status: 'applied', appliedAt: '2000-01-01T00:00:00.000Z' }),
+    ).toMatchObject({ appliedAt: '2000-01-01T00:00:00.000Z' });
+  });
+
+  it('is the same 404 on another user’s Application, which stays unchanged', async () => {
+    const { id } = await created({ status: 'saved' });
+    const other = await signUp(t, 'other@example.com');
+
+    for (const target of [id, MISSING_ID]) {
+      expectError(
+        await request(
+          'PATCH',
+          `/api/applications/${target}`,
+          { status: 'applied', appliedAt: LAST_WEEK },
+          other.cookie,
+        ),
+        404,
+        ApplicationNotFound,
+      );
+    }
+
+    expect(await read(id)).toMatchObject({ status: 'saved', appliedAt: null });
+  });
+});
+
 describe('an Application’s Persona, with Forks, changed on its own', () => {
   it('can’t be changed or cleared without a status: ApplicationHasForks', async () => {
     const personaId = await personaWithDocuments();

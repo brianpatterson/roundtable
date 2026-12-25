@@ -54,6 +54,12 @@ describe('the web client', () => {
 
     expect(saved).toMatchObject({ status: 'saved', appliedAt: null });
 
+    const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+    expect(
+      await api.updateApplication(saved.id, { status: 'applied', appliedAt: lastWeek }),
+    ).toMatchObject({ status: 'applied', appliedAt: lastWeek });
+
     await api.deleteApplication(saved.id);
     await api.deleteApplication(created.id);
     expect(await api.listApplications()).toEqual([]);

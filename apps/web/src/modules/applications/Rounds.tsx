@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -29,14 +29,8 @@ import {
   scheduleOf,
   type ScheduleDraft,
 } from './Schedule';
-import {
-  inLocalOrder,
-  inUserTimeZone,
-  interviewTypeLabel,
-  roundNames,
-  scheduleLabel,
-} from './format';
-import { agendaQueryKey, applicationsQueryKey, roundsQueryKey } from './queries';
+import { inUserTimeZone, interviewTypeLabel, roundNames, scheduleLabel } from './format';
+import { agendaQueryKey, applicationsQueryKey, roundsQueryKey, useRounds } from './queries';
 import { RoundOutcome } from './RoundOutcome';
 import { RoundPrep } from './RoundPrep';
 import { RoundRating } from './RoundRating';
@@ -65,24 +59,22 @@ async function deleteRound({ applicationId, id }: Round) {
 /**
  * An application's Rounds, dated ones first in date order and the rest as they were added (the
  * server's order), with a dialog to add one and one to change one's schedule. `personaId` is the
- * application's Persona, whose Skills each Round's Prep offers first.
+ * application's Persona, whose Skills each Round's Prep offers first. A `saved` Application shows
+ * them only once it has some: while they load they're hidden, and a failure shows.
  */
 export function Rounds({
   applicationId,
   personaId,
+  saved,
 }: {
   applicationId: string;
   personaId: string | null;
+  saved: boolean;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const headingId = useId();
-
-  const rounds = useQuery({
-    queryKey: roundsQueryKey(applicationId),
-    queryFn: () => api.listRounds(applicationId),
-    select: inLocalOrder,
-  });
+  const rounds = useRounds(applicationId);
 
   const addButton = useRef<HTMLButtonElement>(null);
 
@@ -95,6 +87,8 @@ export function Rounds({
 
   // Stryker disable next-line ArrayDeclaration: names are read only while rounds.data is set
   const names = rounds.data ? roundNames(rounds.data, t) : [];
+
+  if (saved && !rounds.isError && (rounds.data?.length ?? 0) === 0) return null;
 
   return (
     <section className={styles.rounds} aria-labelledby={headingId}>
@@ -166,15 +160,18 @@ function useRefreshRounds() {
     ]);
 }
 
-/** Add round: its type and schedule, and why it couldn't be added. */
-function AddRound({
+/**
+ * Add round: its type and schedule, and why it couldn't be added. From the list, or from the Next
+ * step, each saying where focus goes when it closes.
+ */
+export function AddRound({
   dialog,
   applicationId,
   returnFocusTo,
 }: {
   readonly dialog: DialogState<void>;
   readonly applicationId: string;
-  readonly returnFocusTo: RefObject<HTMLButtonElement | null>;
+  readonly returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();

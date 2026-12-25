@@ -1,19 +1,14 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import {
-  APPLICATION_STATUSES,
-  ApplicationNotFound,
-  type Application,
-  type ApplicationStatus,
-} from '@roundtable/contract';
+import { APPLICATION_STATUSES, ApplicationNotFound, type Application } from '@roundtable/contract';
 import { ApiError } from '@roundtable/contract/client';
 import { Alert, Button, Dialog, Link, Select } from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import styles from './ApplicationsTable.module.css';
-import { appliedLabel, formatDate, inUserTimeZone, statusLabel } from './format';
-import { applicationsQueryKey, useApplications } from './queries';
+import { appliedLabel, formatDate, statusLabel } from './format';
+import { applicationsQueryKey, useApplications, useChangeStatus } from './queries';
 
 /**
  * Deletes an application. One that is already gone (deleted in another tab) is the outcome the
@@ -32,26 +27,7 @@ async function deleteApplication(id: string) {
 export function ApplicationsTable() {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
-  const queryClient = useQueryClient();
-
-  const statusOptions = APPLICATION_STATUSES.map((status) => ({
-    value: status,
-    label: statusLabel(status, t),
-  }));
-
   const applications = useApplications();
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: applicationsQueryKey });
-
-  // A failure goes in a snackbar (the shell shows it), so the table doesn't move. The list is asked
-  // again either way, so each row's select shows the status the server has. Each attempt is its
-  // own mutation, so two failures in a row show two messages. A rejection can fail Rounds of the
-  // user's day, so it goes with their time zone; invalidating the list refreshes the Rounds too.
-  const updateStatus = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: ApplicationStatus }) =>
-      api.updateApplication(id, { status, ...inUserTimeZone() }),
-    meta: { errorSnackbar: true },
-    onSettled: invalidate,
-  });
 
   const deleter = useDialog<Application>((dialog) => <DeleteApplication dialog={dialog} />);
 
@@ -93,13 +69,7 @@ export function ApplicationsTable() {
                   )}
                 </td>
                 <td>
-                  <Select
-                    label={t('applicationsTable.statusFor', { company: a.company })}
-                    hideLabel
-                    options={statusOptions}
-                    value={a.status}
-                    onValueChange={(status) => updateStatus.mutate({ id: a.id, status })}
-                  />
+                  <StatusPicker application={a} />
                 </td>
                 <td>{appliedLabel(a.appliedAt, t)}</td>
                 <td>{formatDate(a.updatedAt)}</td>
@@ -115,6 +85,31 @@ export function ApplicationsTable() {
       </div>
       {deleter.dialog}
     </>
+  );
+}
+
+/**
+ * A row's status, which sets it at once, with no confirmation, through `useChangeStatus`: a
+ * failure goes in a snackbar (the shell shows it), so the table doesn't move, and the list is
+ * asked again either way, so the select shows the status the server has.
+ */
+function StatusPicker({ application }: { readonly application: Application }) {
+  const { t } = useTranslation('applications');
+  const changeStatus = useChangeStatus(application.id);
+
+  const statusOptions = APPLICATION_STATUSES.map((status) => ({
+    value: status,
+    label: statusLabel(status, t),
+  }));
+
+  return (
+    <Select
+      label={t('applicationsTable.statusFor', { company: application.company })}
+      hideLabel
+      options={statusOptions}
+      value={application.status}
+      onValueChange={(status) => changeStatus.mutate({ status })}
+    />
   );
 }
 

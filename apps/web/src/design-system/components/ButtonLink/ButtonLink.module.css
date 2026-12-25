@@ -1,0 +1,4 @@
+/* What an anchor has that a button doesn't: the look is Button's own classes. */
+.anchor {
+  text-decoration: none;
+}

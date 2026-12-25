@@ -1,4 +1,5 @@
 // Covers: applications
+import { openMore } from './application-page';
 import { checkLooks, expect, test } from './support';
 
 test('adds, edits and clears an Application’s Job description', async ({ page }, testInfo) => {
@@ -17,18 +18,20 @@ test('adds, edits and clears an Application’s Job description', async ({ page 
   const { id } = (await created.json()) as { id: string };
 
   await page.goto(`/applications/${id}`);
+  await openMore(page);
 
   const section = page.getByRole('region', { name: 'Job description' });
   const dialog = page.getByRole('dialog', { name: 'Job description' });
   const field = dialog.getByRole('textbox', { name: 'Job description' });
 
   await expect(section.getByText('No job description yet.')).toBeVisible();
-  await checkLooks(page, testInfo, 'job-description-empty');
+  await checkLooks(page, testInfo, 'job-description-empty', () => openMore(page));
 
   // Add one, with line breaks, from the keyboard: focus comes back to the button, now Edit.
   const add = section.getByRole('button', { name: 'Add job description' });
 
   const openAdd = async () => {
+    await openMore(page);
     await page.getByRole('button', { name: 'Add job description' }).click();
     await page
       .getByRole('dialog', { name: 'Job description' })
@@ -50,7 +53,7 @@ test('adds, edits and clears an Application’s Job description', async ({ page 
   await expect(section.getByText(/We’re hiring/)).toHaveText(
     'We’re hiring a backend engineer.\n\nRemote, full time.',
   );
-  await checkLooks(page, testInfo, 'job-description-filled');
+  await checkLooks(page, testInfo, 'job-description-filled', () => openMore(page));
 
   // Edit it: the dialog opens on the text.
   await edit.click();

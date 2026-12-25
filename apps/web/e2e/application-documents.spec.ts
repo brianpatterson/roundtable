@@ -1,4 +1,5 @@
 // Covers: applications, personas
+import { openMore } from './application-page';
 import { checkLooks, expect, test } from './support';
 
 test('sends an application with a Persona’s resume and opens it from the application’s page', async ({
@@ -45,11 +46,14 @@ test('sends an application with a Persona’s resume and opens it from the appli
   await page.getByRole('link', { name: company }).click();
   await expect(page.getByRole('heading', { name: company })).toBeVisible();
 
-  // Only the resume is listed: the empty cover letter had nothing to record.
-  const sent = page.getByRole('region', { name: 'Sent documents' });
+  // Only the resume is listed: the empty cover letter, in More, had nothing to record.
+  const sent = page.getByRole('region', { name: 'Resume' });
+  const coverLetter = page.getByRole('region', { name: 'Cover letter' });
 
   await expect(sent.getByRole('listitem')).toHaveText([`Resume v1 · ${personaName}`]);
-  await checkLooks(page, testInfo, 'application-sent-documents');
+  await openMore(page);
+  await expect(coverLetter).toContainText('No documents were recorded when this was sent.');
+  await checkLooks(page, testInfo, 'application-sent-documents', () => openMore(page));
 
   // It opens where it reads and prints.
   await sent.getByRole('link', { name: `Resume v1 · ${personaName}` }).click();
@@ -98,26 +102,31 @@ test('tailors a resume from the application’s page, and sees it sent', async (
   await page.goto(`/applications/${id}`);
 
   // What it will send: the Persona's resume, frozen as v1 when it's sent, and no cover letter.
-  const willSend = page.getByRole('region', { name: 'Will send' });
+  const resume = page.getByRole('region', { name: 'Resume' });
+  const coverLetter = page.getByRole('region', { name: 'Cover letter' });
 
-  await expect(willSend.getByRole('listitem')).toHaveText([
-    `Resume: ${personaName}'s current draft, sent as v1Tailor`,
+  await expect(resume.getByRole('listitem')).toHaveText([
+    `Resume: ${personaName}'s current draft, sent as v1`,
+  ]);
+  await openMore(page);
+  await expect(coverLetter.getByRole('listitem')).toHaveText([
     'No cover letter written. Write the cover letter',
   ]);
-  await checkLooks(page, testInfo, 'application-will-send-draft');
+  await checkLooks(page, testInfo, 'application-will-send-draft', () => openMore(page));
 
-  // Tailor opens the Fork's page.
-  await willSend.getByRole('button', { name: 'Tailor resume' }).click();
+  // The Next step's Tailor opens the Fork's page.
+  await page
+    .getByRole('region', { name: 'Next step' })
+    .getByRole('button', { name: 'Tailor it yourself' })
+    .click();
   await expect(
     page.getByRole('heading', { name: `Resume, tailored from v1 · ${company}` }),
   ).toBeVisible();
 
   // Back on the application's page, it will send the Fork.
   await page.getByRole('link', { name: `Back to ${company}` }).click();
-  await expect(willSend.getByRole('listitem').first()).toHaveText(
-    'Resume, tailored from v1Discard',
-  );
-  await expect(willSend.getByRole('link', { name: 'Resume, tailored from v1' })).toBeVisible();
+  await expect(resume.getByRole('listitem')).toHaveText('Resume, tailored from v1Discard');
+  await expect(resume.getByRole('link', { name: 'Resume, tailored from v1' })).toBeVisible();
   await checkLooks(page, testInfo, 'application-will-send-fork');
 
   // Sent: the Fork is what went out.
@@ -127,13 +136,11 @@ test('tailors a resume from the application’s page, and sees it sent', async (
   await expect(page.getByRole('combobox', { name: `Status for ${company}` })).toHaveText(/Applied/);
   await page.getByRole('link', { name: company }).click();
 
-  const sent = page.getByRole('region', { name: 'Sent documents' });
-
-  await expect(sent.getByRole('listitem')).toHaveText(['Resume, tailored from v1']);
-  await expect(sent.getByRole('button')).toHaveCount(0);
+  await expect(resume.getByRole('listitem')).toHaveText(['Resume, tailored from v1']);
+  await expect(resume.getByRole('button')).toHaveCount(0);
   await checkLooks(page, testInfo, 'application-sent-fork');
 
-  await sent.getByRole('link', { name: 'Resume, tailored from v1' }).click();
+  await resume.getByRole('link', { name: 'Resume, tailored from v1' }).click();
   await expect(
     page.getByRole('heading', { name: `Resume, tailored from v1 · ${company}` }),
   ).toBeVisible();

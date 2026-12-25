@@ -1,6 +1,7 @@
 // Covers: applications, identity
 import type { APIRequestContext, Page } from '@playwright/test';
 import { CONNECTOR_TOKEN_PORT } from './paths';
+import { openMore } from './application-page';
 import { checkLooks, expect, test } from './support';
 
 // The Suggestions panel on a Fork's page (ADR-0124), with Suggestions made the way Claude makes
@@ -352,13 +353,14 @@ test('a Job description Claude saved through /mcp says so, and an unchecked quot
   ).toEqual({ saved: true });
 
   await page.goto(`/applications/${id}`);
+  await openMore(page);
 
   const posting = page.getByRole('region', { name: 'Job description' });
 
   await expect(posting.getByText('We want an engineer who knows computing engines.')).toBeVisible();
   await expect(posting.getByText('Saved by Claude', { exact: true })).toBeVisible();
 
-  await checkLooks(page, testInfo, 'job-description-saved-by-claude');
+  await checkLooks(page, testInfo, 'job-description-saved-by-claude', () => openMore(page));
 
   await page.goto(`/applications/${id}/documents/resume`);
 

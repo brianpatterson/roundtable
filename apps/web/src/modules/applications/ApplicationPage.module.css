@@ -76,3 +76,68 @@
   justify-self: start;
   max-width: 100%;
 }
+
+/* The job link and its Edit on one line, wrapping on a phone. */
+.jobLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+/* Under the title: the job title, the applied date and the posting's link, wrapping on a phone. */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-6);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The Next step: its heading, what it says and its main action, then the quieter actions. */
+.nextStep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+
+  & h3,
+  & p {
+    margin: 0;
+  }
+}
+
+.stepBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.quiet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+/* The Next step's Persona picker is as wide as its value. */
+.picker {
+  align-self: start;
+  max-width: 100%;
+}
+
+/* The Round still to come, under a rating step. */
+.upcoming {
+  color: var(--ds-color-on-surface-variant);
+}
+
+/* More: its toggle, then, once open, the Application's other fields. */
+.more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.moreContent:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-6);
+}
