@@ -27,7 +27,15 @@
   }
 }
 
-/* The posting as pasted: its line breaks kept, long words wrapped rather than widening the page. */
+/* The heading, and "Saved by Claude" beside it when Claude saved the text; wraps on a phone. */
+.jobDescriptionHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-3);
+}
+
+/* The posting as saved: its line breaks kept, long words wrapped rather than widening the page. */
 .jobDescriptionText {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

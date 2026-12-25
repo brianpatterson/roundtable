@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_JOB_DESCRIPTION } from '@roundtable/contract';
-import { Alert, Button, FormDialog, TextArea } from '../../design-system';
+import { Alert, Button, Chip, FormDialog, TextArea } from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
@@ -16,7 +16,8 @@ import {
 
 /**
  * An Application's Job description (GLOSSARY.md): the posting's text, shown as plain text with its
- * line breaks, and a dialog that writes, changes or clears it. The button stays the same element
+ * line breaks, "Saved by Claude" beside its heading while it's the text the user's Claude saved
+ * (ADR-0129), and a dialog that writes, changes or clears it. The button stays the same element
  * whether it reads Add or Edit, so focus comes back to it after a save.
  */
 export function JobDescription({ applicationId }: { readonly applicationId: string }) {
@@ -35,7 +36,10 @@ export function JobDescription({ applicationId }: { readonly applicationId: stri
 
   return (
     <section className={styles.jobDescription} aria-labelledby={headingId}>
-      <h3 id={headingId}>{t('common.jobDescription')}</h3>
+      <div className={styles.jobDescriptionHeading}>
+        <h3 id={headingId}>{t('common.jobDescription')}</h3>
+        {jobDescription.data?.savedByClaude && <Chip label={t('common.savedByClaude')} />}
+      </div>
       {jobDescription.isPending ? (
         <p>{t('common.loading')}</p>
       ) : jobDescription.isError ? (

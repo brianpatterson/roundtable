@@ -49,6 +49,8 @@ export const en = {
     applied: 'Applied',
     persona: 'Persona',
     jobDescription: 'Job description',
+    // Beside the Job description while it's the text the user's Claude saved (ADR-0129).
+    savedByClaude: 'Saved by Claude',
   },
   // Labels `format.ts` builds. Dates are the browser's locale's, through `Intl`.
   format: {
@@ -176,6 +178,8 @@ export const en = {
     with: 'With',
     deletesPassage: 'Deletes this passage',
     newClaim: 'New claim',
+    // Under a quote saved with no Job description of the user's to check it against (ADR-0129).
+    quoteNotChecked: 'Not checked against the posting',
     noLongerFits: 'No longer fits',
     accept: 'Accept',
     dismiss: 'Dismiss',

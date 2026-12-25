@@ -65,6 +65,14 @@
   gap: var(--ds-space-2);
 }
 
+/* The Job description's button, and "Saved by Claude" beside it; wraps on a phone. */
+.postingToggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
 .empty {
   display: flex;
   flex-direction: column;

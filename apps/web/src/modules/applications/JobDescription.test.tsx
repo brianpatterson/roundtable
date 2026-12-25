@@ -98,6 +98,43 @@ describe('JobDescription', () => {
     ).toBe('Edit');
   });
 
+  it('says "Saved by Claude" beside the heading when Claude saved it', async () => {
+    fake.seedJobDescription(ACME_ID, 'We’re hiring.', true);
+    await renderPage();
+
+    await within(section()).findByText('We’re hiring.');
+
+    const chip = within(section()).getByText('Saved by Claude');
+    const heading = within(section()).getByRole('heading', { name: 'Job description' });
+
+    // Beside the heading: in the same row, right after it.
+    expect(heading.nextElementSibling?.contains(chip)).toBe(true);
+  });
+
+  it('says nothing of Claude when the user saved it', async () => {
+    fake.seedJobDescription(ACME_ID, 'We’re hiring.');
+    await renderPage();
+
+    await within(section()).findByText('We’re hiring.');
+
+    expect(within(section()).queryByText('Saved by Claude')).toBeNull();
+  });
+
+  it('takes "Saved by Claude" away once the user saves the text themselves', async () => {
+    fake.seedJobDescription(ACME_ID, 'We’re hiring.', true);
+    await renderPage();
+
+    await within(section()).findByText('Saved by Claude');
+
+    const dialog = await openDialog('Edit');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    expect(within(section()).queryByText('Saved by Claude')).toBeNull();
+    expect(within(section()).getByText('We’re hiring.')).toBeDefined();
+  });
+
   it('shows text that looks like HTML as text', async () => {
     fake.seedJobDescription(ACME_ID, '<b>Bold</b> claims');
     await renderPage();

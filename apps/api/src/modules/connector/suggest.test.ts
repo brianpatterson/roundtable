@@ -260,7 +260,12 @@ describe('suggest', () => {
       .map(({ jobQuote, jobQuoteChecked }) => ({ jobQuote, jobQuoteChecked }));
   }
 
-  const PLAIN = { passage: 'Ada Lovelace', replacement: 'Ada King', reason: 'Title.', newClaim: false };
+  const PLAIN = {
+    passage: 'Ada Lovelace',
+    replacement: 'Ada King',
+    reason: 'Title.',
+    newClaim: false,
+  };
 
   it('takes any jobQuote as given without a Job description, marking it unchecked', async () => {
     const id = await application({ personaId: await persona(), posting: null });
@@ -286,7 +291,7 @@ describe('suggest', () => {
     ]);
   });
 
-  it("takes any jobQuote as given against a Job description Claude saved, marking it unchecked", async () => {
+  it('takes any jobQuote as given against a Job description Claude saved, marking it unchecked', async () => {
     const id = await application({ personaId: await persona(), posting: null });
     const mcp = await mcpSession(t, await connectorToken(t, me.id));
 

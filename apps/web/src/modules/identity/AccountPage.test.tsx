@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18next from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { AccountPage } from './index';
+import { AccountPage, CONNECT_CLAUDE, useConnectedApps } from './index';
 
 // The account page's Connect Claude and Connected apps (ADR-0096, ADR-0097), through the real typed client, answered by the
 // in-memory API (ADR-0071).
@@ -150,6 +151,24 @@ describe('the account page', () => {
   });
 });
 
+describe('useConnectedApps, as other modules read it', () => {
+  it('answers the connected apps, the same list the account page shows', async () => {
+    const seeded = fake.seedConnectedApp();
+
+    const { result } = renderHook(() => useConnectedApps(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    await waitFor(() => expect(result.current.data).toEqual([seeded]));
+  });
+});
+
 describe('the account page: Connect Claude', () => {
   const connectClaude = () => screen.findByRole('region', { name: 'Connect Claude' });
 
@@ -161,6 +180,7 @@ describe('the account page: Connect Claude', () => {
 
     // The Suggestions panel's empty state links here, `/account#connect-claude`.
     expect(section.id).toBe('connect-claude');
+    expect(section.id).toBe(CONNECT_CLAUDE);
     expect(section.compareDocumentPosition(apps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(section).getByText(`${window.location.origin}/mcp`)).toBeDefined();
     expect(
@@ -179,6 +199,26 @@ describe('the account page: Connect Claude', () => {
         .getAttribute('href'),
     ).toBe('/privacy');
   });
+
+  // Fantasy, the default Theme, says the same in its own words (ADR-0129).
+  it.each([
+    [
+      'en',
+      "Add Roundtable to Claude as a connector, and Claude can read your saved applications and their documents, suggest edits that you accept or dismiss here, and save a job's description when you haven't.",
+    ],
+    [
+      'en-x-fantasy',
+      "Add Roundtable to Claude as a connector, and Claude can read your saved quests and their documents, suggest edits that you accept or dismiss here, and save a quest's job description when you haven't.",
+    ],
+  ])(
+    'says in %s that Claude may save a job description the user hasn’t',
+    async (language, intro) => {
+      await i18next.changeLanguage(language);
+      renderPage();
+
+      expect(within(await connectClaude()).getByText(intro)).toBeDefined();
+    },
+  );
 
   it('shows even when an app is connected', async () => {
     fake.seedConnectedApp();

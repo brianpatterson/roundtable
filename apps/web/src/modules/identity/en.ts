@@ -76,7 +76,7 @@ export const en = {
     // What each scope lets the app do, keyed by the scope as the API names it.
     scope: {
       connector:
-        'Read your saved applications and their documents, and suggest edits that you accept or dismiss in Roundtable',
+        "Read your saved applications and their documents, suggest edits that you accept or dismiss in Roundtable, and save a job's description when you haven't",
       offline_access: 'Stay connected until you disconnect it from your account page',
     } satisfies Record<ConnectorScope, string>,
     // `<privacy>` is the link to the privacy page.
@@ -102,7 +102,7 @@ export const en = {
     connectClaude: {
       title: 'Connect Claude',
       intro:
-        'Add Roundtable to Claude as a connector, and Claude can read your saved applications and suggest edits to their documents, which you accept or dismiss here.',
+        "Add Roundtable to Claude as a connector, and Claude can read your saved applications and their documents, suggest edits that you accept or dismiss here, and save a job's description when you haven't.",
       url: 'Connector URL',
       copy: 'Copy',
       // The Copy button's accessible name says what it copies.

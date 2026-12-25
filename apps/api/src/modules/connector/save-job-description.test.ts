@@ -52,7 +52,12 @@ async function application(
   const id = created.json<{ id: string }>().id;
 
   if (posting !== undefined) {
-    const put = await request('PUT', `/api/applications/${id}/job-description`, { text: posting }, as);
+    const put = await request(
+      'PUT',
+      `/api/applications/${id}/job-description`,
+      { text: posting },
+      as,
+    );
 
     expect(put.statusCode).toBe(200);
   }
@@ -134,7 +139,10 @@ describe('save_job_description', () => {
     await application({ company: 'Newer' });
 
     const before = await row(older);
-    const answer = await (await tools()).tool('save_job_description', {
+
+    const answer = await (
+      await tools()
+    ).tool('save_job_description', {
       applicationId: older,
       text: `  ${POSTING}\n`,
     });
@@ -159,7 +167,9 @@ describe('save_job_description', () => {
     const id = await application();
     const longest = 'a'.repeat(MAX_JOB_DESCRIPTION);
 
-    const answer = await (await tools()).tool('save_job_description', {
+    const answer = await (
+      await tools()
+    ).tool('save_job_description', {
       applicationId: id,
       text: ` ${longest} `,
     });
@@ -201,15 +211,26 @@ describe('save_job_description', () => {
   });
 
   it.each([
-    ['the user', async (id: string) => request('PUT', `/api/applications/${id}/job-description`, { text: POSTING })],
-    ['Claude', async (id: string) => (await tools()).tool('save_job_description', { applicationId: id, text: POSTING })],
+    [
+      'the user',
+      async (id: string) =>
+        request('PUT', `/api/applications/${id}/job-description`, { text: POSTING }),
+    ],
+    [
+      'Claude',
+      async (id: string) =>
+        (await tools()).tool('save_job_description', { applicationId: id, text: POSTING }),
+    ],
   ])('changes nothing when %s already saved one, and says one is saved', async (_who, save) => {
     const id = await application();
 
     await save(id);
 
     const before = await row(id);
-    const answer = await (await tools()).tool('save_job_description', {
+
+    const answer = await (
+      await tools()
+    ).tool('save_job_description', {
       applicationId: id,
       text: 'Something else.',
     });
@@ -276,7 +297,9 @@ describe('save_job_description', () => {
     `);
 
     try {
-      const answer = await (await tools()).tool('save_job_description', {
+      const answer = await (
+        await tools()
+      ).tool('save_job_description', {
         applicationId: id,
         text: 'Something else.',
       });

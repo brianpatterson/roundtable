@@ -612,7 +612,9 @@ describe('tools/list', () => {
 
     // suggest and save_job_description write; their own annotations are in suggest.test.ts and
     // save-job-description.test.ts.
-    const reads = tools.filter(({ name }) => ['list_applications', 'get_application'].includes(name));
+    const reads = tools.filter(({ name }) =>
+      ['list_applications', 'get_application'].includes(name),
+    );
 
     expect(reads).toHaveLength(2);
 

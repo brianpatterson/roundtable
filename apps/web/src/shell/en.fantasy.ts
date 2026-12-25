@@ -16,7 +16,7 @@ export const enFantasy = {
     },
     connect: {
       reads:
-        'When you connect an app such as Claude, it can read your saved quests and their documents and suggest edits, which you accept or dismiss in Roundtable. To suggest edits, it may first copy a persona’s document into the quest, as tailoring does. It can’t change anything else. What it reads is then handled under that app’s own terms and your settings there.',
+        'When you connect an app such as Claude, it can read your saved quests and their documents and suggest edits, which you accept or dismiss in Roundtable. To suggest edits, it may first copy a persona’s document into the quest, as tailoring does. It can also save a quest’s job description when you haven’t. It can’t change a description that’s already there, your documents or a quest’s status. What it reads is then handled under that app’s own terms and your settings there.',
       records:
         'The app may also replace a suggestion you haven’t decided with a new one on the same passage; it can’t remove one without a replacement. Roundtable keeps a record of every suggestion, whether you accept it, dismiss it, the app replaces it or it’s deleted unanswered, without its text, to learn how well suggestions work. Records stay after a quest is deleted, until your account is deleted or you have more than 20,000, when the oldest go first.',
     },
