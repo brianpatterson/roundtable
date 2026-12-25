@@ -8,7 +8,15 @@ import {
   type ApplicationStatus,
   type Round,
 } from '@roundtable/contract';
-import { Alert, Button, ButtonLink, Select, Surface } from '../../design-system';
+import {
+  Alert,
+  Button,
+  ButtonAnchor,
+  ButtonLink,
+  Select,
+  Surface,
+  useSnackbar,
+} from '../../design-system';
 import { useDialog, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { CONNECT_CLAUDE, useConnectedApps } from '../identity';
@@ -28,11 +36,36 @@ import { useApplicationDocuments, useChangeStatus, useJobDescription, useRounds 
 import { RateRound } from './RoundRating';
 import { goToPrep, prepSectionId } from './RoundPrep';
 import { AddRound } from './Rounds';
+import { claudeLinks, hasCoarsePointer } from './tailor-with-claude';
 import {
   ConfirmUnreviewed,
   useReadPendingSuggestions,
   type Unreviewed,
 } from './UnreviewedSuggestions';
+
+/** Tailor with Claude, as the application page remembers it (`useClaudeWait`). */
+export interface ClaudeWait {
+  /** Whether a Claude link was clicked on this page, for this Application. */
+  readonly clicked: boolean;
+  /** Whether the step says it's waiting for Claude's Suggestions. */
+  readonly waiting: boolean;
+  /** Until when the page asks for them (ms), or null. */
+  readonly deadline: number | null;
+  /** Starts the wait again: a Claude link was clicked. */
+  readonly start: () => void;
+}
+
+/** One of the quieter actions: a button, or a link that opens Claude. */
+interface Quiet {
+  readonly label: string;
+  readonly act: () => void;
+  readonly href?: string;
+  /** A link that opens in a tab of its own. */
+  readonly newTab?: boolean;
+}
+
+/** The quieter actions Tailor with Claude adds once clicked. */
+type ClaudeExtra = 'useBrowser' | 'copyPrompt';
 
 /** Where focus goes when a dialog the step opened closes. */
 interface Opened {
@@ -82,15 +115,23 @@ function useCurrentDocuments(
  * what opened it if that's still there and does the same thing, else to the page's heading. When
  * an action changes the step, focus goes to the heading too, even if a button of the new step sits
  * where the old one was.
+ *
+ * Tailor with Claude, the Tailor step's main action and Submit's Ask Claude again, is a link that
+ * opens Claude with the prompt filled in (`tailor-with-claude.ts`) and starts the page's wait
+ * (`claude`). Once one was clicked, the step that has it adds "Use Claude in the browser" and
+ * "Copy prompt"; while the page waits, it says so, once, whichever step shows.
  */
 export function NextStep({
   application,
   headingRef,
+  claude,
 }: {
   readonly application: Application;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly claude: ClaudeWait;
 }) {
   const { t } = useTranslation('applications');
+  const showSnackbar = useSnackbar();
   const headingId = useId();
   const now = useNow();
   const container = useRef<HTMLDivElement>(null);
@@ -217,7 +258,35 @@ export function NextStep({
     return roundNames(list, t)[list.indexOf(round)] ?? '';
   };
 
-  const quietActions: Record<QuietAction, { label: string; act: () => void }> = {
+  // Tailor with Claude opens Claude Desktop, or claude.ai in a new tab where the main pointer is
+  // coarse; either click starts the wait.
+  const links = claudeLinks(application, t);
+  const inBrowser = hasCoarsePointer();
+  const claudeLink = { href: inBrowser ? links.browser : links.app, newTab: inBrowser };
+
+  const copyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(links.prompt);
+      showSnackbar(t('nextStep.promptCopied'), 'status');
+    } catch {
+      // Refused (no permission, or not a secure context): the browser link still has it.
+      showSnackbar(t('nextStep.copyPromptFailed'));
+    }
+  };
+
+  const claudeExtras: Record<ClaudeExtra, Quiet> = {
+    useBrowser: {
+      label: t('nextStep.useBrowser'),
+      act: claude.start,
+      href: links.browser,
+      newTab: true,
+    },
+    copyPrompt: { label: t('nextStep.copyPrompt'), act: () => void copyPrompt() },
+  };
+
+  const quietActions: Record<QuietAction, Quiet> = {
+    askClaudeAgain: { label: t('nextStep.askClaudeAgain'), act: claude.start, ...claudeLink },
+    tailorWithClaude: { label: t('nextStep.tailorWithClaude'), act: claude.start, ...claudeLink },
     pasteDescription: {
       label: t('nextStep.pasteDescription'),
       act: () => describe.open({ returnTo: returnTo('pasteDescription') }),
@@ -260,6 +329,36 @@ export function NextStep({
     </Button>
   );
 
+  const tailorWithClaude = (
+    <ButtonAnchor
+      href={claudeLink.href}
+      {...(claudeLink.newTab && { target: '_blank', rel: 'noopener noreferrer' })}
+      onClick={claude.start}
+    >
+      {t('nextStep.tailorAction')}
+    </ButtonAnchor>
+  );
+
+  // Once a Claude link was clicked, the step that has one keeps the browser's (unless it was
+  // already the link) and Copy prompt, right after it.
+  const claudeAt = step.quiet.findIndex(
+    (action) => action === 'askClaudeAgain' || action === 'tailorWithClaude',
+  );
+
+  const hasClaude = step.kind === 'tailor' || claudeAt !== -1;
+
+  const extras: ClaudeExtra[] =
+    claude.clicked && hasClaude
+      ? [...(inBrowser ? [] : ['useBrowser' as const]), 'copyPrompt']
+      : [];
+
+  const quiet: (Quiet & { id: string })[] = step.quiet.map((action) => ({
+    id: action,
+    ...quietActions[action],
+  }));
+
+  quiet.splice(claudeAt + 1, 0, ...extras.map((extra) => ({ id: extra, ...claudeExtras[extra] })));
+
   return (
     <Surface as="section" aria-labelledby={headingId}>
       <div className={styles.nextStep} ref={container}>
@@ -271,10 +370,8 @@ export function NextStep({
             documents={documents}
             roundName={roundName}
             main={main}
+            tailorWithClaude={tailorWithClaude}
             onApply={() => void applyNow()}
-            onTailor={() => {
-              if (!tailor.isPending) tailor.mutate();
-            }}
             onRate={(round) =>
               rate.open({ round, name: roundName(round), returnTo: returnTo('rate') })
             }
@@ -283,18 +380,30 @@ export function NextStep({
             onAccept={() => setStatus('accepted')}
             focusHeading={() => headingRef.current?.focus()}
           />
-          {step.quiet.length > 0 && (
+          {quiet.length > 0 && (
             <div className={styles.quiet}>
-              {step.quiet.map((action) => (
-                <Button
-                  key={action}
-                  variant="text"
-                  data-step-action={actionId(action)}
-                  onClick={quietActions[action].act}
-                >
-                  {quietActions[action].label}
-                </Button>
-              ))}
+              {quiet.map((action) =>
+                action.href === undefined ? (
+                  <Button
+                    key={action.id}
+                    variant="text"
+                    data-step-action={actionId(action.id)}
+                    onClick={action.act}
+                  >
+                    {action.label}
+                  </Button>
+                ) : (
+                  <ButtonAnchor
+                    key={action.id}
+                    variant="text"
+                    href={action.href}
+                    {...(action.newTab && { target: '_blank', rel: 'noopener noreferrer' })}
+                    onClick={action.act}
+                  >
+                    {action.label}
+                  </ButtonAnchor>
+                ),
+              )}
             </div>
           )}
           {tailor.error && (
@@ -303,6 +412,10 @@ export function NextStep({
             </Alert>
           )}
         </div>
+      </div>
+      {/* Outside the step's keyed body, so it's said once, whichever step shows. */}
+      <div role="status" className={styles.waiting}>
+        {claude.waiting && <p>{t('nextStep.waiting')}</p>}
       </div>
       {dialogs}
     </Surface>
@@ -322,8 +435,9 @@ interface StepMainProps {
   readonly documents: Read<readonly ApplicationDocument[]>;
   readonly roundName: (round: Round) => string;
   readonly main: (action: string, label: string, act: () => void, ariaLabel?: string) => ReactNode;
+  /** The Tailor step's main action: the link that opens Claude. */
+  readonly tailorWithClaude: ReactNode;
   readonly onApply: () => void;
-  readonly onTailor: () => void;
   readonly onRate: (round: Round) => void;
   readonly onAddRound: () => void;
   readonly onAddJobLink: () => void;
@@ -413,7 +527,7 @@ function StepMain(props: StepMainProps) {
       return (
         <>
           <p>{t('nextStep.tailor')}</p>
-          <div>{main('tailor', t('nextStep.tailorAction'), props.onTailor)}</div>
+          <div>{props.tailorWithClaude}</div>
         </>
       );
     case 'rate': {

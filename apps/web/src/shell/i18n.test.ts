@@ -136,9 +136,12 @@ const RENAMED = /\b(agenda|applications?|rounds?|prep)\b/i;
 const words = (text: string) => text.replace(/\{\{\w+\}\}|<\/?\w+>/g, ' ');
 
 // English values that name one of the four in another sense, which Fantasy leaves as they are, by
-// `namespace.key`.
-// "prepare" and "Roundtable" aren't the words, so none does yet.
-const NOT_RENAMED: readonly string[] = [];
+// `namespace.key`. ("prepare" and "Roundtable" aren't the words.)
+const NOT_RENAMED: readonly string[] = [
+  // Tailor with Claude's prompt: Claude reads it, and names the Application as the Connector does,
+  // under every Theme.
+  'applications.tailorWithClaude.prompt',
+];
 
 describe('Fantasy’s labels', () => {
   it('read Fantasy’s text where it has its own, and English everywhere else', async () => {

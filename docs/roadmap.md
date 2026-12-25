@@ -1876,9 +1876,11 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
         (`https://claude.ai/new?q=<prompt>` in a new tab, which isn't documented) and "Copy prompt".
         On a device whose main pointer is coarse (`(pointer: coarse)`), the main button opens the browser link instead, as no link
         to a chat in the mobile app is documented.
-      - **Before it's labeled `ready`**, the owner checks that `claude://claude.ai/new?q=test` (Claude
-        Desktop) and `https://claude.ai/new?q=test` (a browser) each open a new chat with "test" filled in
-        and not sent. The filed ticket says so. If one doesn't, this design changes first.
+      - **Before the Batch merges** (moved from before `ready`: the owner chose to build it first),
+        the owner checks that `claude://claude.ai/new?q=test` (Claude Desktop) and
+        `https://claude.ai/new?q=test` (a browser, and a phone) each open a new chat with "test"
+        filled in and not sent. The ticket and its pull request's Check by hand say so. If one
+        doesn't, this design changes before the Batch merges.
       - The prompt, from the catalog and URL-encoded: "Use Roundtable to suggest edits to my resume
         for {{jobTitle}} at {{company}}. (Application {{id}})". How to do it stays in the
         Connector's guidance. `ApplicationId`'s description says the id may come from the user's message.

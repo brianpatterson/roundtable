@@ -1841,6 +1841,16 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /**
+     * Deletes Suggestions `ids` (all, without) of Application `applicationId`'s Fork of `kind`, as
+     * Claude replacing them or a decision elsewhere would.
+     */
+    removeSuggestions(applicationId: string, kind: DocumentKind, ids?: readonly string[]) {
+      const fork = findFork(applicationId, kind);
+
+      if (fork) dropSuggestions(fork.id, ids);
+    },
+
     /** Application `applicationId`'s Fork of `kind`'s pending Suggestions, in Suggestion order. */
     suggestions: (applicationId: string, kind: DocumentKind) => {
       const fork = findFork(applicationId, kind);

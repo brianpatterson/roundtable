@@ -146,7 +146,14 @@ export const en = {
     addJobLink: 'Add the job’s link, so Claude can read the posting.',
     addJobLinkAction: 'Add the job link',
     tailor: 'Tailor your resume to this job before you send it.',
-    tailorAction: 'Tailor',
+    tailorAction: 'Tailor with Claude',
+    // Once Tailor with Claude was clicked: the same chat in a browser, and the prompt to paste.
+    useBrowser: 'Use Claude in the browser',
+    copyPrompt: 'Copy prompt',
+    promptCopied: 'Prompt copied.',
+    copyPromptFailed: 'Couldn’t copy the prompt. Use Claude in the browser instead.',
+    // Shown in the step while the page asks for the Suggestions Claude makes.
+    waiting: 'Waiting for suggestions from Claude',
     rate: 'How did {{name}} go?',
     rateAction: 'Rate',
     rateLabel: 'Rate {{name}}',
@@ -161,6 +168,8 @@ export const en = {
     offer: 'You have an offer.',
     offerAction: 'Accept',
     // The quieter actions.
+    askClaudeAgain: 'Ask Claude again',
+    tailorWithClaude: 'Tailor with Claude',
     pasteDescription: 'Paste the description',
     tailorYourself: 'Tailor it yourself',
     submitWithoutTailoring: 'Submit without tailoring',
@@ -168,6 +177,12 @@ export const en = {
     gotOffer: 'I got an offer',
     rejected: 'I was rejected',
     decline: 'Decline',
+  },
+  // What Tailor with Claude fills a new chat with (`tailor-with-claude.ts`). The same under every
+  // Theme: Claude reads it, and the Connector's words are Roundtable's.
+  tailorWithClaude: {
+    prompt:
+      'Use Roundtable to suggest edits to my resume for {{jobTitle}} at {{company}}. (Application {{id}})',
   },
   // "I already applied": the day it was sent (`AlreadyAppliedDialog.tsx`).
   alreadyAppliedDialog: {

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { ApplicationStatus, DocumentKind } from '@roundtable/contract';
 import { api } from '../../shared/api';
@@ -72,18 +72,42 @@ export function useSuggestions(id: string, kind: DocumentKind) {
 export const applicationDocumentsQueryKey = (id: string) =>
   [...applicationQueryKey(id), 'documents'] as const;
 
-/** Application `id`'s Documents: what it will send while saved, what it sent once sent. */
-export function useApplicationDocuments(id: string) {
+/**
+ * Application `id`'s Documents: what it will send while saved, what it sent once sent. With
+ * `refetchInterval`, asked for again that often while the tab is visible (`useWaitReads`).
+ */
+export function useApplicationDocuments(
+  id: string,
+  { enabled = true, refetchInterval }: DocumentsOptions = {},
+) {
   return useQuery({
     queryKey: applicationDocumentsQueryKey(id),
     queryFn: () => api.listApplicationDocuments(id),
+    enabled,
+    refetchInterval,
   });
 }
 
+interface DocumentsOptions {
+  /** Whether this reader asks itself; either way it sees what others read. */
+  readonly enabled?: boolean;
+  readonly refetchInterval?: () => number | false;
+}
+
+/**
+ * A decision on one of application `id`'s Suggestions (`SuggestionsPanel`), as a mutation key:
+ * while one is being sent, with the refresh after it, the page asks for nothing on its own.
+ */
+export const decisionMutationKey = (id: string) => [...applicationQueryKey(id), 'decide'] as const;
+
+/** How often the page asks while it waits for Claude's Suggestions. */
+export const WAIT_READ_MS = 5_000;
+
 /**
  * Asks for Application `id`'s Documents again whenever the window gets focus (its `focus` event:
- * TanStack Query watches only the tab's visibility), while `enabled`: coming back from Claude, the
- * page shows the Suggestions it made.
+ * TanStack Query watches only the tab's visibility, which doesn't change with Claude Desktop beside
+ * it), while `enabled`: coming back from Claude, the page shows the Suggestions it made. Not while
+ * a decision is being sent: its own refresh says what's current.
  */
 export function useDocumentsOnFocus(id: string, enabled: boolean) {
   const queryClient = useQueryClient();
@@ -91,17 +115,80 @@ export function useDocumentsOnFocus(id: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
 
-    const again = () =>
+    const again = () => {
+      if (queryClient.isMutating({ mutationKey: decisionMutationKey(id) }) > 0) return;
+
       void queryClient.invalidateQueries({
         queryKey: applicationDocumentsQueryKey(id),
         // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
         exact: true,
       });
+    };
 
     window.addEventListener('focus', again);
 
     return () => window.removeEventListener('focus', again);
   }, [id, enabled, queryClient]);
+}
+
+/**
+ * While the page waits for Claude's Suggestions (Tailor with Claude), until `deadline` (a time in
+ * ms, compared with the clock, as a hidden tab's timers run late): asks for Application `id`'s
+ * Documents every 5 seconds while its tab is visible, and for the resume's Suggestions once the
+ * Documents name its Fork; and both whenever the window gets focus. Not while a decision is being
+ * sent (it drops a read on its way itself). With no deadline, or once it's passed, nothing more is
+ * asked than the page asks anyway. One interval each, whatever the deadline becomes.
+ *
+ * Answers whether the resume has pending Suggestions, as the Documents last said.
+ */
+export function useWaitReads(id: string, deadline: number | null) {
+  const deciding = useIsMutating({ mutationKey: decisionMutationKey(id) }) > 0;
+
+  const every = () =>
+    deadline !== null && !deciding && Date.now() < deadline ? WAIT_READ_MS : false;
+
+  const documents = useApplicationDocuments(id, {
+    enabled: deadline !== null,
+    refetchInterval: every,
+  });
+
+  const resume = documents.data?.find(
+    (document) => document.kind === 'resume' && document.source === 'fork',
+  );
+
+  const hasFork = resume !== undefined;
+
+  const asking = deadline !== null && hasFork;
+
+  useQuery({
+    queryKey: suggestionsQueryKey(id, 'resume'),
+    queryFn: () => api.listSuggestions(id, 'resume'),
+    enabled: asking,
+    refetchInterval: every,
+  });
+
+  // The Documents are asked for on focus anyway (`useDocumentsOnFocus`); the Suggestions only now.
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!asking) return;
+
+    const again = () => {
+      if (queryClient.isMutating({ mutationKey: decisionMutationKey(id) }) > 0) return;
+
+      void queryClient.invalidateQueries({
+        queryKey: suggestionsQueryKey(id, 'resume'),
+        // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match refreshes the same one
+        exact: true,
+      });
+    };
+
+    window.addEventListener('focus', again);
+
+    return () => window.removeEventListener('focus', again);
+  }, [id, asking, queryClient]);
+
+  return resume?.source === 'fork' && resume.fork.pendingSuggestions > 0;
 }
 
 /**

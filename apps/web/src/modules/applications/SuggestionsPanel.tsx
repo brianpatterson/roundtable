@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -16,6 +16,7 @@ import { useErrorText } from '../../shared/i18n';
 import { useDocumentNames, type Draft, type Written } from '../personas';
 import {
   applicationDocumentsQueryKey,
+  decisionMutationKey,
   suggestionsQueryKey,
   useJobDescription,
   useSuggestions,
@@ -44,9 +45,34 @@ interface Decided {
 type Outcome = 'unsaved' | 'sent';
 
 /**
- * Where focus goes after `decision` among `shown`, now that `next` are pending: the decided card's
- * next card still there (or the previous, after the last), else Accept all; the page's heading once
- * there are none. A card still there after a failure keeps it.
+ * The card focus goes to once card `id` of `shown` may be gone, now that `next` are pending: the
+ * one that replaced it (`replaced.id`), else itself if it's still there, else the next card still
+ * there, else the previous; none if none is.
+ */
+function cardAfter(
+  id: string,
+  shown: readonly Suggestion[],
+  next: readonly Suggestion[],
+): FocusTarget | undefined {
+  const replacement = next.find((s) => s.replaced?.id === id);
+
+  if (replacement) return { on: 'card', id: replacement.id };
+
+  const pending = new Set(next.map((s) => s.id));
+  const at = shown.findIndex((s) => s.id === id);
+
+  const card =
+    shown.slice(at).find((s) => pending.has(s.id)) ??
+    // Stryker disable next-line MethodExpression: none from `at` on is pending here, so the last pending one of all is the last before it
+    shown.slice(0, at).findLast((s) => pending.has(s.id));
+
+  return card ? { on: 'card', id: card.id } : undefined;
+}
+
+/**
+ * Where focus goes after `decision` among `shown`, now that `next` are pending: the card that
+ * replaced the decided one, else its next card still there (or the previous, after the last), else
+ * Accept all; the page's heading once there are none. A card still there after a failure keeps it.
  */
 function focusAfter(
   decision: Decision,
@@ -61,15 +87,7 @@ function focusAfter(
 
   if (decision.kind === 'acceptAll') return acceptAll;
 
-  const pending = new Set(next.map((s) => s.id));
-  const at = shown.findIndex((s) => s.id === decision.suggestion.id);
-
-  const card =
-    shown.slice(at).find((s) => pending.has(s.id)) ??
-    // Stryker disable next-line MethodExpression: none from `at` on is pending here, so the last pending one of all is the last before it
-    shown.slice(0, at).findLast((s) => pending.has(s.id));
-
-  return card ? { on: 'card', id: card.id } : acceptAll;
+  return cardAfter(decision.suggestion.id, shown, next) ?? acceptAll;
 }
 
 /**
@@ -84,6 +102,10 @@ function focusAfter(
  * (stopping if that fails), sends the decision from the revision that save left and holds the Fork
  * it answers. A Dismiss changes no text, so it only saves first. All Suggestion text is shown as
  * text, never as Markdown: a model wrote it from a pasted posting.
+ *
+ * The page may ask for the Suggestions again while they show (Tailor with Claude's wait): a read
+ * that fails keeps the cards, and one that removes the card with focus moves focus to the card that
+ * replaced it, else the next, else the previous, else the page's heading.
  */
 export function SuggestionsPanel({
   applicationId,
@@ -131,6 +153,9 @@ export function SuggestionsPanel({
 
   const acceptAllRef = useRef<HTMLButtonElement>(null);
   const firstActions = useRef(new Map<string, HTMLButtonElement>());
+  // The card focus is in, if any: a read may take it away.
+  const focusedCard = useRef<string>(undefined);
+  const readBefore = useRef(suggestions.data);
 
   const focus = (target: FocusTarget) => {
     const acceptAll = acceptAllRef.current;
@@ -141,6 +166,31 @@ export function SuggestionsPanel({
     // Accept all takes nothing now: the first card's first action instead.
     else firstActions.current.get(target.firstCard)?.focus();
   };
+
+  // A read (Claude replacing or withdrawing a Suggestion) removed the card that had focus: focus
+  // goes to the card that replaced it, else the next, else the previous, else the page's heading.
+  // A decision moves focus itself, once it's over.
+  useLayoutEffect(() => {
+    const before = readBefore.current;
+    const now = suggestions.data;
+
+    readBefore.current = now;
+
+    const id = focusedCard.current;
+
+    if (before === now || !before || !now || id === undefined || deciding) return;
+
+    if (now.some((s) => s.id === id)) return;
+
+    focusedCard.current = undefined;
+
+    const active = document.activeElement;
+
+    // Focus moved on by itself to something still there.
+    if (active !== null && active !== document.body) return;
+
+    focus(cardAfter(id, before, now) ?? { on: 'heading' });
+  });
 
   /** What a write came to, once the Draft has shown it: a refusal for a changed text is said. */
   const outcomeOf = (written: Written<unknown>): Outcome => {
@@ -215,6 +265,8 @@ export function SuggestionsPanel({
     ]);
 
   const decide = useMutation({
+    // The page asks for nothing on its own while a decision is out (`useWaitReads`).
+    mutationKey: decisionMutationKey(applicationId),
     mutationFn: async (decided: Decided): Promise<Outcome> => {
       let outcome: Outcome;
 
@@ -230,7 +282,23 @@ export function SuggestionsPanel({
 
       return outcome;
     },
-    onMutate: () => setDeciding(true),
+    onMutate: async () => {
+      setDeciding(true);
+      // A read already on its way answers from before the decision: it's dropped, and the refresh
+      // after the decision says what's current.
+      await Promise.all([
+        queryClient.cancelQueries({
+          queryKey: suggestionsQueryKey(applicationId, kind),
+          // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match cancels the same one
+          exact: true,
+        }),
+        queryClient.cancelQueries({
+          queryKey: applicationDocumentsQueryKey(applicationId),
+          // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match cancels the same one
+          exact: true,
+        }),
+      ]);
+    },
     onError: (error) => {
       // An ended session returns to sign-in, through the shell's mutation cache.
       if (!isUnauthorized(error)) showSnackbar(errorText(error));
@@ -253,7 +321,8 @@ export function SuggestionsPanel({
 
   if (suggestions.isPending) return <p className={styles.line}>{t('common.loading')}</p>;
 
-  if (suggestions.isError) {
+  // A read that fails once there are cards keeps them: the next one tries again.
+  if (suggestions.data === undefined) {
     return (
       <Alert tone="error">
         {t('suggestionsPanel.loadFailed', { error: errorText(suggestions.error) })}
@@ -307,6 +376,12 @@ export function SuggestionsPanel({
               if (element) firstActions.current.set(suggestion.id, element);
               else firstActions.current.delete(suggestion.id);
             }}
+            onFocusIn={() => {
+              focusedCard.current = suggestion.id;
+            }}
+            onFocusOut={() => {
+              if (focusedCard.current === suggestion.id) focusedCard.current = undefined;
+            }}
             onAccept={() => run({ kind: 'accept', suggestion })}
             onDismiss={() => run({ kind: 'dismiss', suggestion })}
           />
@@ -329,6 +404,8 @@ function SuggestionCard({
   fits,
   deciding,
   firstActionRef,
+  onFocusIn,
+  onFocusOut,
   onAccept,
   onDismiss,
 }: {
@@ -337,6 +414,10 @@ function SuggestionCard({
   readonly fits: boolean;
   readonly deciding: boolean;
   readonly firstActionRef: (element: HTMLButtonElement | null) => void;
+  /** Focus went into the card. */
+  readonly onFocusIn: () => void;
+  /** Focus went to something else on the page (not away from the window, nor with the card). */
+  readonly onFocusOut: () => void;
   readonly onAccept: () => void;
   readonly onDismiss: () => void;
 }) {
@@ -349,7 +430,15 @@ function SuggestionCard({
 
   return (
     <Surface as="li">
-      <div className={styles.card}>
+      <div
+        className={styles.card}
+        onFocus={onFocusIn}
+        onBlur={(event) => {
+          const to = event.relatedTarget;
+
+          if (to !== null && !event.currentTarget.contains(to)) onFocusOut();
+        }}
+      >
         <p className={styles.change}>
           {t('suggestionsPanel.replace')} <del>{passage}</del>
         </p>
