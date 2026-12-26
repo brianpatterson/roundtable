@@ -5,8 +5,9 @@ import { Alert, Link, Select, useSnackbar, type SelectOption } from '../../desig
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { usePersonas } from '../personas';
+import { useDocumentsCache } from './documents-list';
 import { personaChoice, personaIdOf, personaOptions } from './persona';
-import { applicationDocumentsQueryKey, applicationQueryKey, applicationsQueryKey } from './queries';
+import { applicationQueryKey, applicationsQueryKey } from './queries';
 
 /**
  * Saves the Persona the user picks for `application`, and says so. The Application shows it at
@@ -18,6 +19,7 @@ export function useSetPersona(application: Pick<Application, 'id'>) {
   const { t } = useTranslation('applications');
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
+  const documents = useDocumentsCache(application.id);
 
   return useMutation({
     mutationFn: (picked: SelectOption<string>) =>
@@ -38,10 +40,7 @@ export function useSetPersona(application: Pick<Application, 'id'>) {
           queryKey: applicationQueryKey(application.id),
           exact: true,
         }),
-        queryClient.invalidateQueries({
-          queryKey: applicationDocumentsQueryKey(application.id),
-          exact: true,
-        }),
+        documents.refresh(),
       ]),
   });
 }

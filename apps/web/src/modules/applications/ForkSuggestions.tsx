@@ -1,18 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ApplicationDocument, Fork } from '@roundtable/contract';
+import type { Fork } from '@roundtable/contract';
 import { Alert, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useForkDraft, useForkSaving } from '../personas';
+import { useDocumentsCache, type ForkDocument } from './documents-list';
 import { isApplicationNotFound, isForkNotFound } from './errors';
-import { applicationDocumentsQueryKey, forkQueryKey, useFork } from './queries';
+import { forkQueryKey, useFork } from './queries';
 import styles from './SuggestionsPanel.module.css';
 import { SuggestionsPanel } from './SuggestionsPanel';
-
-/** A Document the list says is a Fork. */
-export type ForkDocument = Extract<ApplicationDocument, { source: 'fork' }>;
 
 /**
  * The Suggestions panel of the Fork the Documents list names (`document`), on the application's
@@ -41,6 +39,7 @@ export function ForkSuggestions({
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
+  const documents = useDocumentsCache(applicationId);
   const { kind } = document;
   const saving = useForkSaving(applicationId, kind);
   const [shown, setShown] = useState(false);
@@ -57,12 +56,8 @@ export function ForkSuggestions({
   useEffect(() => {
     if (!gone) return;
 
-    void queryClient.invalidateQueries({
-      queryKey: applicationDocumentsQueryKey(applicationId),
-      // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
-      exact: true,
-    });
-  }, [gone, applicationId, queryClient]);
+    void documents.refresh();
+  }, [gone, documents]);
 
   // The list moved past the Fork held (another tab, Claude, the Fork's page): ask for it again.
   useEffect(() => {
@@ -85,16 +80,10 @@ export function ForkSuggestions({
       },
       (error: Error) => {
         // Gone meanwhile: the list says what the Application sends now.
-        if (isForkNotFound(error) || isApplicationNotFound(error)) {
-          void queryClient.invalidateQueries({
-            queryKey: applicationDocumentsQueryKey(applicationId),
-            // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
-            exact: true,
-          });
-        }
+        if (isForkNotFound(error) || isApplicationNotFound(error)) void documents.refresh();
       },
     );
-  }, [held, listed, listedKey, applicationId, kind, queryClient]);
+  }, [held, listed, listedKey, applicationId, kind, queryClient, documents]);
 
   const ready = !waiting && Boolean(held);
 

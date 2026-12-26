@@ -1,14 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dayOf } from '@roundtable/contract';
 import { Alert, Button, FormDialog, TextField } from '../../design-system';
-import { api } from '../../shared/api';
 import type { DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
+import { usePendingOnOpen } from './documents-list';
 import { userTimeZone } from './format';
-import { applicationDocumentsQueryKey, useChangeStatus } from './queries';
-import { pendingSuggestions, unreviewedWarning } from './UnreviewedSuggestions';
+import { useChangeStatus } from './queries';
+import { unreviewedWarning } from './UnreviewedSuggestions';
 
 /**
  * The earliest day the dialog takes. ADR-0130's bound is 2000-01-01T00:00Z, and noon of that day
@@ -51,18 +50,10 @@ export function AlreadyAppliedDialog({
   const [day, setDay] = useState(today);
   const [problem, setProblem] = useState<string>();
 
-  // The Documents again as it opens: sending deletes the Suggestions that wait on them.
-  const documents = useQuery({
-    queryKey: applicationDocumentsQueryKey(applicationId),
-    queryFn: () => api.listApplicationDocuments(applicationId),
-    refetchOnMount: 'always',
-  });
-
-  // While it's read again, the cached list warns: a send in that window still deletes them.
-  const warning =
-    documents.isError && !documents.isFetching
-      ? unreviewedWarning(null, t)
-      : documents.data && unreviewedWarning(pendingSuggestions(documents.data), t);
+  // Read again as it opens (sending deletes the Suggestions that wait); meanwhile the cached list
+  // warns, since a send in that window still deletes them.
+  const pending = usePendingOnOpen(applicationId);
+  const warning = pending === undefined ? undefined : unreviewedWarning(pending, t);
 
   const submit = () => {
     const latest = today();

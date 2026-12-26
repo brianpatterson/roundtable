@@ -21,25 +21,22 @@ import type { WordWriter } from '../personas';
 import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { BackToApplications } from './backLinks';
-import { ForkSuggestions, type ForkDocument } from './ForkSuggestions';
+import {
+  forkOf,
+  useDocumentsList,
+  useDocumentsOnFocus,
+  useReadPending,
+  useWaitReads,
+} from './documents-list';
+import { ForkSuggestions } from './ForkSuggestions';
 import { formatDate, statusLabel } from './format';
 import { JobDescription } from './JobDescription';
 import { JobLinkDialog } from './JobLinkDialog';
 import { NextStep, type ClaudeWait } from './NextStep';
 import { PersonaField } from './PersonaField';
-import {
-  useApplication,
-  useApplicationDocuments,
-  useChangeStatus,
-  useDocumentsOnFocus,
-  useWaitReads,
-} from './queries';
+import { useApplication, useChangeStatus } from './queries';
 import { Rounds } from './Rounds';
-import {
-  ConfirmUnreviewed,
-  useReadPendingSuggestions,
-  type Unreviewed,
-} from './UnreviewedSuggestions';
+import { ConfirmUnreviewed, type Unreviewed } from './UnreviewedSuggestions';
 
 /**
  * An application's own page (ADR-0049). The shell passes the id from the URL. A malformed id is
@@ -214,7 +211,7 @@ function StatusMenu({ application }: { readonly application: Application }) {
   const { t } = useTranslation('applications');
   const trigger = useRef<HTMLButtonElement>(null);
   const changeStatus = useChangeStatus(application.id);
-  const readPending = useReadPendingSuggestions(application.id);
+  const readPending = useReadPending(application.id);
 
   const confirm = useDialog<Unreviewed>((dialog) => (
     <ConfirmUnreviewed dialog={dialog} applicationId={application.id} returnFocusTo={trigger} />
@@ -264,7 +261,7 @@ function StatusMenu({ application }: { readonly application: Application }) {
 /**
  * The cover letter's pending Suggestions, under a heading of their own below the Next step,
  * whichever step that is, while the saved Application's list names its Fork with some pending;
- * nothing otherwise.
+ * nothing otherwise, nor while a list from before a change of its status or Persona is read again.
  */
 function CoverLetterSuggestions({
   application,
@@ -273,12 +270,8 @@ function CoverLetterSuggestions({
   readonly application: Application;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
-  const documents = useApplicationDocuments(application.id);
-
-  const coverLetter = documents.data?.find(
-    (document): document is ForkDocument =>
-      document.kind === 'cover-letter' && document.source === 'fork',
-  );
+  const documents = useDocumentsList(application);
+  const coverLetter = documents.state === 'ready' ? forkOf(documents.data.coverLetter) : undefined;
 
   if (application.status !== 'saved' || !coverLetter || coverLetter.fork.pendingSuggestions === 0)
     return null;

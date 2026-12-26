@@ -15,9 +15,8 @@ import {
 } from '../personas';
 import styles from './ApplicationPage.module.css';
 import { DiscardForkDialog } from './DiscardForkDialog';
-import { applicationDocumentsQueryKey, forkQueryKey, useApplicationDocuments } from './queries';
-
-type ForkDocument = Extract<ApplicationDocument, { source: 'fork' }>;
+import { useDocumentsCache, useDocumentsList, type ForkDocument } from './documents-list';
+import { forkQueryKey } from './queries';
 
 type VersionDocument = Extract<ApplicationDocument, { source: 'version' }>;
 
@@ -49,20 +48,21 @@ export function ApplicationDocuments({
   const errorText = useErrorText();
   const headingId = useId();
   const names = useDocumentNames();
-  const documents = useApplicationDocuments(application.id);
+  // A list from before a change of the status or Persona says nothing yet, as in the Next step.
+  const documents = useDocumentsList(application);
   const saved = application.status === 'saved';
 
-  // The status and the list are fetched separately: while a refetch brings the list up to the
-  // status, what it holds describes the other state, so it says nothing yet.
-  const behind = documents.isSuccess && documents.isFetching && !describes(saved, documents.data);
-  const ofKind = documents.data?.filter((document) => document.kind === kind) ?? [];
+  const ofKind =
+    documents.state === 'ready'
+      ? documents.data.documents.filter((document) => document.kind === kind)
+      : [];
 
   return (
     <section className={styles.sent} aria-labelledby={headingId}>
       <h3 id={headingId}>{names.kind(kind)}</h3>
-      {documents.isPending || behind ? (
+      {documents.state === 'loading' ? (
         <p>{t('common.loading')}</p>
-      ) : documents.isError && documents.data === undefined ? (
+      ) : documents.state === 'failed' ? (
         <Alert tone="error">
           {t('applicationDocuments.loadFailed', { error: errorText(documents.error) })}
         </Alert>
@@ -88,6 +88,7 @@ export function ApplicationDocuments({
 export function useTailor(applicationId: string, kind: DocumentKind) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const documents = useDocumentsCache(applicationId);
 
   return useMutation({
     mutationFn: () => api.tailorFork(applicationId, kind),
@@ -98,23 +99,8 @@ export function useTailor(applicationId: string, kind: DocumentKind) {
         params: { applicationId, kind: fork.kind },
       });
     },
-    onSettled: () =>
-      queryClient.invalidateQueries({
-        queryKey: applicationDocumentsQueryKey(applicationId),
-        // Stryker disable next-line BooleanLiteral: no other query's key starts with the documents list's, so a prefix match refreshes the same one
-        exact: true,
-      }),
+    onSettled: documents.refresh,
   });
-}
-
-/**
- * Whether the list fits the status: a saved Application has no recorded Version, and a sent one
- * has no draft to send.
- */
-export function describes(saved: boolean, documents: readonly ApplicationDocument[]) {
-  const other = saved ? 'version' : 'draft';
-
-  return documents.every((document) => document.source !== other);
 }
 
 /** A saved Application's line, or a pointer to the Persona it needs first. */
@@ -175,7 +161,7 @@ function WillSendLine({
   const { t } = useTranslation('applications');
   const names = useDocumentNames();
 
-  // A sent Application's Version can't be a saved one's: the list is a step behind its status.
+  // A sent Application's Version: `useDocumentsList` never answers a saved one's list with one.
   if (document.source === 'version') return null;
 
   const source = textSource(applicationId, document);

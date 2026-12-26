@@ -42,6 +42,9 @@ English ones; the term itself never changes, in the code or in an error message.
   the user edits freely, saved as they type, and a history of Versions. Documents come only
   through a Persona: an Application with no Persona is sent with none. It exports as a Word file
   or Markdown; the browser's own Print prints it as it looks in its preview.
+- **Documents list**: what an Application will send of each kind of Document while saved, or
+  what it sent once sent, as the API lists it (ADR-0092); the page reads it only once it
+  describes the Application's current status and Persona.
 - **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
   Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
