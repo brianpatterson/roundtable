@@ -10,7 +10,15 @@ import {
   type Round,
   type Skill,
 } from '@roundtable/contract';
-import { Alert, Button, Dialog, Select, TextArea, TextField } from '../../design-system';
+import {
+  Alert,
+  Button,
+  Dialog,
+  Disclosure,
+  Select,
+  TextArea,
+  TextField,
+} from '../../design-system';
 import { usePersonas, useSkillLibraryDialog, useSkills } from '../personas';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
@@ -22,8 +30,8 @@ import styles from './Rounds.module.css';
 /** The id of a Round's Prep section: `prep-<round id>`. */
 export const prepSectionId = (roundId: string) => `prep-${roundId}`;
 
-/** Scrolls to the Round's Prep section and focuses it, if it's on the page. */
-export function goToPrep(roundId: string) {
+/** Scrolls to the Round's Prep section, once it's open, and focuses it. */
+export function focusPrep(roundId: string) {
   const section = document.getElementById(prepSectionId(roundId));
 
   section?.scrollIntoView?.({ block: 'start' });
@@ -35,6 +43,8 @@ interface RoundPrepProps {
   name: string;
   /** The application's Persona, whose Skills the Skill pickers list first. */
   personaId: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 /**
@@ -42,7 +52,7 @@ interface RoundPrepProps {
  * each optionally naming a Skill from the skill library, which the personas module owns. The
  * Persona is found in `usePersonas()` by id, so a Skill ticked on its page shows here at once.
  */
-export function RoundPrep({ round, name, personaId }: RoundPrepProps) {
+export function RoundPrep({ round, name, personaId, open, onOpenChange }: RoundPrepProps) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const skills = useSkills();
@@ -67,37 +77,38 @@ export function RoundPrep({ round, name, personaId }: RoundPrepProps) {
           : t('roundPrep.section', { name })
       }
     >
-      <h4 className={styles.prepHeading}>
-        {t('roundPrep.heading')}
-        {progressLabel && (
-          <>
-            {' '}
-            <span className={styles.progress}>{progressLabel}</span>
-          </>
-        )}
-      </h4>
-      <PrepNotes round={round} name={name} refresh={refresh} />
-      {round.prepTasks.length > 0 && (
-        <ul className={styles.tasks} aria-label={t('roundPrep.tasks')}>
-          {round.prepTasks.map((task) => (
-            <PrepTaskItem
-              key={task.id}
-              round={round}
-              task={task}
-              skills={skills.data}
-              persona={persona}
-            />
-          ))}
-        </ul>
-      )}
-      {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
-      <AddPrepTask
-        round={round}
-        name={name}
-        refresh={refresh}
-        skills={skills.data}
-        persona={persona}
-      />
+      <Disclosure
+        title={t('roundPrep.heading')}
+        level={5}
+        summary={progressLabel ?? undefined}
+        open={open}
+        onOpenChange={onOpenChange}
+      >
+        <div className={styles.section}>
+          <PrepNotes round={round} name={name} refresh={refresh} />
+          {round.prepTasks.length > 0 && (
+            <ul className={styles.tasks} aria-label={t('roundPrep.tasks')}>
+              {round.prepTasks.map((task) => (
+                <PrepTaskItem
+                  key={task.id}
+                  round={round}
+                  task={task}
+                  skills={skills.data}
+                  persona={persona}
+                />
+              ))}
+            </ul>
+          )}
+          {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
+          <AddPrepTask
+            round={round}
+            name={name}
+            refresh={refresh}
+            skills={skills.data}
+            persona={persona}
+          />
+        </div>
+      </Disclosure>
     </section>
   );
 }

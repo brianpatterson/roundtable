@@ -27,6 +27,8 @@ export {
 
 export { Dialog, type DialogProps } from './components/Dialog/Dialog';
 
+export { Disclosure, type DisclosureProps } from './components/Disclosure/Disclosure';
+
 export { Fab, type FabProps } from './components/Fab/Fab';
 
 export { FileButton, type FileButtonProps } from './components/FileButton/FileButton';

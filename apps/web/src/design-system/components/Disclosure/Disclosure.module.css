@@ -1,0 +1,102 @@
+/* The heading, which takes the row, and its actions, which wrap under it on a phone. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ds-space-2);
+}
+
+/* The title and its summary, which the button covers: the whole row opens and closes. */
+.lead {
+  position: relative;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  padding: var(--ds-space-3) var(--ds-space-2) var(--ds-space-3) 0;
+}
+
+.heading {
+  margin: 0;
+  font: var(--ds-type-title-medium);
+}
+
+.trigger {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  /* The button's own area, stretched over the row, and its state layer: its color at low opacity. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--ds-shape-small);
+    transition: background var(--ds-motion-short);
+  }
+
+  @media (hover: hover) {
+    &:hover::before {
+      background: color-mix(in srgb, currentcolor calc(var(--ds-state-hover) * 100%), transparent);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &:focus-visible::before {
+    outline: 2px solid var(--ds-color-primary);
+    outline-offset: 2px;
+  }
+
+  &:active::before {
+    background: color-mix(in srgb, currentcolor calc(var(--ds-state-pressed) * 100%), transparent);
+  }
+}
+
+.chevron {
+  flex: none;
+  /* Centers the 20px icon on the title's 24px line. */
+  margin-top: 2px;
+  color: var(--ds-color-on-surface-variant);
+  transition: rotate var(--ds-motion-short);
+
+  .trigger[data-panel-open] & {
+    rotate: 90deg;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* Under the title's text rather than its chevron. */
+.summary {
+  padding-inline-start: calc(20px + var(--ds-space-2));
+  overflow-wrap: anywhere;
+  color: var(--ds-color-on-surface-variant);
+  font: var(--ds-type-body-medium);
+}
+
+.actions {
+  display: flex;
+  gap: var(--ds-space-1);
+}
+
+/* On a phone the content takes the full width, so one inside another doesn't squeeze its fields. */
+.panel {
+  @media (min-width: 600px) {
+    padding-inline-start: calc(20px + var(--ds-space-2));
+  }
+}

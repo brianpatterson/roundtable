@@ -41,7 +41,7 @@ import { NO_PERSONA, personaChoice, personaOptions } from './persona';
 import { useSetPersona } from './PersonaField';
 import { useApplicationDocuments, useChangeStatus, useJobDescription, useRounds } from './queries';
 import { RateRound } from './RoundRating';
-import { goToPrep, prepSectionId } from './RoundPrep';
+import { prepSectionId } from './RoundPrep';
 import { AddRound } from './Rounds';
 import { claudeLinks, hasCoarsePointer } from './tailor-with-claude';
 import {
@@ -144,11 +144,14 @@ export function NextStep({
   application,
   headingRef,
   claude,
+  onGoToPrep,
   wordWriter,
 }: {
   readonly application: Application;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly claude: ClaudeWait;
+  /** Opens this Round's Prep in the list below, and moves focus to it. */
+  readonly onGoToPrep: (roundId: string) => void;
   /** What loads the resume's Word writer: personas' `loadWordWriter`, or a stand-in in tests. */
   readonly wordWriter?: () => Promise<WordWriter>;
 }) {
@@ -414,6 +417,7 @@ export function NextStep({
               rate.open({ round, name: roundName(round), returnTo: returnTo('rate') })
             }
             onAddRound={() => addRound.open({ returnTo: returnTo('addRound') })}
+            onGoToPrep={onGoToPrep}
             onAddJobLink={() => jobLink.open({ returnTo: returnTo('addJobLink') })}
             onAccept={() => setStatus('accepted')}
             focusHeading={() => headingRef.current?.focus()}
@@ -482,6 +486,7 @@ interface StepMainProps {
   readonly onApply: () => void;
   readonly onRate: (round: Round) => void;
   readonly onAddRound: () => void;
+  readonly onGoToPrep: (roundId: string) => void;
   readonly onAddJobLink: () => void;
   readonly onAccept: () => void;
   /** Sends focus to the page's heading. */
@@ -601,7 +606,13 @@ function StepMain(props: StepMainProps) {
               t('nextStep.rateLabel', { name }),
             )}
           </div>
-          {step.upcoming && <Upcoming round={step.upcoming} name={roundName(step.upcoming)} />}
+          {step.upcoming && (
+            <Upcoming
+              round={step.upcoming}
+              name={roundName(step.upcoming)}
+              onGoToPrep={props.onGoToPrep}
+            />
+          )}
         </>
       );
     }
@@ -617,7 +628,7 @@ function StepMain(props: StepMainProps) {
             {main(
               'prepare',
               t('nextStep.prepareAction'),
-              () => goToPrep(roundId),
+              () => props.onGoToPrep(roundId),
               t('nextStep.prepareLabel', { name }),
             )}
           </div>
@@ -723,7 +734,15 @@ function Submit({
 }
 
 /** The Round still to come, below a rating step: its name, time and Prep progress, and its Prep. */
-function Upcoming({ round, name }: { readonly round: Round; readonly name: string }) {
+function Upcoming({
+  round,
+  name,
+  onGoToPrep,
+}: {
+  readonly round: Round;
+  readonly name: string;
+  readonly onGoToPrep: (roundId: string) => void;
+}) {
   const { t } = useTranslation('applications');
   const progress = prepProgress(round);
 
@@ -736,7 +755,7 @@ function Upcoming({ round, name }: { readonly round: Round; readonly name: strin
         href={`#${prepSectionId(round.id)}`}
         onClick={(event) => {
           event.preventDefault();
-          goToPrep(round.id);
+          onGoToPrep(round.id);
         }}
       >
         {t('nextStep.goToPrep')}
