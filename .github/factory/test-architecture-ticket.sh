@@ -7,7 +7,7 @@
 
 fake_gh <<'ROUTES'
   "issue view 42 -R owner/repo --json state"*) answer spec.json ;;
-  "api repos/owner/repo/issues?labels=architecture&state=all&creator=github-actions%5Bbot%5D"*) answer tickets.json ;;
+  "api --paginate repos/owner/repo/issues?labels=architecture&state=all&per_page=100"*) answer tickets.json ;;
   "api repos/owner/repo/issues/42/sub_issues?per_page=100") answer subs.json ;;
   "api repos/owner/repo/issues/7 --jq .id") echo 9007 ;;
   "api --method POST repos/owner/repo/issues/42/sub_issues"*) [ ! -f "$GH_FIXTURES/refuse-link" ] || refuse; record ;;
@@ -30,7 +30,7 @@ not_in() { # not_in <what> <output> <text>
 }
 
 ticket() { # ticket <open|closed> <state>
-  jq -n --arg s "$1" --arg b "<!-- factory-architecture batch/42 $2 -->"$'\nText' '[{number: 7, state: $s, body: $b}]' >"$work/tickets.json"
+  jq -n --arg s "$1" --arg b "<!-- factory-architecture batch/42 $2 -->"$'\nText' '[{number: 7, state: $s, body: $b, user: {login: "github-actions[bot]"}}]' >"$work/tickets.json"
 }
 
 candidate() { # candidate <title> <strength> <file>
@@ -77,9 +77,19 @@ for state in open closed; do
   expect "and isn't touched" "" "$calls"
 done
 
-jq -n '[{number: 9, state: "open", body: "<!-- factory-architecture batch/421 failed -->"}, {number: 10, state: "open", body: null}]' >"$work/tickets.json"
+jq -n '{login: "github-actions[bot]"} as $bot | [{number: 9, state: "open", user: $bot, body: "<!-- factory-architecture batch/421 failed -->"}, {number: 10, state: "open", user: $bot, body: null}]' >"$work/tickets.json"
 run start batch/42 42 </dev/null
 expect_in "another Batch's ticket isn't this one's" "$calls" "issue create"
+
+jq -n '[{number: 9, state: "open", user: {login: "stranger"}, body: "<!-- factory-architecture batch/42 findings -->"}]' >"$work/tickets.json"
+run start batch/42 42 </dev/null
+expect_in "nor is one someone else wrote" "$calls" "issue create"
+
+ticket open failed
+jq -n '[range(100) | {number: (100 + .), state: "open", user: {login: "stranger"}, body: ""}]' >"$work/page1.json"
+cat "$work/page1.json" "$work/tickets.json" >"$work/both.json" && mv "$work/both.json" "$work/tickets.json"
+run start batch/42 42 </dev/null
+expect "one on a later page is found" "ticket=7 run=true" "$outputs"
 
 echo '{"state":"CLOSED"}' >"$work/spec.json"
 run start batch/42 42 </dev/null
@@ -130,6 +140,69 @@ expect_in "and how to try again" "$calls" "gh workflow run architecture.yml -f s
 expect_in "holds it from the factory" "$calls" "--add-label needs-human"
 expect_in "and tells the owner" "$calls" "issue comment 7 -R owner/repo --body @owner, the architecture review"
 not_in "without filing another" "$calls" "issue create"
+
+expect_in "saying the Batch waits" "$calls" "The Batch waits for this ticket."
+
+echo '[]' >"$work/subs.json"
+run fail 7 42 "Why." </dev/null
+expect_in "a ticket that never joined the Batch says to add it" "$calls" "add it as a sub-issue of #42"
+not_in "and doesn't claim the Batch waits" "$calls" "The Batch waits"
+rm "$work/subs.json"
+run fail 7 42 "Why." </dev/null
+expect "a link GitHub can't show doesn't stop the failure being written" 0 "$status"
+expect_in "and is left to check" "$calls" "Check that it is a sub-issue of #42"
+echo '[{"number":7}]' >"$work/subs.json"
+
+# report: what the workflow's last job runs, however the review ended.
+report() { # report <VAR=value…>
+  local result pair
+  result=$(candidate "Deepen A" Strong a.ts | result)
+  rm -f "$work/summary"
+  export TICKET=7 SPEC=42 REVIEW=success RESULT="$result" SUSPICIOUS=false FLAGGED='' GITHUB_STEP_SUMMARY="$work/summary"
+  for pair in "$@"; do printf -v "${pair%%=*}" '%s' "${pair#*=}"; done
+  run report </dev/null
+}
+echo '[]' >"$work/existing.json"
+
+report TICKET=7
+expect "a review that worked succeeds" 0 "$status"
+expect_in "and fills in the ticket" "$calls" "batch/42 findings"
+expect_in "and the run's summary" "$(cat "$work/summary")" "**Strong**: Deepen A"
+
+for review in success failure; do
+  report REVIEW="$review" SUSPICIOUS=true FLAGGED='["Bash: npx vitest (npx)"]'
+  expect "a suspicious run fails ($review)" 1 "$status"
+  expect_in "listing the refused calls" "$calls" '- `Bash: npx vitest (npx)`'
+  expect_in "on a failed ticket" "$calls" "batch/42 failed"
+  not_in "and withholds the findings" "$calls" "Deepen A"
+done
+
+report SUSPICIOUS=true
+expect_in "one whose calls can't be shown still withholds" "$calls" "findings were withheld"
+not_in "every finding" "$calls" "Deepen A"
+
+report SUSPICIOUS=true TICKET=
+expect "a suspicious run outside a Batch fails" 1 "$status"
+expect "and files nothing" "" "$calls"
+
+while IFS='|' read -r review expected; do
+  report REVIEW="$review" RESULT=
+  expect "$review fails" 1 "$status"
+  expect_in "$review says why" "$calls" "$expected"
+done <<'CASES'
+skipped|The review never started
+cancelled|cancelled, or ran out of time
+failure|stopped before it finished
+success|without returning any result
+CASES
+
+report RESULT='{"bad":1}'
+expect "a result that can't be written fails" 1 "$status"
+expect_in "and says so on the ticket" "$calls" "couldn't be written here"
+
+report TICKET=
+expect "outside a Batch it succeeds" 0 "$status"
+expect_in "filing each finding on its own" "$calls" "issue create -R owner/repo --title Architecture: Deepen A"
 
 # standalone: an issue per Strong candidate, as before.
 echo '[]' >"$work/existing.json"

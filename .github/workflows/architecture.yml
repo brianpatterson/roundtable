@@ -203,42 +203,4 @@ jobs:
           FLAGGED: ${{ needs.review.outputs.flagged }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ORIGIN: "${{ inputs.ref && format('on {0}, whose batch of #{1} had merged', inputs.ref, inputs.spec) || inputs.spec && format('after the batch of #{0} closed', inputs.spec) || github.event_name == 'schedule' && 'weekly' || 'started by hand' }}"
-        run: |
-          reason=
-          if [ "$SUSPICIOUS" = true ]; then
-            # A suspicious run publishes no findings (ADR-0029), only the calls it was refused.
-            calls=$(jq -r 'map("- `\(.)`") | join("\n")' <<<"${FLAGGED:-[]}")
-            reason=$(printf 'It tried tool calls that reach for credentials or the factory'"'"'s own rules, and was refused, so its findings were withheld (ADR-0029). Read the run before trusting another:\n\n%s' "$calls")
-          elif [ "$REVIEW" = skipped ]; then
-            reason="The review never started: this run's \`start\` job says why."
-          elif [ "$REVIEW" = cancelled ]; then
-            reason="The review was cancelled, or ran out of time."
-          elif [ "$REVIEW" != success ]; then
-            reason="The review stopped before it finished: the errors on the run say why."
-          elif [ -z "$RESULT" ]; then
-            reason="The review finished without returning any result."
-          fi
-
-          if [ -z "$reason" ]; then
-            if [ -z "$TICKET" ]; then
-              .github/factory/architecture-ticket.sh standalone <<<"$RESULT" || exit 1
-            elif ! .github/factory/architecture-ticket.sh fill "$TICKET" "$SPEC" <<<"$RESULT"; then
-              reason="The review finished, but its findings couldn't be written here: this run's \`report\` job says why."
-            fi
-          fi
-          if [ -z "$reason" ]; then
-            {
-              echo '## Architecture review'
-              echo
-              jq -r '.candidates[] | "- **\(.strength)**: \(.title)"' <<<"$RESULT"
-              echo
-              echo "**Top recommendation:** $(jq -r .top_recommendation <<<"$RESULT")"
-              echo
-              echo "The full report is this run's architecture-report artifact."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          [ -z "$TICKET" ] || .github/factory/architecture-ticket.sh fail "$TICKET" "$SPEC" "$reason"
-          echo "::error::The architecture review failed. $(head -n 1 <<<"$reason")"
-          exit 1
+        run: .github/factory/architecture-ticket.sh report

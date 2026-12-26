@@ -16,6 +16,12 @@
 #                                               says why the review failed, and hands the ticket to the
 #                                               Owner (`needs-human`), which also keeps the factory from
 #                                               building a ticket that asks for nothing
+#   architecture-ticket.sh report               what the workflow runs once the review ended, however
+#                                               it did: fill, fail or standalone, from REVIEW (its
+#                                               job's result), RESULT, SUSPICIOUS and FLAGGED
+#                                               (report-denials.sh's), TICKET (empty outside a Batch)
+#                                               and SPEC. A suspicious run's findings are never
+#                                               published (ADR-0029). Exits 1 when the review failed
 #   architecture-ticket.sh standalone           stdin: the result of a review outside a Batch (weekly,
 #                                               by hand, or a Batch that merged meanwhile). Files each
 #                                               Strong candidate as an issue of its own
@@ -37,7 +43,7 @@ number='^[1-9][0-9]*$'
 . "$here/hand-over.sh"
 
 usage() {
-  echo "usage: architecture-ticket.sh start <ref> <spec> | fill <ticket> <spec> | fail <ticket> <spec> <reason> | standalone" >&2
+  echo "usage: architecture-ticket.sh start <ref> <spec> | fill <ticket> <spec> | fail <ticket> <spec> <reason> | report | standalone" >&2
   exit 2
 }
 
@@ -65,6 +71,13 @@ section='
     (if (.glossary | length) > 0 then " Proposed `GLOSSARY.md` entries:\n\n" + (.glossary | map("- \(.)") | join("\n")) else "" end);
 '
 
+# Whether the ticket is a sub-issue of the Spec, which is what makes the Batch wait for it.
+in_batch() { # in_batch <ticket> <spec>
+  local subs
+  subs=$("$GH" api "repos/$repo/issues/$2/sub_issues?per_page=100") || return 1
+  jq --argjson n "$1" 'any(.[]; .number == $n)' <<<"$subs"
+}
+
 start() {
   local ref=$1 spec=$2 batch found ticket='' state='' url body linked
   batch=$("$here/join-batch.sh" which "$ref" "$spec")
@@ -74,10 +87,10 @@ start() {
     return
   fi
 
-  found=$("$GH" api "repos/$repo/issues?labels=architecture&state=all&creator=github-actions%5Bbot%5D&per_page=100")
-  found=$(jq -r --arg m "<!-- factory-architecture batch/$spec " \
-      '[.[] | select((.body // "") | startswith($m))] | first // empty
-        | "\(.number) \(.state) \(.body | ltrimstr($m) | split(" ")[0])"' <<<"$found")
+  found=$("$GH" api --paginate "repos/$repo/issues?labels=architecture&state=all&per_page=100")
+  found=$(jq -rs --arg m "<!-- factory-architecture batch/$spec " \
+    '[add // [] | .[] | select(.user.login == "github-actions[bot]" and ((.body // "") | startswith($m)))] | first // empty
+      | "\(.number) \(.state) \(.body | ltrimstr($m) | split(" ")[0])"' <<<"$found")
   read -r ticket _ state <<<"$found" || true
   if [ "$state" = findings ]; then
     echo "::notice::#$ticket already holds the findings of batch/$spec's architecture review: one ticket per Batch (ADR-0132), so nothing more runs."
@@ -105,7 +118,7 @@ $(footer "$spec")"
   output "ticket=$ticket"
   output run=true
 
-  linked=$("$GH" api "repos/$repo/issues/$spec/sub_issues?per_page=100" | jq --argjson n "$ticket" 'any(.[]; .number == $n)')
+  linked=$(in_batch "$ticket" "$spec")
   [ "$linked" = true ] || "$here/join-batch.sh" link "$ticket" "$spec"
 }
 
@@ -152,10 +165,15 @@ $(footer "$spec")"
 }
 
 failed() {
-  local ticket=$1 spec=$2 reason=$3 body
+  local ticket=$1 spec=$2 reason=$3 body waits="The Batch waits for this ticket."
   "$here/guard-secrets.sh" <<<"$reason" || reason="The review failed; the run says why."
+  case "$(in_batch "$ticket" "$spec" || true)" in
+    true) ;;
+    false) waits="It couldn't be joined to the Batch, which therefore **doesn't wait for it**: add it as a sub-issue of #$spec." ;;
+    *) waits="Check that it is a sub-issue of #$spec, or the Batch doesn't wait for it: GitHub couldn't say." ;;
+  esac
   body="$(marker "$spec" failed)
-**The architecture review of \`batch/$spec\` failed, so it has no findings yet.** The Batch waits for this ticket.
+**The architecture review of \`batch/$spec\` failed, so it has no findings yet.** $waits
 
 $reason
 
@@ -189,11 +207,50 @@ standalone() {
   done < <(jq -c '.candidates[] | select(.strength == "Strong")' <<<"$result")
 }
 
+report() {
+  local ticket=${TICKET:-} review=${REVIEW:-} result=${RESULT:-} reason='' calls
+  if [ "${SUSPICIOUS:-}" = true ]; then
+    calls=$(jq -r 'map("- `\(.)`") | join("\n")' <<<"${FLAGGED:-[]}")
+    reason="It tried tool calls that reach for credentials or the factory's own rules, and was refused, so its findings were withheld (ADR-0029). Read the run before trusting another.${calls:+
+
+$calls}"
+  elif [ "$review" = skipped ]; then
+    reason="The review never started: this run's \`start\` job says why."
+  elif [ "$review" = cancelled ]; then
+    reason="The review was cancelled, or ran out of time."
+  elif [ "$review" != success ]; then
+    reason="The review stopped before it finished: the errors on the run say why."
+  elif [ -z "$result" ]; then
+    reason="The review finished without returning any result."
+  # As a command of its own, so an error partway through it stops it.
+  elif [ -z "$ticket" ]; then
+    "$0" standalone <<<"$result"
+  elif ! "$0" fill "$ticket" "${SPEC:?}" <<<"$result"; then
+    reason="The review finished, but its findings couldn't be written here: this run's \`report\` job says why."
+  fi
+
+  if [ -z "$reason" ]; then
+    {
+      echo '## Architecture review'
+      echo
+      jq -r '.candidates[] | "- **\(.strength)**: \(.title)"' <<<"$result"
+      echo
+      echo "**Top recommendation:** $(jq -r .top_recommendation <<<"$result")"
+      echo
+      echo "The full report is this run's architecture-report artifact."
+    } >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+    return
+  fi
+  [ -z "$ticket" ] || "$0" fail "$ticket" "${SPEC:?}" "$reason"
+  echo "::error::The architecture review failed. $(head -n 1 <<<"$reason")"
+  return 1
+}
+
 case "${1:-}" in
   start) [[ $# = 3 && $3 =~ $number ]] || usage ;;
   fill) [[ $# = 3 && $2 =~ $number && $3 =~ $number ]] || usage ;;
   fail) [[ $# = 4 && $2 =~ $number && $3 =~ $number ]] || usage ;;
-  standalone) [ $# = 1 ] || usage ;;
+  report | standalone) [ $# = 1 ] || usage ;;
   *) usage ;;
 esac
 command=$1
