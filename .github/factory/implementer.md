@@ -154,6 +154,10 @@ in the run's report.
   part of a chain must be allowed on its own. Run one `git grep` per call, or use the Grep tool,
   which counts matches with `output_mode: count`. Run git from the repository root, never with
   `git -C <dir>`, which matches none of the allowed git commands.
+- **Subagents:** `Agent` is refused. Do the work yourself: #830's build pushed while its subagents'
+  tests sat uncommitted, and the owner finished it by hand (retro #843).
+- **Before `git push`:** `git status --short` must show nothing of yours. What you don't commit is
+  lost when the run ends.
 - **Exit status:** don't append `; echo $?`, `|| true` or `&& …` to see whether a command passed:
   you're told its exit status, and the extra part gets the whole call refused. If an allowlisted
   command is refused, run it once more on its own before giving up on it (the Stryker check in

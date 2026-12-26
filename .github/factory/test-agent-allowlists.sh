@@ -92,4 +92,40 @@ done
 
 [ "$browser" -gt 0 ] || fail "found no agent allowlist in a workflow that installs Chromium: has the workflows' layout changed?"
 
+# An agent that may Edit any file is refused subagents (`Agent`, or `Task`, its older name): #830's
+# build forked two, and pushed while the tests they wrote sat uncommitted (retro #843). An allowlist
+# doesn't refuse them, since Claude Code asks no permission for a subagent. The auditor, the verifier
+# and the architecture review may edit only paths of their own (`Edit(./…)`), and publish no branch.
+# Prints `<line>: <tool>` for each one a workflow doesn't refuse.
+unrefused_subagents() {
+  awk '
+    /--allowedTools "/ { edits = ($0 ~ /[",]Edit[,"]/); line = NR; if (edits) open = 1 }
+    /--disallowedTools "/ && open {
+      if ($0 !~ /[",]Agent[,"]/) print line ": Agent"
+      if ($0 !~ /[",]Task[,"]/) print line ": Task"
+      open = 0
+    }
+    open && NR > line + 1 { print line ": Agent"; print line ": Task"; open = 0 }
+    END { if (open) { print line ": Agent"; print line ": Task" } }
+  ' "$1"
+}
+
+cat >"$work/agents.yml" <<'YML'
+  --allowedTools "Edit,Write"
+  --disallowedTools "Agent,Task,WebFetch"
+  --allowedTools "Read,Edit"
+  --disallowedTools "WebFetch,Task"
+  --allowedTools "Read,Agent,Edit(./notes/**)"
+  --disallowedTools "WebFetch"
+  --allowedTools "Edit,Write"
+YML
+expect "an agent that may Edit must be refused both, one with paths of its own needn't" \
+  "3: Agent 7: Agent 7: Task" "$(unrefused_subagents "$work/agents.yml" | paste -sd ' ' -)"
+
+for file in "$workflows"/*.yml; do
+  while IFS= read -r found; do
+    [ -z "$found" ] || fail "$(basename "$file"):$found isn't in --disallowedTools, though the agent may Edit any file"
+  done < <(unrefused_subagents "$file")
+done
+
 finish "All $seen agent allowlists can run every check, all $mutation that run Stryker can run it on one file, and all $browser that have Chromium can run the browser tests"
