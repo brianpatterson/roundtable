@@ -122,10 +122,11 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
-  company named the step but hasn't booked it). Listed in Round order. _Fantasy: Trial._
-- **Round order**: the order an Application's Rounds are listed in: dated Rounds first, a
+  company named the step but hasn't booked it). Listed in reverse Round order. _Fantasy: Trial._
+- **Round order**: the order an Application's Rounds happen in: dated Rounds first, a
   scheduled Round by its start and a take-home by the start of its due day in the user's time
-  zone, then the rest in the order they were added. Outcome inference uses the same order.
+  zone, then the rest in the order they were added. Outcome inference, the Next step and Round names
+  (`Coding 2`) use it; the Application's page lists it in reverse, the latest first.
 - **Self-rating**: the user's own score for a Round, given right after it, from 1 (went badly) to
   5 (went well), with a note on what went wrong (up to 2000 characters). Both are optional and
   can be changed or cleared. Immediate and per Round, where the Outcome is late and coarse.

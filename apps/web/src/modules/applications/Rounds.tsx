@@ -69,12 +69,12 @@ async function deleteRound({ applicationId, id }: Round) {
 }
 
 /**
- * An application's Rounds, dated ones first in date order and the rest as they were added (the
- * server's order), with a dialog to add one and one to change one's schedule. `personaId` is the
- * application's Persona, whose Skills each Round's Prep offers first. A saved Application shows
- * them only once it has some: while they load they're hidden, and a failure shows. `prepAsked` is
- * the Round whose Prep the Next step asked for: it's opened and focused, then `onPrepShown` is
- * called.
+ * An application's Rounds in reverse Round order (GLOSSARY.md), so the ones still to come are above
+ * the finished ones, each named by its place in Round order (the later Coding is `Coding 2`), with
+ * a dialog to add one and one to change one's schedule. `personaId` is the application's Persona,
+ * whose Skills each Round's Prep offers first. A saved Application shows them only once it has
+ * some: while they load they're hidden, and a failure shows. `prepAsked` is the Round whose Prep
+ * the Next step asked for: it's opened and focused, then `onPrepShown` is called.
  */
 export function Rounds({
   applicationId,
@@ -121,26 +121,28 @@ export function Rounds({
       {rounds.isError && <Alert tone="error">{errorText(rounds.error)}</Alert>}
       {rounds.data?.length === 0 && <p>{t('rounds.empty')}</p>}
       {rounds.data && rounds.data.length > 0 && (
-        <ol className={styles.list} aria-label={t('rounds.title')}>
-          {rounds.data.map((round, i) => {
-            // Stryker disable next-line StringLiteral: roundNames names every Round, so the fallback is never used
-            const name = names[i] ?? '';
+        <ol reversed className={styles.list} aria-label={t('rounds.title')}>
+          {rounds.data
+            .map((round, i) => {
+              // Stryker disable next-line StringLiteral: roundNames names every Round, so the fallback is never used
+              const name = names[i] ?? '';
 
-            return (
-              <RoundItem
-                key={round.id}
-                round={round}
-                name={name}
-                personaId={personaId}
-                current={isCurrentRound(round, rounds.data, status, now, userTimeZone())}
-                finished={isFinished(round, now, userTimeZone())}
-                prepAsked={prepAsked === round.id}
-                onPrepShown={onPrepShown}
-                onEditSchedule={() => editor.open({ round, name })}
-                onDelete={() => deleter.open({ round, name })}
-              />
-            );
-          })}
+              return (
+                <RoundItem
+                  key={round.id}
+                  round={round}
+                  name={name}
+                  personaId={personaId}
+                  current={isCurrentRound(round, rounds.data, status, now, userTimeZone())}
+                  finished={isFinished(round, now, userTimeZone())}
+                  prepAsked={prepAsked === round.id}
+                  onPrepShown={onPrepShown}
+                  onEditSchedule={() => editor.open({ round, name })}
+                  onDelete={() => deleter.open({ round, name })}
+                />
+              );
+            })
+            .toReversed()}
         </ol>
       )}
       {adder.dialog}

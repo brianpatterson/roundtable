@@ -317,7 +317,8 @@ send the browser's time zone, so the API infers by the user's day
 time zone, and inference orders them in the one sent, with the same function: Round order
 (`inRoundOrder`, and `roundDay` for the user's day) lives in the contract's `applications.ts`, so
 the order and its time-zone arithmetic are defined once. The API's list keeps its SQL order by UTC
-days (ADR-0054). In the API, what a status change or a new Round sets off lives in the
+days (ADR-0054). The page lists the Rounds in reverse, so those still to come are above the
+finished ones, and names them in Round order. In the API, what a status change or a new Round sets off lives in the
 applications module's Round lifecycle (`round-lifecycle.ts`): the `update` handler calls its
 `statusChanged` and the `createRound` handler its `roundAdded`, each in the transaction that makes
 the change. `statusChanged` decides whether it's a change to rejected and reads the Rounds in the

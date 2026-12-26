@@ -68,6 +68,13 @@ test('opens the Rounds that need something now, and leaves the rest closed', asy
   await expect(page.getByRole('checkbox', { name: 'Practise graph search' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Coding 1 outcome' })).toBeHidden();
   await expect(toggle('System design 1')).toHaveAttribute('aria-expanded', 'false');
+  // The latest first, so those still to come are above the finished ones.
+  await expect(page.getByRole('heading', { level: 4, name: / 1$/ })).toHaveText([
+    'System design 1',
+    'Coding 1',
+    'Hiring manager 1',
+    'Recruiter screen 1',
+  ]);
   await checkLooks(page, testInfo, 'rounds-open-and-closed');
 
   // Closed by hand, a Round is opened again, with its Prep, by the Next step's link.

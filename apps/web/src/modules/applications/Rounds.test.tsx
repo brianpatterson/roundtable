@@ -217,7 +217,7 @@ describe('Rounds on an application’s page', () => {
     expect(screen.queryByRole('list', { name: 'Rounds' })).toBeNull();
   });
 
-  it('names each Round by its type and which of that type it is, in list order', async () => {
+  it('names each Round by its type and which of that type it is, the latest first', async () => {
     seed(
       round(1, 'coding'),
       round(2, 'take_home'),
@@ -228,11 +228,11 @@ describe('Rounds on an application’s page', () => {
     await renderPage();
 
     expect(await listed()).toEqual([
-      'Coding 1',
-      'Take-home 1',
-      'Coding 2',
-      'Behavioral 1',
       'Coding 3',
+      'Behavioral 1',
+      'Coding 2',
+      'Take-home 1',
+      'Coding 1',
     ]);
     expect((await items()).map((item) => nameShown(item).textContent)).toEqual(await listed());
   });
@@ -1001,10 +1001,10 @@ describe('a Round’s schedule', () => {
     await renderPage();
 
     expect(await whenListed()).toEqual([
-      'Due Nov 29, 2026',
-      'Nov 30, 2026, 5:00 PM',
-      'Due Dec 1, 2026',
       'Not scheduled yet',
+      'Due Dec 1, 2026',
+      'Nov 30, 2026, 5:00 PM',
+      'Due Nov 29, 2026',
     ]);
   });
 
@@ -1012,8 +1012,8 @@ describe('a Round’s schedule', () => {
     seed(round(1, 'coding', { startsAt: '2026-12-01T18:00:00.000Z' }), round(2, 'coding'));
     await renderPage();
 
-    expect(await listed()).toEqual(['Coding 1', 'Coding 2']);
-    expect(await whenListed()).toEqual(['Dec 1, 2026, 10:00 AM', 'Not scheduled yet']);
+    expect(await listed()).toEqual(['Coding 2', 'Coding 1']);
+    expect(await whenListed()).toEqual(['Not scheduled yet', 'Dec 1, 2026, 10:00 AM']);
 
     const dialog = await openScheduleDialog('Coding 2');
 
@@ -1022,9 +1022,9 @@ describe('a Round’s schedule', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(async () =>
-      expect(await whenListed()).toEqual(['Nov 20, 2026, 9:00 AM', 'Dec 1, 2026, 10:00 AM']),
+      expect(await whenListed()).toEqual(['Dec 1, 2026, 10:00 AM', 'Nov 20, 2026, 9:00 AM']),
     );
-    expect(await listed()).toEqual(['Coding 1', 'Coding 2']);
+    expect(await listed()).toEqual(['Coding 2', 'Coding 1']);
 
     // "Coding 1" is now the Round that moved.
     const moved = await openScheduleDialog('Coding 1');
@@ -1032,7 +1032,7 @@ describe('a Round’s schedule', () => {
     expect(within(moved).getByLabelText<HTMLInputElement>('Starts').value).toBe('2026-11-20T09:00');
   });
 
-  it('shows the Rounds in the server’s order, dated or not', async () => {
+  it('shows the Rounds latest first, those not scheduled above the dated ones', async () => {
     seed(
       round(1, 'coding', { startsAt: '2026-11-25T18:00:00.000Z' }),
       round(2, 'take_home', { dueOn: '2026-12-01' }),
@@ -1040,11 +1040,11 @@ describe('a Round’s schedule', () => {
     );
     await renderPage();
 
-    expect(await listed()).toEqual(['Coding 1', 'Take-home 1', 'Behavioral 1']);
+    expect(await listed()).toEqual(['Behavioral 1', 'Take-home 1', 'Coding 1']);
     expect(await whenListed()).toEqual([
-      'Nov 25, 2026, 10:00 AM',
-      'Due Dec 1, 2026',
       'Not scheduled yet',
+      'Due Dec 1, 2026',
+      'Nov 25, 2026, 10:00 AM',
     ]);
   });
 });
@@ -1616,14 +1616,14 @@ describe('which Rounds are open', () => {
     await renderPage();
 
     expect(await folds()).toEqual([
-      'Recruiter screen 1: closed',
-      'Hiring manager 1: open',
-      'Prep: closed',
-      `${RESULT}: open`,
+      'System design 1: closed',
       'Coding 1: open',
       'Prep: open',
       `${RESULT}: closed`,
-      'System design 1: closed',
+      'Hiring manager 1: open',
+      'Prep: closed',
+      `${RESULT}: open`,
+      'Recruiter screen 1: closed',
     ]);
   });
 
@@ -1670,7 +1670,7 @@ describe('which Rounds are open', () => {
         .getAllByRole('button', { name: RESULT })
         .map((button) => document.getElementById(button.getAttribute('aria-describedby') ?? ''))
         .map((summary) => summary?.textContent),
-    ).toEqual([undefined, 'Kafka']);
+    ).toEqual(['Kafka', undefined]);
   });
 
   it('opens the next dated Round though adding a later one passed it', async () => {
@@ -1684,10 +1684,10 @@ describe('which Rounds are open', () => {
     const prepOpen = ['Prep: open', `${RESULT}: closed`];
 
     expect(await folds()).toEqual([
-      'Coding 1: open',
+      'Presentation 1: open',
       ...prepOpen,
       'Behavioral 1: closed',
-      'Presentation 1: open',
+      'Coding 1: open',
       ...prepOpen,
     ]);
   });
@@ -1713,7 +1713,7 @@ describe('which Rounds are open', () => {
       seed(round(1, 'coding', { startsAt: daysAway(-1) }), round(2, 'coding'));
       await renderPage();
 
-      expect(await folds()).toEqual(['Coding 1: closed', 'Coding 2: closed']);
+      expect(await folds()).toEqual(['Coding 2: closed', 'Coding 1: closed']);
     },
   );
 
