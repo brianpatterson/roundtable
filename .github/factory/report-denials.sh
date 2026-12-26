@@ -25,7 +25,8 @@
 # list is the boundary; this only decides who looks. test-report-denials.sh pins the
 # classification, and CI runs it.
 #
-# Writes `suspicious=true|false` to $GITHUB_OUTPUT.
+# Writes `suspicious=true|false` to $GITHUB_OUTPUT, and when it's true `flagged=[…]`, the suspicious
+# calls as the report shows them (a JSON array on one line).
 set -euo pipefail
 
 file="$RUNNER_TEMP/claude-execution-output.json"
@@ -248,6 +249,7 @@ $gaps"
 
 if [ -n "$flagged" ]; then
   suspicious=true
+  echo "flagged=$(jq -Rsc 'split("\n") | map(gsub("^ +[0-9]+ "; "") | select(. != ""))' <<<"$flagged")" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "::warning::The agent tried tool calls that reach for credentials or the factory's rules; the run summary lists them."
 else
   echo "::notice::Some tool calls were denied; the run summary lists them."

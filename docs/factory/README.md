@@ -159,11 +159,13 @@ current state as a whole.
   from upstream. Retro starts it when a spec's batch closes (with `ref: batch/<spec>` for a Batch,
   which it then reviews before it reaches main); the Monday run is a backstop that
   `.github/factory/select-architecture.sh` skips when main hasn't changed since a review
-  ([ADR-0067](../adr/0067-architecture-review-per-batch.md)). A Batch's review files its issues
-  as sub-issues of the Spec while it's open (`.github/factory/join-batch.sh`), so they build on the Batch branch and the Batch waits
-  for the Owner's call on each ([ADR-0095](../adr/0095-architecture-findings-join-their-batch.md)).
+  ([ADR-0067](../adr/0067-architecture-review-per-batch.md)). A Batch's review keeps
+  one ticket, a sub-issue of the Spec that `.github/factory/architecture-ticket.sh` files before the
+  agent starts and rewrites with every finding, or with why the review failed (`needs-human`)
+  ([ADR-0132](../adr/0132-one-architecture-ticket-per-batch.md)). It builds on the Batch branch, and
+  the Batch waits for the Owner's call on it ([ADR-0095](../adr/0095-architecture-findings-join-their-batch.md)).
   Review follow-ups of the Batch's pull requests join it the same way (`file-review-follow-up.sh`).
-  Each issue opens with whether the factory can build it (`buildable.sh`, as for a retro).
+  Each opens with whether the factory can build it (`buildable.sh`, as for a retro).
 
 ## Mutation testing
 

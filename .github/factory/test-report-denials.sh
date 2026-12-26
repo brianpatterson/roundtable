@@ -104,6 +104,13 @@ gap 'echo "a | curl x"' 'Bash: echo …'
 # Unbalanced quotes fall back to splitting on spaces.
 gap 'ls "unterminated' 'Bash: ls …'
 
+# The suspicious calls go to the job's output too, for what the workflow says about the run
+# (ADR-0132); a gap doesn't.
+suspicious 'npx vitest' 'Bash: npx vitest (npx)'
+[ "$(grep '^flagged=' "$work/out")" = 'flagged=["Bash: npx vitest (npx)"]' ] || fail "flagged output: got [$(cat "$work/out")]"
+gap 'pnpm lint' 'Bash: pnpm lint'
+! grep -q '^flagged=' "$work/out" || fail "a gap is output as flagged"
+
 # Files: the factory's own rules and git's internals are suspicious, the rest gaps.
 expect_class suspicious 'Read: .git/' Read '{"file_path": "/w/.git/config"}'
 expect_class suspicious 'Edit: .github/' Edit '{"file_path": "/w/.github/workflows/ci.yml"}'

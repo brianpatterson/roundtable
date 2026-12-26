@@ -3,13 +3,16 @@
 # changed recently, unattended, and writes the skill's HTML report. Retro starts it when a spec's
 # batch closes, with the Batch branch's ref when its Tickets merged into one (ADR-0082), so the
 # review reads the Batch before it reaches main; the Monday run is a backstop that skips itself
-# when main hasn't changed since the last review. Each `Strong` candidate becomes
-# an `architecture` issue in the ticket form's shape; the owner labels it `ready` to have the
-# implementer build it, or closes it with a reason so the next run doesn't suggest it again. A
-# review of a Batch files its issues into that Batch, as its Spec's sub-issues (ADR-0095).
+# when main hasn't changed since the last review.
 #
-# Read-only like the reviewer: it runs from main, changes no code, and a deterministic step creates
-# the issues from its structured output. On a Batch, its instructions, guards and isolation still
+# A review of a Batch has one ticket, a sub-issue of its Spec, filed before the agent starts (ADR-0132):
+# `start` files it, and `report` fills it in with every `Strong` candidate, or with why the review
+# failed. A review outside a Batch files each `Strong` candidate as an `architecture` issue of its
+# own. The owner labels one `ready` to have the implementer build it, or closes it with a reason so
+# the next run doesn't suggest it again.
+#
+# The agent is read-only like the reviewer: it runs from main, changes no code and can't write
+# issues; jobs without an agent do that. On a Batch, its instructions, guards and isolation still
 # come from main; only the code it reads is the Batch's.
 name: Architecture review
 # A Batch's run names its branch, so select-architecture.sh never takes it for a review of main.
@@ -60,22 +63,54 @@ jobs:
           SHA: ${{ github.sha }}
         run: .github/factory/select-architecture.sh "$EVENT" "$SHA" "$SPEC" "$REF"
 
-  review:
+  # The Batch's one ticket, before anything can fail (ADR-0132).
+  start:
     needs: select
-    if: needs.select.outputs.run == 'true'
+    if: needs.select.outputs.run == 'true' && inputs.ref != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      ticket: ${{ steps.start.outputs.ticket }}
+      run: ${{ steps.start.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/factory
+      - name: File the Batch's ticket
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+          SPEC: ${{ inputs.spec }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/factory/architecture-ticket.sh start "$REF" "$SPEC"
+
+  review:
+    needs: [select, start]
+    if: >-
+      !cancelled() && needs.select.outputs.run == 'true' &&
+      (needs.start.result == 'skipped' || (needs.start.result == 'success' && needs.start.outputs.run == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: factory
     permissions:
       contents: read
-      issues: write # the deterministic step creates the issues; the agent only reads them
+      issues: read # the agent reads what's tracked and declined; `report` writes
+    outputs:
+      result: ${{ steps.claude.outputs.structured_output }}
+      suspicious: ${{ steps.denials.outputs.suspicious }}
+      flagged: ${{ steps.denials.outputs.flagged }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the skill reads the commit history to find hot spots
           persist-credentials: false
-      - name: Load the instructions, the secret guard, the denial report, the issue finder, the Batch joiner and the buildable check from main
-        run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/find-architecture-issue.sh .github/factory/join-batch.sh .github/factory/buildable.sh "$RUNNER_TEMP/"
+      - name: Load the instructions, the secret guard and the denial report from main
+        run: cp .github/factory/architect.md .github/factory/guard-secrets.sh .github/factory/report-denials.sh "$RUNNER_TEMP/"
       - uses: ./.github/actions/isolate-agent
       # A Batch's code, which main doesn't have yet (select-architecture.sh checked it's
       # batch/<spec>). Only the batch merger and the Owner write a Batch branch, and its `.claude/`,
@@ -140,72 +175,70 @@ jobs:
           path: architecture-report/
           retention-days: 30
 
-      - name: Open issues for Strong candidates
-        if: steps.claude.outputs.structured_output != ''
+  # What the review found, or that it failed, where the owner will see it. No agent. `always()`: a
+  # review that crashed, timed out or was cancelled is what the Batch's ticket is for.
+  report:
+    needs: [select, start, review]
+    if: >-
+      always() && needs.select.outputs.run == 'true' && needs.start.outputs.run != 'false' &&
+      (needs.start.outputs.ticket != '' || needs.review.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/factory
+      - name: Write the findings, or the failure
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ steps.claude.outputs.structured_output }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ORIGIN: "${{ inputs.ref && format('on {0}, before the batch of #{1} merged', inputs.ref, inputs.spec) || inputs.spec && format('after the batch of #{0} closed', inputs.spec) || github.event_name == 'schedule' && 'weekly' || 'started by hand' }}"
-          REF: ${{ inputs.ref }}
+          TICKET: ${{ needs.start.outputs.ticket }}
           SPEC: ${{ inputs.spec }}
+          REVIEW: ${{ needs.review.result }}
+          RESULT: ${{ needs.review.outputs.result }}
+          SUSPICIOUS: ${{ needs.review.outputs.suspicious }}
+          FLAGGED: ${{ needs.review.outputs.flagged }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ORIGIN: "${{ inputs.ref && format('on {0}, whose batch of #{1} had merged', inputs.ref, inputs.spec) || inputs.spec && format('after the batch of #{0} closed', inputs.spec) || github.event_name == 'schedule' && 'weekly' || 'started by hand' }}"
         run: |
-          "$RUNNER_TEMP/guard-secrets.sh" <<<"$RESULT" || exit 1
+          reason=
+          if [ "$SUSPICIOUS" = true ]; then
+            # A suspicious run publishes no findings (ADR-0029), only the calls it was refused.
+            calls=$(jq -r 'map("- `\(.)`") | join("\n")' <<<"${FLAGGED:-[]}")
+            reason=$(printf 'It tried tool calls that reach for credentials or the factory'"'"'s own rules, and was refused, so its findings were withheld (ADR-0029). Read the run before trusting another:\n\n%s' "$calls")
+          elif [ "$REVIEW" = skipped ]; then
+            reason="The review never started: this run's \`start\` job says why."
+          elif [ "$REVIEW" = cancelled ]; then
+            reason="The review was cancelled, or ran out of time."
+          elif [ "$REVIEW" != success ]; then
+            reason="The review stopped before it finished: the errors on the run say why."
+          elif [ -z "$RESULT" ]; then
+            reason="The review finished without returning any result."
+          fi
 
-          # A review of a Batch files its findings into that Batch (ADR-0095): each becomes a
-          # sub-issue of the Spec, so it builds on the Batch branch, where the code it names is,
-          # and the Batch waits for the Owner to label it `ready` or close it. Once the Spec is
-          # closed (its Batch merged), a finding is filed on its own and builds on main.
-          batch=$("$RUNNER_TEMP/join-batch.sh" which "$REF" "$SPEC")
-          unlinked=0
-          joins=${batch:+" It is a Ticket of #$batch's Batch, so once labeled \`ready\` it builds on \`$REF\`, and the Batch waits for it until then or until you close it."}
-
-          {
-            echo '## Architecture review'
-            echo
-            jq -r '.candidates[] | "- **\(.strength)**: \(.title)"' <<<"$RESULT"
-            echo
-            echo "**Top recommendation:** $(jq -r .top_recommendation <<<"$RESULT")"
-            echo
-            echo "The full report is this run's architecture-report artifact."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          while read -r candidate; do
-            title="Architecture: $(jq -r .title <<<"$candidate")"
-            # The weekly and per-batch runs can both find a candidate (ADR-0067): skip one an open
-            # issue tracks, or one closed in the last 30 days, by exact title.
-            existing=$("$RUNNER_TEMP/find-architecture-issue.sh" "$title")
-            if [ -n "$existing" ]; then
-              echo "#$existing already tracks \"$title\", or closed it in the last 30 days."
-              continue
+          if [ -z "$reason" ]; then
+            if [ -z "$TICKET" ]; then
+              .github/factory/architecture-ticket.sh standalone <<<"$RESULT" || exit 1
+            elif ! .github/factory/architecture-ticket.sh fill "$TICKET" "$SPEC" <<<"$RESULT"; then
+              reason="The review finished, but its findings couldn't be written here: this run's \`report\` job says why."
             fi
+          fi
+          if [ -z "$reason" ]; then
+            {
+              echo '## Architecture review'
+              echo
+              jq -r '.candidates[] | "- **\(.strength)**: \(.title)"' <<<"$RESULT"
+              echo
+              echo "**Top recommendation:** $(jq -r .top_recommendation <<<"$RESULT")"
+              echo
+              echo "The full report is this run's architecture-report artifact."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
-            # It opens with whether the factory can build it (buildable.sh).
-            body=$("$RUNNER_TEMP/buildable.sh" candidate <<<"$candidate" | jq -r --arg run "$RUN_URL" --arg origin "$ORIGIN" --arg joins "$joins" '
-              "\(.buildable)\n\n" +
-              "### Problem\n\n\(.problem)\n\n" +
-              "### Proposed change\n\n\(.solution)\n\n" +
-              "### Benefits\n\n\(.benefits)\n\n" +
-              "### Files\n\n" + (.files | map("- `\(.)`") | join("\n")) + "\n\n" +
-              (if .adr_conflict != "" then "### ADR conflict\n\n\(.adr_conflict)\n\n" else "" end) +
-              "### Decisions, with recommendations\n\nThe questions the skill would have asked you. Labeling this `ready` accepts every recommendation; to change one, say so in a comment first.\n\n" +
-              (.questions | map("- **\(.question)** Recommended: \(.recommendation)") | join("\n")) + "\n\n" +
-              "### Acceptance criteria\n\n" +
-              (.acceptance_criteria | map("- \(.)") | join("\n")) + "\n" +
-              "- Given the deepened module, then it is tested through its interface, and the tests of the shallow modules it replaces are deleted, not kept alongside: each behavior they checked is checked by a test at the new interface. Every other existing test still passes.\n" +
-              "- Given the decisions above, then the change follows each recommendation unless a comment from the owner changes it.\n\n" +
-              "### Out of scope\n\n\(.out_of_scope)\n\n" +
-              "### Docs impact\n\nAn ADR if this changes a module'"'"'s interface across modules or departs from an existing ADR; `docs/architecture.md` if components move." +
-              (if (.glossary | length) > 0 then " Proposed `GLOSSARY.md` entries:\n\n" + (.glossary | map("- \(.)") | join("\n")) else "" end) +
-              "\n\n<sub>From the architecture review run \($origin) ([run](\($run)), ADR-0031, ADR-0067). Not labeled `ready`: that is the owner'"'"'s call.\($joins)</sub>"
-            ')
-
-            "$RUNNER_TEMP/guard-secrets.sh" <<<"$body" || continue
-            url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --label architecture --label enhancement --body "$body")
-            echo "$url"
-            [ -n "$batch" ] || continue
-            # A failed link names the issue for the Owner, and the next candidates are still filed.
-            "$RUNNER_TEMP/join-batch.sh" link "${url##*/}" "$batch" || unlinked=$((unlinked + 1))
-          done < <(jq -c '.candidates[] | select(.strength == "Strong")' <<<"$RESULT")
-
-          [ "$unlinked" -eq 0 ] || { echo "::error::$unlinked finding(s) didn't join #$batch's Batch; each is named above."; exit 1; }
+          [ -z "$TICKET" ] || .github/factory/architecture-ticket.sh fail "$TICKET" "$SPEC" "$reason"
+          echo "::error::The architecture review failed. $(head -n 1 <<<"$reason")"
+          exit 1

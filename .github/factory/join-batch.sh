@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Files an architecture review's findings into the Batch it reviewed (ADR-0095):
+# Files an architecture review's ticket into the Batch it reviewed (ADR-0095, ADR-0132):
 #
 #   join-batch.sh which <ref> <spec>   prints <spec> when the review read <ref> = batch/<spec> and
 #                                      the Spec is still open, so its findings join that Batch;
@@ -9,7 +9,7 @@
 #                                      Batch: it then builds on batch/<spec>
 #
 # `link` that fails prints an `::error::` naming the issue and the Spec, so the Owner can add the
-# sub-issue by hand (a re-run skips the issue by its title and never repairs it), and exits 1.
+# sub-issue by hand, and exits 1.
 #
 # Holds no secrets and runs no agent. GH overrides the gh binary (tests).
 set -euo pipefail
