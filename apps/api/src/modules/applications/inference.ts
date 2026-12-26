@@ -1,13 +1,14 @@
-// Inferred Outcomes (GLOSSARY.md, ADR-0061): adding a Round passes the pending Rounds before it,
-// and a rejection fails the latest pending ones. Pure, so they're tested without a database; the
+// Inferred Outcomes (GLOSSARY.md, ADR-0061): adding a Round passes the pending Rounds before
+// it that could already have happened (ADR-0133), and a rejection fails the latest pending ones. Pure, so they're tested without a database; the
 // Round lifecycle (./round-lifecycle.ts) runs them inside the transaction that makes the change,
 // on the Rounds it reads there. The order and the user's day come from the contract's Round order.
-import { inRoundOrder, roundDay } from '@roundtable/contract';
+import { inRoundOrder, isFinished, roundDay } from '@roundtable/contract';
 
 /** What inference reads of a Round. */
 export interface InferenceRound {
   readonly id: string;
   readonly startsAt: Date | null;
+  readonly durationMinutes: number | null;
   readonly dueOn: string | null;
   readonly outcome: string;
   readonly outcomeSetByUser: boolean;
@@ -24,13 +25,14 @@ const inferable = (round: InferenceRound) =>
 
 /**
  * The Rounds adding `added` passes: every inferable one of `earlier` that comes before it in
- * Round order, or on the same date. One not scheduled counts as before, wherever the list shows
- * it.
+ * Round order, or on the same date, and could already have happened at `now`: a dated one must be
+ * finished (ADR-0133). One not scheduled counts as before, wherever the list shows it.
  */
 export function passedByNewRound(
   earlier: readonly InferenceRound[],
   added: InferenceRound,
   timeZone: string,
+  now: Date,
 ): string[] {
   const scheduled = (round: InferenceRound) => roundDay(round, timeZone) !== null;
 
@@ -41,7 +43,12 @@ export function passedByNewRound(
   const comesBefore = (round: InferenceRound) =>
     !scheduled(added) || !scheduled(round) || before.has(round);
 
-  return earlier.flatMap((round) => (inferable(round) && comesBefore(round) ? [round.id] : []));
+  const couldHaveHappened = (round: InferenceRound) =>
+    !scheduled(round) || isFinished(round, now, timeZone);
+
+  return earlier.flatMap((round) =>
+    inferable(round) && comesBefore(round) && couldHaveHappened(round) ? [round.id] : [],
+  );
 }
 
 /**

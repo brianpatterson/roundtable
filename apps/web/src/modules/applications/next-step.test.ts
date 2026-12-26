@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApplicationDocument, Round } from '@roundtable/contract';
 import { documentsList } from './documents-list';
-import { isFinished, nextStep, readOf, stepKey, type Read, type StepInput } from './next-step';
+import { nextStep, readOf, stepKey, type Read, type StepInput } from './next-step';
 
 // Each row of the roadmap's table ("The Next step (04)", Phase 4 step 10) is a test here.
 
@@ -340,29 +340,6 @@ describe('nextStep for an offer, and a closed Application', () => {
 
   it.each(['accepted', 'rejected', 'withdrawn'] as const)('is none when %s', (status) => {
     expect(nextStep(saved({ application: { status, personaId: null, jobUrl: null } }))).toBeNull();
-  });
-});
-
-describe('isFinished', () => {
-  it('is finished once its end has passed, its start without a duration', () => {
-    expect(isFinished(round({ startsAt: past(1), durationMinutes: 30 }), NOW, TZ)).toBe(true);
-    expect(isFinished(round({ startsAt: past(1), durationMinutes: 90 }), NOW, TZ)).toBe(false);
-    expect(isFinished(round({ startsAt: past(0.01) }), NOW, TZ)).toBe(true);
-    expect(isFinished(round({ startsAt: NOW }), NOW, TZ)).toBe(false);
-  });
-
-  it('is finished the day after a take-home’s due day, in the user’s time zone', () => {
-    expect(isFinished(round({ dueOn: '2026-12-09' }), NOW, TZ)).toBe(true);
-    expect(isFinished(round({ dueOn: '2026-12-10' }), NOW, TZ)).toBe(false);
-    // 15:00 UTC on the 10th is 00:00 on the 11th in Tokyo (+09:00).
-    expect(isFinished(round({ dueOn: '2026-12-10' }), NOW, 'Asia/Tokyo')).toBe(true);
-    expect(isFinished(round({ dueOn: '2026-12-31' }), new Date('2027-01-01T00:00Z'), TZ)).toBe(
-      true,
-    );
-  });
-
-  it('never is when it isn’t scheduled', () => {
-    expect(isFinished(round(), NOW, TZ)).toBe(false);
   });
 });
 

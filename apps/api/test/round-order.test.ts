@@ -1,7 +1,8 @@
 // Round order (GLOSSARY.md), at the contract's interface: the order inference and the web's list
-// both take from `inRoundOrder`, and the user's day from `roundDay`. Pure, so no database here.
+// both take from `inRoundOrder`, the user's day from `roundDay`, and whether a Round has happened
+// from `isFinished`. Pure, so no database here.
 import { describe, expect, it } from 'vitest';
-import { inRoundOrder, roundDay, type OrderedRound } from '@roundtable/contract';
+import { inRoundOrder, isFinished, roundDay, type OrderedRound } from '@roundtable/contract';
 
 interface Named extends OrderedRound {
   readonly name: string;
@@ -107,5 +108,35 @@ describe('roundDay', () => {
 
   it('is none for a Round not scheduled yet', () => {
     expect(roundDay(unscheduled('call'), 'UTC')).toBeNull();
+  });
+});
+
+describe('isFinished', () => {
+  const NOW = new Date('2026-12-10T15:00:00Z');
+
+  const lasting = (startsAt: string, durationMinutes: number | null) => ({
+    ...at('interview', startsAt),
+    durationMinutes,
+  });
+
+  const takeHome = (dueOn: string) => ({ ...due('take-home', dueOn), durationMinutes: null });
+
+  it('is finished once its end has passed, its start without a duration', () => {
+    expect(isFinished(lasting('2026-12-10T14:00:00Z', 30), NOW, 'UTC')).toBe(true);
+    expect(isFinished(lasting('2026-12-10T14:00:00Z', 90), NOW, 'UTC')).toBe(false);
+    expect(isFinished(lasting('2026-12-10T14:59:00Z', null), NOW, 'UTC')).toBe(true);
+    expect(isFinished(lasting('2026-12-10T15:00:00Z', null), NOW, 'UTC')).toBe(false);
+  });
+
+  it('is finished the day after a take-home’s due day, in the user’s time zone', () => {
+    expect(isFinished(takeHome('2026-12-09'), NOW, 'UTC')).toBe(true);
+    expect(isFinished(takeHome('2026-12-10'), NOW, 'UTC')).toBe(false);
+    // 15:00 UTC on the 10th is 00:00 on the 11th in Tokyo (+09:00).
+    expect(isFinished(takeHome('2026-12-10'), NOW, 'Asia/Tokyo')).toBe(true);
+    expect(isFinished(takeHome('2026-12-31'), new Date('2027-01-01T00:00Z'), 'UTC')).toBe(true);
+  });
+
+  it('never is when it isn’t scheduled', () => {
+    expect(isFinished({ ...unscheduled('call'), durationMinutes: null }, NOW, 'UTC')).toBe(false);
   });
 });

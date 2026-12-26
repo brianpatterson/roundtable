@@ -1,6 +1,6 @@
 # 0061. Infer Round Outcomes in the API, in the user's time zone, without a new column
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0133](0133-pass-only-rounds-that-could-have-happened.md) (adding a Round passes only those that could already have happened)
 - **Date:** 2026-11-23
 
 ## Context

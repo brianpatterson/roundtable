@@ -3,7 +3,7 @@
 // rules themselves are the pure ones in ./inference.ts, which this feeds the Rounds in the order
 // they expect.
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 import type { ApplicationStatus } from '@roundtable/contract';
 import type { Database } from '../../platform/database/effect.js';
 import {
@@ -74,8 +74,8 @@ export const movesToInterviewing = (status: ApplicationStatus, earlierRounds: nu
 
 /**
  * What adding `round` to `application` sets off, in the transaction `tx` that inserted it, holding
- * the application's row: the pending Rounds before it (`earlier`, every Round it had) pass,
- * unless the user set their Outcome, and a first Round moves an applied Application to
+ * the application's row: the pending Rounds before it (`earlier`, every Round it had) pass
+ * if they could already have happened, unless the user set their Outcome, and a first Round moves an applied Application to
  * interviewing. `timeZone` is the user's, for the day rule; without one the day is UTC's.
  */
 export const roundAdded = (
@@ -86,7 +86,9 @@ export const roundAdded = (
   timeZone: string = DEFAULT_TIME_ZONE,
 ) =>
   Effect.gen(function* () {
-    yield* inferOutcomes(tx, passedByNewRound(earlier, round, timeZone), 'passed');
+    const now = new Date(yield* Clock.currentTimeMillis);
+
+    yield* inferOutcomes(tx, passedByNewRound(earlier, round, timeZone, now), 'passed');
 
     if (movesToInterviewing(application.status, earlier.length)) {
       yield* tx

@@ -1673,7 +1673,7 @@ describe('which Rounds are open', () => {
     ).toEqual(['Kafka', undefined]);
   });
 
-  it('opens the next dated Round though adding a later one passed it', async () => {
+  it('opens the next dated Round though an earlier release passed it before it happened', async () => {
     seed(
       round(1, 'coding', { startsAt: daysAway(2), outcome: 'passed' }),
       round(2, 'behavioral', { startsAt: daysAway(3), outcome: 'passed' }),
