@@ -94,7 +94,9 @@ bug it describes (see above); without the file, it isn't.
    A schema change that removes or tightens something the previous release uses goes in its own
    `_postdeploy` migration, generated after the additions (CLAUDE.md rule 5, ADR-0073); if
    `pnpm check:migrations` fails, follow the fix it names rather than editing the check.
-4. Run `pnpm check` and fix what it finds until it passes. Never suppress a lint rule or skip a
+4. Run `pnpm lint:fix`, then `pnpm format`, then `pnpm check`, and fix what it finds until it
+   passes. Run the first two again after editing many files: `pnpm check` stops at the first
+   failure, so each blank line or wrap it finds costs another full run (retro #843). Never suppress a lint rule or skip a
    test to get there. If you can't make it pass, say exactly what fails and why in the PR
    description.
 5. Commit with conventional subjects (`feat:`, `fix:` …) and keep the commits focused.
