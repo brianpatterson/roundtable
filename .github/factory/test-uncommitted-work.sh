@@ -113,4 +113,15 @@ for at in factory.yml:build factory.yml:fix-ci factory.yml:mention rework.yml:re
   expect_in "$at posts its note" "$steps" 'UNCOMMITTED: ${{ steps.uncommitted.outputs.note }}'
 done
 
+# A mention's reply is built in the workflow, not by attempt.sh (test-attempt.sh checks that one):
+# its own two lines, run here.
+reply_of() { # reply_of <note>: the reply posted when the agent's summary is "Done."
+  local lines
+  lines=$(awk '/^  [a-z-]+:$/ { on = ($0 == "  mention:") } on' "$here/../workflows/factory.yml" |
+    grep -E '^ +(left|reply)=')
+  UNCOMMITTED=$1 summary=Done. bash -euc "$lines"$'\nprintf "%s" "$reply"'
+}
+expect "a mention's reply ends with the note" $'**Claude:**\n\nDone.\n\n1 file left' "$(reply_of '1 file left')"
+expect "and is only the summary without one" $'**Claude:**\n\nDone.' "$(reply_of '')"
+
 finish "uncommitted-work.sh lists what a run left uncommitted, and runs nothing the checkout's config names"

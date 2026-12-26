@@ -74,9 +74,10 @@ export const movesToInterviewing = (status: ApplicationStatus, earlierRounds: nu
 
 /**
  * What adding `round` to `application` sets off, in the transaction `tx` that inserted it, holding
- * the application's row: the pending Rounds before it (`earlier`, every Round it had) pass
- * if they could already have happened, unless the user set their Outcome, and a first Round moves an applied Application to
- * interviewing. `timeZone` is the user's, for the day rule; without one the day is UTC's.
+ * the application's row: the pending Rounds before it (`earlier`, every Round it had) pass if they
+ * could already have happened, unless the user set their Outcome, and a first Round moves an
+ * applied Application to interviewing. `timeZone` is the user's, for the day rule; without one the
+ * day is UTC's.
  */
 export const roundAdded = (
   tx: Transaction,

@@ -1,7 +1,8 @@
-// Inferred Outcomes (GLOSSARY.md, ADR-0061): adding a Round passes the pending Rounds before
-// it that could already have happened (ADR-0133), and a rejection fails the latest pending ones. Pure, so they're tested without a database; the
-// Round lifecycle (./round-lifecycle.ts) runs them inside the transaction that makes the change,
-// on the Rounds it reads there. The order and the user's day come from the contract's Round order.
+// Inferred Outcomes (GLOSSARY.md, ADR-0061): adding a Round passes the pending Rounds before it
+// that could already have happened (ADR-0133), and a rejection fails the latest pending ones. Pure,
+// so they're tested without a database; the Round lifecycle (./round-lifecycle.ts) runs them inside
+// the transaction that makes the change, on the Rounds it reads there. The order and the user's day
+// come from the contract's Round order.
 import { inRoundOrder, isFinished, roundDay } from '@roundtable/contract';
 
 /** What inference reads of a Round. */

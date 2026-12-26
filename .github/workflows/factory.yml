@@ -1099,7 +1099,8 @@ jobs:
             summary="The reply was withheld because it matched a credential pattern. See [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), and rotate the credential."
             outcome=needs-human
           fi
-          reply=$(printf '**Claude:**\n\n%s%s' "$summary" "${UNCOMMITTED:+$'\n\n'$UNCOMMITTED}")
+          left=${UNCOMMITTED:+$'\n\n'$UNCOMMITTED}
+          reply=$(printf '**Claude:**\n\n%s%s' "$summary" "$left")
           if [ "$outcome" = "done" ]; then
             gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "$reply"
           else
