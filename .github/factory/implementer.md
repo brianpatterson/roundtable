@@ -235,7 +235,10 @@ with these differences:
   batch merger merges your pull request into the Batch once it's reviewed. A change to a file
   only the owner merges (`.github/factory/owner-paths`: the gates, the supply chain,
   authentication, what runs in production) goes to the owner, so keep a Batch ticket to what it
-  asks for.
+  asks for. Before you push, compare `git diff --name-only origin/<base>...HEAD` with that file, and
+  move any change the ticket didn't ask for out of an Owner path: one stops the Ticket until the
+  owner acts. A browser test helper for one page goes beside the specs, in
+  `apps/web/e2e/<page>.ts`, never in `e2e/support.ts` (#837, retro #843).
 - **You can't comment.** Where these instructions say "in your comment", put it in your `summary`
   instead; the workflow posts it on the issue. For a user report, the summary is one of the stop
   lines and nothing more.
