@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef } from 'react';
-import type { ApplicationStatus } from '@roundtable/contract';
+import { useRef, type ReactNode } from 'react';
+import type { Application, ApplicationStatus } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { useDocumentsList } from './documents-list';
 import { useSend } from './UnreviewedSuggestions';
 
 // Sending from the application page (ADR-0124) through `useSend`, against the in-memory API: which
@@ -32,14 +33,26 @@ function Sender({ id, status }: { readonly id: string; readonly status: Applicat
   );
 }
 
-const mount = (status: ApplicationStatus, id: string) => {
+/** `Sender` beside the page's own read of the Documents list, which says whether it has loaded. */
+function SenderOnPage({ application }: { readonly application: Application }) {
+  const documents = useDocumentsList(application);
+
+  return (
+    <>
+      <p>{`List ${documents.state}`}</p>
+      <Sender id={application.id} status={application.status} />
+    </>
+  );
+}
+
+const renderWithClient = (ui: ReactNode) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-  render(
-    <QueryClientProvider client={queryClient}>
-      <Sender id={id} status={status} />
-    </QueryClientProvider>,
-  );
+  render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+};
+
+const mount = (status: ApplicationStatus, id: string) => {
+  renderWithClient(<Sender id={id} status={status} />);
 };
 
 /** A saved Application whose cover letter's Fork has `count` Suggestions waiting. */
@@ -102,7 +115,10 @@ describe('useSend', () => {
   it('reads the count fresh, so a Suggestion made since the page read it is asked about', async () => {
     const application = seedSaved(0);
 
-    mount('saved', application.id);
+    renderWithClient(<SenderOnPage application={application} />);
+    await screen.findByText('List ready');
+    expect(listReads()).toBe(1);
+
     fake.seedSuggestion(application.id, 'cover-letter', { passage: 'Dear' });
     await press('Send applied');
 
@@ -111,6 +127,7 @@ describe('useSend', () => {
         name: '1 suggestion hasn’t been reviewed. Apply anyway?',
       }),
     ).toBeDefined();
+    expect(listReads()).toBe(2);
   });
 
   it.each(['applied', 'rejected'])(
