@@ -351,6 +351,16 @@ BODY=$work/pr-body.md run 1 "$resolved"
 ! published || fail "the conflict resolver's description is renumber-adr-refs.sh's job, not this"
 rm -f "$work/pr-body.md"
 
+# What the agent left uncommitted ends the comment, whatever the kind and outcome (#854).
+left=$'**The run ended with 1 file(s) changed but not committed**:\n\n~~~\n?? a.test.ts\n~~~'
+compare 0 "$(file apps/web/a.ts)"
+for kind in ci-fix rework conflict; do
+  UNCOMMITTED=$left report "$kind" 1 '{"outcome":"needs-human","summary":"Out of turns."}'
+  said "Out of turns." && said "?? a.test.ts" || fail "$kind: the comment names what was left uncommitted"
+  report "$kind" 1 '{"outcome":"needs-human","summary":"Out of turns."}'
+  ! said "not committed" || fail "$kind: with everything committed, the comment says nothing of it"
+done
+
 # An answer explain-failure.sh recovered skips the action's schema check: an outcome the kind's
 # agent can't give counts as no answer, and never skips a check or keeps the pull request from a
 # human.

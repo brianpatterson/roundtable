@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Lists what a build's agent changed but never committed, so the owner and the CI fixer know the
-# work exists: #837 shipped as a draft without the tests its build had written, and nobody could
-# tell (retro #843). Tracked and untracked files both count; git-ignored ones (.factory/) don't.
+# Lists what an agent that pushes (a build, a CI fix, a mention, a rework, a conflict resolution)
+# changed but never committed, so the owner and the CI fixer know the work exists: #837 shipped as
+# a draft without the tests its build had written, and nobody could tell (retro #843). Tracked and untracked files both count; git-ignored ones (.factory/) don't.
 #
 #   uncommitted-work.sh <checkout>
 #
 # Writes the job summary, and a `note` output (Markdown, empty when everything is committed) for
-# the comment on the issue. Both are public, so names that look like a credential are withheld
-# (ADR-0029), and with REPORT=true (a user report's ticket) only the number of files is given
+# the comment on the issue or pull request. Both are public, so names that look like a credential
+# are withheld (ADR-0029), and with REPORT=true (a user report's ticket) only the number of files is given
 # (ADR-0041). Run from beside guard-secrets.sh and sandbox-placeholders.sh, which first removes the
 # empty files Claude Code's sandbox leaves at the root (ADR-0086): the agent didn't write them, and
 # every build would list them.

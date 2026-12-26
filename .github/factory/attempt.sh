@@ -30,7 +30,8 @@
 # report reads RESULT (the agent's JSON answer, or empty), REASON (why it failed, if it did), PR,
 # SHA (the head it started from), BRANCH, ATTEMPT, MAIN (conflict), PASS (rework), and BODY (ci-fix,
 # rework; optional): where the agent leaves a corrected pull request description, which report
-# publishes, since the agent may not edit the pull request itself (retro #281). Both need
+# publishes, since the agent may not edit the pull request itself (retro #281), and UNCOMMITTED
+# (optional): uncommitted-work.sh's note, already guarded, which ends the comment. Both need
 # GITHUB_REPOSITORY; report also uses GITHUB_SERVER_URL and GITHUB_RUN_ID for the run's link.
 # GH overrides the gh binary and GUARD the secret guard (tests).
 set -euo pipefail
@@ -222,6 +223,7 @@ report() {
   if ! "$GUARD" <<<"$summary"; then
     summary="The $who's summary was withheld because it matched a credential pattern. See the run, and rotate the credential."
   fi
+  summary+=${UNCOMMITTED:+$'\n\n'$UNCOMMITTED}
 
   case "$kind" in
     ci-fix) title="CI fix, attempt $ATTEMPT of 2" context="for commit $SHA" ;;

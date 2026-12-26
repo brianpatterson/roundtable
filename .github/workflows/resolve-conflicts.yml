@@ -226,7 +226,8 @@ jobs:
         run: |
           cp .github/factory/implementer.md .github/factory/install-browsers.sh .github/factory/guard-secrets.sh .github/factory/report-denials.sh .github/factory/agent-trail.sh \
             .github/factory/explain-failure.sh .github/factory/flag-suspicious.sh .github/factory/hand-over.sh \
-            .github/factory/attempt.sh .github/factory/protected-changes.sh .github/factory/renumber-adr-refs.sh "$RUNNER_TEMP/"
+            .github/factory/attempt.sh .github/factory/protected-changes.sh .github/factory/renumber-adr-refs.sh \
+            .github/factory/uncommitted-work.sh .github/factory/sandbox-placeholders.sh "$RUNNER_TEMP/"
       # From main too, before the branch replaces the workspace: it runs with sudo.
       - uses: ./.github/actions/isolate-agent
         if: steps.current.outputs.stale != 'true'
@@ -294,6 +295,14 @@ jobs:
         if: always() && steps.claude.outcome == 'failure' && steps.current.outputs.stale != 'true'
         run: '"$RUNNER_TEMP/explain-failure.sh" resolver'
 
+      # Work the agent wrote but never committed is lost with the runner (retro #843), as in the
+      # Factory workflow's build: named in the summary, and in the comment below.
+      - name: List what the agent left uncommitted
+        id: uncommitted
+        if: always() && steps.claude.outcome != 'skipped'
+        continue-on-error: true
+        run: '"$RUNNER_TEMP/uncommitted-work.sh" "$GITHUB_WORKSPACE"'
+
       # Lists what the agent was refused, and flags the run for a human if it reached for
       # credentials or the factory's own rules (ADR-0029).
       - name: Report denied tool calls
@@ -328,6 +337,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ steps.claude.outputs.structured_output || steps.failure.outputs.result }}
+          # Guarded by uncommitted-work.sh; empty when everything was committed.
+          UNCOMMITTED: ${{ steps.uncommitted.outputs.note }}
           REASON: ${{ steps.failure.outputs.reason }}
         run: '"$RUNNER_TEMP/attempt.sh" report conflict'
 
