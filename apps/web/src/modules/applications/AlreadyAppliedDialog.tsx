@@ -4,10 +4,9 @@ import { dayOf } from '@roundtable/contract';
 import { Alert, Button, FormDialog, TextField } from '../../design-system';
 import type { DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
-import { usePendingOnOpen } from './documents-list';
 import { userTimeZone } from './format';
 import { useChangeStatus } from './queries';
-import { unreviewedWarning } from './UnreviewedSuggestions';
+import { useUnreviewedWarning } from './UnreviewedSuggestions';
 
 /**
  * The earliest day the dialog takes. ADR-0130's bound is 2000-01-01T00:00Z, and noon of that day
@@ -50,10 +49,7 @@ export function AlreadyAppliedDialog({
   const [day, setDay] = useState(today);
   const [problem, setProblem] = useState<string>();
 
-  // Read again as it opens (sending deletes the Suggestions that wait); meanwhile the cached list
-  // warns, since a send in that window still deletes them.
-  const pending = usePendingOnOpen(applicationId);
-  const warning = pending === undefined ? undefined : unreviewedWarning(pending, t);
+  const warning = useUnreviewedWarning(applicationId);
 
   const submit = () => {
     const latest = today();
