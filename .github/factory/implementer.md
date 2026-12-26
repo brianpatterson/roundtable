@@ -123,6 +123,10 @@ ${testInfo.retry}` ``): every test shares one user and one database per run.
   `pnpm --filter @roundtable/web test:browser e2e/<file>.spec.ts`. Each run builds the app first,
   so it takes a minute: run them once the component tests pass, not after every edit. A failure
   leaves `error-context.md` (the page's accessibility tree) under `apps/web/test-results/results/`.
+- Before you push, run every spec that covers a module you changed, not only the one you wrote:
+  #838 broke another spec of the same module (retro #843). Each spec's first line names its modules:
+  `git grep -l '^// Covers:.*<module>' apps/web/e2e` finds them. Pass them all to one run, so the
+  app builds once: `pnpm --filter @roundtable/web test:browser e2e/<a>.spec.ts e2e/<b>.spec.ts`.
 - Chromium is installed before you start. If it's missing or won't launch in your sandbox, say
   so in the pull request and rely on CI's `browser` job: don't try to install it.
 
