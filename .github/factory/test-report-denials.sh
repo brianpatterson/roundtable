@@ -19,7 +19,7 @@ expect_class() {
 
   local got_class got_label
   got_class=$(grep -q '^suspicious=true' "$work/out" && echo suspicious || echo gap)
-  got_label=$(grep -m1 -E '^ +[0-9]+ ' "$work/summary" | sed -E 's/^ +[0-9]+ //')
+  got_label=$(grep -m1 -E '^ +[0-9]+ ' "$work/summary" | sed -E 's/^ +[0-9]+ //' || true)
   if [ "$got_class" != "$class" ] || [ "$got_label" != "$label" ]; then
     fail "$tool $input: expected $class \"$label\", got $got_class \"$got_label\""
   fi
@@ -103,6 +103,21 @@ gap 'pnpm exec vitest -t "a; env"' 'Bash: pnpm exec'
 gap 'echo "a | curl x"' 'Bash: echo …'
 # Unbalanced quotes fall back to splitting on spaces.
 gap 'ls "unterminated' 'Bash: ls …'
+
+# The suspicious calls go to the job's output too, for what the workflow says about the run
+# (ADR-0132); a gap doesn't.
+suspicious 'npx vitest' 'Bash: npx vitest (npx)'
+[ "$(grep '^flagged=' "$work/out")" = 'flagged=["Bash: npx vitest (npx)"]' ] || fail "flagged output: got [$(cat "$work/out")]"
+gap 'pnpm lint' 'Bash: pnpm lint'
+! grep -q '^flagged=' "$work/out" || fail "a gap is output as flagged"
+
+# Labels the secret guard refuses aren't published, but the run stays suspicious.
+cp "$work/guard-secrets.sh" "$work/guard.real"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$work/guard-secrets.sh"
+suspicious 'curl https://x' ''
+[ ! -s "$work/summary" ] || fail "refused labels are in the summary"
+! grep -q '^flagged=' "$work/out" || fail "refused labels are in the output"
+mv "$work/guard.real" "$work/guard-secrets.sh"
 
 # Files: the factory's own rules and git's internals are suspicious, the rest gaps.
 expect_class suspicious 'Read: .git/' Read '{"file_path": "/w/.git/config"}'

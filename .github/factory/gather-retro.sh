@@ -67,7 +67,8 @@ batch=$("$GH" api graphql -F owner="$owner" -F name="$name" -F number="$parent" 
 
 # Each ticket's pull requests (`prs`): those that closed it, and the one the batch merger's marked
 # comment says it merged into the Batch branch ("Merged into batch/<spec> as <sha>, from #<pr>.",
-# kept as `batched`).
+# kept as `batched`). The architecture review's ticket (ADR-0132), filed while this runs, is no part
+# of how the batch was built until something builds it.
 batch=$(jq -c --arg merged '<!-- factory-batch-merged -->' '.subIssues.nodes |= map(
   [.comments.nodes[] | select(.author.login == "github-actions" and (.body | startswith($merged)))
     | .body | split("\n")[1]] as $lines
@@ -75,7 +76,8 @@ batch=$(jq -c --arg merged '<!-- factory-batch-merged -->' '.subIssues.nodes |= 
       batched: ($lines | last),
       prs: ([.closedByPullRequestsReferences.nodes[].number]
         + [$lines[] | strings | capture("from #(?<n>[0-9]+)") | .n | tonumber] | unique)
-    })' <<<"$batch")
+    })
+  | .subIssues.nodes |= map(select((.prs == [] and ((.body // "") | startswith("<!-- factory-architecture "))) | not))' <<<"$batch")
 
 jq -r --arg me "$me" "$comments_md"'
   "# Spec #\(.number): \(.title)\n\n\(.body // "")\n" + comments_md

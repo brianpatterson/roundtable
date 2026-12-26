@@ -1,6 +1,6 @@
 # 0095. File a Batch's architecture findings into that Batch
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0132](0132-one-architecture-ticket-per-batch.md) (one ticket per Batch holds every finding)
 - **Date:** 2026-12-01
 
 ## Context

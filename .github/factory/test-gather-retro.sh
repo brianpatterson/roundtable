@@ -44,6 +44,10 @@ cat >"$work/batch.json" <<JSON
        $(comment github-actions "<!-- factory-batch-merged -->\\nMerged into batch/10 as ccc333, from #21.\\n\\n<sub>The batch merger</sub>")
      ]},
      "timelineItems": {"nodes": []},
+     "closedByPullRequestsReferences": {"nodes": []}},
+    {"number": 14, "title": "Architecture review of batch/10", "state": "OPEN", "stateReason": null,
+     "createdAt": "2026-11-05T00:00:00Z", "closedAt": null, "body": "<!-- factory-architecture batch/10 started -->",
+     "comments": {"nodes": []}, "timelineItems": {"nodes": []},
      "closedByPullRequestsReferences": {"nodes": []}}
   ]}
 }}}}
