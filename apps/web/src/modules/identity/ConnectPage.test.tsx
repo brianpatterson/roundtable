@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Schema } from 'effect';
+import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The Connector's consent page (ADR-0097) and sign-in on it, against a stand-in for Better Auth's
@@ -114,13 +115,25 @@ describe('the consent page', () => {
     expect(screen.getByRole('heading', { name: 'Connect Claude to Roundtable?' })).toBeDefined();
     expect(screen.getByText('Claude will be able to:')).toBeDefined();
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Read your saved applications and their documents, and suggest edits that you accept or dismiss in Roundtable',
+      "Read your saved applications and their documents, suggest edits that you accept or dismiss in Roundtable, and save a job's description when you haven't",
       'Stay connected until you disconnect it from your account page',
     ]);
     expect(screen.getByText("You'll go back to claude.ai.")).toBeDefined();
     expect(
       screen.getByRole('link', { name: 'how Roundtable handles your data' }).getAttribute('href'),
     ).toBe('/privacy');
+  });
+
+  // Fantasy, the default Theme, says the same in its own words (ADR-0129).
+  it('says in Fantasy’s words that Claude may save a quest’s job description the user hasn’t', async () => {
+    await i18next.changeLanguage('en-x-fantasy');
+    await renderConnectPage();
+
+    expect(
+      screen.getByText(
+        "Read your saved quests and their documents, suggest edits that you accept or dismiss in Roundtable, and save a quest's job description when you haven't",
+      ),
+    ).toBeDefined();
   });
 
   it('Allow sends consent with the signed request, and waits for the app’s page', async () => {

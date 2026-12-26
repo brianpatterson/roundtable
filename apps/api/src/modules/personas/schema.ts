@@ -222,6 +222,16 @@ export const suggestions = pgTable(
     newClaim: boolean('new_claim').notNull(),
     // Its place in the call that made it, from 0: those made together share `created_at`.
     ordinal: smallint().notNull(),
+    // The pending Suggestion it replaced (ADR-0129), and what that one said: all three null when it
+    // replaced none. The id has no foreign key, as the replaced one is deleted. Only
+    // `Suggestions.create` writes them, all set or all null.
+    replacedId: uuid('replaced_id'),
+    replacedPassage: text('replaced_passage'),
+    replacedReplacement: text('replaced_replacement'),
+    // Whether its `jobQuote` was checked against the user's own Job description (ADR-0129): false
+    // only for a quote saved while there was none to check it against, or only one Claude saved.
+    // Never changes after. Defaulted, so the release before it still inserts, as checked.
+    jobQuoteChecked: boolean('job_quote_checked').notNull().default(true),
     createdAt: timestamps.createdAt,
   },
   (t) => [
@@ -246,8 +256,17 @@ export const suggestions = pgTable(
   ],
 );
 
-/** How a Suggestion left: accepted alone or through Accept all, dismissed, or deleted unanswered. */
-export const SUGGESTION_OUTCOMES = ['accepted', 'accepted_all', 'dismissed', 'expired'] as const;
+/**
+ * How a Suggestion left: accepted alone or through Accept all, dismissed, deleted unanswered, or
+ * replaced by a new one from the user's Claude (ADR-0129).
+ */
+export const SUGGESTION_OUTCOMES = [
+  'accepted',
+  'accepted_all',
+  'dismissed',
+  'expired',
+  'replaced',
+] as const;
 
 export const suggestionOutcome = pgEnum('suggestion_outcome', SUGGESTION_OUTCOMES);
 

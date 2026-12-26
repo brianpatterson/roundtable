@@ -1,12 +1,22 @@
-import { useQuery } from '@tanstack/react-query';
-import type { DocumentKind } from '@roundtable/contract';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import type { ApplicationStatus, DocumentKind } from '@roundtable/contract';
 import { api } from '../../shared/api';
 import { isApplicationNotFound, isForkNotFound } from './errors';
+import { inLocalOrder, inUserTimeZone } from './format';
 
 // The applications module's server state. Its query keys start with 'applications', so no other
 // module's cache entries collide with them, and invalidating the list also refreshes every
 // application's own page.
 export const applicationsQueryKey = ['applications'] as const;
+
+/**
+ * The user's Applications: the Applications table's rows, and what the New application dialog
+ * picks its default Persona from.
+ */
+export function useApplications() {
+  return useQuery({ queryKey: applicationsQueryKey, queryFn: api.listApplications });
+}
 
 /** One application, for its page. */
 export const applicationQueryKey = (id: string) => [...applicationsQueryKey, id] as const;
@@ -20,6 +30,15 @@ export const agendaQueryKey = [...applicationsQueryKey, 'agenda'] as const;
 
 /** One application's Rounds: invalidating the application refreshes them too. */
 export const roundsQueryKey = (id: string) => [...applicationQueryKey(id), 'rounds'] as const;
+
+/** Application `id`'s Rounds, in Round order in the user's time zone. */
+export function useRounds(id: string) {
+  return useQuery({
+    queryKey: roundsQueryKey(id),
+    queryFn: () => api.listRounds(id),
+    select: inLocalOrder,
+  });
+}
 
 /**
  * One application's Fork of `kind` (GLOSSARY.md). Personas' Draft (`draft.ts`) writes it: every
@@ -37,28 +56,65 @@ export const forkQueryKey = (id: string, kind: DocumentKind) =>
 export const suggestionsQueryKey = (id: string, kind: DocumentKind) =>
   [...forkQueryKey(id, kind), 'suggestions'] as const;
 
-/** Application `id`'s Fork of `kind`'s pending Suggestions, in the order the API answers them. */
-export function useSuggestions(id: string, kind: DocumentKind) {
+/**
+ * Application `id`'s Fork of `kind`'s pending Suggestions, in the order the API answers them. With
+ * `refetchInterval`, asked for again that often while the tab is visible (`useWaitReads`).
+ */
+export function useSuggestions(
+  id: string,
+  kind: DocumentKind,
+  { enabled = true, refetchInterval }: ReadOptions = {},
+) {
   return useQuery({
     queryKey: suggestionsQueryKey(id, kind),
     queryFn: () => api.listSuggestions(id, kind),
+    enabled,
+    refetchInterval,
   });
 }
 
-/**
- * What one application sends, or sent, of each kind of Document (ADR-0092). Under the
- * application's key, so changing its status (which invalidates the list's) refreshes it; changing
- * its Persona, tailoring and discarding invalidate it themselves.
- */
-export const applicationDocumentsQueryKey = (id: string) =>
-  [...applicationQueryKey(id), 'documents'] as const;
+interface ReadOptions {
+  /** Whether this reader asks itself; either way it sees what others read. */
+  readonly enabled?: boolean;
+  readonly refetchInterval?: () => number | false;
+}
 
-/** Application `id`'s Documents: what it will send while saved, what it sent once sent. */
-export function useApplicationDocuments(id: string) {
-  return useQuery({
-    queryKey: applicationDocumentsQueryKey(id),
-    queryFn: () => api.listApplicationDocuments(id),
-  });
+/**
+ * A decision on one of application `id`'s Suggestions (`SuggestionsPanel`), as a mutation key:
+ * while one is being sent, with the refresh after it, the page asks for nothing on its own.
+ */
+export const decisionMutationKey = (id: string) => [...applicationQueryKey(id), 'decide'] as const;
+
+/** How often the page asks while it waits for Claude's Suggestions. */
+export const WAIT_READ_MS = 5_000;
+
+/**
+ * Asks for Application `id`'s query `queryKey` again whenever the window gets focus (its `focus`
+ * event: TanStack Query watches only the tab's visibility, which doesn't change with Claude Desktop
+ * beside it), while `enabled`. Not while a decision is being sent: its own refresh says what's
+ * current. `queryKey` is one no other key extends, so only that query is asked again; the caller
+ * memoizes it, or the listener is replaced on every render.
+ */
+export function useRefetchOnFocus(id: string, queryKey: readonly unknown[], enabled: boolean) {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const again = () => {
+      if (queryClient.isMutating({ mutationKey: decisionMutationKey(id) }) > 0) return;
+
+      void queryClient.invalidateQueries({
+        queryKey,
+        // Stryker disable next-line BooleanLiteral: no query key extends the ones asked for here, so a prefix match refreshes the same one
+        exact: true,
+      });
+    };
+
+    window.addEventListener('focus', again);
+
+    return () => window.removeEventListener('focus', again);
+  }, [id, queryKey, enabled, queryClient]);
 }
 
 /**
@@ -97,6 +153,37 @@ export function useApplication(id: string, enabled: boolean) {
     queryKey: applicationQueryKey(id),
     queryFn: () => getApplication(id),
     enabled,
+  });
+}
+
+/** A change of status, and, for one sent earlier than today, when (ADR-0130). */
+export interface StatusChange {
+  readonly status: ApplicationStatus;
+  readonly appliedAt?: Date;
+}
+
+/**
+ * Changes Application `id`'s status: every status change goes through here, the Next step's, the
+ * status menu's and the Applications table's. It sends the user's time zone, which the API needs
+ * to infer a rejection's Outcomes (ADR-0061). The list is asked again either way, which refreshes
+ * the Application, its Documents, Rounds and the Agenda under its key, so a failure leaves the
+ * status the server has. A failure shows in the shell's snackbar, unless `showsError` says the
+ * caller shows it itself (a dialog, which stays open); each attempt is its own, so two failures
+ * show two.
+ */
+export function useChangeStatus(id: string, { showsError = false } = {}) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ status, appliedAt }: StatusChange) =>
+      api.updateApplication(id, {
+        status,
+        ...(appliedAt && { appliedAt }),
+        ...inUserTimeZone(),
+      }),
+    meta: { errorSnackbar: !showsError },
+    onSuccess: (updated) => queryClient.setQueryData(applicationQueryKey(id), updated),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: applicationsQueryKey }),
   });
 }
 

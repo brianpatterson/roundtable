@@ -1,22 +1,22 @@
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Fork } from '@roundtable/contract';
-import { Button, Page, useSnackbar } from '../../design-system';
+import type { DocumentKind, Fork } from '@roundtable/contract';
+import { Button, Link, Page, useSnackbar } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
 import { DraftEditor, ReadOnlyDocument, useDocumentNames, useForkDraft } from '../personas';
 import { BackToApplication } from './backLinks';
 import { DiscardForkDialog } from './DiscardForkDialog';
-import { forkQueryKey } from './queries';
-import { SuggestionsPanel } from './SuggestionsPanel';
+import styles from './ForkPage.module.css';
+import { forkQueryKey, useSuggestions } from './queries';
 import { useLoadedFork, type LoadedFork } from './useLoadedFork';
 
 /**
  * An Application's Fork (GLOSSARY.md): its tailored resume or cover letter. While the Application
  * is saved and the Fork unsent, it's edited as a Document's draft is (personas' `DraftEditor`,
- * autosaved by the same Draft), with its pending Suggestions above it (`SuggestionsPanel`), and can
- * be discarded; otherwise it reads as it prints. Either way it
+ * autosaved by the same Draft), with a link to the application's page above it while Suggestions
+ * wait there to be decided, and can be discarded; otherwise it reads as it prints. Either way it
  * exports (named with the Application's company) and compares with the Version it came from. The shell passes the URL's id and
  * kind.
  */
@@ -50,11 +50,8 @@ function LoadedForkPage({
   application,
   fork,
   version,
-  headingRef,
   children,
 }: LoadedFork & {
-  /** Makes the heading focusable, for focus to go to when what had it goes. */
-  readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   readonly children: ReactNode;
 }) {
   const { t } = useTranslation('applications');
@@ -64,7 +61,6 @@ function LoadedForkPage({
     <Page
       title={t('forkPage.heading', { fork: name, company: application.company })}
       back={<BackToApplication applicationId={application.id} company={application.company} />}
-      headingRef={headingRef}
     >
       {children}
     </Page>
@@ -120,7 +116,6 @@ function ForkEditor(loaded: LoadedFork) {
   const showSnackbar = useSnackbar();
   const navigate = useNavigate();
   const [discarding, setDiscarding] = useState(false);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const inSentence = useDocumentNames().kindInSentence(fork.kind);
 
   // Every save is the Draft's (`draft.ts`), as a Document's draft's are; a sent Fork locks it.
@@ -132,16 +127,8 @@ function ForkEditor(loaded: LoadedFork) {
   const writing = state.writing === true;
 
   return (
-    <LoadedForkPage {...loaded} headingRef={headingRef}>
-      <SuggestionsPanel
-        applicationId={application.id}
-        company={application.company}
-        kind={fork.kind}
-        text={state.text}
-        locked={state.locked !== undefined}
-        draft={draft}
-        focusHeading={() => headingRef.current?.focus()}
-      />
+    <LoadedForkPage {...loaded}>
+      <ToReview applicationId={application.id} kind={fork.kind} />
       <DraftEditor
         draft={draft}
         state={state}
@@ -179,6 +166,31 @@ function ForkEditor(loaded: LoadedFork) {
         }}
       />
     </LoadedForkPage>
+  );
+}
+
+/**
+ * While the Fork has pending Suggestions, a link to the application's page, where they're decided:
+ * "3 suggestions to review". Nothing while there are none, or they haven't loaded.
+ */
+function ToReview({
+  applicationId,
+  kind,
+}: {
+  readonly applicationId: string;
+  readonly kind: DocumentKind;
+}) {
+  const { t } = useTranslation('applications');
+  const count = useSuggestions(applicationId, kind).data?.length ?? 0;
+
+  if (count === 0) return null;
+
+  return (
+    <p className={styles.line}>
+      <Link to="/applications/$applicationId" params={{ applicationId }}>
+        {t('forkPage.toReview', { count })}
+      </Link>
+    </p>
   );
 }
 

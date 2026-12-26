@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import type { TFunction } from 'i18next';
+import { useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_RATING_NOTE, type Round, type RoundRating as Rating } from '@roundtable/contract';
 import { Alert, Button, Dialog, Select, TextArea } from '../../design-system';
@@ -26,6 +27,13 @@ const ratingOf = (choice: RatingChoice, note: string): Rating => ({
   ...(note.trim() && { ratingNote: note }),
 });
 
+/** What a Round's Self-rating reads as: `Self-rating: 4 of 5`, or "Not rated yet". */
+export const ratingLabel = (
+  { selfRating }: Pick<Round, 'selfRating'>,
+  t: TFunction<'applications'>,
+) =>
+  selfRating === null ? t('roundRating.notRated') : t('roundRating.rating', { rating: selfRating });
+
 /** The Round's Self-rating and note as the list shows them, with a button to change them. */
 export function RoundRating({ round, name }: { round: Round; name: string }) {
   const { t } = useTranslation('applications');
@@ -35,11 +43,7 @@ export function RoundRating({ round, name }: { round: Round; name: string }) {
   return (
     <div role="group" aria-label={t('roundRating.group', { name })} className={styles.rating}>
       <div className={styles.ratingLine}>
-        <span>
-          {round.selfRating === null
-            ? t('roundRating.notRated')
-            : t('roundRating.rating', { rating: round.selfRating })}
-        </span>
+        <span>{ratingLabel(round, t)}</span>
         <Button
           variant="text"
           aria-label={
@@ -56,15 +60,20 @@ export function RoundRating({ round, name }: { round: Round; name: string }) {
   );
 }
 
-/** The dialog that sets the Round's Self-rating and note, opened on what it has. */
-function RateRound({
+/**
+ * The dialog that sets the Round's Self-rating and note, opened on what it has: from the list, or
+ * from the Next step, which says where focus goes when it closes (`returnFocusTo`).
+ */
+export function RateRound({
   dialog,
   round,
   name,
+  returnFocusTo,
 }: {
   readonly dialog: DialogState<void>;
   readonly round: Round;
   readonly name: string;
+  readonly returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
@@ -92,6 +101,7 @@ function RateRound({
       title={t('roundRating.rateName', { name })}
       description={t('roundRating.description')}
       pending={save.isPending}
+      returnFocusTo={returnFocusTo}
       actions={
         <>
           <Button variant="text" disabled={save.isPending} onClick={dialog.close}>

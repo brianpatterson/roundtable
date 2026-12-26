@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { unzipText } from '../../shared/testing/unzip';
-import { loadWordWriter, type WordWriter } from './ExportMenu';
+import { loadWordWriter, type WordWriter } from './useWordDownload';
 import type { PrintSizes } from './word';
 
 // Inside AuthGate, as in the app: the session and the Paper size are the in-memory API's, signed
@@ -141,14 +141,12 @@ const item = (format: RegExp) => screen.getByRole('menuitem', { name: format });
 const enabled = (format: RegExp) =>
   waitFor(() => expect(item(format).getAttribute('aria-disabled')).not.toBe('true'));
 
-/** Opens the menu and chooses `format` once it's on (PDF and Word wait for the Paper size). */
+/** Opens the menu and chooses `format` once it's on (Word waits for the Paper size). */
 const choose = async (format: RegExp) => {
   await userEvent.click(await exportButton());
   await enabled(format);
   await userEvent.click(item(format));
 };
-
-const HINT = 'In the print dialog, choose “Save as PDF”.';
 
 describe('DocumentView: the text', () => {
   it('shows a read-only text as the pages it prints on, at the account’s Paper size', async () => {
@@ -163,6 +161,17 @@ describe('DocumentView: the text', () => {
     expect(await within(text).findByText('1 page')).toBeDefined();
     expect(pageRule()).toContain('size: 595.28pt 841.89pt');
     expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
+  });
+
+  it('prints only the text, at the Paper size', async () => {
+    fake.seedPaperSize('a4');
+    await renderView({ text: '# Ada Lovelace\n\nAnalyst.' });
+    await waitFor(() => expect(pageRule()).toContain('size: 595.28pt 841.89pt'));
+
+    // What the browser's own Print prints: only the copy marked to print.
+    expect(printed()).toHaveLength(1);
+    expect(printed()[0]).toContain('Ada Lovelace');
+    expect(printed()[0]).toContain('Analyst.');
   });
 
   it('previews an editor’s text beside it, the editor first', async () => {
@@ -249,79 +258,59 @@ describe('DocumentView: Export', () => {
     expect(downloads).toEqual([]);
   });
 
-  it('prints only the text, at the Paper size', async () => {
-    const atPrint: { copies: (string | null)[]; rule: string }[] = [];
-
-    fake.seedPaperSize('a4');
-    vi.spyOn(window, 'print').mockImplementation(() => {
-      atPrint.push({ copies: printed(), rule: pageRule() });
-    });
-    await renderView({ text: '# Ada Lovelace\n\nAnalyst.' });
-    await choose(/^PDF$/);
-
-    expect(atPrint).toHaveLength(1);
-    expect(atPrint[0]?.copies).toHaveLength(1);
-    expect(atPrint[0]?.copies[0]).toContain('Ada Lovelace');
-    expect(atPrint[0]?.copies[0]).toContain('Analyst.');
-    expect(atPrint[0]?.rule).toContain('size: 595.28pt 841.89pt');
-  });
-
-  it('offers all three formats when the Paper size can’t be read', async () => {
+  it('offers both formats when the Paper size can’t be read', async () => {
     fake.on('me.getPreferences', serverError);
     await renderView();
     await userEvent.click(await exportButton());
-    await enabled(/^PDF$/);
     await enabled(/^Word/);
     await enabled(/^Markdown/);
   });
 
-  it('offers PDF, Word and Markdown', async () => {
+  it('offers Word and Markdown only: no PDF (ADR-0131)', async () => {
     await renderView();
     await userEvent.click(await exportButton());
-    await enabled(/^PDF$/);
+    await enabled(/^Word/);
 
     expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([
-      'PDF',
       'Word (.docx)',
       'Markdown (.md)',
     ]);
   });
 
-  it('turns PDF and Word off until the Paper size is known, never Markdown', async () => {
+  it('turns Word off until the Paper size is known, never Markdown', async () => {
     // The preferences never answer: the Paper size isn't known.
     fake.on('me.getPreferences', () => new Promise(() => {}));
     await renderView();
     await userEvent.click(await exportButton());
 
-    const pdf = await screen.findByRole('menuitem', { name: 'PDF' });
+    const word = await screen.findByRole('menuitem', { name: /^Word/ });
 
-    expect(pdf.getAttribute('aria-disabled')).toBe('true');
-    expect(item(/^Word/).getAttribute('aria-disabled')).toBe('true');
+    expect(word.getAttribute('aria-disabled')).toBe('true');
     expect(item(/^Markdown/).getAttribute('aria-disabled')).not.toBe('true');
   });
 
-  it('prints under the file’s name, put back after printing, then shows the hint', async () => {
-    const titles: string[] = [];
+  it('downloads one Word file however often it’s chosen while one is written', async () => {
+    let finish = () => {};
 
-    window.document.title = 'Roundtable';
-    vi.spyOn(window, 'print').mockImplementation(() => {
-      titles.push(window.document.title);
+    const started = new Promise<void>((resolve) => {
+      finish = resolve;
     });
-    await renderView({ company: 'Acme' });
-    await exportButton();
 
-    expect(screen.queryByText(HINT)).toBeNull();
+    await renderView({
+      wordWriter: async () => {
+        await started;
 
-    await choose(/^PDF$/);
+        return writer();
+      },
+    });
+    await choose(/^Word/);
+    await choose(/^Word/);
+    finish();
 
-    expect(titles).toEqual(['Ada - Resume - Acme']);
-    // Not back until the dialog has closed.
-    expect(window.document.title).toBe('Ada - Resume - Acme');
-
-    window.dispatchEvent(new Event('afterprint'));
-
-    expect(window.document.title).toBe('Roundtable');
-    expect(screen.getByText(HINT)).toBeDefined();
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    // Settled: another choice downloads again.
+    await choose(/^Word/);
+    await waitFor(() => expect(downloads).toHaveLength(2));
   });
 
   it('downloads the text as Markdown, named for the account, the kind and the company', async () => {

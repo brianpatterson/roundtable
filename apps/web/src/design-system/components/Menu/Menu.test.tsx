@@ -94,6 +94,35 @@ describe('Menu', () => {
     expect(screen.getByRole('menu')).toBeDefined();
   });
 
+  it('closes on a choice of a radio item that closes on click, returning focus to the trigger', async () => {
+    const onValueChange = vi.fn();
+
+    render(
+      <Menu
+        trigger={
+          <IconButton label="Account">
+            <svg />
+          </IconButton>
+        }
+      >
+        <MenuRadioGroup label="Status" value="saved" onValueChange={onValueChange}>
+          <MenuRadioItem value="saved" closeOnClick>
+            Saved
+          </MenuRadioItem>
+          <MenuRadioItem value="applied" closeOnClick>
+            Applied
+          </MenuRadioItem>
+        </MenuRadioGroup>
+      </Menu>,
+    );
+    await openMenu();
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Applied' }));
+
+    expect(onValueChange).toHaveBeenCalledWith('applied');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account' }));
+  });
+
   it('ignores choices in a disabled radio group, and says so', async () => {
     const onModeChange = vi.fn();
 

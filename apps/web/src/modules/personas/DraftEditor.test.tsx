@@ -3,10 +3,20 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Document } from '@roundtable/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
+import { setUpFakeApi } from '../../shared/testing/fake-api';
+import { freshModules } from '../../shared/testing/fresh-modules';
 import type { Draft, DraftState } from './draft';
-import { DraftEditor } from './DraftEditor';
 import { loadHtmlToMarkdown } from './html-to-markdown';
+
+// Inside AuthGate, as in the app (Export names its files with the account's name): the session
+// and the Paper size are the in-memory API's, signed in as Ada.
+setUpFakeApi();
+
+const modules = freshModules(async () => ({
+  ...(await import('./DraftEditor')),
+  ...(await import('../identity')),
+  ...(await import('../../design-system')),
+}));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -46,25 +56,33 @@ const renderEditor = async (
   // Turndown loaded once, so a paste's conversion settles within a test.
   await loadHtmlToMarkdown();
 
+  const { AuthGate, DraftEditor, SnackbarProvider, createSnackbars } = modules();
   const snackbars = createSnackbars();
   const queryClient = new QueryClient();
 
   const editor = (editorState: DraftState) => (
     <SnackbarProvider snackbars={snackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <DraftEditor
-          draft={draft}
-          state={editorState}
-          kind="resume"
-          name="Resume"
-          nameInSentence="resume"
-          htmlToMarkdown={htmlToMarkdown}
-        />
+        <AuthGate>
+          {() => (
+            <DraftEditor
+              draft={draft}
+              state={editorState}
+              kind="resume"
+              name="Resume"
+              nameInSentence="resume"
+              htmlToMarkdown={htmlToMarkdown}
+            />
+          )}
+        </AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>
   );
 
   const { rerender } = render(editor(state));
+
+  // Signed in: the editor shows.
+  await screen.findByRole('textbox', { name: 'Resume' });
 
   /** Renders the same editor again, its Draft in another state. */
   return (nextState: DraftState) => rerender(editor(nextState));

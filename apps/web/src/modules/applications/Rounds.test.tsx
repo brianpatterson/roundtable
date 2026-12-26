@@ -3,16 +3,18 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { InterviewType, Round } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SnackbarProvider } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { AgendaPage } from './AgendaPage';
-import { ApplicationPage } from './ApplicationPage';
+import { statusShown } from './testing';
+import { signedInPages } from './testing-pages';
 
 // The page calls the real typed client, answered by the in-memory API, which keeps one applied
 // application and its Rounds. It infers nothing: a test that needs an inferred Outcome, or the
-// move to interviewing, makes it in an override, as the API would.
+// move to interviewing, makes it in an override, as the API would. Signed in as Ada inside
+// AuthGate, as in the app.
 const fake = setUpFakeApi();
+
+const { modules, ApplicationPage, AgendaPage } = signedInPages();
 
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -57,6 +59,7 @@ const ratings = () => fake.received('applications.rateRound');
 const outcomes = () => fake.received('applications.setRoundOutcome');
 
 const renderPage = async () => {
+  const { AuthGate, SnackbarProvider } = modules();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createTestRouter(<ApplicationPage applicationId={ACME_ID} />, '/elsewhere');
 
@@ -64,7 +67,7 @@ const renderPage = async () => {
   render(
     <SnackbarProvider dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );
@@ -84,19 +87,33 @@ const items = async () => {
     .filter((item) => item.parentElement === list);
 };
 
-/** A listed Round's name, as its buttons carry it: `Coding 2`. */
+/** A listed Round's name, as its heading says it: `Coding 2`. */
 const nameOf = (item: HTMLElement) =>
-  plain(
-    within(item)
-      .getByRole('button', { name: /^Delete / })
-      .getAttribute('aria-label'),
-  )?.slice('Delete '.length) ?? '';
+  plain(within(item).getByRole('heading', { level: 4 }).textContent) ?? '';
+
+const roundsButtons = (open: boolean) =>
+  within(roundsRegion()).queryAllByRole('button', { expanded: open });
+
+/** Opens every Round listed, and every part of each, for tests of what's in them. */
+const openAll = async () => {
+  await items();
+
+  for (let [closed] = roundsButtons(false); closed; [closed] = roundsButtons(false)) {
+    await userEvent.click(closed);
+  }
+};
+
+/** The page with every Round and every part of it open. */
+const renderOpened = async () => {
+  await renderPage();
+  await openAll();
+};
 
 /** The Rounds as the page names them (their type and which of that type), in order. */
 const listed = async () => (await items()).map(nameOf);
 
 /** The name a listed Round shows. */
-const nameShown = (item: HTMLElement) => within(item).getByText(nameOf(item), { selector: 'span' });
+const nameShown = (item: HTMLElement) => within(item).getByRole('heading', { level: 4 });
 
 /** Where a Round's Tags are shown and added, e.g. `tagsGroup('Coding 1')`. */
 const tagsGroup = (name: string) => screen.getByRole('group', { name: `${name} tags` });
@@ -112,13 +129,6 @@ const addTag = async (name: string, tag: string) => {
 
   await userEvent.type(within(group).getByRole('textbox', { name: 'Tag' }), tag);
   await userEvent.click(within(group).getByRole('button', { name: 'Add tag' }));
-};
-
-/** The status the page's fields show. */
-const statusShown = () => {
-  const index = screen.getAllByRole('term').findIndex((term) => term.textContent === 'Status');
-
-  return screen.getAllByRole('definition')[index]?.textContent;
 };
 
 /** The button beside the Rounds heading that opens the Add round dialog. */
@@ -163,7 +173,9 @@ const confirmation = async () => (await screen.findByRole('dialog', { hidden: tr
 
 /** When each listed Round is, as the list shows it under its name. */
 const whenListed = async () =>
-  (await items()).map((item) => plain(nameShown(item).nextSibling?.textContent));
+  (await items()).map((item) =>
+    plain(nameShown(item).nextElementSibling?.firstElementChild?.textContent),
+  );
 
 /** Picks how a Round is scheduled, in the Add round dialog or the edit dialog. */
 const pickWhen = async (scope: HTMLElement, label: string) => {
@@ -205,7 +217,7 @@ describe('Rounds on an application’s page', () => {
     expect(screen.queryByRole('list', { name: 'Rounds' })).toBeNull();
   });
 
-  it('names each Round by its type and which of that type it is, in list order', async () => {
+  it('names each Round by its type and which of that type it is, the latest first', async () => {
     seed(
       round(1, 'coding'),
       round(2, 'take_home'),
@@ -216,11 +228,11 @@ describe('Rounds on an application’s page', () => {
     await renderPage();
 
     expect(await listed()).toEqual([
-      'Coding 1',
-      'Take-home 1',
-      'Coding 2',
-      'Behavioral 1',
       'Coding 3',
+      'Behavioral 1',
+      'Coding 2',
+      'Take-home 1',
+      'Coding 1',
     ]);
     expect((await items()).map((item) => nameShown(item).textContent)).toEqual(await listed());
   });
@@ -370,7 +382,7 @@ describe('Rounds on an application’s page', () => {
 
   it('deletes a Round after confirming, naming it in the dialog', async () => {
     seed(round(1, 'coding'), round(2, 'behavioral'));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openDeleteDialog('Behavioral 1');
 
@@ -477,7 +489,7 @@ const tagField = (name: string) =>
 describe('Tags on a Round', () => {
   it('shows a Round’s Tags in order', async () => {
     seed(round(1, 'coding', { tags: ['React', 'SQL'] }), round(2, 'behavioral'));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     expect(tagsShown('Coding 1')).toEqual(['React', 'SQL']);
@@ -486,7 +498,7 @@ describe('Tags on a Round', () => {
 
   it('adds a Tag to that Round only, and empties the field', async () => {
     seed(round(1, 'coding', { tags: ['React'] }), round(2, 'behavioral'));
-    await renderPage();
+    await renderOpened();
     await listed();
     await addTag('Coding 1', 'live debugging');
 
@@ -497,7 +509,7 @@ describe('Tags on a Round', () => {
 
   it('adds a Tag with Enter', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
     await listed();
     await userEvent.type(tagField('Coding 1'), 'SQL[Enter]');
 
@@ -506,7 +518,7 @@ describe('Tags on a Round', () => {
 
   it('removes a Tag', async () => {
     seed(round(1, 'coding', { tags: ['React', 'SQL', 'Go'] }));
-    await renderPage();
+    await renderOpened();
     await listed();
     await userEvent.click(
       within(tagsGroup('Coding 1')).getByRole('button', { name: 'Remove SQL' }),
@@ -518,7 +530,7 @@ describe('Tags on a Round', () => {
 
   it('keeps one Tag when the same one is added in another case or with spaces', async () => {
     seed(round(1, 'coding', { tags: ['SQL'] }));
-    await renderPage();
+    await renderOpened();
     await listed();
     await addTag('Coding 1', '  sql ');
 
@@ -529,7 +541,7 @@ describe('Tags on a Round', () => {
 
   it('says why a blank Tag isn’t added', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
     await listed();
     await addTag('Coding 1', '   ');
 
@@ -541,7 +553,7 @@ describe('Tags on a Round', () => {
 
   it('says why a Tag over 40 characters isn’t added', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
     await listed();
     await addTag('Coding 1', `  ${'x'.repeat(40)}  `);
     await waitFor(() => expect(tagsShown('Coding 1')).toEqual(['x'.repeat(40)]));
@@ -558,7 +570,7 @@ describe('Tags on a Round', () => {
     const ten = Array.from({ length: 10 }, (_, i) => `tag ${i + 1}`);
 
     seed(round(1, 'coding', { tags: ten }));
-    await renderPage();
+    await renderOpened();
     await listed();
     await addTag('Coding 1', 'one more');
 
@@ -571,7 +583,7 @@ describe('Tags on a Round', () => {
 
   it('clears the message once the user types again', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
     await listed();
     await addTag('Coding 1', ' ');
     await within(tagsGroup('Coding 1')).findByText('Enter a tag.');
@@ -582,7 +594,7 @@ describe('Tags on a Round', () => {
 
   it('says why a Tag couldn’t be removed', async () => {
     seed(round(1, 'coding', { tags: ['React'] }));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     fake.on('applications.removeTag', serverError);
@@ -598,7 +610,7 @@ describe('Tags on a Round', () => {
 
   it('clears a failed removal’s message once the user types and adds a Tag', async () => {
     seed(round(1, 'coding', { tags: ['React'] }));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     fake.on('applications.removeTag', serverError);
@@ -616,7 +628,7 @@ describe('Tags on a Round', () => {
 
   it('clears a failed removal’s message once the user types', async () => {
     seed(round(1, 'coding', { tags: ['React'] }));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     fake.on('applications.removeTag', serverError);
@@ -632,7 +644,7 @@ describe('Tags on a Round', () => {
 
   it('clears a failed removal’s message once a Tag typed before it is added', async () => {
     seed(round(1, 'coding', { tags: ['React'] }));
-    await renderPage();
+    await renderOpened();
     await listed();
     await userEvent.type(tagField('Coding 1'), 'SQL');
 
@@ -650,7 +662,7 @@ describe('Tags on a Round', () => {
 
   it('clears why a Tag wasn’t added once the user types again', async () => {
     seed(round(1, 'coding', { tags: Array.from({ length: 10 }, (_, i) => `tag ${i + 1}`) }));
-    await renderPage();
+    await renderOpened();
     await listed();
     await addTag('Coding 1', 'one more');
     await within(tagsGroup('Coding 1')).findByText('A round can have at most 10 tags.');
@@ -665,7 +677,7 @@ describe('Tags on a Round', () => {
 
   it('shows no list of Tags on a Round without any', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     expect(within(tagsGroup('Coding 1')).queryByRole('list', { name: 'Tags' })).toBeNull();
@@ -673,7 +685,7 @@ describe('Tags on a Round', () => {
 
   it('adds a Tag without the browser submitting the form and leaving the page', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
     await listed();
     await userEvent.type(tagField('Coding 1'), 'SQL');
 
@@ -688,7 +700,7 @@ describe('Tags on a Round', () => {
 
   it('reloads only the Rounds after adding or removing a Tag, not the application', async () => {
     seed(round(1, 'coding', { tags: ['React'] }));
-    await renderPage();
+    await renderOpened();
     await listed();
     await addTag('Coding 1', 'SQL');
     await waitFor(() => expect(tagsShown('Coding 1')).toEqual(['React', 'SQL']));
@@ -989,10 +1001,10 @@ describe('a Round’s schedule', () => {
     await renderPage();
 
     expect(await whenListed()).toEqual([
-      'Due Nov 29, 2026',
-      'Nov 30, 2026, 5:00 PM',
-      'Due Dec 1, 2026',
       'Not scheduled yet',
+      'Due Dec 1, 2026',
+      'Nov 30, 2026, 5:00 PM',
+      'Due Nov 29, 2026',
     ]);
   });
 
@@ -1000,8 +1012,8 @@ describe('a Round’s schedule', () => {
     seed(round(1, 'coding', { startsAt: '2026-12-01T18:00:00.000Z' }), round(2, 'coding'));
     await renderPage();
 
-    expect(await listed()).toEqual(['Coding 1', 'Coding 2']);
-    expect(await whenListed()).toEqual(['Dec 1, 2026, 10:00 AM', 'Not scheduled yet']);
+    expect(await listed()).toEqual(['Coding 2', 'Coding 1']);
+    expect(await whenListed()).toEqual(['Not scheduled yet', 'Dec 1, 2026, 10:00 AM']);
 
     const dialog = await openScheduleDialog('Coding 2');
 
@@ -1010,9 +1022,9 @@ describe('a Round’s schedule', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(async () =>
-      expect(await whenListed()).toEqual(['Nov 20, 2026, 9:00 AM', 'Dec 1, 2026, 10:00 AM']),
+      expect(await whenListed()).toEqual(['Dec 1, 2026, 10:00 AM', 'Nov 20, 2026, 9:00 AM']),
     );
-    expect(await listed()).toEqual(['Coding 1', 'Coding 2']);
+    expect(await listed()).toEqual(['Coding 2', 'Coding 1']);
 
     // "Coding 1" is now the Round that moved.
     const moved = await openScheduleDialog('Coding 1');
@@ -1020,7 +1032,7 @@ describe('a Round’s schedule', () => {
     expect(within(moved).getByLabelText<HTMLInputElement>('Starts').value).toBe('2026-11-20T09:00');
   });
 
-  it('shows the Rounds in the server’s order, dated or not', async () => {
+  it('shows the Rounds latest first, those not scheduled above the dated ones', async () => {
     seed(
       round(1, 'coding', { startsAt: '2026-11-25T18:00:00.000Z' }),
       round(2, 'take_home', { dueOn: '2026-12-01' }),
@@ -1028,11 +1040,11 @@ describe('a Round’s schedule', () => {
     );
     await renderPage();
 
-    expect(await listed()).toEqual(['Coding 1', 'Take-home 1', 'Behavioral 1']);
+    expect(await listed()).toEqual(['Behavioral 1', 'Take-home 1', 'Coding 1']);
     expect(await whenListed()).toEqual([
-      'Nov 25, 2026, 10:00 AM',
-      'Due Dec 1, 2026',
       'Not scheduled yet',
+      'Due Dec 1, 2026',
+      'Nov 25, 2026, 10:00 AM',
     ]);
   });
 });
@@ -1079,7 +1091,7 @@ describe('a Round’s Self-rating', () => {
       round(3, 'system_design', { selfRating: 5 }),
       round(4, 'presentation', { ratingNote: 'Slides too long' }),
     );
-    await renderPage();
+    await renderOpened();
     await listed();
 
     expect(ratingShown('Coding 1')).toEqual({
@@ -1102,7 +1114,7 @@ describe('a Round’s Self-rating', () => {
       round(3, 'system_design', { selfRating: 5 }),
       round(4, 'presentation', { ratingNote: 'Slides too long' }),
     );
-    await renderPage();
+    await renderOpened();
     await listed();
 
     const buttons = ['Coding 1', 'Behavioral 1', 'System design 1', 'Presentation 1'].map(
@@ -1116,7 +1128,7 @@ describe('a Round’s Self-rating', () => {
 
   it('says what the dialog is for, and that the note is optional', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1');
 
@@ -1128,7 +1140,7 @@ describe('a Round’s Self-rating', () => {
 
   it('closes with Escape, sending nothing', async () => {
     seed(round(1, 'coding', { selfRating: 2 }));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1', 'Edit rating of Coding 1');
 
@@ -1142,7 +1154,7 @@ describe('a Round’s Self-rating', () => {
 
   it('offers ratings from 1 (went badly) to 5 (went well), or none', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1');
 
@@ -1155,7 +1167,7 @@ describe('a Round’s Self-rating', () => {
 
   it('rates a Round with a note, and shows them on it', async () => {
     seed(round(1, 'coding'), round(2, 'behavioral'));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1');
 
@@ -1178,7 +1190,7 @@ describe('a Round’s Self-rating', () => {
 
   it('rates a Round without a note', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1');
 
@@ -1193,7 +1205,7 @@ describe('a Round’s Self-rating', () => {
 
   it('opens the dialog with the rating and note filled in, and changes them', async () => {
     seed(round(1, 'coding', { selfRating: 2, ratingNote: 'Nerves' }));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1', 'Edit rating of Coding 1');
 
@@ -1213,7 +1225,7 @@ describe('a Round’s Self-rating', () => {
 
   it('clears the note, keeping the rating', async () => {
     seed(round(1, 'coding', { selfRating: 3, ratingNote: 'Nerves' }));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1', 'Edit rating of Coding 1');
 
@@ -1228,7 +1240,7 @@ describe('a Round’s Self-rating', () => {
 
   it('sends a note of only spaces as no note', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1');
 
@@ -1241,7 +1253,7 @@ describe('a Round’s Self-rating', () => {
 
   it('clears the rating, keeping the note', async () => {
     seed(round(1, 'coding', { selfRating: 3, ratingNote: 'Nerves' }));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1', 'Edit rating of Coding 1');
 
@@ -1256,7 +1268,7 @@ describe('a Round’s Self-rating', () => {
 
   it('clears both, back to not rated', async () => {
     seed(round(1, 'coding', { selfRating: 3, ratingNote: 'Nerves' }));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1', 'Edit rating of Coding 1');
 
@@ -1273,7 +1285,7 @@ describe('a Round’s Self-rating', () => {
 
   it('keeps the rating when the user cancels', async () => {
     seed(round(1, 'coding', { selfRating: 2 }));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1', 'Edit rating of Coding 1');
 
@@ -1287,7 +1299,7 @@ describe('a Round’s Self-rating', () => {
 
   it('accepts a note of 2000 characters, and says when one is longer, sending nothing', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1');
     const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save' });
@@ -1315,7 +1327,7 @@ describe('a Round’s Self-rating', () => {
     [404, 'That round no longer exists.'],
   ])('keeps the dialog open with the error when saving fails (%i)', async (code, message) => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
 
     const dialog = await openRatingDialog('Coding 1');
 
@@ -1348,7 +1360,7 @@ describe('a Round’s Outcome', () => {
   it('shows a new Round as pending', async () => {
     await renderPage();
     await addRound('Coding');
-    await listed();
+    await openAll();
 
     expect(outcomeShown('Coding 1')).toBe('Pending');
   });
@@ -1360,7 +1372,7 @@ describe('a Round’s Outcome', () => {
       round(3, 'system_design', { outcome: 'failed', outcomeSetByUser: true }),
       round(4, 'presentation', { outcome: 'unknown', outcomeSetByUser: true }),
     );
-    await renderPage();
+    await renderOpened();
     await listed();
 
     expect(
@@ -1375,7 +1387,7 @@ describe('a Round’s Outcome', () => {
       round(3, 'system_design', { outcome: 'failed' }),
       round(4, 'presentation'),
     );
-    await renderPage();
+    await renderOpened();
     await listed();
 
     expect(
@@ -1391,7 +1403,7 @@ describe('a Round’s Outcome', () => {
 
       return undefined;
     });
-    await renderPage();
+    await renderOpened();
     await listed();
 
     await addRound('Behavioral');
@@ -1404,7 +1416,7 @@ describe('a Round’s Outcome', () => {
 
   it('sets an inferred Outcome as the user’s when they change it', async () => {
     seed(round(1, 'coding', { outcome: 'passed' }));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     await pickOutcome('Coding 1', 'Failed');
@@ -1415,7 +1427,7 @@ describe('a Round’s Outcome', () => {
 
   it('offers the four Outcomes, in order', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     await userEvent.click(outcomeMenu('Coding 1'));
@@ -1427,7 +1439,7 @@ describe('a Round’s Outcome', () => {
 
   it('sets it to passed, failed, unknown and back to pending, on that Round only', async () => {
     seed(round(1, 'coding'), round(2, 'behavioral'));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     for (const [outcome, label] of [
@@ -1453,7 +1465,7 @@ describe('a Round’s Outcome', () => {
 
   it('shows the picked Outcome while it saves, and takes no other until it has', async () => {
     seed(round(1, 'coding'));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     const answer = fake.hold('applications.setRoundOutcome');
@@ -1475,7 +1487,7 @@ describe('a Round’s Outcome', () => {
     [404, 'That round no longer exists.'],
   ])('says why the Outcome couldn’t be saved (%i), keeping the old one', async (code, message) => {
     seed(round(1, 'coding', { outcome: 'passed', outcomeSetByUser: true }));
-    await renderPage();
+    await renderOpened();
     await listed();
 
     if (code === 404) fake.removeRound(roundId(1));
@@ -1491,6 +1503,7 @@ describe('a Round’s Outcome', () => {
 describe('the Agenda, when a Round changes', () => {
   /** The application's page with the Agenda beside it, sharing one cache as in the app. */
   const renderWithAgenda = async () => {
+    const { AuthGate, SnackbarProvider } = modules();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     const router = createTestRouter(
@@ -1504,7 +1517,7 @@ describe('the Agenda, when a Round changes', () => {
     render(
       <SnackbarProvider dismissLabel="Dismiss">
         <QueryClientProvider client={queryClient}>
-          <TestRouterProvider router={router} />
+          <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
         </QueryClientProvider>
       </SnackbarProvider>,
     );
@@ -1557,5 +1570,207 @@ describe('the Agenda, when a Round changes', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     expect(await within(agenda()).findByText(/Nothing coming up/)).toBeDefined();
+  });
+});
+
+describe('which Rounds are open', () => {
+  const DAY = 24 * 60 * 60_000;
+  const daysAway = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+
+  const RESULT = 'Outcome, rating and tags';
+
+  /** The buttons that open and close things in the list, by name, and whether each is open. */
+  const folds = async () => {
+    await items();
+
+    return within(roundsRegion())
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-expanded') && button.role !== 'combobox')
+      .filter((button) => button.closest('h4, h5') !== null)
+      .map(
+        (button) =>
+          `${button.textContent}: ${
+            button.getAttribute('aria-expanded') === 'true' ? 'open' : 'closed'
+          }`,
+      );
+  };
+
+  const toggle = (name: string) => screen.getByRole('button', { name });
+
+  /** What a Round's summary says after when it is. */
+  const summaryOf = (name: string) => {
+    const id = toggle(name).getAttribute('aria-describedby') ?? '';
+
+    const spans = document.getElementById(id)?.querySelectorAll('span') ?? [];
+
+    return [...spans].map((span) => span.textContent);
+  };
+
+  it('opens the last finished Round on its Outcome, and the next one on its Prep', async () => {
+    seed(
+      round(1, 'recruiter_screen', { startsAt: daysAway(-9), outcome: 'passed', selfRating: 4 }),
+      round(2, 'hiring_manager', { startsAt: daysAway(-1) }),
+      round(3, 'coding', { startsAt: daysAway(2) }),
+      round(4, 'system_design', { startsAt: daysAway(3) }),
+    );
+    await renderPage();
+
+    expect(await folds()).toEqual([
+      'System design 1: closed',
+      'Coding 1: open',
+      'Prep: open',
+      `${RESULT}: closed`,
+      'Hiring manager 1: open',
+      'Prep: closed',
+      `${RESULT}: open`,
+      'Recruiter screen 1: closed',
+    ]);
+  });
+
+  it('says on a closed Round what it holds', async () => {
+    const prepTasks = [
+      { id: roundId(91), title: 'One', skillId: null, completedAt: new Date() },
+      { id: roundId(92), title: 'Two', skillId: null, completedAt: null },
+    ];
+
+    seed(
+      round(1, 'recruiter_screen', {
+        startsAt: daysAway(-9),
+        outcome: 'passed',
+        selfRating: 4,
+        tags: ['Zoom'],
+        prepTasks,
+      }),
+      round(2, 'hiring_manager', { startsAt: daysAway(-8) }),
+      round(3, 'behavioral', { startsAt: daysAway(-7), ratingNote: 'Rambled' }),
+      round(4, 'presentation', { startsAt: daysAway(-1), outcome: 'passed', selfRating: 5 }),
+      round(5, 'coding', { startsAt: daysAway(2) }),
+      round(6, 'system_design', { startsAt: daysAway(3), tags: ['Kafka'], prepTasks }),
+      round(7, 'other'),
+    );
+    await renderPage();
+    await items();
+
+    expect(summaryOf('Recruiter screen 1')).toEqual([
+      'Outcome: Passed (inferred)',
+      'Self-rating: 4 of 5',
+      'Zoom',
+    ]);
+    expect(summaryOf('Hiring manager 1')).toEqual(['Outcome: Pending', 'Not rated yet']);
+    // A note alone is a Self-rating too.
+    expect(summaryOf('Behavioral 1')).toEqual(['Outcome: Pending']);
+    expect(summaryOf('System design 1')).toEqual(['Prep 1 of 2 done', 'Kafka']);
+    expect(summaryOf('Other 1')).toEqual([]);
+
+    // Open, it shows them in its parts instead: closed, a part says them itself.
+    await userEvent.click(toggle('System design 1'));
+    expect(summaryOf('System design 1')).toEqual([]);
+    expect(
+      screen
+        .getAllByRole('button', { name: RESULT })
+        .map((button) => document.getElementById(button.getAttribute('aria-describedby') ?? ''))
+        .map((summary) => summary?.textContent),
+    ).toEqual(['Kafka', undefined]);
+  });
+
+  it('opens the next dated Round though adding a later one passed it', async () => {
+    seed(
+      round(1, 'coding', { startsAt: daysAway(2), outcome: 'passed' }),
+      round(2, 'behavioral', { startsAt: daysAway(3), outcome: 'passed' }),
+      round(3, 'presentation', { startsAt: daysAway(4) }),
+    );
+    await renderPage();
+
+    const prepOpen = ['Prep: open', `${RESULT}: closed`];
+
+    expect(await folds()).toEqual([
+      'Presentation 1: open',
+      ...prepOpen,
+      'Behavioral 1: closed',
+      'Coding 1: open',
+      ...prepOpen,
+    ]);
+  });
+
+  it('leaves the next dated Round closed when the user set its Outcome', async () => {
+    seed(round(1, 'coding', { startsAt: daysAway(2), outcome: 'passed', outcomeSetByUser: true }));
+    await renderPage();
+
+    expect(await folds()).toEqual(['Coding 1: closed']);
+  });
+
+  it('closes the last finished Round once it has an Outcome and a rating', async () => {
+    seed(round(1, 'coding', { startsAt: daysAway(-1), outcome: 'passed', selfRating: 4 }));
+    await renderPage();
+
+    expect(await folds()).toEqual(['Coding 1: closed']);
+  });
+
+  it.each(['accepted', 'rejected', 'withdrawn'] as const)(
+    'opens none once the application is %s',
+    async (status) => {
+      fake.changeApplication(ACME_ID, { status });
+      seed(round(1, 'coding', { startsAt: daysAway(-1) }), round(2, 'coding'));
+      await renderPage();
+
+      expect(await folds()).toEqual(['Coding 2: closed', 'Coding 1: closed']);
+    },
+  );
+
+  it('offers a Round’s schedule and Delete only while it’s open', async () => {
+    seed(round(1, 'coding'), round(2, 'behavioral'));
+    await renderPage();
+    await items();
+
+    expect(screen.queryByRole('button', { name: 'Delete Behavioral 1' })).toBeNull();
+
+    await userEvent.click(toggle('Behavioral 1'));
+
+    expect(screen.getByRole('button', { name: 'Edit schedule of Behavioral 1' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Delete Behavioral 1' })).toBeDefined();
+
+    await userEvent.click(toggle('Behavioral 1'));
+
+    expect(screen.queryByRole('button', { name: 'Delete Behavioral 1' })).toBeNull();
+  });
+
+  it('keeps a Round open while the user finishes with it', async () => {
+    seed(round(1, 'coding', { startsAt: daysAway(-1), selfRating: 4 }));
+    await renderPage();
+    await items();
+    await pickOutcome('Coding 1', 'Passed');
+    await waitFor(() => expect(outcomeShown('Coding 1')).toBe('Passed'));
+
+    expect(await folds()).toEqual(['Coding 1: open', 'Prep: closed', `${RESULT}: open`]);
+  });
+
+  it('keeps what’s half typed when a Round is closed and opened again', async () => {
+    seed(round(1, 'coding'));
+    await renderPage();
+    await items();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Task' }), 'Redo LRU');
+    await userEvent.click(toggle('Coding 1'));
+    expect(screen.queryByRole('textbox', { name: 'Task' })).toBeNull();
+    await userEvent.click(toggle('Coding 1'));
+
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Task' }).value).toBe('Redo LRU');
+  });
+
+  it('opens a closed Round and its Prep when the Next step asks for it', async () => {
+    seed(round(1, 'coding'));
+    await renderPage();
+    await items();
+    await userEvent.click(toggle('Prep'));
+    await userEvent.click(toggle('Coding 1'));
+    expect(await folds()).toEqual(['Coding 1: closed']);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Prepare for Coding 1' }));
+
+    expect(await folds()).toEqual(['Coding 1: open', 'Prep: open', `${RESULT}: closed`]);
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Coding 1 prep' }));
+
+    // It asks once: closing the Prep afterwards isn't undone.
+    await userEvent.click(toggle('Prep'));
+    expect(await folds()).toEqual(['Coding 1: open', 'Prep: closed', `${RESULT}: closed`]);
   });
 });

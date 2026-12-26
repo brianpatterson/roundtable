@@ -269,7 +269,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
           return row;
         }),
 
-      update: ({ params, payload: { timeZone, ...changes } }) =>
+      update: ({ params, payload: { timeZone, appliedAt, ...changes } }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           const persona = yield* findPersona(changes.personaId);
@@ -278,6 +278,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
             status: changes.status,
             personaId: changes.personaId,
             picked: persona,
+            appliedAt,
           } satisfies Change;
 
           // Personas writes first (ADR-0092).

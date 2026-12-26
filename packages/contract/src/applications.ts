@@ -76,7 +76,8 @@ const Text = Schema.String.pipe(
   ),
 );
 
-const isWebUrl = (value: string) =>
+/** Whether `value` is a web address the API takes as a job link: http(s) only. */
+export const isWebUrl = (value: string) =>
   URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol);
 
 /**
@@ -133,6 +134,14 @@ export const CreateApplication = Schema.Struct({
 
 export type CreateApplication = typeof CreateApplication.Type;
 
+/** The earliest applied date an update can give (ADR-0130). */
+export const EARLIEST_APPLIED_AT = new Date('2000-01-01T00:00:00Z');
+
+/** An applied date the user gives (ADR-0130): an instant, from `EARLIEST_APPLIED_AT` on. */
+const AppliedAt = Schema.DateFromString.check(
+  Schema.isGreaterThanOrEqualToDate(EARLIEST_APPLIED_AT),
+);
+
 export const UpdateApplication = Schema.Struct({
   company: Schema.optional(Text),
   jobTitle: Schema.optional(Text),
@@ -142,11 +151,22 @@ export const UpdateApplication = Schema.Struct({
   personaId: Schema.optional(ApplicationPersonaId),
   /** The user's time zone: a change to rejected fails the latest Rounds of their day. */
   timeZone: Schema.optional(TimeZone),
+  /**
+   * When it was sent, for one sent earlier than now (ADR-0130): only beside a `status` other than
+   * `saved`. Used only when the update moves it out of `saved`, as the earlier of it and the
+   * server's clock; ignored for one already sent. Without it, the server's clock.
+   */
+  appliedAt: Schema.optional(AppliedAt),
 }).check(
   Schema.makeFilter((value) =>
     Object.keys(value).some((key) => key !== 'timeZone')
       ? undefined
       : 'At least one field is required',
+  ),
+  Schema.makeFilter((value) =>
+    value.appliedAt !== undefined && (value.status === undefined || value.status === 'saved')
+      ? 'An applied date needs a status other than saved'
+      : undefined,
   ),
 );
 
@@ -197,22 +217,37 @@ export const MAX_JOB_DESCRIPTION = 20000;
  * trims what it sends; at most `MAX_JOB_DESCRIPTION` characters once trimmed, counted on the
  * trimmed value because the check also runs on encode, before the trim; and, unlike `Text`, allowed
  * to be empty, which clears it. UTF-16 units, never stricter than the database's `char_length`.
+ *
+ * `description`, when given, goes on the text as sent, which a JSON Schema of it describes: one
+ * annotated after the trimming transform would be lost there. The Connector's
+ * `save_job_description` takes it so (ADR-0129).
  */
-const JobDescriptionText = Schema.String.pipe(
-  Schema.decodeTo(
-    Schema.String.check(
-      Schema.makeFilter((value: string) =>
-        value.trim().length > MAX_JOB_DESCRIPTION
-          ? `must be at most ${MAX_JOB_DESCRIPTION} characters`
-          : undefined,
+export const jobDescriptionText = (description?: string) =>
+  (description === undefined ? Schema.String : Schema.String.annotate({ description })).pipe(
+    Schema.decodeTo(
+      Schema.String.check(
+        Schema.makeFilter((value: string) =>
+          value.trim().length > MAX_JOB_DESCRIPTION
+            ? `must be at most ${MAX_JOB_DESCRIPTION} characters`
+            : undefined,
+        ),
       ),
+      new SchemaTransformation.Transformation(SchemaGetter.trim(), SchemaGetter.trim()),
     ),
-    new SchemaTransformation.Transformation(SchemaGetter.trim(), SchemaGetter.trim()),
-  ),
-);
+  );
 
-/** An Application's Job description (GLOSSARY.md): the posting's text, or null for none. */
-export const JobDescription = Schema.Struct({ text: Schema.NullOr(Schema.String) });
+const JobDescriptionText = jobDescriptionText();
+
+/**
+ * An Application's Job description (GLOSSARY.md): the posting's text, or null for none.
+ * `savedByClaude` is true while the text is one the user's Claude saved through the Connector
+ * (ADR-0129), until the user saves or clears it themselves; a server from before the field leaves
+ * it out, which reads as false.
+ */
+export const JobDescription = Schema.Struct({
+  text: Schema.NullOr(Schema.String),
+  savedByClaude: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+});
 
 export type JobDescription = typeof JobDescription.Type;
 

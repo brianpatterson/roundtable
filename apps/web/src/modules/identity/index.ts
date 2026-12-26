@@ -7,8 +7,13 @@ export { AuthGate, type SignedIn } from './AuthGate';
 // The account page, with the apps connected as the Connector (ADR-0097): the shell routes /account.
 export { AccountPage } from './AccountPage';
 
-// A link to the account page's Connect Claude section, which applications' Suggestions panel shows.
-export { ConnectClaudeLink } from './connect-claude-link';
+// A link to the account page's Connect Claude section, which applications' Suggestions panel shows,
+// and that section's id, for a link or a check of its own.
+export { CONNECT_CLAUDE, ConnectClaudeLink } from './connect-claude-link';
+
+// The user's connected apps (ADR-0097): the account page lists them, and another module may ask
+// whether Claude is connected.
+export { useConnectedApps } from './connected-apps';
 
 export { sessionEnded } from './session-ended';
 

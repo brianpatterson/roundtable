@@ -4,15 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import { MAX_DOCUMENT_TEXT } from '@roundtable/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Button, SnackbarProvider, createSnackbars } from '../../design-system';
+import type { createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { DocumentPage } from './index';
 import { documentQueryKey } from './queries';
+import { signedInPages } from './testing-pages';
 
 // The page calls the real typed client, answered by the in-memory API (ADR-0071), which keeps
-// Documents' revisions like the API: a save from an old revision is `DraftChanged`.
+// Documents' revisions like the API: a save from an old revision is `DraftChanged`. Signed in as
+// Ada inside AuthGate, as in the app: Export names its files with the account's name.
 const fake = setUpFakeApi();
+
+const { modules, DocumentPage } = signedInPages();
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000009';
 
@@ -38,7 +41,8 @@ const renderPage = (
   kind: string,
   { queryClient: reused, ui }: { queryClient?: QueryClient; ui?: ReactNode } = {},
 ) => {
-  const appSnackbars = createSnackbars();
+  const { AuthGate, SnackbarProvider, createSnackbars: newSnackbars } = modules();
+  const appSnackbars = newSnackbars();
   const queryClient = reused ?? newQueryClient(appSnackbars);
 
   const router = createTestRouter(
@@ -48,7 +52,9 @@ const renderPage = (
 
   const app = (page: ReactNode) => (
     <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
-      <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthGate>{() => page}</AuthGate>
+      </QueryClientProvider>
     </SnackbarProvider>
   );
 
@@ -65,6 +71,7 @@ const renderPage = (
 // The same page following the user from one Document to another, as the router keeps it mounted.
 function SwitchingDocuments({ personaId }: { readonly personaId: string }) {
   const [kind, setKind] = useState('resume');
+  const { Button } = modules();
 
   return (
     <>

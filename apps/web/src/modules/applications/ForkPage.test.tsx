@@ -4,15 +4,18 @@ import userEvent from '@testing-library/user-event';
 import type { Application, Fork } from '@roundtable/contract';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
+import type { createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { ForkComparisonPage, ForkPage } from './index';
 import { forkQueryKey } from './queries';
+import { signedInPages } from './testing-pages';
 
 // The pages call the real typed client, answered by the in-memory API (ADR-0071), which keeps
-// Forks' revisions like the API: a save from an old revision is `DraftChanged`.
+// Forks' revisions like the API: a save from an old revision is `DraftChanged`. Signed in as Ada
+// inside AuthGate, as in the app: Export names its files with the account's name.
 const fake = setUpFakeApi();
+
+const { modules, ForkPage, ForkComparisonPage } = signedInPages();
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000009';
 
@@ -38,14 +41,15 @@ const renderPage = (
   page: ReactNode,
   options: { readonly path?: string; readonly queryClient?: QueryClient } = {},
 ) => {
-  const appSnackbars = createSnackbars();
+  const { AuthGate, SnackbarProvider, createSnackbars: newSnackbars } = modules();
+  const appSnackbars = newSnackbars();
   const queryClient = options.queryClient ?? newQueryClient(appSnackbars);
   const router = createTestRouter(page, options.path ?? '/here');
 
   const rendered = render(
     <SnackbarProvider snackbars={appSnackbars} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );
@@ -119,6 +123,42 @@ describe('ForkPage: the Fork', () => {
     expect(field).toHaveProperty('value', '# Ada Lovelace\n\nEngineer at Acme');
     expect(within(preview()).getByRole('heading', { name: 'Ada Lovelace' })).toBeDefined();
     expect(shown(preview()).getByText('Engineer at Acme')).toBeDefined();
+  });
+
+  it('links to the application page to review its Suggestions, counting them', async () => {
+    const { application } = seed();
+
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Engineer' });
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Acme' });
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Ada' });
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    const link = await screen.findByRole('link', { name: '3 suggestions to review' });
+
+    expect(link.getAttribute('href')).toBe(`/applications/${application.id}`);
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+  });
+
+  it('says one suggestion in the singular', async () => {
+    const { application } = seed();
+
+    fake.seedSuggestion(application.id, 'resume', { passage: 'Engineer' });
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+
+    expect(await screen.findByRole('link', { name: '1 suggestion to review' })).toBeDefined();
+  });
+
+  it('shows no link to review when the Fork has no Suggestions', async () => {
+    const { application } = seed();
+
+    renderPage(<ForkPage applicationId={application.id} kind="resume" />);
+    await editor();
+    await waitFor(() =>
+      expect(fake.calls().map((call) => call.endpoint)).toContain('applications.listSuggestions'),
+    );
+
+    expect(screen.queryByRole('link', { name: /to review$/ })).toBeNull();
+    expect(screen.queryByText(/suggestion/i)).toBeNull();
   });
 });
 

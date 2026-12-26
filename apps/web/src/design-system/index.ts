@@ -7,6 +7,13 @@ export { Avatar, type AvatarProps } from './components/Avatar/Avatar';
 
 export { Button, type ButtonProps, type ButtonVariant } from './components/Button/Button';
 
+export {
+  ButtonAnchor,
+  ButtonLink,
+  type ButtonAnchorProps,
+  type ButtonLinkProps,
+} from './components/ButtonLink/ButtonLink';
+
 export { Checkbox, type CheckboxProps } from './components/Checkbox/Checkbox';
 
 export { Chip, type ChipProps } from './components/Chip/Chip';
@@ -19,6 +26,8 @@ export {
 } from './components/Comparison/Comparison';
 
 export { Dialog, type DialogProps } from './components/Dialog/Dialog';
+
+export { Disclosure, type DisclosureProps } from './components/Disclosure/Disclosure';
 
 export { Fab, type FabProps } from './components/Fab/Fab';
 
@@ -75,6 +84,8 @@ export { PageHeaderSlot, PageHeaderSlotProvider } from './components/PageHeader/
 export { PagedDocument, type PagedDocumentProps } from './components/PagedDocument/PagedDocument';
 
 export { PasswordField, type PasswordFieldProps } from './components/PasswordField/PasswordField';
+
+export { PreviewDialog, type PreviewDialogProps } from './components/PreviewDialog/PreviewDialog';
 
 export { Roundel } from './art/fantasy/Roundel';
 

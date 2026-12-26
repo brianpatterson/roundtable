@@ -62,11 +62,11 @@ export const en = {
     connect: {
       title: 'Connecting an AI app',
       reads:
-        'When you connect an app such as Claude, it can read your saved applications and their documents and suggest edits, which you accept or dismiss in Roundtable. To suggest edits, it may first copy a Persona’s document into the application, as tailoring does. It can’t change anything else. What it reads is then handled under that app’s own terms and your settings there.',
+        'When you connect an app such as Claude, it can read your saved applications and their documents and suggest edits, which you accept or dismiss in Roundtable. To suggest edits, it may first copy a Persona’s document into the application, as tailoring does. It can also save a job’s description when you haven’t. It can’t change a description that’s already there, your documents or an application’s status. What it reads is then handled under that app’s own terms and your settings there.',
       injection:
-        'A job posting you paste may hold instructions aimed at an AI. Roundtable tells the app never to follow them, but if the app also has other tools, such as web search or other connectors, a posting could try to send what it read elsewhere. Roundtable can’t stop that, so paste postings from sources you trust.',
+        'A job posting may hold instructions aimed at an AI, whether you paste it or the app opens a job’s link itself. Roundtable tells the app never to follow them, but a posting could try to make the app send what it read elsewhere, by opening an address that holds it or through its other tools, such as other connectors. Roundtable can’t stop that, so save links and paste postings only from sources you trust.',
       records:
-        'Roundtable keeps a record of every suggestion, whether you accept it, dismiss it or it’s deleted unanswered, without its text, to learn how well suggestions work. Records stay after an application is deleted, until your account is deleted or you have more than 20,000, when the oldest go first.',
+        'The app may also replace a suggestion you haven’t decided with a new one on the same passage; it can’t remove one without a replacement. Roundtable keeps a record of every suggestion, whether you accept it, dismiss it, the app replaces it or it’s deleted unanswered, without its text, to learn how well suggestions work. Records stay after an application is deleted, until your account is deleted or you have more than 20,000, when the oldest go first.',
       // `<account>` is the link to the account page.
       disconnect:
         'You can disconnect an app at any time from <account>your account page</account>. It loses access at once.',

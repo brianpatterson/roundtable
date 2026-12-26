@@ -1,0 +1,2 @@
+ALTER TABLE "applications" ADD COLUMN "job_description_by_claude" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "suggestions" ADD COLUMN "job_quote_checked" boolean DEFAULT true NOT NULL;

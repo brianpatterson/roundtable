@@ -94,7 +94,9 @@ bug it describes (see above); without the file, it isn't.
    A schema change that removes or tightens something the previous release uses goes in its own
    `_postdeploy` migration, generated after the additions (CLAUDE.md rule 5, ADR-0073); if
    `pnpm check:migrations` fails, follow the fix it names rather than editing the check.
-4. Run `pnpm check` and fix what it finds until it passes. Never suppress a lint rule or skip a
+4. Run `pnpm lint:fix`, then `pnpm format`, then `pnpm check`, and fix what it finds until it
+   passes. Run the first two again after editing many files: `pnpm check` stops at the first
+   failure, so each blank line or wrap it finds costs another full run (retro #843). Never suppress a lint rule or skip a
    test to get there. If you can't make it pass, say exactly what fails and why in the PR
    description.
 5. Commit with conventional subjects (`feat:`, `fix:` …) and keep the commits focused.
@@ -123,6 +125,10 @@ ${testInfo.retry}` ``): every test shares one user and one database per run.
   `pnpm --filter @roundtable/web test:browser e2e/<file>.spec.ts`. Each run builds the app first,
   so it takes a minute: run them once the component tests pass, not after every edit. A failure
   leaves `error-context.md` (the page's accessibility tree) under `apps/web/test-results/results/`.
+- Before you push, run every spec that covers a module you changed, not only the one you wrote:
+  #838 broke another spec of the same module (retro #843). Each spec's first line names its modules:
+  `git grep -l '^// Covers:.*<module>' apps/web/e2e` finds them. Pass them all to one run, so the
+  app builds once: `pnpm --filter @roundtable/web test:browser e2e/<a>.spec.ts e2e/<b>.spec.ts`.
 - Chromium is installed before you start. If it's missing or won't launch in your sandbox, say
   so in the pull request and rely on CI's `browser` job: don't try to install it.
 
@@ -154,6 +160,10 @@ in the run's report.
   part of a chain must be allowed on its own. Run one `git grep` per call, or use the Grep tool,
   which counts matches with `output_mode: count`. Run git from the repository root, never with
   `git -C <dir>`, which matches none of the allowed git commands.
+- **Subagents:** `Agent` is refused. Do the work yourself: #830's build pushed while its subagents'
+  tests sat uncommitted, and the owner finished it by hand (retro #843).
+- **Before `git push`:** `git status --short` must show nothing of yours. What you don't commit is
+  lost when the run ends.
 - **Exit status:** don't append `; echo $?`, `|| true` or `&& …` to see whether a command passed:
   you're told its exit status, and the extra part gets the whole call refused. If an allowlisted
   command is refused, run it once more on its own before giving up on it (the Stryker check in
@@ -231,7 +241,10 @@ with these differences:
   batch merger merges your pull request into the Batch once it's reviewed. A change to a file
   only the owner merges (`.github/factory/owner-paths`: the gates, the supply chain,
   authentication, what runs in production) goes to the owner, so keep a Batch ticket to what it
-  asks for.
+  asks for. Before you push, compare `git diff --name-only origin/<base>...HEAD` with that file, and
+  move any change the ticket didn't ask for out of an Owner path: one stops the Ticket until the
+  owner acts. A browser test helper for one page goes beside the specs, in
+  `apps/web/e2e/<page>.ts`, never in `e2e/support.ts` (#837, retro #843).
 - **You can't comment.** Where these instructions say "in your comment", put it in your `summary`
   instead; the workflow posts it on the issue. For a user report, the summary is one of the stop
   lines and nothing more.

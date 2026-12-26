@@ -3,15 +3,17 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { APPLICATION_STATUSES, MAX_JOB_DESCRIPTION } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { ApplicationPage } from './ApplicationPage';
 import { applicationsQueryKey, jobDescriptionQueryKey } from './queries';
+import { openMore } from './testing';
+import { signedInPages } from './testing-pages';
 
 // The Job description on the application's page, through the real typed client and the in-memory
-// API.
+// API, signed in as Ada inside AuthGate, as in the app.
 const fake = setUpFakeApi();
+
+const { modules, ApplicationPage } = signedInPages();
 
 const ACME_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -19,19 +21,21 @@ beforeEach(() => {
   fake.seedApplication({ id: ACME_ID, status: 'interviewing' });
 });
 
-/** The application's page, in a cache the test can look into. */
+/** The application's page with More open, which holds the section, in a cache the test can look into. */
 const renderPage = async () => {
+  const { AuthGate, SnackbarProvider, createSnackbars } = modules();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createTestRouter(<ApplicationPage applicationId={ACME_ID} />, '/elsewhere');
 
   render(
     <SnackbarProvider snackbars={createSnackbars()} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );
 
+  await openMore();
   await screen.findByRole('region', { name: 'Job description' });
 
   return queryClient;
@@ -69,7 +73,7 @@ const valueOf = (element: HTMLElement) =>
   element instanceof HTMLTextAreaElement ? element.value : undefined;
 
 describe('JobDescription', () => {
-  it('sits below the details and above the Documents, saying there is none yet', async () => {
+  it('sits in More below its fields and above the cover letter, saying there is none yet', async () => {
     await renderPage();
 
     expect(await within(section()).findByText('No job description yet.')).toBeDefined();
@@ -81,8 +85,8 @@ describe('JobDescription', () => {
     const follows = (before: Node, after: Node) =>
       (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-    expect(follows(screen.getByText('Job title'), section())).toBe(true);
-    expect(follows(section(), screen.getByRole('region', { name: 'Sent documents' }))).toBe(true);
+    expect(follows(screen.getByText('Job link'), section())).toBe(true);
+    expect(follows(section(), screen.getByRole('region', { name: 'Cover letter' }))).toBe(true);
   });
 
   it('shows the text with its line breaks, and Edit', async () => {
@@ -96,6 +100,43 @@ describe('JobDescription', () => {
     expect(
       within(section()).getByRole('button', { name: 'Edit job description' }).textContent,
     ).toBe('Edit');
+  });
+
+  it('says "Saved by Claude" beside the heading when Claude saved it', async () => {
+    fake.seedJobDescription(ACME_ID, 'We’re hiring.', true);
+    await renderPage();
+
+    await within(section()).findByText('We’re hiring.');
+
+    const chip = within(section()).getByText('Saved by Claude');
+    const heading = within(section()).getByRole('heading', { name: 'Job description' });
+
+    // Beside the heading: in the same row, right after it.
+    expect(heading.nextElementSibling?.contains(chip)).toBe(true);
+  });
+
+  it('says nothing of Claude when the user saved it', async () => {
+    fake.seedJobDescription(ACME_ID, 'We’re hiring.');
+    await renderPage();
+
+    await within(section()).findByText('We’re hiring.');
+
+    expect(within(section()).queryByText('Saved by Claude')).toBeNull();
+  });
+
+  it('takes "Saved by Claude" away once the user saves the text themselves', async () => {
+    fake.seedJobDescription(ACME_ID, 'We’re hiring.', true);
+    await renderPage();
+
+    await within(section()).findByText('Saved by Claude');
+
+    const dialog = await openDialog('Edit');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    expect(within(section()).queryByText('Saved by Claude')).toBeNull();
+    expect(within(section()).getByText('We’re hiring.')).toBeDefined();
   });
 
   it('shows text that looks like HTML as text', async () => {

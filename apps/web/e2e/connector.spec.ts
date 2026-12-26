@@ -24,6 +24,10 @@ test('the consent page names the app and what it may do', async ({ page }, testI
     main.getByRole('heading', { level: 2, name: 'Connect Claude to Roundtable?' }),
   ).toBeVisible();
   await expect(main.getByRole('listitem')).toHaveCount(2);
+  // What the scope allows, a missing job description included (ADR-0129), in either Theme's words.
+  await expect(main.getByRole('listitem').first()).toContainText(
+    /save a (job's|quest's job) description when you haven't/,
+  );
   await expect(main.getByRole('button', { name: 'Allow' })).toBeEnabled();
   await expect(main.getByRole('button', { name: 'Deny' })).toBeEnabled();
 
@@ -119,6 +123,13 @@ test.describe('signed out', () => {
       'Connecting an AI app',
       'Questions, or deleting your data',
     ]);
+    // What a connected app may change, and what a posting it opens could try (ADR-0129).
+    await expect(
+      main.getByText(/It can also save a job’s description when you haven’t\./),
+    ).toBeVisible();
+    await expect(
+      main.getByText(/whether you paste it or the app opens a job’s link itself/),
+    ).toBeVisible();
 
     await checkLooks(page, testInfo, 'privacy');
   });

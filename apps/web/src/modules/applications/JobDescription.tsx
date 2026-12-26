@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_JOB_DESCRIPTION } from '@roundtable/contract';
-import { Alert, Button, FormDialog, TextArea } from '../../design-system';
+import { Alert, Button, Chip, FormDialog, TextArea } from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
@@ -16,7 +16,8 @@ import {
 
 /**
  * An Application's Job description (GLOSSARY.md): the posting's text, shown as plain text with its
- * line breaks, and a dialog that writes, changes or clears it. The button stays the same element
+ * line breaks, "Saved by Claude" beside its heading while it's the text the user's Claude saved
+ * (ADR-0129), and a dialog that writes, changes or clears it. The button stays the same element
  * whether it reads Add or Edit, so focus comes back to it after a save.
  */
 export function JobDescription({ applicationId }: { readonly applicationId: string }) {
@@ -35,7 +36,10 @@ export function JobDescription({ applicationId }: { readonly applicationId: stri
 
   return (
     <section className={styles.jobDescription} aria-labelledby={headingId}>
-      <h3 id={headingId}>{t('common.jobDescription')}</h3>
+      <div className={styles.jobDescriptionHeading}>
+        <h3 id={headingId}>{t('common.jobDescription')}</h3>
+        {jobDescription.data?.savedByClaude && <Chip label={t('common.savedByClaude')} />}
+      </div>
       {jobDescription.isPending ? (
         <p>{t('common.loading')}</p>
       ) : jobDescription.isError ? (
@@ -70,17 +74,20 @@ export function JobDescription({ applicationId }: { readonly applicationId: stri
 }
 
 /**
- * The dialog that writes, changes or clears the Job description, opened on its text. What's sent
- * is trimmed, and it's too long only once trimmed, as the API counts it.
+ * The dialog that writes, changes or clears the Job description, opened on its text: from the
+ * section, or from the Next step's Paste the description, which says where focus goes when it
+ * closes. What's sent is trimmed, and it's too long only once trimmed, as the API counts it.
  */
-function EditJobDescription({
+export function EditJobDescription({
   dialog,
   applicationId,
   text,
+  returnFocusTo,
 }: {
   readonly dialog: DialogState<void>;
   readonly applicationId: string;
   readonly text: string;
+  readonly returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
@@ -121,6 +128,7 @@ function EditJobDescription({
       description={t('jobDescription.dialogDescription')}
       onSubmit={onSubmit}
       pending={save.isPending}
+      returnFocusTo={returnFocusTo}
       actions={
         <>
           <Button variant="text" disabled={save.isPending} onClick={dialog.close}>

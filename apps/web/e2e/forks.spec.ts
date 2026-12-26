@@ -143,7 +143,8 @@ test('exports a tailored resume as Word and as Markdown, named for the account a
   };
 
   await openMenu();
-  await expect(menu.getByRole('menuitem')).toHaveText(['PDF', 'Word (.docx)', 'Markdown (.md)']);
+  // No PDF (ADR-0131): the browser's own Print still prints the pages.
+  await expect(menu.getByRole('menuitem')).toHaveText(['Word (.docx)', 'Markdown (.md)']);
   await checkLooks(page, testInfo, 'export-menu', openMenu);
 
   // Word: a .docx with the Fork's heading as Heading 1, sized from the page's print tokens.

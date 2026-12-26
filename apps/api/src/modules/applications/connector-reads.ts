@@ -21,8 +21,10 @@ export interface SavedApplication {
 
 /** A saved Application with its Job description, for `get_application`. */
 export interface SavedApplicationWithJob extends Omit<SavedApplication, 'hasJobDescription'> {
-  /** The posting's text as the user pasted it, or null for none. */
+  /** The posting's text as the user or their Claude saved it, or null for none. */
   readonly jobDescription: string | null;
+  /** Whether the user's Claude saved it (ADR-0129); false for none. */
+  readonly jobDescriptionByClaude: boolean;
 }
 
 const columns = {
@@ -60,7 +62,11 @@ export const savedApplication = (
 ): Effect.Effect<SavedApplicationWithJob, ApplicationNotFound> =>
   Effect.gen(function* () {
     const [application] = yield* db
-      .select({ ...columns, jobDescription: applications.jobDescription })
+      .select({
+        ...columns,
+        jobDescription: applications.jobDescription,
+        jobDescriptionByClaude: applications.jobDescriptionByClaude,
+      })
       .from(applications)
       .where(and(ownedBy(userId, id), eq(applications.status, 'saved')))
       .pipe(Effect.orDie);

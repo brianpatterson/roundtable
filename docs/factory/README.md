@@ -27,6 +27,9 @@ current state as a whole.
   refused the agent's own push, it returns `requeue`, and once `.github/factory/requeue.sh` confirms
   main changed a workflow, the Conductor builds the ticket again from main
   ([ADR-0122](../adr/0122-requeue-a-build-main-outran.md)).
+- `.github/factory/uncommitted-work.sh` names the files a build changed but never committed, in the
+  job summary and the comment on the ticket. Agents that build, fix or rework are refused subagents
+  (`test-agent-allowlists.sh` checks it).
 - Then it hands the ticket to the owner if the agent published a branch other than the ticket's
   own, or changed the factory's rules ([ADR-0047](../adr/0047-factory-dispatcher.md)).
   `.github/factory/other-lane-builds.sh` names the tickets building at the same time whose pull

@@ -5,14 +5,15 @@ import { Alert, Button, Dialog } from '../../design-system';
 import { api } from '../../shared/api';
 import { useErrorText } from '../../shared/i18n';
 import { useDocumentNames } from '../personas';
-import { applicationDocumentsQueryKey, forkQueryKey, suggestionsQueryKey } from './queries';
+import { useDocumentsCache } from './documents-list';
+import { forkQueryKey, suggestionsQueryKey } from './queries';
 
 /**
  * Discard's confirm for an Application's Fork of `kind` (GLOSSARY.md): on confirm it deletes the
- * Fork, then calls `onDiscarded` (which may navigate away) before dropping it from the cache, so
- * the page that showed it never reads it again (its Suggestions with it), and refreshes what the
- * Application sends. The dialog waits for the answer and shows a
- * failure in place.
+ * Fork, marks it as having no pending Suggestions in the cached list of what the Application sends,
+ * then calls `onDiscarded` (which may navigate away) before dropping it from the cache, so no page
+ * that showed it reads it again (its Suggestions with it), and refreshes that list. The dialog
+ * waits for the answer and shows a failure in place.
  */
 export function DiscardForkDialog({
   applicationId,
@@ -30,11 +31,16 @@ export function DiscardForkDialog({
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
+  const documents = useDocumentsCache(applicationId);
   const name = useDocumentNames().kindInSentence(kind);
 
   const discard = useMutation({
     mutationFn: () => api.discardFork(applicationId, kind),
     onSuccess: async () => {
+      // The application's page asks for a Fork, and its Suggestions, only while the list names it
+      // with some pending: until the list is asked again, the one it holds says none are, so
+      // neither is asked for again, on the page open now or the one `onDiscarded` opens.
+      documents.clearPending(kind);
       await onDiscarded();
       queryClient.removeQueries({
         queryKey: forkQueryKey(applicationId, kind),
@@ -48,11 +54,7 @@ export function DiscardForkDialog({
         exact: true,
       });
       // What the Application sends of this kind is its Persona's again.
-      await queryClient.invalidateQueries({
-        queryKey: applicationDocumentsQueryKey(applicationId),
-        // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
-        exact: true,
-      });
+      await documents.refresh();
     },
   });
 

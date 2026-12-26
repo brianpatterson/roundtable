@@ -12,7 +12,25 @@ export { useDocumentNames } from './documents';
 // the same editor.
 export { DraftEditor, ReadOnlyDocument } from './DraftEditor';
 
-export { useForkDraft, useForkSaving } from './useDraft';
+export {
+  useForkDraft,
+  useForkSaving,
+  useLatestText,
+  type LatestText,
+  type LatestTextSource,
+} from './useDraft';
+
+// A Document as it will be sent, in a dialog: an Application's page previews its resume.
+export { DocumentPreviewDialog } from './DocumentPreviewDialog';
+
+// Downloading a Document as Word, as Export does: an Application's Submit step downloads its resume
+// so, and takes the writer's loader a test stands in for.
+export {
+  loadWordWriter,
+  useWordDownload,
+  type WordDownload,
+  type WordWriter,
+} from './useWordDownload';
 
 // What the Suggestions panel writes a Fork through (`write`), as an Import writes a draft.
 export type { Draft, Written } from './draft';

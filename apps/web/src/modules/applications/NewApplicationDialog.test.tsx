@@ -80,7 +80,7 @@ const fillIn = async () => {
 const value = (label: string | RegExp) => screen.getByLabelText<HTMLInputElement>(label).value;
 
 describe('useNewApplicationDialog', () => {
-  it('opens a dialog with empty fields and Cancel, Save for later and Add as applied, in that order', async () => {
+  it('opens a dialog with empty fields and Cancel and Start application, in that order', async () => {
     renderOpener();
     const dialog = await openDialog();
 
@@ -92,28 +92,20 @@ describe('useNewApplicationDialog', () => {
 
     const buttons = within(dialog).getAllByRole('button');
 
-    expect(buttons.map((button) => button.textContent)).toEqual([
-      'Cancel',
-      'Save for later',
-      'Add as applied',
-    ]);
-    // Only Add as applied submits, so Enter in a field adds as applied.
-    expect(buttons.map((button) => button.getAttribute('type'))).toEqual([
-      'button',
-      'button',
-      'submit',
-    ]);
+    expect(buttons.map((button) => button.textContent)).toEqual(['Cancel', 'Start application']);
+    // Only Start application submits, so Enter in a field starts it.
+    expect(buttons.map((button) => button.getAttribute('type'))).toEqual(['button', 'submit']);
   });
 
-  it('adds an application as applied, then opens again empty', async () => {
+  it('starts an application as saved, then opens again empty', async () => {
     renderOpener();
     await openDialog();
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await waitFor(() =>
       expect(sent()).toEqual([
-        { company: 'Acme', jobTitle: 'Engineer', jobUrl: null, status: 'applied', personaId: null },
+        { company: 'Acme', jobTitle: 'Engineer', jobUrl: null, status: 'saved', personaId: null },
       ]),
     );
     await dialogGone();
@@ -123,12 +115,41 @@ describe('useNewApplicationDialog', () => {
     expect(value('Job title')).toBe('');
   });
 
+  it('starts an application when Enter is pressed in a field', async () => {
+    renderOpener();
+    await openDialog();
+    await fillIn();
+    await userEvent.type(screen.getByLabelText('Job title'), '{Enter}');
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ company: 'Acme', status: 'saved' });
+  });
+
+  it('refuses to start without a company, sending nothing', async () => {
+    renderOpener();
+    await openDialog();
+    await userEvent.type(screen.getByLabelText('Job title'), 'Engineer{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
+
+    expect(sent()).toEqual([]);
+    expect(screen.getByRole('dialog', { name: 'New application' })).toBeDefined();
+  });
+
+  it('refuses to start without a job title, sending nothing', async () => {
+    renderOpener();
+    await openDialog();
+    await userEvent.type(screen.getByLabelText('Company'), 'Acme{Enter}');
+
+    expect(sent()).toEqual([]);
+    expect(screen.getByRole('dialog', { name: 'New application' })).toBeDefined();
+  });
+
   it('sends the job description link, and opens again without it', async () => {
     renderOpener();
     await openDialog();
     await fillIn();
     await userEvent.type(screen.getByLabelText(/Job description link/), 'https://acme.test/job');
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ jobUrl: 'https://acme.test/job' });
@@ -149,7 +170,7 @@ describe('useNewApplicationDialog', () => {
       renderOpener();
       await openDialog();
       await fillIn();
-      await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
       await waitFor(() => expect(sent()).toHaveLength(1));
     } finally {
       document.removeEventListener('submit', onSubmit, { capture: true });
@@ -163,7 +184,7 @@ describe('useNewApplicationDialog', () => {
     await waitFor(() => expect(fake.received('personas.list')).toHaveLength(1));
     await openDialog();
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     expect(
       await within(screen.getByRole('list', { name: 'Applications' })).findByText('Acme'),
@@ -176,7 +197,7 @@ describe('useNewApplicationDialog', () => {
 
     await openDialog();
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await waitFor(() =>
       expect(router.state.location.pathname).toMatch(/^\/applications\/[0-9a-f-]{36}$/),
@@ -206,7 +227,7 @@ describe('useNewApplicationDialog', () => {
 
     await openDialog();
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await dialogGone();
     expect(router.state.location.pathname).toBe('/applications');
@@ -217,66 +238,20 @@ describe('useNewApplicationDialog', () => {
     );
   });
 
-  it('saves an application for later without sending it', async () => {
-    renderOpener();
-    await openDialog();
-    await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Save for later' }));
-
-    await waitFor(() =>
-      expect(sent()).toEqual([
-        { company: 'Acme', jobTitle: 'Engineer', jobUrl: null, status: 'saved', personaId: null },
-      ]),
-    );
-    await dialogGone();
-  });
-
-  it('adds as applied when Enter is pressed, even after a save for later', async () => {
-    renderOpener();
-    await openDialog();
-    await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Save for later' }));
-    await waitFor(() => expect(sent()).toHaveLength(1));
-    await dialogGone();
-
-    await openDialog();
-    await fillIn();
-    await userEvent.type(screen.getByLabelText('Job title'), '{Enter}');
-
-    await waitFor(() => expect(sent()).toHaveLength(2));
-    expect(sent()[1]).toMatchObject({ status: 'applied' });
-  });
-
-  it('adds as applied on Enter after Save for later was refused for an empty Company', async () => {
-    renderOpener();
-    await openDialog();
-    await userEvent.type(screen.getByLabelText('Job title'), 'Engineer');
-    await userEvent.click(screen.getByRole('button', { name: 'Save for later' }));
-
-    // The browser refuses the form: nothing is sent, and the dialog stays.
-    expect(sent()).toEqual([]);
-    expect(screen.getByRole('dialog', { name: 'New application' })).toBeDefined();
-
-    await userEvent.type(screen.getByLabelText('Company'), 'Acme{Enter}');
-
-    await waitFor(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]).toMatchObject({ company: 'Acme', status: 'applied' });
-  });
-
   it('disables its buttons while the request is pending, and Escape doesn’t close it', async () => {
     const release = fake.hold('applications.create');
     renderOpener();
     const dialog = await openDialog();
 
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await waitFor(() =>
       expect(
         within(dialog)
           .getAllByRole('button')
           .map((button) => button.hasAttribute('disabled')),
-      ).toEqual([true, true, true]),
+      ).toEqual([true, true]),
     );
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('dialog', { name: 'New application' })).toBeDefined();
@@ -291,7 +266,7 @@ describe('useNewApplicationDialog', () => {
     const dialog = await openDialog();
 
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
       'Something went wrong. Please try again.',
@@ -355,7 +330,7 @@ describe('useNewApplicationDialog: returnFocusTo', () => {
     renderWithReturn();
     await openDialog();
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await waitFor(() => expect(sent()).toHaveLength(1));
     await dialogGone();
@@ -386,7 +361,7 @@ describe('useNewApplicationDialog: Persona', () => {
     await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Persona' })).toBeNull());
 
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ personaId: null });
@@ -416,12 +391,14 @@ describe('useNewApplicationDialog: Persona', () => {
     expect(screen.getByRole('combobox', { name: 'Persona' })).toBeDefined();
   });
 
-  it('offers None, the default, and the active Personas by name', async () => {
+  it('offers None and the active Personas by name, starting at None with two and none used', async () => {
     fake.seedPersona({ name: 'Platform engineer' });
     fake.seedPersona({ name: 'Backend engineer' });
     fake.seedPersona({ name: 'Designer', archivedAt: new Date() });
+    fake.seedApplication({ personaId: null });
     renderOpener();
     await openDialog();
+    await waitFor(() => expect(fake.received('applications.list')).toHaveLength(1));
 
     const select = await personaSelect();
 
@@ -436,15 +413,16 @@ describe('useNewApplicationDialog: Persona', () => {
     ]);
   });
 
-  it('sends the chosen Persona, then opens again with None', async () => {
-    const backend = fake.seedPersona({ name: 'Backend engineer' });
+  it('sends the chosen Persona, then opens again on it', async () => {
+    fake.seedPersona({ name: 'Backend engineer' });
+    const platform = fake.seedPersona({ name: 'Platform engineer' });
 
     renderOpener();
     await openDialog();
     await userEvent.click(await personaSelect());
-    await userEvent.click(await screen.findByRole('option', { name: 'Backend engineer' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Platform engineer' }));
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await waitFor(() =>
       expect(sent()).toEqual([
@@ -452,26 +430,182 @@ describe('useNewApplicationDialog: Persona', () => {
           company: 'Acme',
           jobTitle: 'Engineer',
           jobUrl: null,
-          status: 'applied',
-          personaId: backend.id,
+          status: 'saved',
+          personaId: platform.id,
         },
       ]),
     );
     await dialogGone();
 
     await openDialog();
-    expect((await personaSelect()).textContent).toContain('None');
+    await waitFor(async () =>
+      expect((await personaSelect()).textContent).toContain('Platform engineer'),
+    );
   });
 
-  it('sends no Persona when None is left chosen', async () => {
-    fake.seedPersona({ name: 'Backend engineer' });
+  it('starts on the Persona of the Application started or sent last, whatever its status', async () => {
+    const backend = fake.seedPersona({ name: 'Backend engineer' });
+    const platform = fake.seedPersona({ name: 'Platform engineer' });
+    const archived = fake.seedPersona({ name: 'Designer', archivedAt: new Date('2026-12-01') });
+
+    fake.seedApplication({
+      personaId: backend.id,
+      status: 'rejected',
+      createdAt: new Date('2026-12-01'),
+      appliedAt: new Date('2026-12-04'),
+    });
+    fake.seedApplication({
+      personaId: platform.id,
+      status: 'saved',
+      createdAt: new Date('2026-12-03'),
+      appliedAt: null,
+    });
+    // Later than both, but its Persona is archived.
+    fake.seedApplication({
+      personaId: archived.id,
+      createdAt: new Date('2026-12-05'),
+      appliedAt: null,
+    });
     renderOpener();
     await openDialog();
-    await personaSelect();
+
+    await waitFor(async () =>
+      expect((await personaSelect()).textContent).toContain('Backend engineer'),
+    );
     await fillIn();
-    await userEvent.click(screen.getByRole('button', { name: 'Add as applied' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ personaId: backend.id });
+  });
+
+  it('starts on the only active Persona when no Application has one', async () => {
+    const backend = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.seedPersona({ name: 'Designer', archivedAt: new Date('2026-12-01') });
+    renderOpener();
+    await openDialog();
+
+    await waitFor(async () =>
+      expect((await personaSelect()).textContent).toContain('Backend engineer'),
+    );
+    await fillIn();
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ personaId: backend.id });
+  });
+
+  it('counts the Applications as none when they fail to load, and shows no error for it', async () => {
+    const backend = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.seedPersona({ name: 'Platform engineer' });
+    fake.seedApplication({ personaId: backend.id });
+    fake.on('applications.list', serverError);
+    renderOpener();
+    const dialog = await openDialog();
+
+    await waitFor(() => expect(fake.received('applications.list')).toHaveLength(1));
+    // Two active Personas and, as far as it knows, no Application: None.
+    expect((await personaSelect()).textContent).toContain('None');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('starts on the only active Persona when the Applications fail to load', async () => {
+    fake.seedPersona({ name: 'Backend engineer' });
+    fake.on('applications.list', serverError);
+    renderOpener();
+    await openDialog();
+
+    await waitFor(async () =>
+      expect((await personaSelect()).textContent).toContain('Backend engineer'),
+    );
+  });
+
+  it('shows and sends None while the Applications load, then follows the default', async () => {
+    const backend = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.seedPersona({ name: 'Platform engineer' });
+    fake.seedApplication({ personaId: backend.id });
+    const release = fake.hold('applications.list');
+
+    renderOpener();
+    await openDialog();
+    expect((await personaSelect()).textContent).toContain('None');
+
+    release();
+    await waitFor(async () =>
+      expect((await personaSelect()).textContent).toContain('Backend engineer'),
+    );
+  });
+
+  it('sends None when it’s started before the Applications arrive', async () => {
+    const backend = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.seedApplication({ personaId: backend.id });
+    fake.hold('applications.list');
+    renderOpener();
+    await openDialog();
+    await waitFor(async () => expect((await personaSelect()).textContent).toContain('None'));
+    await fillIn();
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
 
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ personaId: null });
+  });
+
+  it('keeps None once chosen, when the Applications arrive later', async () => {
+    const backend = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.seedPersona({ name: 'Platform engineer' });
+    fake.seedApplication({ personaId: backend.id });
+    const release = fake.hold('applications.list');
+
+    renderOpener();
+    await openDialog();
+    await userEvent.click(await personaSelect());
+    await userEvent.click(await screen.findByRole('option', { name: 'None' }));
+
+    release();
+    await waitFor(() => expect(fake.received('applications.list')).toHaveLength(1));
+    // Lets the answer arrive.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await personaSelect()).textContent).toContain('None');
+
+    await fillIn();
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ personaId: null });
+  });
+
+  it('sends None when it’s chosen over the default', async () => {
+    fake.seedPersona({ name: 'Backend engineer' });
+    renderOpener();
+    await openDialog();
+    await waitFor(async () =>
+      expect((await personaSelect()).textContent).toContain('Backend engineer'),
+    );
+    await userEvent.click(await personaSelect());
+    await userEvent.click(await screen.findByRole('option', { name: 'None' }));
+    await fillIn();
+    await userEvent.click(screen.getByRole('button', { name: 'Start application' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ personaId: null });
+  });
+
+  it('opens again on the default after a choice was cancelled', async () => {
+    fake.seedPersona({ name: 'Backend engineer' });
+    fake.seedPersona({ name: 'Platform engineer' });
+    renderOpener();
+    await openDialog();
+    await userEvent.click(await personaSelect());
+    await userEvent.click(await screen.findByRole('option', { name: 'Platform engineer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await dialogGone();
+
+    await openDialog();
+    expect((await personaSelect()).textContent).toContain('None');
   });
 });

@@ -2,26 +2,30 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SnackbarProvider, createSnackbars } from '../../design-system';
 import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
-import { VersionPage, useDocumentNames, useVersion } from './index';
+import { useDocumentNames, useVersion } from './index';
 import { documentQueryKey, personaListQueryKey, versionQueryKey } from './queries';
+import { signedInPages } from './testing-pages';
 import { VersionNotFound } from './VersionPage';
 
-// The page calls the real typed client, answered by the in-memory API (ADR-0071).
+// The page calls the real typed client, answered by the in-memory API (ADR-0071). Signed in as
+// Ada inside AuthGate, as in the app: Export names its files with the account's name.
 const fake = setUpFakeApi();
+
+const { modules, VersionPage } = signedInPages();
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000009';
 
 const renderPage = (versionId: string) => {
+  const { AuthGate, SnackbarProvider, createSnackbars } = modules();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createTestRouter(<VersionPage versionId={versionId} />, '/here');
 
   render(
     <SnackbarProvider snackbars={createSnackbars()} dismissLabel="Dismiss">
       <QueryClientProvider client={queryClient}>
-        <TestRouterProvider router={router} />
+        <AuthGate>{() => <TestRouterProvider router={router} />}</AuthGate>
       </QueryClientProvider>
     </SnackbarProvider>,
   );

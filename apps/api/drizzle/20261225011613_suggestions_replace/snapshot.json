@@ -1,0 +1,142 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ee67f2a4-ee3c-495b-9e6f-dce446ac4a52",
+  "prevIds": [
+    "401a55dd-ba4c-41a1-bc18-96513a5c109f"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "suggestion_outcome"
+      ],
+      "writes": [
+        "s|enum|public.suggestion_outcome"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "suggestions",
+        "replaced_id"
+      ],
+      "writes": [
+        "s|col|public.suggestions.replaced_id",
+        "n|col|public.suggestions.replaced_id",
+        "e|col|public.suggestions.replaced_id"
+      ],
+      "reads": [
+        "n|tbl|public.suggestions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "suggestions",
+        "replaced_passage"
+      ],
+      "writes": [
+        "s|col|public.suggestions.replaced_passage",
+        "n|col|public.suggestions.replaced_passage",
+        "e|col|public.suggestions.replaced_passage"
+      ],
+      "reads": [
+        "n|tbl|public.suggestions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "suggestions",
+        "replaced_replacement"
+      ],
+      "writes": [
+        "s|col|public.suggestions.replaced_replacement",
+        "n|col|public.suggestions.replaced_replacement",
+        "e|col|public.suggestions.replaced_replacement"
+      ],
+      "reads": [
+        "n|tbl|public.suggestions",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "replaced_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "replaced_passage",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "suggestions",
+        "name": "replaced_replacement",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"suggestion_outcome\"]",
+      "set": {
+        "values": [
+          "accepted",
+          "accepted_all",
+          "dismissed",
+          "expired",
+          "replaced"
+        ]
+      }
+    }
+  ]
+}

@@ -355,9 +355,7 @@ describe('App: an application’s page', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Acme' }));
     await findApplicationPage();
 
-    const status = screen.getByText('Status').nextElementSibling;
-
-    await waitFor(() => expect(status?.textContent).toBe('Offer'));
+    expect(await screen.findByRole('button', { name: 'Status: Offer' })).toBeDefined();
   });
 
   it('returns to sign-in with a notice when the session has expired, as the table does', async () => {

@@ -37,9 +37,8 @@ test('writes a Persona’s resume, saved as it’s typed, with raw HTML shown as
   // The paged preview's copies to measure and to print hold it too, unseen.
   await expect(preview.getByText('<b>not bold</b>').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-  // Export, and no print hint until PDF is chosen.
+  // Export, once there's text.
   await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled();
-  await expect(page.getByText('In the print dialog, choose “Save as PDF”.')).toBeHidden();
   await checkLooks(page, testInfo, 'document-written');
 
   // Read again from the server: the draft stuck.
@@ -318,27 +317,7 @@ test('saves Versions of a resume, opens the first and copies it back to the draf
 
   // The paged preview's copies to measure and to print hold it too, unseen.
   await expect(text.getByText('The wording that worked.').filter({ visible: true })).toBeVisible();
-
-  const hint = page.getByText('In the print dialog, choose “Save as PDF”.');
-
-  await expect(hint).toBeHidden();
   await checkLooks(page, testInfo, 'version');
-
-  // Export → PDF prints under the file's name, then puts the page's title back once printing is
-  // done. The print dialog is stubbed: it records the title it's opened under, then closes.
-  const title = await page.title();
-
-  await page.evaluate(() => {
-    window.print = () => {
-      document.body.dataset.printedTitle = document.title;
-      window.dispatchEvent(new Event('afterprint'));
-    };
-  });
-  await page.getByRole('button', { name: 'Export' }).click();
-  await page.getByRole('menuitem', { name: 'PDF' }).click();
-  await expect(page.locator('body')).toHaveAttribute('data-printed-title', 'Browser Test - Resume');
-  expect(await page.title()).toBe(title);
-  await expect(hint).toBeVisible();
 
   // Copy to draft asks first.
   const dialog = page.getByRole('alertdialog', { name: 'Copy v1 to the draft?' });

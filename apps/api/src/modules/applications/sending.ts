@@ -36,6 +36,8 @@ export interface Change {
   readonly personaId: string | null | undefined;
   /** The Persona `personaId` names, found as the user's; undefined when it names none. */
   readonly picked: Persona | undefined;
+  /** When the user says it was sent (ADR-0130); undefined for now. Only on a send. */
+  readonly appliedAt?: Date | undefined;
 }
 
 /** The Versions (or Forks) an Application is sent with, as its columns record them. */
@@ -161,7 +163,8 @@ export const prepareUpdate = (sender: Sender, id: string, change: Change) =>
  * Applications' half of an update, inside its transaction: the columns to record for the `locked`
  * row, which the picked Persona must be allowed for. Back to saved means not sent: no applied date,
  * no Versions. Any other status was sent: one moving out of `saved` gets its applied date now,
- * from Postgres's clock, and what `prepareUpdate` froze, if it froze for the Persona the row keeps;
+ * from Postgres's clock, or the change's `appliedAt` when that's earlier (ADR-0130), and what
+ * `prepareUpdate` froze, if it froze for the Persona the row keeps;
  * one already sent keeps both. So a send that lost a race records nothing, its frozen Versions
  * staying unused (ADR-0044 rule 4), and so does one whose Persona changed in between, which froze
  * the wrong Documents. (One read as sent before the transaction but saved again in it froze
@@ -179,8 +182,14 @@ export const recordOnUpdate = (locked: Locked, change: Change, frozen: Frozen | 
 
     const keeps = change.personaId === undefined ? locked.personaId : change.personaId;
 
+    // The row's own applied date wins: one already sent keeps it, whatever `appliedAt` says.
+    const sentAt =
+      change.appliedAt === undefined
+        ? sql`now()`
+        : sql`least(${change.appliedAt.toISOString()}::timestamptz, now())`;
+
     return {
-      appliedAt: sql`coalesce(${applications.appliedAt}, now())`,
+      appliedAt: sql`coalesce(${applications.appliedAt}, ${sentAt})`,
       ...(locked.status === 'saved' && frozen?.personaId === keeps && frozen.columns),
     };
   });

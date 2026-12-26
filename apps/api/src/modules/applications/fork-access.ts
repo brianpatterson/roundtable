@@ -11,7 +11,8 @@
 // - change (`forkToChange`): `saved`, or `ApplicationSent`; no Persona is `ForkNotFound`.
 // - tailor (`forkToTailor`): as a change, but no Persona is `ApplicationHasNoPersona`, as there's
 //   nothing to tailor from.
-// - make Suggestions (`forkToSuggest`): as a change, with the Application's Job description.
+// - make Suggestions (`forkToSuggest`): as a change, with what a quote is checked against: the
+//   Application's Job description, if the user saved it (ADR-0129).
 //
 // The Connector's reads of saved Applications, listed and one by one, are in ./connector-reads.ts.
 import { Effect } from 'effect';
@@ -36,14 +37,18 @@ export interface ForkOwner {
 
 /** A Fork to make Suggestions on, with what `Suggestions.create` checks a `jobQuote` against. */
 export interface ForkToSuggest extends ForkOwner {
-  /** The Application's Job description, or null for none. */
-  readonly jobDescription: string | null;
+  /**
+   * What a quote is checked against (ADR-0129): the Application's Job description if the user
+   * saved it, else null, for none or one their Claude saved, which proves nothing.
+   */
+  readonly quotable: string | null;
 }
 
 interface Found {
   readonly status: ApplicationStatus;
   readonly personaId: string | null;
   readonly jobDescription: string | null;
+  readonly jobDescriptionByClaude: boolean;
 }
 
 /**
@@ -57,6 +62,7 @@ const find = (db: Database['Service'], userId: string, id: string) =>
         status: applications.status,
         personaId: applications.personaId,
         jobDescription: applications.jobDescription,
+        jobDescriptionByClaude: applications.jobDescriptionByClaude,
       })
       .from(applications)
       .where(ownedBy(userId, id))
@@ -119,8 +125,8 @@ export const forkToTailor = (
 
 /**
  * User `userId`'s Application `id`'s Fork, to make Suggestions on (the Connector's `suggest`), as
- * for a change, with its Job description: what personas' `Suggestions.create` takes. Whether the
- * Fork exists is personas' to answer.
+ * for a change, with what a quote is checked against (`quotable`): what personas'
+ * `Suggestions.create` takes. Whether the Fork exists is personas' to answer.
  */
 export const forkToSuggest = (
   db: Database['Service'],
@@ -138,6 +144,6 @@ export const forkToSuggest = (
       userId,
       personaId: application.personaId,
       applicationId: id,
-      jobDescription: application.jobDescription,
+      quotable: application.jobDescriptionByClaude ? null : application.jobDescription,
     };
   });

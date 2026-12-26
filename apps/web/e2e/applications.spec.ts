@@ -1,7 +1,7 @@
 // Covers: applications
 import { checkLooks, expect, test } from './support';
 
-test('add an application from the Applications page’s dialog, which opens its page', async ({
+test('start an application from the Applications page’s dialog, which opens its page', async ({
   page,
 }, testInfo) => {
   // Each project and each retry adds its own, so no attempt finds another's row (the database
@@ -26,19 +26,24 @@ test('add an application from the Applications page’s dialog, which opens its 
   const dialog = page.getByRole('dialog', { name: 'New application' });
 
   await expect(dialog.getByLabel('Company')).toBeFocused();
+  // Cancel, then the one submit button, Start application (Start quest in Fantasy).
+  await expect(dialog.getByRole('button')).toHaveText(['Cancel', 'Start application']);
   await checkLooks(page, testInfo, 'new-application-dialog', openDialog);
 
   await dialog.getByLabel('Company').fill(company);
   await dialog.getByLabel('Job title').fill('Staff Engineer');
-  await dialog.getByRole('button', { name: 'Add as applied' }).click();
+  // Enter in a field starts it, as the button does.
+  await dialog.getByLabel('Job title').press('Enter');
 
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('heading', { name: company })).toBeFocused();
   await expect(page).toHaveURL(/\/applications\/[0-9a-f-]{36}$/);
   await checkLooks(page, testInfo, 'application');
 
+  // Started, not sent: it's saved.
   await page.getByRole('link', { name: 'Back to my applications' }).click();
   await expect(page.getByRole('link', { name: company })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: `Status for ${company}` })).toHaveText(/Saved/);
   await checkLooks(page, testInfo, 'applications');
 });
 
