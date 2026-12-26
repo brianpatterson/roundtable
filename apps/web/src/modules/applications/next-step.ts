@@ -7,10 +7,10 @@ import {
   dayOf,
   isInferredOutcome,
   type Application,
-  type ApplicationDocument,
   type ApplicationStatus,
   type Round,
 } from '@roundtable/contract';
+import { forkOf, type DocumentsList } from './documents-list';
 
 /**
  * One read the page made, as the step sees it: its data, or that it's still loading, or failed. A
@@ -68,10 +68,10 @@ export type Step = { readonly quiet: readonly QuietAction[] } & (
 export interface StepInput {
   readonly application: Pick<Application, 'status' | 'personaId' | 'jobUrl'>;
   /**
-   * What the Application sends (`listDocuments`). A list from before a change of its status or
+   * What the Application sends (`useDocumentsList`). A list from before a change of its status or
    * Persona is `loading`: the page says so.
    */
-  readonly documents: Read<readonly ApplicationDocument[]>;
+  readonly documents: Read<DocumentsList>;
   readonly connectedApps: Read<readonly unknown[]>;
   readonly jobDescription: Read<{ readonly text: string | null }>;
   /** Its Rounds, in Round order. */
@@ -221,15 +221,6 @@ function savedRows(input: StepInput): Row[] {
   const { application, documents } = input;
   const personaId = application.personaId;
 
-  const resumeOf = (list: readonly ApplicationDocument[]) =>
-    list.find((document) => document.kind === 'resume');
-
-  const forkOf = (list: readonly ApplicationDocument[]) => {
-    const resume = resumeOf(list);
-
-    return resume?.source === 'fork' ? resume.fork : undefined;
-  };
-
   return [
     {
       offers: ['alreadyApplied'],
@@ -240,7 +231,7 @@ function savedRows(input: StepInput): Row[] {
       offers: ['alreadyApplied'],
       answer: () =>
         needs(documents, (list) =>
-          personaId !== null && resumeOf(list)?.source === 'none'
+          personaId !== null && list.resume?.source === 'none'
             ? { kind: 'writeResume', personaId, quiet: ['alreadyApplied'] }
             : 'no',
         ),
@@ -249,7 +240,7 @@ function savedRows(input: StepInput): Row[] {
       offers: ['alreadyApplied'],
       answer: () =>
         needs(documents, (list) =>
-          (forkOf(list)?.pendingSuggestions ?? 0) > 0
+          (forkOf(list.resume)?.fork.pendingSuggestions ?? 0) > 0
             ? { kind: 'review', quiet: ['alreadyApplied'] }
             : 'no',
         ),
@@ -274,7 +265,7 @@ function savedRows(input: StepInput): Row[] {
         });
 
         return needs(documents, (list) => {
-          const hasFork = forkOf(list) !== undefined;
+          const hasFork = forkOf(list.resume) !== undefined;
 
           return hasFork || input.skipTailoring ? submit(hasFork) : 'no';
         });

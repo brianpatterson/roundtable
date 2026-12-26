@@ -14,8 +14,8 @@ import { api } from '../../shared/api';
 import { isUnauthorized } from '../../shared/api-errors';
 import { useErrorText } from '../../shared/i18n';
 import { useDocumentNames, type Draft, type Written } from '../personas';
+import { useDocumentsCache } from './documents-list';
 import {
-  applicationDocumentsQueryKey,
   decisionMutationKey,
   suggestionsQueryKey,
   useJobDescription,
@@ -139,6 +139,7 @@ export function SuggestionsPanel({
   const errorText = useErrorText();
   const showSnackbar = useSnackbar();
   const queryClient = useQueryClient();
+  const documents = useDocumentsCache(applicationId);
   const headingId = useId();
   const names = useDocumentNames();
   const suggestions = useSuggestions(applicationId, kind);
@@ -257,11 +258,7 @@ export function SuggestionsPanel({
         // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match refreshes the same one
         exact: true,
       }),
-      queryClient.invalidateQueries({
-        queryKey: applicationDocumentsQueryKey(applicationId),
-        // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match refreshes the same one
-        exact: true,
-      }),
+      documents.refresh(),
     ]);
 
   const decide = useMutation({
@@ -292,11 +289,7 @@ export function SuggestionsPanel({
           // Stryker disable next-line BooleanLiteral: no query key extends the Suggestions', so a prefix match cancels the same one
           exact: true,
         }),
-        queryClient.cancelQueries({
-          queryKey: applicationDocumentsQueryKey(applicationId),
-          // Stryker disable next-line BooleanLiteral: no query key extends the Documents', so a prefix match cancels the same one
-          exact: true,
-        }),
+        documents.cancel(),
       ]);
     },
     onError: (error) => {

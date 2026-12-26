@@ -1,5 +1,5 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type { ApplicationStatus, DocumentKind } from '@roundtable/contract';
 import { api } from '../../shared/api';
 import { isApplicationNotFound, isForkNotFound } from './errors';
@@ -80,30 +80,6 @@ interface ReadOptions {
 }
 
 /**
- * What one application sends, or sent, of each kind of Document (ADR-0092). Under the
- * application's key, so changing its status (which invalidates the list's) refreshes it; changing
- * its Persona, tailoring and discarding invalidate it themselves.
- */
-export const applicationDocumentsQueryKey = (id: string) =>
-  [...applicationQueryKey(id), 'documents'] as const;
-
-/**
- * Application `id`'s Documents: what it will send while saved, what it sent once sent. With
- * `refetchInterval`, asked for again that often while the tab is visible (`useWaitReads`).
- */
-export function useApplicationDocuments(
-  id: string,
-  { enabled = true, refetchInterval }: ReadOptions = {},
-) {
-  return useQuery({
-    queryKey: applicationDocumentsQueryKey(id),
-    queryFn: () => api.listApplicationDocuments(id),
-    enabled,
-    refetchInterval,
-  });
-}
-
-/**
  * A decision on one of application `id`'s Suggestions (`SuggestionsPanel`), as a mutation key:
  * while one is being sent, with the refresh after it, the page asks for nothing on its own.
  */
@@ -119,7 +95,7 @@ export const WAIT_READ_MS = 5_000;
  * current. `queryKey` is one no other key extends, so only that query is asked again; the caller
  * memoizes it, or the listener is replaced on every render.
  */
-function useRefetchOnFocus(id: string, queryKey: readonly unknown[], enabled: boolean) {
+export function useRefetchOnFocus(id: string, queryKey: readonly unknown[], enabled: boolean) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -139,55 +115,6 @@ function useRefetchOnFocus(id: string, queryKey: readonly unknown[], enabled: bo
 
     return () => window.removeEventListener('focus', again);
   }, [id, queryKey, enabled, queryClient]);
-}
-
-/**
- * Asks for Application `id`'s Documents again whenever the window gets focus, while `enabled`:
- * coming back from Claude, the page shows the Suggestions it made.
- */
-export function useDocumentsOnFocus(id: string, enabled: boolean) {
-  const queryKey = useMemo(() => applicationDocumentsQueryKey(id), [id]);
-
-  useRefetchOnFocus(id, queryKey, enabled);
-}
-
-/**
- * While the page waits for Claude's Suggestions (Tailor with Claude), until `deadline` (a time in
- * ms, compared with the clock, as a hidden tab's timers run late): asks for Application `id`'s
- * Documents every 5 seconds while its tab is visible, and for the resume's Suggestions once the
- * Documents name its Fork; and both whenever the window gets focus. Not while a decision is being
- * sent (it drops a read on its way itself). With no deadline, or once it's passed, nothing more is
- * asked than the page asks anyway. One interval each, whatever the deadline becomes.
- *
- * Answers whether the resume has pending Suggestions, as the Documents last said.
- */
-export function useWaitReads(id: string, deadline: number | null) {
-  const deciding = useIsMutating({ mutationKey: decisionMutationKey(id) }) > 0;
-
-  const every = () =>
-    deadline !== null && !deciding && Date.now() < deadline ? WAIT_READ_MS : false;
-
-  const documents = useApplicationDocuments(id, {
-    enabled: deadline !== null,
-    refetchInterval: every,
-  });
-
-  const resume = documents.data?.find(
-    (document) => document.kind === 'resume' && document.source === 'fork',
-  );
-
-  const hasFork = resume !== undefined;
-
-  const asking = deadline !== null && hasFork;
-
-  useSuggestions(id, 'resume', { enabled: asking, refetchInterval: every });
-
-  // The Documents are asked for on focus anyway (`useDocumentsOnFocus`); the Suggestions only now.
-  const suggestionsKey = useMemo(() => suggestionsQueryKey(id, 'resume'), [id]);
-
-  useRefetchOnFocus(id, suggestionsKey, asking);
-
-  return resume?.source === 'fork' && resume.fork.pendingSuggestions > 0;
 }
 
 /**

@@ -1,46 +1,16 @@
-import { useQueryClient } from '@tanstack/react-query';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ApplicationDocument, ApplicationStatus } from '@roundtable/contract';
+import type { ApplicationStatus } from '@roundtable/contract';
 import type { TFunction } from 'i18next';
 import { Alert, Button, Dialog } from '../../design-system';
-import { api } from '../../shared/api';
 import type { DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
-import { applicationDocumentsQueryKey, useChangeStatus } from './queries';
+import { useChangeStatus } from './queries';
 
 // Sending an Application deletes the Suggestions still pending on its Forks (ADR-0124), so every
 // send from its page asks first while any wait: the Next step's I applied and the status menu with
-// this confirm, I already applied with a warning inside its own dialog.
-
-/** How many Suggestions wait on the Application's Forks, of either kind. */
-export const pendingSuggestions = (documents: readonly ApplicationDocument[]) =>
-  documents.reduce(
-    (sum, document) => sum + (document.source === 'fork' ? document.fork.pendingSuggestions : 0),
-    0,
-  );
-
-/**
- * Reads Application `id`'s Documents again and answers how many Suggestions wait, or null when
- * they can't be read: the question then says some may.
- */
-export function useReadPendingSuggestions(id: string) {
-  const queryClient = useQueryClient();
-
-  return async () => {
-    try {
-      const documents = await queryClient.fetchQuery({
-        queryKey: applicationDocumentsQueryKey(id),
-        queryFn: () => api.listApplicationDocuments(id),
-        staleTime: 0,
-      });
-
-      return pendingSuggestions(documents);
-    } catch {
-      return null;
-    }
-  };
-}
+// this confirm, I already applied with a warning inside its own dialog. Each reads the count
+// through the Documents list (`useReadPending`, `usePendingOnOpen`).
 
 /** What the confirm asks about: the status to send, and how many Suggestions wait (null: unknown). */
 export interface Unreviewed {

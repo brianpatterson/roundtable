@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApplicationDocument, Round } from '@roundtable/contract';
+import { documentsList } from './documents-list';
 import { isFinished, nextStep, readOf, stepKey, type Read, type StepInput } from './next-step';
 
 // Each row of the roadmap's table ("The Next step (04)", Phase 4 step 10) is a test here.
@@ -10,6 +11,9 @@ const TZ = 'UTC';
 const ready = <T>(data: T): Read<T> => ({ state: 'ready', data });
 const loading: Read<never> = { state: 'loading' };
 const failed: Read<never> = { state: 'failed', error: new Error('It broke') };
+
+/** The Documents list of `documents`, read. */
+const list = (documents: readonly ApplicationDocument[]) => ready(documentsList(documents));
 
 const draft: ApplicationDocument = {
   kind: 'resume',
@@ -49,7 +53,7 @@ const coverLetterFork: ApplicationDocument = {
 
 const saved = (overrides: Partial<StepInput> = {}): StepInput => ({
   application: { status: 'saved', personaId: 'p1', jobUrl: 'https://jobs.example.com/1' },
-  documents: ready([draft]),
+  documents: list([draft]),
   connectedApps: ready([{ id: 'app' }]),
   jobDescription: ready({ text: null }),
   rounds: ready([]),
@@ -100,7 +104,7 @@ describe('nextStep for a saved Application', () => {
   });
 
   it('asks for the resume when the Documents list has none', () => {
-    expect(nextStep(saved({ documents: ready([none]) }))).toEqual({
+    expect(nextStep(saved({ documents: list([none]) }))).toEqual({
       kind: 'writeResume',
       personaId: 'p1',
       quiet: ['alreadyApplied'],
@@ -108,14 +112,14 @@ describe('nextStep for a saved Application', () => {
   });
 
   it('asks to review the resume Fork’s pending Suggestions', () => {
-    expect(nextStep(saved({ documents: ready([fork(2)]) }))).toEqual({
+    expect(nextStep(saved({ documents: list([fork(2)]) }))).toEqual({
       kind: 'review',
       quiet: ['alreadyApplied'],
     });
   });
 
   it('is Submit with a Fork, with Ask Claude again and without Tailor it yourself', () => {
-    expect(nextStep(saved({ documents: ready([fork()]) }))).toEqual({
+    expect(nextStep(saved({ documents: list([fork()]) }))).toEqual({
       kind: 'submit',
       quiet: ['askClaudeAgain', 'alreadyApplied'],
     });
@@ -140,7 +144,7 @@ describe('nextStep for a saved Application', () => {
     ['loading', loading],
     ['failed', failed],
   ])('offers no Claude from Submit when the Connected apps are %s', (_, connectedApps) => {
-    expect(nextStep(saved({ connectedApps, documents: ready([fork()]) }))).toEqual({
+    expect(nextStep(saved({ connectedApps, documents: list([fork()]) }))).toEqual({
       kind: 'submit',
       quiet: ['alreadyApplied'],
     });
@@ -180,7 +184,7 @@ describe('nextStep for a saved Application', () => {
   });
 
   it('never makes a cover letter the step', () => {
-    expect(nextStep(saved({ documents: ready([draft, coverLetterFork]) }))).toMatchObject({
+    expect(nextStep(saved({ documents: list([draft, coverLetterFork]) }))).toMatchObject({
       kind: 'tailor',
     });
   });
@@ -225,7 +229,7 @@ describe('nextStep while a read can’t decide a row', () => {
   });
 
   it('is still Submit when the Connected apps failed and the resume has a Fork', () => {
-    expect(nextStep(saved({ connectedApps: failed, documents: ready([fork()]) }))).toMatchObject({
+    expect(nextStep(saved({ connectedApps: failed, documents: list([fork()]) }))).toMatchObject({
       kind: 'submit',
     });
   });

@@ -1,10 +1,8 @@
-import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   prepProgress,
   type Application,
-  type ApplicationDocument,
   type ApplicationStatus,
   type Round,
 } from '@roundtable/contract';
@@ -29,26 +27,23 @@ import {
   type WordWriter,
 } from '../personas';
 import { AlreadyAppliedDialog } from './AlreadyAppliedDialog';
-import { describes, textSource, useTailor } from './ApplicationDocuments';
+import { textSource, useTailor } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { useNow } from './clock';
-import { ForkSuggestions, type ForkDocument } from './ForkSuggestions';
+import { forkOf, useDocumentsList, useReadPending, type DocumentsList } from './documents-list';
+import { ForkSuggestions } from './ForkSuggestions';
 import { roundNames, scheduleLabel, userTimeZone } from './format';
 import { EditJobDescription } from './JobDescription';
 import { JobLinkDialog } from './JobLinkDialog';
 import { nextStep, readOf, stepKey, type QuietAction, type Read, type Step } from './next-step';
 import { NO_PERSONA, personaChoice, personaOptions } from './persona';
 import { useSetPersona } from './PersonaField';
-import { useApplicationDocuments, useChangeStatus, useJobDescription, useRounds } from './queries';
+import { useChangeStatus, useJobDescription, useRounds } from './queries';
 import { RateRound } from './RoundRating';
 import { prepSectionId } from './RoundPrep';
 import { AddRound } from './Rounds';
 import { claudeLinks, hasCoarsePointer } from './tailor-with-claude';
-import {
-  ConfirmUnreviewed,
-  useReadPendingSuggestions,
-  type Unreviewed,
-} from './UnreviewedSuggestions';
+import { ConfirmUnreviewed, type Unreviewed } from './UnreviewedSuggestions';
 
 /** Tailor with Claude, as the application page remembers it (`useClaudeWait`). */
 export interface ClaudeWait {
@@ -95,33 +90,6 @@ const plain = <S,>(dialog: DialogState<S>): DialogState<void> => ({
 });
 
 /**
- * The Documents list as the step reads it: one from before a change of the Application's status or
- * Persona is still loading (or failed, if asking again did), and so is one that doesn't fit its
- * status, which a refetch is still bringing up to date.
- */
-function useCurrentDocuments(
-  application: Pick<Application, 'status' | 'personaId'>,
-  documents: UseQueryResult<readonly ApplicationDocument[]>,
-): Read<readonly ApplicationDocument[]> {
-  const basis = `${application.status}:${application.personaId}`;
-  const at = documents.dataUpdatedAt;
-  const [seen, setSeen] = useState({ at, basis });
-
-  // A new list was read for the Application as it is now (React's "adjusting state while
-  // rendering"): later changes to it leave this list behind until it's read again.
-  if (seen.at !== at) setSeen({ at, basis });
-
-  const readFor = seen.at === at ? seen.basis : basis;
-  const read = readOf(documents);
-
-  if (read.state !== 'ready') return read;
-
-  if (readFor === basis && describes(application.status === 'saved', read.data)) return read;
-
-  return documents.error ? { state: 'failed', error: documents.error } : { state: 'loading' };
-}
-
-/**
  * The Next step (GLOSSARY.md): the one thing to do now on an Application's page, under its title,
  * with the quieter actions beside it. `nextStep` decides which step it is; this shows it and does
  * what its actions do. None shows for an accepted, rejected or withdrawn Application.
@@ -160,13 +128,12 @@ export function NextStep({
   const headingId = useId();
   const now = useNow();
   const container = useRef<HTMLDivElement>(null);
-  const documentsQuery = useApplicationDocuments(application.id);
-  const documents = useCurrentDocuments(application, documentsQuery);
+  const documents = useDocumentsList(application);
   const connectedApps = useConnectedApps();
   const jobDescription = useJobDescription(application.id);
   const rounds = useRounds(application.id);
   const changeStatus = useChangeStatus(application.id);
-  const readPending = useReadPendingSuggestions(application.id);
+  const readPending = useReadPending(application.id);
   const tailor = useTailor(application.id, 'resume');
 
   // Submit without tailoring is remembered by the open page only, for this Application.
@@ -474,7 +441,7 @@ function StepError({ error }: { readonly error: Error }) {
 interface StepMainProps {
   readonly step: Step;
   readonly application: Application;
-  readonly documents: Read<readonly ApplicationDocument[]>;
+  readonly documents: Read<DocumentsList>;
   /** Submit's download of the resume, which the page keeps. */
   readonly download: ResumeDownload;
   /** What `action` of this step is, as its `data-step-action` says. */
@@ -526,12 +493,7 @@ function StepMain(props: StepMainProps) {
     case 'review': {
       // The step is Review only while the list names the resume's Fork, with Suggestions pending.
       const resume =
-        props.documents.state === 'ready'
-          ? props.documents.data.find(
-              (document): document is ForkDocument =>
-                document.kind === 'resume' && document.source === 'fork',
-            )
-          : undefined;
+        props.documents.state === 'ready' ? forkOf(props.documents.data.resume) : undefined;
 
       return resume ? (
         <ForkSuggestions
@@ -546,10 +508,7 @@ function StepMain(props: StepMainProps) {
     }
 
     case 'submit': {
-      const resume =
-        props.documents.state === 'ready'
-          ? props.documents.data.find((document) => document.kind === 'resume')
-          : undefined;
+      const resume = props.documents.state === 'ready' ? props.documents.data.resume : undefined;
 
       const source = resume && textSource(application.id, resume);
 

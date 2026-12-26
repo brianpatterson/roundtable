@@ -520,7 +520,7 @@ describe('ApplicationPage: sent documents', () => {
     await waitFor(async () => expect(await lines()).toEqual(['Resume v4 · Backend focus']));
   });
 
-  it('reads Loading… while the list catches up with a new status, rather than a wrong answer', async () => {
+  it('reads Loading… while the list catches up with a move to applied, and the step shows none of it', async () => {
     const persona = fake.seedPersona({ name: 'Backend focus' });
     const resume = fake.seedVersion(persona.id, 'resume', '# Ada');
 
@@ -536,17 +536,14 @@ describe('ApplicationPage: sent documents', () => {
 
       return undefined;
     });
-    renderPage(
-      ACME_ID,
-      <>
-        <ApplicationPage applicationId={ACME_ID} />
-        <ApplicationsTable />
-      </>,
-    );
+    renderPage(ACME_ID);
     await within(await resumeSection()).findByRole('link', { name: /current draft/ });
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Status for Acme' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Applied' }));
+    const step = await screen.findByRole('region', { name: 'Next step' });
+
+    await within(step).findByRole('link', { name: 'Connect Claude' });
+    await userEvent.click(await screen.findByRole('button', { name: /^Status: / }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Applied' }));
 
     const section = await resumeSection();
 
@@ -554,12 +551,15 @@ describe('ApplicationPage: sent documents', () => {
     await waitFor(() => expect(section.textContent).toContain('Loading…'));
     expect(section.textContent).not.toContain('No documents were recorded');
     expect(within(section).queryByRole('button')).toBeNull();
+    // An applied Application's step doesn't read the list: it's never the saved one's.
+    await within(step).findByRole('button', { name: 'Add round' });
+    expect(within(step).queryByRole('link', { name: 'Connect Claude' })).toBeNull();
 
     release();
     await waitFor(async () => expect(await lines()).toEqual(['Resume v1 · Backend focus']));
   });
 
-  it('reads Loading… while the list catches up with a move back to saved, rather than a wrong answer', async () => {
+  it('reads Loading… in the Next step and the resume while the list catches up with a move back to saved', async () => {
     const { persona, resume } = seedSent();
 
     fake.seedDocument(persona.id, 'resume', '# Ada, again');
@@ -572,25 +572,23 @@ describe('ApplicationPage: sent documents', () => {
 
       return undefined;
     });
-    renderPage(
-      ACME_ID,
-      <>
-        <ApplicationPage applicationId={ACME_ID} />
-        <ApplicationsTable />
-      </>,
-    );
+    renderPage(ACME_ID);
     await waitFor(async () => expect(await lines()).toEqual(['Resume v3 – Final · Backend focus']));
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Status for Acme' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Saved' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Status: / }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Saved' }));
 
     const section = await resumeSection();
+    const step = await screen.findByRole('region', { name: 'Next step' });
 
     // The list still holds the Version it was sent with: it says nothing about what it will send.
     await waitFor(() => expect(section.textContent).toContain('Loading…'));
     expect(within(section).queryAllByRole('listitem')).toEqual([]);
+    expect(within(step).getByText('Loading…')).toBeDefined();
+    expect(within(step).queryByRole('link', { name: 'Connect Claude' })).toBeNull();
 
     release();
+    await within(step).findByRole('link', { name: 'Connect Claude' });
     await waitFor(() =>
       expect(within(section).getAllByRole('listitem')[0]?.textContent).toBe(
         "Resume: Backend focus's current draft, sent as v4Preview resume",
@@ -825,7 +823,7 @@ describe('ApplicationPage: will send', () => {
     ).toBe(`/personas/${persona.id}/documents/resume`);
   });
 
-  it('shows nothing for a Version in the list, which only a sent Application has', async () => {
+  it('reads Loading… for a list with a Version, which only a sent Application has', async () => {
     const { persona, v2 } = seedSaved();
 
     // The API still has it sent with v2; the caller already has it saved again.
@@ -844,7 +842,14 @@ describe('ApplicationPage: will send', () => {
       />,
     );
 
-    expect((await within(await resumeSection()).findByRole('listitem')).textContent).toBe('');
+    // The list was read, and says nothing of what a saved Application will send.
+    await waitFor(() => expect(called()).toContain('applications.listDocuments'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const section = await resumeSection();
+
+    expect(section.textContent).toContain('Loading…');
+    expect(within(section).queryAllByRole('listitem')).toEqual([]);
   });
 
   it('shows why tailoring failed on that line, and still offers Tailor', async () => {
@@ -1022,6 +1027,79 @@ describe('ApplicationPage: will send', () => {
         "Cover letter: Frontend's current draft, sent as v1Tailor",
       ]),
     );
+  });
+
+  it('reads Loading… in the Next step and the resume until the list for the new Persona comes', async () => {
+    seedSaved();
+    fake.seedPersona({ name: 'Frontend' });
+
+    let release = () => {};
+
+    fake.on('applications.update', () => {
+      release = fake.hold('applications.listDocuments');
+
+      return undefined;
+    });
+    renderPage(ACME_ID);
+
+    const step = await screen.findByRole('region', { name: 'Next step' });
+
+    await within(step).findByRole('link', { name: 'Connect Claude' });
+    await openMore();
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Persona' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Frontend' }));
+
+    const section = await resumeSection();
+
+    // The list still holds Backend's draft, which fits a saved Application as well as Frontend's.
+    await waitFor(() => expect(section.textContent).toContain('Loading…'));
+    expect(within(section).queryAllByRole('listitem')).toEqual([]);
+    expect(within(step).getByText('Loading…')).toBeDefined();
+    expect(within(step).queryByRole('link', { name: 'Connect Claude' })).toBeNull();
+
+    release();
+    expect(await within(step).findByText('Your persona has no resume yet.')).toBeDefined();
+    await waitFor(async () =>
+      expect((await lines())[0]).toBe('No resume written. Write the resume'),
+    );
+  });
+
+  it('shows the cover letter’s Suggestions only once the list catches up with a move back to saved', async () => {
+    const { persona } = seedSaved();
+    const version = fake.seedVersion(persona.id, 'cover-letter', 'Dear Acme,');
+    const fork = fake.seedFork(ACME_ID, 'cover-letter', version.id, 'Dear Acme,');
+
+    fake.seedSuggestion(ACME_ID, 'cover-letter', { passage: 'Dear' });
+    // Recorded as sent with the Fork, whose Suggestions the list still counts.
+    fake.changeApplication(ACME_ID, {
+      status: 'applied',
+      appliedAt: new Date(APPLIED_AT),
+      sentCoverLetterId: fork.id,
+    });
+
+    let release = () => {};
+
+    fake.on('applications.update', () => {
+      release = fake.hold('applications.listDocuments');
+
+      return undefined;
+    });
+    renderPage(ACME_ID);
+    await waitFor(async () =>
+      expect((await lines()).at(-1)).toBe('Cover letter, tailored from v1'),
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Status: / }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Saved' }));
+    await waitFor(() => expect(statusShown()).toBe('Saved'));
+
+    // The list from before names the Fork with 1 pending, which fits saved too: not shown yet.
+    expect(screen.queryByRole('region', { name: /^Cover letter suggestions/ })).toBeNull();
+
+    release();
+    expect(
+      await screen.findByRole('region', { name: 'Cover letter suggestions (1)' }),
+    ).toBeDefined();
   });
 
   it('shows why the Persona can’t change while it has tailored documents, on the Persona row', async () => {
