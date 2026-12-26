@@ -1503,22 +1503,14 @@ describe('ApplicationPage: status menu', () => {
     ]);
   });
 
-  it('leaves saved at once when no Suggestions wait', async () => {
-    fake.changeApplication(ACME_ID, { status: 'saved', appliedAt: null });
-    renderPage(ACME_ID);
-    await choose('Withdrawn');
+  // What the confirm asks and when is `useSend`'s (UnreviewedSuggestions.test.tsx): here, that the
+  // menu sends through it, and where focus goes.
+  it('asks before leaving saved while Suggestions wait, returning focus to the menu', async () => {
+    const name = '1 suggestion hasn’t been reviewed. Change status anyway?';
 
-    await waitFor(() => expect(statusShown()).toBe('Withdrawn'));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-  });
-
-  it.each([
-    ['Applied', '1 suggestion hasn’t been reviewed. Apply anyway?', 'Apply'],
-    ['Rejected', '1 suggestion hasn’t been reviewed. Change status anyway?', 'Change status'],
-  ])('asks before leaving saved for %s while Suggestions wait', async (status, name, confirm) => {
     seedWaiting();
     renderPage(ACME_ID);
-    await choose(status);
+    await choose('Rejected');
 
     await userEvent.click(
       within(await screen.findByRole('alertdialog', { name })).getByRole('button', {
@@ -1532,27 +1524,13 @@ describe('ApplicationPage: status menu', () => {
 
     await waitFor(() => expect(document.activeElement).toBe(button));
 
-    await choose(status);
+    await choose('Rejected');
     await userEvent.click(
       within(await screen.findByRole('alertdialog', { name })).getByRole('button', {
-        name: confirm,
+        name: 'Change status',
       }),
     );
-    await waitFor(() => expect(statusShown()).toBe(status));
-  });
-
-  it('says Suggestions may wait when they can’t be read', async () => {
-    seedWaiting();
-    renderPage(ACME_ID);
-    await trigger();
-    fake.on('applications.listDocuments', serverError);
-    await choose('Rejected');
-
-    expect(
-      await screen.findByRole('alertdialog', {
-        name: 'Suggestions may be waiting for review. Change status anyway?',
-      }),
-    ).toBeDefined();
+    await waitFor(() => expect(statusShown()).toBe('Rejected'));
   });
 
   it('shows a failure in a snackbar, and the status the server has', async () => {

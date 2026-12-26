@@ -30,7 +30,7 @@ import { AlreadyAppliedDialog } from './AlreadyAppliedDialog';
 import { textSource, useTailor } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { useNow } from './clock';
-import { forkOf, useDocumentsList, useReadPending, type DocumentsList } from './documents-list';
+import { forkOf, useDocumentsList, type DocumentsList } from './documents-list';
 import { ForkSuggestions } from './ForkSuggestions';
 import { roundNames, scheduleLabel, userTimeZone } from './format';
 import { EditJobDescription } from './JobDescription';
@@ -38,12 +38,12 @@ import { JobLinkDialog } from './JobLinkDialog';
 import { nextStep, readOf, stepKey, type QuietAction, type Read, type Step } from './next-step';
 import { NO_PERSONA, personaChoice, personaOptions } from './persona';
 import { useSetPersona } from './PersonaField';
-import { useChangeStatus, useJobDescription, useRounds } from './queries';
+import { useJobDescription, useRounds } from './queries';
 import { RateRound } from './RoundRating';
 import { prepSectionId } from './RoundPrep';
 import { AddRound } from './Rounds';
 import { claudeLinks, hasCoarsePointer } from './tailor-with-claude';
-import { ConfirmUnreviewed, type Unreviewed } from './UnreviewedSuggestions';
+import { useSend } from './UnreviewedSuggestions';
 
 /** Tailor with Claude, as the application page remembers it (`useClaudeWait`). */
 export interface ClaudeWait {
@@ -132,8 +132,6 @@ export function NextStep({
   const connectedApps = useConnectedApps();
   const jobDescription = useJobDescription(application.id);
   const rounds = useRounds(application.id);
-  const changeStatus = useChangeStatus(application.id);
-  const readPending = useReadPending(application.id);
   const tailor = useTailor(application.id, 'resume');
 
   // Submit without tailoring is remembered by the open page only, for this Application.
@@ -239,23 +237,10 @@ export function NextStep({
     />
   ));
 
-  const confirm = useDialog<Opened & Unreviewed>((dialog) => (
-    <ConfirmUnreviewed
-      dialog={dialog}
-      applicationId={application.id}
-      returnFocusTo={dialog.subject.returnTo}
-    />
-  ));
+  // Only I applied leaves saved, so only its confirm can open: it returns focus to I applied.
+  const { send, dialog: confirm } = useSend(application, { returnFocusTo: returnTo('submit') });
 
-  /** I applied: at once, unless Suggestions wait (or may), which it asks about first. */
-  const applyNow = async () => {
-    const count = await readPending();
-
-    if (count === 0) changeStatus.mutate({ status: 'applied' });
-    else confirm.open({ status: 'applied', count, returnTo: returnTo('submit') });
-  };
-
-  const setStatus = (status: ApplicationStatus) => changeStatus.mutate({ status });
+  const setStatus = (status: ApplicationStatus) => void send(status);
 
   const roundName = (round: Round) => {
     const list = rounds.data ?? [];
@@ -323,7 +308,7 @@ export function NextStep({
       {jobLink.dialog}
       {describe.dialog}
       {alreadyApplied.dialog}
-      {confirm.dialog}
+      {confirm}
     </>
   );
 
@@ -379,7 +364,7 @@ export function NextStep({
             roundName={roundName}
             main={main}
             tailorWithClaude={tailorWithClaude}
-            onApply={() => void applyNow()}
+            onApply={() => setStatus('applied')}
             onRate={(round) =>
               rate.open({ round, name: roundName(round), returnTo: returnTo('rate') })
             }

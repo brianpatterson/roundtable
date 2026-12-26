@@ -1280,19 +1280,17 @@ describe('NextStep: I applied', () => {
     await expectHeadingFocused();
   });
 
-  it.each([
-    [1, '1 suggestion hasn’t been reviewed. Apply anyway?'],
-    [2, '2 suggestions haven’t been reviewed. Apply anyway?'],
-  ])('asks first while %i Suggestions wait, on either document', async (count, question) => {
-    const persona = seedReady();
+  // What the confirm asks and when is `useSend`'s (UnreviewedSuggestions.test.tsx): here, that I
+  // applied sends through it, and where focus goes.
+  it('asks first while Suggestions wait, returning focus to I applied', async () => {
+    const question = '1 suggestion hasn’t been reviewed. Apply anyway?';
 
+    seedWaiting(seedReady().id, 1);
     renderPage();
     await opened();
 
     const button = await action('I applied');
 
-    // Suggested since the page read its Documents: the count is read again.
-    seedWaiting(persona.id, count);
     await userEvent.click(button);
 
     let confirm = await screen.findByRole('alertdialog', { name: question });
@@ -1309,39 +1307,6 @@ describe('NextStep: I applied', () => {
     await closed('alertdialog', question);
     expect(sent()).toEqual([{ status: 'applied' }]);
     await expectHeadingFocused();
-  });
-
-  it('says Suggestions may wait when they can’t be read', async () => {
-    seedReady();
-    renderPage();
-
-    const button = await action('I applied');
-
-    fake.on('applications.listDocuments', serverError);
-    await userEvent.click(button);
-
-    expect(
-      await screen.findByRole('alertdialog', {
-        name: 'Suggestions may be waiting for review. Apply anyway?',
-      }),
-    ).toBeDefined();
-    expect(sent()).toEqual([]);
-  });
-
-  it('keeps the confirm open with why sending failed', async () => {
-    seedWaiting(seedReady().id, 1);
-    fake.on('applications.update', serverError);
-    renderPage();
-    await press('I applied');
-
-    const confirm = await screen.findByRole('alertdialog');
-
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Apply' }));
-
-    expect((await within(confirm).findByRole('alert')).textContent).toBe(
-      'Something went wrong. Please try again.',
-    );
-    expect(stored()?.status).toBe('saved');
   });
 
   it('shows a failure in a snackbar, and the status the server has', async () => {

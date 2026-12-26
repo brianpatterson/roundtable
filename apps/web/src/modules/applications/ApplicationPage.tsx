@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  APPLICATION_STATUSES,
-  isApplicationId,
-  type Application,
-  type ApplicationStatus,
-} from '@roundtable/contract';
+import { APPLICATION_STATUSES, isApplicationId, type Application } from '@roundtable/contract';
 import {
   Alert,
   Button,
@@ -21,22 +16,16 @@ import type { WordWriter } from '../personas';
 import { ApplicationDocuments } from './ApplicationDocuments';
 import styles from './ApplicationPage.module.css';
 import { BackToApplications } from './backLinks';
-import {
-  forkOf,
-  useDocumentsList,
-  useDocumentsOnFocus,
-  useReadPending,
-  useWaitReads,
-} from './documents-list';
+import { forkOf, useDocumentsList, useDocumentsOnFocus, useWaitReads } from './documents-list';
 import { ForkSuggestions } from './ForkSuggestions';
 import { formatDate, statusLabel } from './format';
 import { JobDescription } from './JobDescription';
 import { JobLinkDialog } from './JobLinkDialog';
 import { NextStep, type ClaudeWait } from './NextStep';
 import { PersonaField } from './PersonaField';
-import { useApplication, useChangeStatus } from './queries';
+import { useApplication } from './queries';
 import { Rounds } from './Rounds';
-import { ConfirmUnreviewed, type Unreviewed } from './UnreviewedSuggestions';
+import { useSend } from './UnreviewedSuggestions';
 
 /**
  * An application's own page (ADR-0049). The shell passes the id from the URL. A malformed id is
@@ -210,27 +199,7 @@ function useClaudeWait(applicationId: string, saved: boolean): ClaudeWait {
 function StatusMenu({ application }: { readonly application: Application }) {
   const { t } = useTranslation('applications');
   const trigger = useRef<HTMLButtonElement>(null);
-  const changeStatus = useChangeStatus(application.id);
-  const readPending = useReadPending(application.id);
-
-  const confirm = useDialog<Unreviewed>((dialog) => (
-    <ConfirmUnreviewed dialog={dialog} applicationId={application.id} returnFocusTo={trigger} />
-  ));
-
-  const choose = async (status: ApplicationStatus) => {
-    if (status === application.status) return;
-
-    if (application.status !== 'saved' || status === 'saved') {
-      changeStatus.mutate({ status });
-
-      return;
-    }
-
-    const count = await readPending();
-
-    if (count === 0) changeStatus.mutate({ status });
-    else confirm.open({ status, count });
-  };
+  const { send, dialog } = useSend(application, { returnFocusTo: trigger });
 
   return (
     <>
@@ -244,7 +213,7 @@ function StatusMenu({ application }: { readonly application: Application }) {
         <MenuRadioGroup
           label={t('common.status')}
           value={application.status}
-          onValueChange={(status) => void choose(status)}
+          onValueChange={(status) => void send(status)}
         >
           {APPLICATION_STATUSES.map((status) => (
             <MenuRadioItem key={status} value={status} closeOnClick>
@@ -253,7 +222,7 @@ function StatusMenu({ application }: { readonly application: Application }) {
           ))}
         </MenuRadioGroup>
       </Menu>
-      {confirm.dialog}
+      {dialog}
     </>
   );
 }
