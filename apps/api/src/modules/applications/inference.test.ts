@@ -7,11 +7,12 @@ import { failedByRejection, passedByNewRound, type InferenceRound } from './infe
 /** A Round named `id`, pending and not set by the user unless `outcome` says otherwise. */
 const round = (
   id: string,
-  schedule: { startsAt?: string; dueOn?: string } = {},
+  schedule: { startsAt?: string; durationMinutes?: number; dueOn?: string } = {},
   outcome: Partial<Pick<InferenceRound, 'outcome' | 'outcomeSetByUser'>> = {},
 ): InferenceRound => ({
   id,
   startsAt: schedule.startsAt === undefined ? null : new Date(schedule.startsAt),
+  durationMinutes: schedule.durationMinutes ?? null,
   dueOn: schedule.dueOn ?? null,
   outcome: 'pending',
   outcomeSetByUser: false,
@@ -151,11 +152,15 @@ describe('the Rounds a rejection fails', () => {
 });
 
 describe('the Rounds a new Round passes', () => {
+  // Every dated Round below is finished by then, unless a case says when the new one is added.
+  const LATER = '2027-01-01T00:00:00Z';
+
   it.each<{
     name: string;
     earlier: InferenceRound[];
     added: InferenceRound;
     timeZone: string;
+    now?: string;
     passed: string[];
   }>([
     {
@@ -244,7 +249,40 @@ describe('the Rounds a new Round passes', () => {
       timeZone: 'UTC',
       passed: ['pending'],
     },
-  ])('passes $name', ({ earlier, added, timeZone, passed }) => {
-    expect(passedByNewRound(earlier, added, timeZone)).toEqual(passed);
+    {
+      name: 'the finished and unscheduled ones, not one still to come or in progress',
+      earlier: [
+        round('finished', { startsAt: '2026-12-01T15:00:00Z', durationMinutes: 60 }),
+        round('inProgress', { startsAt: '2026-12-01T16:30:00Z', durationMinutes: 60 }),
+        round('toCome', { startsAt: '2026-12-02T17:00:00Z' }),
+        round('unscheduled'),
+      ],
+      added: round('added', { startsAt: '2026-12-05T17:00:00Z' }),
+      timeZone: 'UTC',
+      now: '2026-12-01T17:00:00Z',
+      passed: ['finished', 'unscheduled'],
+    },
+    {
+      name: 'none still to come, when it isn’t scheduled',
+      earlier: [round('toCome', { startsAt: '2026-12-02T17:00:00Z' })],
+      added: round('added'),
+      timeZone: 'UTC',
+      now: '2026-12-01T17:00:00Z',
+      passed: [],
+    },
+    {
+      // 20:00 on 1 December in New York, already 2 December in UTC.
+      name: 'a take-home due yesterday, not one due today, in the user’s time zone',
+      earlier: [
+        round('dueYesterday', { dueOn: '2026-11-30' }),
+        round('dueToday', { dueOn: '2026-12-01' }),
+      ],
+      added: round('added', { startsAt: '2026-12-05T17:00:00Z' }),
+      timeZone: 'America/New_York',
+      now: '2026-12-02T01:00:00Z',
+      passed: ['dueYesterday'],
+    },
+  ])('passes $name', ({ earlier, added, timeZone, now = LATER, passed }) => {
+    expect(passedByNewRound(earlier, added, timeZone, new Date(now))).toEqual(passed);
   });
 });

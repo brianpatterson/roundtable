@@ -817,6 +817,34 @@ export function inRoundOrder<R extends OrderedRound>(rounds: readonly R[], timeZ
 export const roundDay = ({ startsAt, dueOn }: OrderedRound, timeZone: string): string | null =>
   dueOn ?? (startsAt ? dayOf(startsAt, timeZone) : null);
 
+const MS_PER_MINUTE = 60_000;
+
+/** `2026-12-01` → `2026-12-02`, by the calendar. */
+const nextDay = (date: string) => {
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number);
+
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+};
+
+/**
+ * Whether a Round is finished (GLOSSARY.md) at `now`: once its end has passed (its start, without
+ * a duration), or a take-home once the day after its due day has begun in `timeZone`. One not
+ * scheduled yet never is. Outcome inference (ADR-0133) and the Next step both read it from here.
+ */
+export function isFinished(
+  round: OrderedRound & Pick<Round, 'durationMinutes'>,
+  now: Date,
+  timeZone: string,
+) {
+  if (round.startsAt) {
+    const end = round.startsAt.getTime() + (round.durationMinutes ?? 0) * MS_PER_MINUTE;
+
+    return end < now.getTime();
+  }
+
+  return round.dueOn !== null && dayOf(now, timeZone) >= nextDay(round.dueOn);
+}
+
 /**
  * A Round on the Agenda (GLOSSARY.md, ADR-0070): the Round, with its Application's company and job
  * title so it reads on its own. `applicationId` links to the Application. It carries the Round's

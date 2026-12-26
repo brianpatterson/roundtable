@@ -4,7 +4,7 @@
 // each needs only what it names, so a read that failed hides a step only when a row can't be
 // decided without it.
 import {
-  dayOf,
+  isFinished,
   isInferredOutcome,
   type Application,
   type ApplicationStatus,
@@ -82,34 +82,6 @@ export interface StepInput {
   readonly timeZone: string;
 }
 
-const MS_PER_MINUTE = 60_000;
-
-/** `2026-12-01` → `2026-12-02`, by the calendar. */
-const nextDay = (date: string) => {
-  const [year = 0, month = 1, day = 1] = date.split('-').map(Number);
-
-  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
-};
-
-/**
- * Whether a Round is finished (GLOSSARY.md) at `now`: once its end has passed (its start, without
- * a duration), or a take-home once the day after its due day has begun in `timeZone`. One not
- * scheduled yet never is.
- */
-export function isFinished(
-  round: Pick<Round, 'startsAt' | 'durationMinutes' | 'dueOn'>,
-  now: Date,
-  timeZone: string,
-) {
-  if (round.startsAt) {
-    const end = round.startsAt.getTime() + (round.durationMinutes ?? 0) * MS_PER_MINUTE;
-
-    return end < now.getTime();
-  }
-
-  return round.dueOn !== null && dayOf(now, timeZone) >= nextDay(round.dueOn);
-}
-
 /** Whether a Round has a Self-rating: a score or a note, as its own Rate button reads it. */
 const isRated = (round: Pick<Round, 'selfRating' | 'ratingNote'>) =>
   round.selfRating !== null || round.ratingNote !== null;
@@ -125,8 +97,9 @@ const stillToCome = (rounds: readonly Round[], now: Date, timeZone: string) =>
 /**
  * Whether the user likely has something to do in `round` now, so the list shows it open: the Round
  * still to come, which they prepare for, and the last finished one until it has both an Outcome
- * and a Self-rating. So is the next dated Round when its Outcome is only inferred: adding a later
- * Round passes it before it has happened (ADR-0061). None of an Application that ended.
+ * and a Self-rating. So is the next dated Round when its Outcome is only inferred: before ADR-0133,
+ * adding a later Round passed it before it had happened, and those Outcomes are still stored. None
+ * of an Application that ended.
  */
 export function isCurrentRound(
   round: Round,

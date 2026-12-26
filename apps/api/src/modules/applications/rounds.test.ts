@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { Schema } from 'effect';
 import {
@@ -784,6 +784,30 @@ describe('Outcomes inferred from the next Round', () => {
       [takeHome]: INFERRED_PASSED,
       [added]: PENDING,
       [later]: PENDING,
+    });
+  });
+
+  it('leaves pending a Round that hasn’t happened when the new one is added', async () => {
+    const application = await createApplication();
+
+    const [finished = '', dueToday = '', toCome = ''] = await seedRounds(
+      application.id,
+      { startsAt: '2026-12-01T15:00:00Z' },
+      { dueOn: '2026-12-01' },
+      { startsAt: '2026-12-03T17:00:00Z' },
+    );
+
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T17:00:00Z') });
+
+    const added = await addAt(application.id, { startsAt: '2026-12-05T17:00:00Z' }).finally(() =>
+      vi.useRealTimers(),
+    );
+
+    expect(await outcomesOf(application.id)).toEqual({
+      [finished]: INFERRED_PASSED,
+      [dueToday]: PENDING,
+      [toCome]: PENDING,
+      [added]: PENDING,
     });
   });
 

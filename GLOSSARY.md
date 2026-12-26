@@ -90,10 +90,10 @@ English ones; the term itself never changes, in the code or in an error message.
   has none. Not a stage of its own: the status is still what the user sets.
 - **Outcome** (of a Round): whether the user advanced past it: pending, passed, failed or unknown
   (never told). A new Round is pending. The user can set it, and one they set is never
-  overridden. Inferred where possible: adding the next Round passes the earlier pending ones, and
-  a rejection fails the latest pending ones. Often known days later, and a rejection after
-  several same-day Rounds fails them all. An inferred Outcome is shown as such until the user
-  sets one. Compare Self-rating.
+  overridden. Inferred where possible: adding the next Round passes the earlier pending ones
+  that could already have happened (finished, or never scheduled), and a rejection fails the
+  latest pending ones. Often known days later, and a rejection after several same-day Rounds
+  fails them all. An inferred Outcome is shown as such until the user sets one. Compare Self-rating.
 - **Paper size**: Letter (the default) or A4, chosen per user, like the Theme, and kept
   with the user's other preferences rather than their session. A
   Document's preview is drawn as sheets of that size, with its page count, and the browser

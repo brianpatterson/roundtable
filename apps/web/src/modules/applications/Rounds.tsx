@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   INTERVIEW_TYPES,
+  isFinished,
   prepProgress,
   RoundNotFound,
   type ApplicationStatus,
@@ -26,7 +27,7 @@ import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNow } from './clock';
-import { isCurrentRound, isFinished } from './next-step';
+import { isCurrentRound } from './next-step';
 import styles from './Rounds.module.css';
 import {
   EMPTY_SCHEDULE,

@@ -79,7 +79,7 @@ breaks the rules (another module's internals, the assembly, or another module's 
 flowchart TB
   subgraph api[apps/api/src]
     server[server.ts: the App<br/>assembles modules, owns pools,<br/>Sentry, observability] --> applications & personas & identity & email & support & connector
-    connector[modules/connector<br/>the MCP server at /mcp,<br/>its tools and per-user limit,<br/>no tables] -- "savedApplications, savedApplication,<br/>forkToTailor, forkToSuggest,<br/>saveJobDescriptionByClaude" --> applications
+    connector[modules/connector<br/>the MCP server at /mcp,<br/>its tools and per-user limit,<br/>no tables] -- "savedApplications, savedApplication,<br/>forkToTailor, forkToSuggest,<br/>saveJobDescriptionByClaude,<br/>applicationPagePath" --> applications
     connector -- "Personas.list, Documents,<br/>Suggestions" --> personas
     connector -- "RequireConnectorToken,<br/>ConnectorUser" --> identity
     connector --> platform
@@ -306,7 +306,7 @@ so does rating one: a dialog sets, changes or clears its Self-rating and note to
 opens and closes, and so do its two parts, Prep and "Outcome, rating and tags"; closed, it says what
 they hold in short. `isCurrentRound` (`next-step.ts`) picks the ones that start open: the Round still
 to come, on its Prep, and the last finished one, on its Outcome, until it has an Outcome and a
-Self-rating, and the next dated one even if adding a later Round already passed it; none once the application is accepted, rejected or withdrawn. That's decided when a
+Self-rating, and the next dated one even if an earlier release passed it before it happened; none once the application is accepted, rejected or withdrawn. That's decided when a
 Round is first shown and stored nowhere, so nothing closes while the user works in it, and a reload
 decides again. The Next step's links open the Round's Prep before they focus it. Each Round
 also has a menu with its Outcome, which saves as soon as one is picked
@@ -316,13 +316,15 @@ send the browser's time zone, so the API infers by the user's day
 ([ADR-0061](adr/0061-inferred-round-outcomes.md)). The page re-sorts the Rounds in the browser's
 time zone, and inference orders them in the one sent, with the same function: Round order
 (`inRoundOrder`, and `roundDay` for the user's day) lives in the contract's `applications.ts`, so
-the order and its time-zone arithmetic are defined once. The API's list keeps its SQL order by UTC
+the order and its time-zone arithmetic are defined once. So is whether a Round is finished
+(`isFinished`), which the Next step and inference both read. The API's list keeps its SQL order by UTC
 days (ADR-0054). The page lists the Rounds in reverse, so those still to come are above the
 finished ones, and names them in Round order. In the API, what a status change or a new Round sets off lives in the
 applications module's Round lifecycle (`round-lifecycle.ts`): the `update` handler calls its
 `statusChanged` and the `createRound` handler its `roundAdded`, each in the transaction that makes
 the change. `statusChanged` decides whether it's a change to rejected and reads the Rounds in the
-order inference expects; `roundAdded` passes the Rounds before the new one and moves an applied
+order inference expects; `roundAdded` passes the Rounds before the new one that are finished or were never scheduled
+([ADR-0133](adr/0133-pass-only-rounds-that-could-have-happened.md)) and moves an applied
 application to interviewing with its first Round. Both default the time zone to UTC, from one
 definition, and run the pure rules in `inference.ts`. Which Rounds inference may change (pending, not set by the user) is defined once
 there, and the SQL guard against a concurrent edit by the user is written from it.
@@ -1025,7 +1027,8 @@ erDiagram
   Postgres enum `round_outcome` made from the contract's `OUTCOMES` (pending, passed, failed,
   unknown), pending until set; `outcome_set_by_user` records that the user set it, so a later
   inferred Outcome never overrides theirs ([ADR-0059](adr/0059-round-outcome.md)). Adding a
-  Round passes the pending Rounds before it, and a change to `rejected` fails the latest pending
+  Round passes the pending Rounds before it that are finished or not scheduled
+  ([ADR-0133](adr/0133-pass-only-rounds-that-could-have-happened.md)), and a change to `rejected` fails the latest pending
   ones of one day, each in the transaction that makes the change; a passed or failed Outcome with
   the flag unset is an inferred one ([ADR-0061](adr/0061-inferred-round-outcomes.md)).
   `prep_notes` are the user's Prep notes, null when blank, at most 10,000 characters

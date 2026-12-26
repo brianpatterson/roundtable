@@ -93,4 +93,35 @@ rm -f "$work/ran"
 expect_in "a planted config doesn't hide the change" "$(run)" " M kept.ts"
 [ ! -e "$work/ran" ] || fail "a command from the checkout's git config ran"
 
-finish "uncommitted-work.sh lists what a build left uncommitted, and runs nothing the checkout's config names"
+# A conflict the resolver never finished: its index has unmerged entries.
+fresh
+echo ours >"$repo/kept.ts"
+git -C "$repo" commit -qam ours
+git -C "$repo" switch -q main
+echo theirs >"$repo/kept.ts"
+git -C "$repo" commit -qam theirs
+git -C "$repo" switch -q claude/issue-1-a
+git -C "$repo" merge -q --no-commit main >/dev/null 2>&1 || true
+expect_in "an unresolved conflict is listed" "$(run)" "UU kept.ts"
+
+# Every job that runs an agent with the workflow's own reply after it lists what it left (#854).
+for at in factory.yml:build factory.yml:fix-ci factory.yml:mention rework.yml:rework resolve-conflicts.yml:resolve; do
+  steps=$(awk -v job="  ${at#*:}:" '/^  [a-z-]+:$/ { on = ($0 == job) } on' "$here/../workflows/${at%:*}")
+  expect_in "$at copies the script" "$steps" ".github/factory/uncommitted-work.sh"
+  expect_in "$at copies what it runs" "$steps" ".github/factory/sandbox-placeholders.sh"
+  expect_in "$at runs it" "$steps" '"$RUNNER_TEMP/uncommitted-work.sh" "$GITHUB_WORKSPACE"'
+  expect_in "$at posts its note" "$steps" 'UNCOMMITTED: ${{ steps.uncommitted.outputs.note }}'
+done
+
+# A mention's reply is built in the workflow, not by attempt.sh (test-attempt.sh checks that one):
+# its own two lines, run here.
+reply_of() { # reply_of <note>: the reply posted when the agent's summary is "Done."
+  local lines
+  lines=$(awk '/^  [a-z-]+:$/ { on = ($0 == "  mention:") } on' "$here/../workflows/factory.yml" |
+    grep -E '^ +(left|reply)=')
+  UNCOMMITTED=$1 summary=Done. bash -euc "$lines"$'\nprintf "%s" "$reply"'
+}
+expect "a mention's reply ends with the note" $'**Claude:**\n\nDone.\n\n1 file left' "$(reply_of '1 file left')"
+expect "and is only the summary without one" $'**Claude:**\n\nDone.' "$(reply_of '')"
+
+finish "uncommitted-work.sh lists what a run left uncommitted, and runs nothing the checkout's config names"

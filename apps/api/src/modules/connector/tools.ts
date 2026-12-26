@@ -11,6 +11,7 @@ import {
 import type { Env } from '../../platform/config/env.js';
 import { Database } from '../../platform/database/effect.js';
 import {
+  applicationPagePath,
   forkToSuggest,
   forkToTailor,
   saveJobDescriptionByClaude,
@@ -301,6 +302,9 @@ export const ConnectorToolsLive = (env: Env) =>
       const origin = new URL(env.BETTER_AUTH_URL).origin;
       const suggestCalls = suggestCallLimit();
 
+      /** The address of an Application's page, where the user decides what their Claude suggests. */
+      const pageOf = (applicationId: string) => `${origin}${applicationPagePath(applicationId)}`;
+
       /** Counts a `suggest` call: past the hour's limit, a tool error, logged as the 429s are. */
       const countSuggestCall = (userId: string) =>
         Effect.gen(function* () {
@@ -386,7 +390,7 @@ export const ConnectorToolsLive = (env: Env) =>
                 company: application.company,
                 role: application.jobTitle,
                 url: application.jobUrl,
-                page: `${origin}/applications/${application.id}`,
+                page: pageOf(application.id),
                 persona:
                   application.personaId === null
                     ? null
@@ -482,7 +486,7 @@ export const ConnectorToolsLive = (env: Env) =>
                     TooManySuggestions: ({ max, pending }) =>
                       Effect.fail(
                         new ToolProblem({
-                          message: `Nothing was saved: the ${name} already has ${pending} pending Suggestions of at most ${max}, so send at most ${Math.max(max - pending, 0)} that don't replace one: a replacement (replaces) adds none. Replace outdated ones; only if none is, ask the user to decide some at ${origin}/applications/${applicationId}.${kept}`,
+                          message: `Nothing was saved: the ${name} already has ${pending} pending Suggestions of at most ${max}, so send at most ${Math.max(max - pending, 0)} that don't replace one: a replacement (replaces) adds none. Replace outdated ones; only if none is, ask the user to decide some at ${pageOf(applicationId)}.${kept}`,
                         }),
                       ),
                     SuggestionDoesNotFit: ({ index }) =>
@@ -505,7 +509,7 @@ export const ConnectorToolsLive = (env: Env) =>
                 saved: created.saved.length,
                 pending: created.pending,
                 max: MAX_PENDING_SUGGESTIONS[kind],
-                page: `${origin}/applications/${applicationId}`,
+                page: pageOf(applicationId),
               };
             }),
           ),

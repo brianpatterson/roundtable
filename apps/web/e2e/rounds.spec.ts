@@ -33,7 +33,8 @@ test('opens the Rounds that need something now, and leaves the rest closed', asy
     return `/api/applications/${id}/rounds/${((await added.json()) as { id: string }).id}`;
   };
 
-  // Adding each passes the ones before it, so the finished ones are given their Outcomes after.
+  // Adding each passes the finished ones before it, so Hiring manager's Outcome is put back after;
+  // Coding hasn't happened, so adding System design leaves it pending (ADR-0133).
   const screen = await addRound('recruiter_screen', -9);
   const manager = await addRound('hiring_manager', -1);
   const coding = await addRound('coding', 2);
@@ -44,7 +45,6 @@ test('opens the Rounds that need something now, and leaves the rest closed', asy
 
   await put(`${screen}/rating`, { selfRating: 4 });
   await put(`${manager}/outcome`, { outcome: 'pending' });
-  await put(`${coding}/outcome`, { outcome: 'pending' });
 
   for (const title of ['Redo the LRU cache problem', 'Practise graph search']) {
     const added = await page.request.post(`${coding}/prep-tasks`, { data: { title } });
