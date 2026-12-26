@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { OUTCOMES, isInferredOutcome, type Outcome, type Round } from '@roundtable/contract';
 import { Alert, Select } from '../../design-system';
@@ -10,6 +11,13 @@ import styles from './Rounds.module.css';
 // A Round's Outcome (GLOSSARY.md): whether the user advanced past it. Picking one saves it at
 // once, and the API records that the user set it, so an inferred one never replaces it. One the
 // API inferred is marked as such (ADR-0061).
+
+/** What a Round's Outcome reads as. An inferred one reads `Passed (inferred)`. */
+export const outcomeLabel = (round: Round, t: TFunction<'applications'>) => {
+  const outcome = t(`outcome.${round.outcome}`);
+
+  return isInferredOutcome(round) ? t('roundOutcome.inferred', { outcome }) : outcome;
+};
 
 /** The Round's Outcome, as a menu that sets it. */
 export function RoundOutcome({ round, name }: { round: Round; name: string }) {
@@ -35,9 +43,7 @@ export function RoundOutcome({ round, name }: { round: Round; name: string }) {
   const optionsFor = (shown: Round) =>
     isInferredOutcome(shown)
       ? outcomeOptions.map((option) =>
-          option.value === shown.outcome
-            ? { ...option, label: t('roundOutcome.inferred', { outcome: option.label }) }
-            : option,
+          option.value === shown.outcome ? { ...option, label: outcomeLabel(shown, t) } : option,
         )
       : outcomeOptions;
 

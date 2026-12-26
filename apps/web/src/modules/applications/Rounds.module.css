@@ -11,26 +11,10 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-4);
+  gap: var(--ds-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-/* A Round, inside its Surface: its heading, its Outcome, its Self-rating, its Tags, then its Prep. */
-.round {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-2);
-}
-
-/* The Round's name and when it is, with its buttons beside them. */
-.heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-3);
 }
 
 .tags {
@@ -79,37 +63,24 @@
   color: var(--ds-color-on-surface-variant);
 }
 
-.summary {
-  display: flex;
-  flex-direction: column;
-  padding: var(--ds-space-1) 0;
-}
-
-.when {
-  font: var(--ds-type-body-small);
-  color: var(--ds-color-on-surface-variant);
-}
-
-.actions {
-  display: flex;
-  gap: var(--ds-space-1);
-}
-
-/* A Round's Prep: its heading with the progress, its notes, its tasks, then the form to add one. */
+/* Where the Next step's link lands, clear of the top of the window. */
 .prep {
+  scroll-margin-top: var(--ds-space-4);
+}
+
+/* What's in an open part of a Round: its Prep, or its Outcome, Self-rating and Tags. */
+.section {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-2);
+  gap: var(--ds-space-3);
+  padding-bottom: var(--ds-space-3);
 }
 
-.prepHeading {
-  margin: 0;
-  font: var(--ds-type-title-medium);
-}
-
-.progress {
-  font: var(--ds-type-body-medium);
-  color: var(--ds-color-on-surface-variant);
+/* What a closed Round or part says, on one line, wrapping between facts. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--ds-space-4);
 }
 
 .tasks {

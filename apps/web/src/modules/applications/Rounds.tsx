@@ -1,9 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useRef, useState, type RefObject } from 'react';
+import type { TFunction } from 'i18next';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   INTERVIEW_TYPES,
+  prepProgress,
   RoundNotFound,
+  type ApplicationStatus,
   type InterviewType,
   type Round,
   type RoundSchedule,
@@ -13,6 +16,7 @@ import {
   Alert,
   Button,
   Dialog,
+  Disclosure,
   FormDialog,
   Select,
   Surface,
@@ -21,6 +25,8 @@ import {
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
+import { useNow } from './clock';
+import { isCurrentRound, isFinished } from './next-step';
 import styles from './Rounds.module.css';
 import {
   EMPTY_SCHEDULE,
@@ -29,11 +35,17 @@ import {
   scheduleOf,
   type ScheduleDraft,
 } from './Schedule';
-import { inUserTimeZone, interviewTypeLabel, roundNames, scheduleLabel } from './format';
+import {
+  inUserTimeZone,
+  interviewTypeLabel,
+  roundNames,
+  scheduleLabel,
+  userTimeZone,
+} from './format';
 import { agendaQueryKey, applicationsQueryKey, roundsQueryKey, useRounds } from './queries';
-import { RoundOutcome } from './RoundOutcome';
-import { RoundPrep } from './RoundPrep';
-import { RoundRating } from './RoundRating';
+import { RoundOutcome, outcomeLabel } from './RoundOutcome';
+import { RoundPrep, focusPrep } from './RoundPrep';
+import { RoundRating, ratingLabel } from './RoundRating';
 import { RoundTags } from './RoundTags';
 
 /** A Round with the name the list gives it (`Coding 2`), for a dialog about it. */
@@ -59,22 +71,29 @@ async function deleteRound({ applicationId, id }: Round) {
 /**
  * An application's Rounds, dated ones first in date order and the rest as they were added (the
  * server's order), with a dialog to add one and one to change one's schedule. `personaId` is the
- * application's Persona, whose Skills each Round's Prep offers first. A `saved` Application shows
- * them only once it has some: while they load they're hidden, and a failure shows.
+ * application's Persona, whose Skills each Round's Prep offers first. A saved Application shows
+ * them only once it has some: while they load they're hidden, and a failure shows. `prepAsked` is
+ * the Round whose Prep the Next step asked for: it's opened and focused, then `onPrepShown` is
+ * called.
  */
 export function Rounds({
   applicationId,
   personaId,
-  saved,
+  status,
+  prepAsked,
+  onPrepShown,
 }: {
   applicationId: string;
   personaId: string | null;
-  saved: boolean;
+  status: ApplicationStatus;
+  prepAsked: string | null;
+  onPrepShown: () => void;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const headingId = useId();
   const rounds = useRounds(applicationId);
+  const now = useNow();
 
   const addButton = useRef<HTMLButtonElement>(null);
 
@@ -88,7 +107,7 @@ export function Rounds({
   // Stryker disable next-line ArrayDeclaration: names are read only while rounds.data is set
   const names = rounds.data ? roundNames(rounds.data, t) : [];
 
-  if (saved && !rounds.isError && (rounds.data?.length ?? 0) === 0) return null;
+  if (status === 'saved' && !rounds.isError && (rounds.data?.length ?? 0) === 0) return null;
 
   return (
     <section className={styles.rounds} aria-labelledby={headingId}>
@@ -108,36 +127,18 @@ export function Rounds({
             const name = names[i] ?? '';
 
             return (
-              <Surface key={round.id} as="li">
-                <div className={styles.round}>
-                  <div className={styles.heading}>
-                    <span className={styles.summary}>
-                      <span>{name}</span>
-                      <span className={styles.when}>{scheduleLabel(round, t)}</span>
-                    </span>
-                    <span className={styles.actions}>
-                      <Button
-                        variant="text"
-                        aria-label={t('rounds.editScheduleOf', { name })}
-                        onClick={() => editor.open({ round, name })}
-                      >
-                        {t('rounds.editSchedule')}
-                      </Button>
-                      <Button
-                        variant="text"
-                        aria-label={t('rounds.deleteRound', { name })}
-                        onClick={() => deleter.open({ round, name })}
-                      >
-                        {t('common.delete')}
-                      </Button>
-                    </span>
-                  </div>
-                  <RoundOutcome round={round} name={name} />
-                  <RoundRating round={round} name={name} />
-                  <RoundTags round={round} name={name} />
-                  <RoundPrep round={round} name={name} personaId={personaId} />
-                </div>
-              </Surface>
+              <RoundItem
+                key={round.id}
+                round={round}
+                name={name}
+                personaId={personaId}
+                current={isCurrentRound(round, rounds.data, status, now, userTimeZone())}
+                finished={isFinished(round, now, userTimeZone())}
+                prepAsked={prepAsked === round.id}
+                onPrepShown={onPrepShown}
+                onEditSchedule={() => editor.open({ round, name })}
+                onDelete={() => deleter.open({ round, name })}
+              />
             );
           })}
         </ol>
@@ -146,6 +147,148 @@ export function Rounds({
       {editor.dialog}
       {deleter.dialog}
     </section>
+  );
+}
+
+/**
+ * What a closed Round, or its closed Outcome, rating and tags, says of them: the Outcome once it
+ * has one, the Self-rating, each also when the Round is finished and lacks it, then its Tags.
+ */
+function resultFacts(round: Round, finished: boolean, t: TFunction<'applications'>) {
+  return [
+    ...(finished || round.outcome !== 'pending'
+      ? [t('rounds.outcome', { outcome: outcomeLabel(round, t) })]
+      : []),
+    // One with only a note has been rated, so it isn't "Not rated yet".
+    ...(round.selfRating !== null || (finished && round.ratingNote === null)
+      ? [ratingLabel(round, t)]
+      : []),
+    ...round.tags,
+  ];
+}
+
+/** Short facts on one line, wrapping between them; nothing when there are none. */
+function Facts({ facts }: { readonly facts: readonly string[] }) {
+  if (facts.length === 0) return null;
+
+  return (
+    <div className={styles.facts}>
+      {facts.map((fact) => (
+        <span key={fact}>{fact}</span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * One Round, which opens and closes, and in it two parts that do too: its Prep, and its Outcome,
+ * Self-rating and Tags. What starts open is what the user likely needs now: a `current` Round, with
+ * its Prep until it's `finished` and the other part after. That's decided once, when the Round is
+ * first shown, so saving a rating or the clock moving on never closes what the user is reading.
+ */
+function RoundItem({
+  round,
+  name,
+  personaId,
+  current,
+  finished,
+  prepAsked,
+  onPrepShown,
+  onEditSchedule,
+  onDelete,
+}: NamedRound & {
+  readonly personaId: string | null;
+  readonly current: boolean;
+  readonly finished: boolean;
+  readonly prepAsked: boolean;
+  readonly onPrepShown: () => void;
+  readonly onEditSchedule: () => void;
+  readonly onDelete: () => void;
+}) {
+  const { t } = useTranslation('applications');
+  const [open, setOpen] = useState(current);
+  const [prepOpen, setPrepOpen] = useState(!finished);
+  const [resultOpen, setResultOpen] = useState(finished);
+  const progress = prepProgress(round);
+  const facts = resultFacts(round, finished, t);
+
+  // React's "adjusting state while rendering": what the Next step asked for is open by the time the
+  // effect below focuses it.
+  if (prepAsked && !open) setOpen(true);
+
+  if (prepAsked && !prepOpen) setPrepOpen(true);
+
+  useEffect(() => {
+    if (!prepAsked) return;
+
+    focusPrep(round.id);
+    onPrepShown();
+  }, [prepAsked, round.id, onPrepShown]);
+
+  return (
+    <Surface as="li">
+      <Disclosure
+        title={name}
+        level={4}
+        summary={
+          <>
+            <div>{scheduleLabel(round, t)}</div>
+            {!open && (
+              <Facts
+                facts={
+                  progress && !finished
+                    ? [t('rounds.prepProgress', { ...progress }), ...facts]
+                    : facts
+                }
+              />
+            )}
+          </>
+        }
+        actions={
+          open ? (
+            <>
+              <Button
+                variant="text"
+                aria-label={t('rounds.editScheduleOf', { name })}
+                onClick={onEditSchedule}
+              >
+                {t('rounds.editSchedule')}
+              </Button>
+              <Button
+                variant="text"
+                aria-label={t('rounds.deleteRound', { name })}
+                onClick={onDelete}
+              >
+                {t('common.delete')}
+              </Button>
+            </>
+          ) : undefined
+        }
+        open={open}
+        onOpenChange={setOpen}
+      >
+        <RoundPrep
+          round={round}
+          name={name}
+          personaId={personaId}
+          open={prepOpen}
+          onOpenChange={setPrepOpen}
+        />
+        <Disclosure
+          title={t('rounds.result')}
+          level={5}
+          summary={!resultOpen && facts.length > 0 ? <Facts facts={facts} /> : undefined}
+          open={resultOpen}
+          onOpenChange={setResultOpen}
+        >
+          <div className={styles.section}>
+            <RoundOutcome round={round} name={name} />
+            <RoundRating round={round} name={name} />
+            <RoundTags round={round} name={name} />
+          </div>
+        </Disclosure>
+      </Disclosure>
+    </Surface>
   );
 }
 

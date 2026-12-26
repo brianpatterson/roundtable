@@ -53,6 +53,7 @@ export const enFantasy = {
     title: 'Trials',
     loading: 'Loading trials…',
     empty: 'No trials yet.',
+    prepProgress: 'Training {{done}} of {{total}} done',
     addRoundTitle: 'Add a trial',
     add: 'Add trial',
     added: 'Trial added.',

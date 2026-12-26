@@ -317,6 +317,11 @@ export const en = {
     title: 'Rounds',
     loading: 'Loading rounds…',
     empty: 'No rounds yet.',
+    // A Round's Outcome, Self-rating and Tags: one part of it, which opens and closes.
+    result: 'Outcome, rating and tags',
+    // What a closed Round says of its Outcome and its Prep.
+    outcome: 'Outcome: {{outcome}}',
+    prepProgress: 'Prep {{done}} of {{total}} done',
     editSchedule: 'Edit schedule',
     editScheduleOf: 'Edit schedule of {{name}}',
     deleteRound: 'Delete {{name}}',

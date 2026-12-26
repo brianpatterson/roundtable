@@ -5,8 +5,10 @@
 // decided without it.
 import {
   dayOf,
+  isInferredOutcome,
   type Application,
   type ApplicationDocument,
+  type ApplicationStatus,
   type Round,
 } from '@roundtable/contract';
 
@@ -111,6 +113,43 @@ export function isFinished(
 /** Whether a Round has a Self-rating: a score or a note, as its own Rate button reads it. */
 const isRated = (round: Pick<Round, 'selfRating' | 'ratingNote'>) =>
   round.selfRating !== null || round.ratingNote !== null;
+
+/** The last Round, in Round order, that's finished at `now`: the only one a step asks about. */
+const lastFinished = (rounds: readonly Round[], now: Date, timeZone: string) =>
+  rounds.filter((round) => isFinished(round, now, timeZone)).at(-1);
+
+/** The Round still to come: the first that isn't finished and whose Outcome is pending. */
+const stillToCome = (rounds: readonly Round[], now: Date, timeZone: string) =>
+  rounds.find((round) => !isFinished(round, now, timeZone) && round.outcome === 'pending');
+
+/**
+ * Whether the user likely has something to do in `round` now, so the list shows it open: the Round
+ * still to come, which they prepare for, and the last finished one until it has both an Outcome
+ * and a Self-rating. So is the next dated Round when its Outcome is only inferred: adding a later
+ * Round passes it before it has happened (ADR-0061). None of an Application that ended.
+ */
+export function isCurrentRound(
+  round: Round,
+  rounds: readonly Round[],
+  status: ApplicationStatus,
+  now: Date,
+  timeZone: string,
+) {
+  if (status === 'accepted' || status === 'rejected' || status === 'withdrawn') return false;
+
+  if (round === stillToCome(rounds, now, timeZone)) return true;
+
+  const nextDated = rounds.find(
+    (each) => (each.startsAt ?? each.dueOn) !== null && !isFinished(each, now, timeZone),
+  );
+
+  if (round === nextDated && isInferredOutcome(round)) return true;
+
+  return (
+    round === lastFinished(rounds, now, timeZone) &&
+    (round.outcome === 'pending' || !isRated(round))
+  );
+}
 
 /** A row's answer: it applies (with its step), it doesn't, or it needs a read it hasn't got. */
 type Answer = Step | 'no' | { readonly waitingFor: Read<unknown> };
@@ -288,13 +327,12 @@ function interviewingRows({ rounds, now, timeZone }: StepInput): Row[] {
   const quiet: QuietAction[] = ['gotOffer', 'rejected'];
 
   const toRate = (list: readonly Round[]) => {
-    const finished = list.filter((round) => isFinished(round, now, timeZone)).at(-1);
+    const finished = lastFinished(list, now, timeZone);
 
     return finished && !isRated(finished) ? finished : undefined;
   };
 
-  const upcoming = (list: readonly Round[]) =>
-    list.find((round) => !isFinished(round, now, timeZone) && round.outcome === 'pending');
+  const upcoming = (list: readonly Round[]) => stillToCome(list, now, timeZone);
 
   return [
     {

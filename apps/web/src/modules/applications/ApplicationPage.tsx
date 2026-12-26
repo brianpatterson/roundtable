@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   APPLICATION_STATUSES,
@@ -67,6 +67,9 @@ export function ApplicationPage({
   const heading = useRef<HTMLHeadingElement>(null);
 
   const application = useApplication(applicationId, wellFormed);
+  // The Round whose Prep the Next step's link asked for, until the list has opened and focused it.
+  const [prepAsked, setPrepAsked] = useState<string | null>(null);
+  const prepShown = useCallback(() => setPrepAsked(null), []);
   const claude = useClaudeWait(applicationId, application.data?.status === 'saved');
 
   useDocumentsOnFocus(applicationId, wellFormed);
@@ -123,6 +126,7 @@ export function ApplicationPage({
         application={application.data}
         headingRef={heading}
         claude={claude}
+        onGoToPrep={setPrepAsked}
         wordWriter={wordWriter}
       />
       <CoverLetterSuggestions application={application.data} headingRef={heading} />
@@ -133,7 +137,13 @@ export function ApplicationPage({
         preview
         wordWriter={wordWriter}
       />
-      <Rounds applicationId={applicationId} personaId={personaId} saved={status === 'saved'} />
+      <Rounds
+        applicationId={applicationId}
+        personaId={personaId}
+        status={status}
+        prepAsked={prepAsked}
+        onPrepShown={prepShown}
+      />
       <More application={application.data} />
     </Page>
   );

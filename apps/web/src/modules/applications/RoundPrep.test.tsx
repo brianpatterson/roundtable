@@ -186,7 +186,8 @@ describe('a Round’s Prep section', () => {
     await renderPage();
 
     expect(prep().getAttribute('aria-label')).toBe('Coding 1 prep, 2 of 5 done');
-    expect(within(prep()).getByRole('heading', { name: 'Prep 2 of 5 done' })).toBeDefined();
+    expect(within(prep()).getByRole('heading', { name: 'Prep' })).toBeDefined();
+    expect(within(prep()).getByText('2 of 5 done')).toBeDefined();
   });
 
   it('says why the skill library couldn’t be loaded, and still adds a task', async () => {
