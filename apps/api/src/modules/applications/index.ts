@@ -2,6 +2,8 @@
 // the files behind it. Owns job applications: their endpoints and their table.
 export { AgendaLive } from './agenda.js';
 
+export { applicationPagePath } from './page-path.js';
+
 export {
   savedApplication,
   savedApplications,
