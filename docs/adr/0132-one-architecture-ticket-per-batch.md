@@ -45,7 +45,10 @@ Option 3, for a review of `batch/<spec>` while its Spec is open:
   the Owner files a finding as its own sub-issue of the Spec and says so on the ticket. Built by hand, it
   takes as many pull requests into the Batch branch as it needs, and the Owner closes it.
 - **A suspicious run's findings stay withheld** (ADR-0029). The ticket lists the refused calls, in the
-  form the run's public report already shows.
+  form the run's public report already shows. The review's job passes its findings on only once the
+  denial report has cleared the run, since the next job's log would print them.
+- **Batches don't queue behind each other.** Each has its own concurrency group, because GitHub cancels
+  a waiting run when a newer one joins its group, and that Batch would get no ticket.
 
 This replaces ADR-0095's one issue per finding. Its rule that findings join their Batch stands. A review
 outside a Batch (weekly, by hand, or after the Batch merged) files an issue per candidate as before.

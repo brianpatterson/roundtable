@@ -66,6 +66,11 @@ not_in "without filing another" "$calls" "issue create"
 not_in "linking it again" "$calls" "--method POST"
 not_in "or reopening an open one" "$calls" "issue reopen"
 
+echo '[]' >"$work/subs.json"
+run start batch/42 42 </dev/null
+expect_in "one an earlier run couldn't link is linked now" "$calls" "--method POST repos/owner/repo/issues/42/sub_issues -F sub_issue_id=9007"
+echo '[{"number":7}]' >"$work/subs.json"
+
 ticket closed none
 run start batch/42 42 </dev/null
 expect_in "a closed ticket without findings is reopened" "$calls" "issue reopen 7"
@@ -215,6 +220,12 @@ expect_in "saying which run it was" "$calls" "From the architecture review run w
 echo '[{"number":5,"title":"Architecture: Deepen A","state":"OPEN","closedAt":null}]' >"$work/existing.json"
 run standalone < <(candidate "Deepen A" Strong a.ts | result)
 expect "skips one an open issue tracks" "" "$calls"
+
+# The findings reach `report` through its `env:`, which GitHub logs, so a suspicious run's must never
+# leave the review job (ADR-0029).
+expect "the review job passes on only a cleared run's findings" \
+  "result: \${{ steps.denials.outcome == 'success' && steps.denials.outputs.suspicious == 'false' && steps.claude.outputs.structured_output || '' }}" \
+  "$(sed -n 's/^ *\(result: .*structured_output.*\)$/\1/p' "$here/../workflows/architecture.yml")"
 
 run fill 7 '42; x' </dev/null
 expect "a spec that isn't an issue number is a usage error" 2 "$status"

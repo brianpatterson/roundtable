@@ -36,7 +36,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: architecture-review
+  # A group per Batch: a newer run cancels the one waiting in its group, and another Batch's would
+  # then end without a ticket (ADR-0132).
+  group: architecture-review-${{ inputs.ref || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -101,7 +103,9 @@ jobs:
       contents: read
       issues: read # the agent reads what's tracked and declined; `report` writes
     outputs:
-      result: ${{ steps.claude.outputs.structured_output }}
+      # Only from a run the denial report finished with and cleared: `report` gets it as `env:`, which
+      # GitHub prints in its log, and a suspicious run publishes nothing (ADR-0029).
+      result: ${{ steps.denials.outcome == 'success' && steps.denials.outputs.suspicious == 'false' && steps.claude.outputs.structured_output || '' }}
       suspicious: ${{ steps.denials.outputs.suspicious }}
       flagged: ${{ steps.denials.outputs.flagged }}
     steps:
