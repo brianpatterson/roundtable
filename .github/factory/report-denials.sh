@@ -217,6 +217,9 @@ summarize() { grep "^$1"$'\t' <<<"$denials" | cut -f2 | sort | uniq -c | sort -r
 flagged=$(summarize suspicious)
 gaps=$(summarize gap)
 
+# Before the guard: a run whose labels can't be published is no less suspicious.
+[ -z "$flagged" ] || suspicious=true
+
 # The same guard as everything else the factory publishes.
 "$RUNNER_TEMP/guard-secrets.sh" <<<"$flagged$gaps" || exit 0
 
@@ -248,7 +251,6 @@ done <<<"$flagged
 $gaps"
 
 if [ -n "$flagged" ]; then
-  suspicious=true
   echo "flagged=$(jq -Rsc 'split("\n") | map(gsub("^ +[0-9]+ "; "") | select(. != ""))' <<<"$flagged")" >>"${GITHUB_OUTPUT:-/dev/null}"
   echo "::warning::The agent tried tool calls that reach for credentials or the factory's rules; the run summary lists them."
 else
