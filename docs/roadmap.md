@@ -1665,7 +1665,10 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
      the Markdown. Today the Connector writes only Suggestions on a Fork, and the tailoring that
      makes one (ADR-0096, as ADR-0124 amends it), so this needs an ADR of its own widening that.
 
-10. **The application page: what to do next** (designed 2026-12-24; built before step 6; terms in
+10. ✅ **The application page: what to do next** (built 2026-12-25,
+    [#826](https://github.com/brianpatterson/roundtable/issues/826), merged as Batch
+    [#842](https://github.com/brianpatterson/roundtable/pull/842); designed 2026-12-24; built before
+    step 6; terms in
     `GLOSSARY.md`: Next step, Suggestion, Job description;
     [ADR-0129](adr/0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md),
     [ADR-0130](adr/0130-let-the-user-date-an-application-sent-earlier.md)).

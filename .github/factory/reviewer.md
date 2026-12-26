@@ -176,6 +176,12 @@ the owner always merges.
    than fixed, #558) is **blocking** while the head doesn't deal with it, and so is one you can't
    confirm from the head: quote the description's reason in the finding and say what is still
    missing. A draft whose description gives no reason is **blocking** too.
+10. **Owner paths in a Batch.** On a Ticket's pull request into `batch/<spec>`, a change to a file
+    `.github/factory/owner-paths` names, when the ticket's Modules touched doesn't list it, is
+    **minor** (no ticket), never a nit: nothing fixes a nit, and the change stops the Ticket until
+    the owner acts ([ADR-0082](../../docs/adr/0082-batch-branches-through-the-conductor.md)), as
+    #837's helper did. Name where it goes instead: a browser test helper for one page belongs
+    beside the specs (`apps/web/e2e/application-page.ts`), not in `e2e/support.ts`.
 
 Also note real bugs you find on the way, with the input that triggers them. Skip style
 preferences the linters don't enforce; at most, they're nits.

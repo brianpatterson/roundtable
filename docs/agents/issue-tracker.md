@@ -126,6 +126,13 @@ of their own that blocks this one, or say in the ticket that its pull request wi
 #760 didn't foresee the alias mammoth needs under Vitest, and three tickets waited behind it for
 about five hours (retro #811).
 
+A ticket fits one build. One that moves or re-orders an existing page lists, under Modules touched,
+the component tests and browser specs that read that page (`git grep` its headings and labels), with
+a rough count. When several test files move and the ticket also adds behavior, give the move a ticket
+of its own that blocks the behavior. New design-system components can be a ticket of their own too.
+#830 put a page's new layout, an API change, two components and the Next step in one ticket: its
+build broke about 85 existing tests, opened #837 as a draft, and the owner finished it (retro #843).
+
 The factory never adds, removes or upgrades a package: its sandbox leaves `node_modules` and the
 lockfile read-only ([ADR-0050](../adr/0050-factory-adds-no-dependencies.md)). If a ticket needs a new
 dependency, say so to the user before publishing: a human adds it (with its `docs/dependencies.md`
