@@ -104,7 +104,11 @@ The architecture review of \`batch/$spec\` is running: [follow it](${RUN_URL:?})
 **Don't label it \`ready\` yet.** The Batch waits for this ticket.
 
 $(footer "$spec")"
+  # `ticket` is output as soon as it's known, so that when a later call fails, `report` still has a
+  # ticket to write the failure on.
   if [ -n "$ticket" ]; then
+    output "ticket=$ticket"
+    output run=true
     case "$found" in *" closed "*) "$GH" issue reopen "$ticket" -R "$repo" >/dev/null ;; esac
     "$GH" issue edit "$ticket" -R "$repo" --body "$body" --remove-label needs-human >/dev/null
     echo "Taking up #$ticket, which an earlier run left without findings."
@@ -112,12 +116,10 @@ $(footer "$spec")"
     url=$("$GH" issue create -R "$repo" --title "Architecture review of batch/$spec" \
       --label architecture --label enhancement --body "$body")
     ticket=${url##*/}
+    output "ticket=$ticket"
+    output run=true
     echo "Filed $url"
   fi
-  # Before the link, so a link that fails still leaves a ticket to say so on.
-  output "ticket=$ticket"
-  output run=true
-
   linked=$(in_batch "$ticket" "$spec")
   [ "$linked" = true ] || "$here/join-batch.sh" link "$ticket" "$spec"
 }

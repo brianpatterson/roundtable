@@ -62,4 +62,5 @@ outside a Batch (weekly, by hand, or after the Batch merged) files an issue per 
   Revisit if these builds often stop or open drafts.
 - The exact-title check (ADR-0067) doesn't see findings inside a Batch's ticket, so a weekly run relies on
   the agent reading them (`architect.md`).
-- A review Retro fails to start leaves no ticket; Retro's own run fails then.
+- A review Retro fails to start leaves no ticket, nor does one whose first job can't list the tickets or
+  file one: only the failed run in Actions shows those.

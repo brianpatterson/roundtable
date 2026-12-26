@@ -12,6 +12,7 @@ fake_gh <<'ROUTES'
   "api repos/owner/repo/issues/7 --jq .id") echo 9007 ;;
   "api --method POST repos/owner/repo/issues/42/sub_issues"*) [ ! -f "$GH_FIXTURES/refuse-link" ] || refuse; record ;;
   "issue create "*) record; echo https://github.com/owner/repo/issues/7 ;;
+  "issue edit "*) [ ! -f "$GH_FIXTURES/refuse-edit" ] || refuse; record ;;
   "issue list "*) answer existing.json ;;
 ROUTES
 
@@ -74,6 +75,11 @@ echo '[{"number":7}]' >"$work/subs.json"
 ticket closed none
 run start batch/42 42 </dev/null
 expect_in "a closed ticket without findings is reopened" "$calls" "issue reopen 7"
+touch "$work/refuse-edit"
+run start batch/42 42 </dev/null
+expect "one that's reopened but can't be rewritten fails" 1 "$status"
+expect "with the ticket named, so the failure is written on it" "ticket=7 run=true" "$outputs"
+rm "$work/refuse-edit"
 
 for state in open closed; do
   ticket "$state" findings
