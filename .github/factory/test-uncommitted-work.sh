@@ -36,6 +36,13 @@ mkdir -p "$repo/.factory"
 echo scratch >"$repo/.factory/pr-body.md"
 expect "an ignored file isn't listed" "" "$(run)"
 
+: >"$repo/.npmrc"
+: >"$repo/yarn.lock"
+expect "the sandbox's empty files aren't listed" "" "$(run)"
+echo 'registry=x' >"$repo/.npmrc"
+expect_in "one with content is" "$(run)" "?? .npmrc"
+rm "$repo/.npmrc"
+
 echo two >"$repo/kept.ts"
 mkdir -p "$repo/e2e"
 echo new >"$repo/e2e/next-step.spec.ts"

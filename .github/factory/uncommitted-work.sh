@@ -8,7 +8,9 @@
 # Writes the job summary, and a `note` output (Markdown, empty when everything is committed) for
 # the comment on the issue. Both are public, so names that look like a credential are withheld
 # (ADR-0029), and with REPORT=true (a user report's ticket) only the number of files is given
-# (ADR-0041). Run from beside guard-secrets.sh.
+# (ADR-0041). Run from beside guard-secrets.sh and sandbox-placeholders.sh, which first removes the
+# empty files Claude Code's sandbox leaves at the root (ADR-0086): the agent didn't write them, and
+# every build would list them.
 #
 # The agent ran code in this checkout, and `git status` can run commands its config names (an
 # fsmonitor, a filter), so none of its config is read (ADR-0072): git runs from a new repository
@@ -40,6 +42,7 @@ git init -q --bare "$clean/repo"
 cp "$source/index" "$clean/index"
 echo "$head" >"$clean/repo/HEAD"
 
+(cd "$checkout" && "$here/sandbox-placeholders.sh" clear >/dev/null)
 files=$(cd "$checkout" && GIT_DIR="$clean/repo" GIT_WORK_TREE="$checkout" GIT_INDEX_FILE="$clean/index" \
   GIT_OBJECT_DIRECTORY="$source/objects" git status --porcelain --untracked-files=all)
 

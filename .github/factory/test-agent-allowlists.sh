@@ -96,7 +96,8 @@ done
 # build forked two, and pushed while the tests they wrote sat uncommitted (retro #843). An allowlist
 # doesn't refuse them, since Claude Code asks no permission for a subagent. The auditor, the verifier
 # and the architecture review may edit only paths of their own (`Edit(./…)`), and publish no branch.
-# Prints `<line>: <tool>` for each one a workflow doesn't refuse.
+# Prints `<line>: <tool>` for each one a workflow doesn't refuse. It expects --disallowedTools on the
+# line after --allowedTools, as every workflow has it: with a flag between the two, it fails.
 unrefused_subagents() {
   awk '
     /--allowedTools "/ { edits = ($0 ~ /[",]Edit[,"]/); line = NR; if (edits) open = 1 }
