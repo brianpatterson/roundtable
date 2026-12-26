@@ -92,22 +92,24 @@ done
 
 [ "$browser" -gt 0 ] || fail "found no agent allowlist in a workflow that installs Chromium: has the workflows' layout changed?"
 
-# An agent that may Edit any file is refused subagents (`Agent`, or `Task`, its older name): #830's
-# build forked two, and pushed while the tests they wrote sat uncommitted (retro #843). An allowlist
-# doesn't refuse them, since Claude Code asks no permission for a subagent. The auditor, the verifier
-# and the architecture review may edit only paths of their own (`Edit(./…)`), and publish no branch.
+# An agent that may change any file (a bare `Edit`, `Write` or `MultiEdit`) is refused subagents
+# (`Agent`, or `Task`, its older name): #830's build forked two, and pushed while the tests they
+# wrote sat uncommitted (retro #843). An allowlist doesn't refuse them, since Claude Code asks no
+# permission for a subagent. The auditor, the verifier and the architecture review may edit only
+# paths of their own (`Edit(./…)`), and publish no branch.
 # Prints `<line>: <tool>` for each one a workflow doesn't refuse. It expects --disallowedTools on the
 # line after --allowedTools, as every workflow has it: with a flag between the two, it fails.
 unrefused_subagents() {
   awk '
-    /--allowedTools "/ { edits = ($0 ~ /[",]Edit[,"]/); line = NR; if (edits) open = 1 }
+    function neither() { print line ": Agent"; print line ": Task"; open = 0 }
+    open && !/--disallowedTools "/ { neither() }
+    /--allowedTools "/ && /[",](Edit|Write|MultiEdit)[,"]/ { line = NR; open = 1 }
     /--disallowedTools "/ && open {
       if ($0 !~ /[",]Agent[,"]/) print line ": Agent"
       if ($0 !~ /[",]Task[,"]/) print line ": Task"
       open = 0
     }
-    open && NR > line + 1 { print line ": Agent"; print line ": Task"; open = 0 }
-    END { if (open) { print line ": Agent"; print line ": Task" } }
+    END { if (open) neither() }
   ' "$1"
 }
 
@@ -119,13 +121,17 @@ cat >"$work/agents.yml" <<'YML'
   --allowedTools "Read,Agent,Edit(./notes/**)"
   --disallowedTools "WebFetch"
   --allowedTools "Edit,Write"
+  --allowedTools "Read,Write"
+  --disallowedTools "WebFetch"
+  --allowedTools "MultiEdit,Read"
+  --disallowedTools "Agent,WebFetch"
 YML
-expect "an agent that may Edit must be refused both, one with paths of its own needn't" \
-  "3: Agent 7: Agent 7: Task" "$(unrefused_subagents "$work/agents.yml" | paste -sd ' ' -)"
+expect "an agent that may change any file must be refused both, one with paths of its own needn't" \
+  "3: Agent 7: Agent 7: Task 8: Agent 8: Task 10: Task" "$(unrefused_subagents "$work/agents.yml" | paste -sd ' ' -)"
 
 for file in "$workflows"/*.yml; do
   while IFS= read -r found; do
-    [ -z "$found" ] || fail "$(basename "$file"):$found isn't in --disallowedTools, though the agent may Edit any file"
+    [ -z "$found" ] || fail "$(basename "$file"):$found isn't in --disallowedTools, though the agent may change any file"
   done < <(unrefused_subagents "$file")
 done
 
