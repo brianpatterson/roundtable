@@ -147,5 +147,6 @@ run fill 7 '42; x' </dev/null
 expect "a spec that isn't an issue number is a usage error" 2 "$status"
 run nothing </dev/null
 expect "an unknown command is a usage error" 2 "$status"
+expect_in "that says what is accepted" "$out" "usage: architecture-ticket.sh start"
 
 finish "architecture-ticket.sh: all checks passed."
