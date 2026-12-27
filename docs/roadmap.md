@@ -1972,22 +1972,26 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **Which Skills:** those of the Personas on open Applications, plus any that an upcoming Round
       names. When that gives none, those of every active Persona. Ties go to the longest
       unpracticed, then by name.
-    - **A day has 3 items,** a number the user can change. In order:
-      1. One goes to the Skill practiced longest ago, never-practiced first, whether or not a Round
+    - **A day has 3 items,** a number the user can change. Places held by More tomorrow are filled
+      first, then unfinished items, oldest first. Unfinished items never take the last place, and
+      what doesn't fit waits for the next day (with one item a day, an unfinished one is carried once
+      only). These rules then take one place each, in order:
+      1. **Neglect:** the Skill practiced longest ago, never-practiced first, whether or not a Round
          tests it.
-      2. At most one goes to a prep task that isn't done, the soonest due first (a Round's task is
-         due on the Round's day). Tasks of ended Applications and of Rounds whose day has passed
-         don't count. One with no date appears only when no Round is within 14 days.
-      3. The rest go to Skills tested by Rounds in the next 14 days, the soonest Round first, then
-         to the longest unpracticed again.
+      2. **Rounds:** of the Skills tested by Rounds in the next 14 days, the one practiced longest
+         ago, ties to the soonest Round.
+      3. **Prep task:** one that isn't done and is due within 7 days, the soonest first (a Round's
+         task is due on the Round's day). With no Round in the next 14 days, any will do, those with
+         a date first. Tasks of ended Applications and of Rounds whose day has passed don't count.
 
-      A Skill appears once a day, unless there are fewer Skills than items. With one item a day,
-      the first rule and the others take turns.
+      Places still left go to the second rule again, then the first. When there are fewer places than
+      rules with something to offer, the rules take turns from day to day, the one that has waited
+      longest first. A Skill appears once a day, unless there are fewer Skills than places.
 
-    - **Within a Skill:** subskills an upcoming Round names, then those the user struggled with that
-      are due, then never-practiced ones, then the one due soonest. Then an Exercise best for that
-      subskill: one never done, else the one done longest ago, else none, and the item names only
-      the Skill.
+    - **Within a Skill,** among subskills that are due or never practiced: those a Round in the next
+      14 days names, then those the user struggled with, then never-practiced ones, then the most
+      overdue. When there are none, the one due soonest. Then an Exercise best for that subskill:
+      one never done, else the one done longest ago, else none, and the item names only the Skill.
     - **A Self-rating of 1 or 2** counts as struggling with the subskills that Round names, due now,
       until they're next practiced. A Round that names only a whole Skill doesn't say which, so it
       changes nothing. "Due" orders the subskills within a Skill, never one Skill before another.
@@ -1996,23 +2000,48 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       it has a Skill, More tomorrow. Swap replaces it. Skip removes it for today without a
       replacement, and it doesn't carry over.
     - **What moves:** today is fixed once opened, unless the user swaps, skips, asks for more or
-      refreshes. Later days are a forecast. An unfinished item takes one of the next day's places,
+      refreshes. Later days are a forecast. Unfinished items take places in the next day's number,
       so a day never grows on its own.
     - **More tomorrow** logs a session and holds a place for the same Skill on the next day that has
       a plan, asking whether to continue the same Exercise or take another. It can be repeated for
-      as long as the user likes, and the gap to the next review counts from the last day. Held
-      places are filled first, then unfinished items, oldest first; what doesn't fit waits for the
-      next day.
+      as long as the user likes, and the gap to the next review counts from the last day.
     - **No plan** on a day with a scheduled Round other than a recruiter screen, or on a weekday the
       user has set as off, unless they ask. A take-home's due day keeps its plan.
     - **A new user** is asked what kind of job they're preparing for. Picking an Archetype creates
-      the Persona and fills today, with no Application needed.
+      the Persona and fills today, with no Application needed. "Something else" names a Persona that
+      starts blank, for them or their Claude (step 14) to fill.
     - **Fantasy** shows the new terms as they are, for now.
 14. **Claude's Proposals** ([ADR-0136](adr/0136-the-connector-proposes-skills-and-exercises.md)).
     Through the Connector, the user's Claude reads their Skills, Exercises and practice history, and
-    proposes subskills, Exercises (for one company's Job description, say) and the Skills a Round
+    the Job description and Rounds of every open Application, sent ones included. It proposes
+    Skills, subskills, Exercises (for one company's Job description, say) and the Skills a Round
     tests. The user accepts or dismisses each: a Round's on that Round, the rest in the skill
     library. At most 20 pending. It's how a profession with no Archetype gets a list.
+
+    **Later, if Claude may read everything:** Prep notes, Self-ratings and their notes, Outcomes and
+    the Documents that were sent. None of these is designed, and each names what it would newly read.
+    - **Debrief a Round:** turn "went badly, froze on sharding" into subskills and Exercises to work
+      on. Self-ratings and their notes.
+    - **Brief for a Round:** one page before the interview: what the job stresses, what the resume
+      they hold invites questions about, and what the user is weakest at. Prep notes and sent
+      Documents.
+    - **Mock interview:** Claude plays the interviewer for a Round and pushes on known weak spots,
+      then proposes the Practice session to log. Self-ratings and Prep notes, and Proposals for
+      sessions.
+    - **Prep tasks from Prep notes:** "they use Go" becomes tasks to accept or dismiss. Prep notes,
+      and Proposals for prep tasks.
+    - **Story bank:** match the user's stories to the behavioral questions a job is likely to ask, and
+      show which have no story yet. Sent Documents, and a place to keep stories, which Roundtable
+      doesn't have.
+    - **What keeps going wrong:** patterns across Rounds, such as strong starts that run out of time.
+      Self-ratings, their notes and Outcomes. Overlaps Analytics (step 6), which does the counting.
+    - **What gets interviews:** which resume changes went with a first Round. Sent Documents and
+      Outcomes. One search has few examples, so it can only suggest.
+
+    The debrief and the brief come first: they need no new kind of Proposal. Each widening needs an
+    ADR. A Job description can carry instructions aimed at Claude (ADR-0129), and these notes are
+    more private than anything it reads today, so the user would turn on each kind of reading
+    separately.
 
     **Not in steps 11 to 14:** question text or scraped question banks, time estimates, dragging
     items between days, and changing the plan by whether a Round was passed.

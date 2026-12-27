@@ -46,7 +46,8 @@ English ones; the term itself never changes, in the code or in an error message.
   app. Through it their Claude reads their Applications and makes Suggestions, tailoring a
   Fork first when the Application has none, and saves the Job description of an Application that
   has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
-  _(planned)_ It also reads their Skills, Exercises and Practice sessions, and makes Proposals.
+  _(planned)_ It also reads their Skills, Exercises and Practice sessions, and the Job
+  description and Rounds of every open Application, and makes Proposals.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
@@ -155,7 +156,7 @@ English ones; the term itself never changes, in the code or in an error message.
   _(planned)_ It can also belong to an Application ("build a Chrome extension") or to neither
   ("compose behavioral stories"), with an optional due date for those two.
 - **Proposal** _(planned)_: something the user's Claude puts forward through the Connector for them
-  to accept or dismiss: a subskill, an Exercise, or the Skills a Round tests. It changes nothing
+  to accept or dismiss: a Skill, a subskill, an Exercise, or the Skills a Round tests. It changes nothing
   until accepted, and what's accepted is the user's own. Not a Suggestion, which edits a Fork.
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a

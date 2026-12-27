@@ -1,4 +1,4 @@
-# 0136. Let the user's Claude propose subskills, Exercises and a Round's Skills
+# 0136. Let the user's Claude propose Skills, Exercises and a Round's Skills
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
@@ -29,13 +29,17 @@ reading one is untrusted, including a link.
 
 Option 2.
 
-- **Reads:** the user's Skills, Exercises and Practice sessions, with their ratings and notes.
-- **Writes:** only **Proposals**: a subskill, an Exercise, or the Skills a Round tests. Each is
-  accepted or dismissed by the user in Roundtable, and changes nothing before that. An accepted
-  subskill or Exercise is the user's own, never part of an Archetype.
+- **Reads:** the user's Skills, Exercises and Practice sessions, with their ratings and notes; and,
+  for each open Application, sent ones included, its Job description and its Rounds (Interview type,
+  date, Tags and Skills). Never Prep notes, Self-ratings, Outcomes or the Documents that were sent.
+  The tools that tailor still take only saved Applications.
+- **Writes:** only **Proposals**: a Skill, a subskill, an Exercise, or the Skills a Round tests.
+  Each is accepted or dismissed by the user in Roundtable, and changes nothing before that. What's
+  accepted is the user's own, never part of an Archetype. Accepting a Skill asks which Personas it's
+  for, since the plan takes its Skills from Personas.
 - **It can't** log practice, rate anything, change the plan, or edit or archive a Skill.
-- **Each module keeps the Proposals for its own rows:** personas those for subskills and Exercises,
-  applications those for a Round's Skills. The `connector` module still has no tables.
+- **Each module keeps the Proposals for its own rows:** personas those for Skills, subskills and
+  Exercises, applications those for a Round's Skills. The `connector` module still has no tables.
 - **Limits:** 20 pending Proposals per user. The connector checks the total across both modules
   before it saves, and each module refuses more than 20 of its own. Proposing shares `suggest`'s
   hourly limit.
@@ -46,9 +50,11 @@ Option 2.
 
 ## Consequences
 
-- Any profession can get subskills and Exercises without us writing an Archetype for it.
+- Any profession can get Skills, subskills and Exercises without us writing an Archetype for it.
 - Practice notes reach the user's Claude. They're the user's own words about what went badly, so
   the consent page names them.
 - The limit is spread over two modules, so requests at once can pass 20, though never go above 40.
   That's harmless.
 - "Suggestion" keeps meaning an edit to a Fork, and "Proposal" is the new word for these.
+- Reading Prep notes, Self-ratings and sent Documents would allow more (a debrief, a brief before a
+  Round). The ideas are in `docs/roadmap.md`, step 14, and need an ADR of their own.
