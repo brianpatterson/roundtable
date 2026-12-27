@@ -1961,12 +1961,14 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       and applications for the `CurrentUser` before they're stored (ADR-0044 rule 1). Sessions here,
       and stored plans and plan settings in step 13, each get a cross-user test.
     - **A session** has a day, one focus, an optional Exercise and an optional note. "Also worked
-      on" offers the Exercise's other subskills first, then the rest of the Skill's. Each subskill
-      worked on is rated **struggled**, **okay** or **easy**; one left unrated counts as okay.
-    - **When it's due again:** struggled, in 2 days; okay, in 7, then twice the last gap; easy, in
-      14, then three times the last gap; never more than 60. The gap is the one last set, not the
-      days that passed. Struggling starts over: the next okay is 7 again. Days joined by More
-      tomorrow (step 13) count as one review: the last day's rating sets one gap.
+      on" offers the Exercise's other subskills first, then the rest of the Skill's. Each Skill or
+      subskill worked on is rated **struggled**, **okay** or **easy**; one left unrated counts as
+      okay.
+    - **When it's due again:** struggled, in 2 days. The first rating, or the first after
+      struggling: okay, in 7; easy, in 14. After that the last gap is multiplied, whichever rating
+      set it: okay, by 2; easy, by 3 (so easy after a first okay is 21, and okay after a first easy
+      is 28). Never more than 60. The gap is the one last set, not the days that passed. Days joined
+      by More tomorrow (step 13) count as one review: the last day's rating sets one gap.
     - **Log practice** records a session for today or an earlier day, planned or not, and can add a
       new Exercise by title or link on the way. Any session can be corrected or deleted. Logging a
       Skill that's in today's plan finishes that item.
@@ -1978,7 +1980,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       (ADR-0014). Each kind gets a cross-user test. Ticking any prep task that names a Skill asks
       for the rating and logs a session; unticking removes it.
     - **To settle in planning:** the limits on sessions, a session's note, and prep tasks for each
-      Application and for each user.
+      Application and for each user; and how tasks outside a Round keep their order, since the
+      unique index on Round and position doesn't cover rows with no Round.
 13. **The Agenda as a schedule** (ADR-0135, which amends
     [ADR-0070](adr/0070-agenda-home-page-one-endpoint.md)).
     - **The page:** the next Round and how long until it ("Coding at Acme in 4 days"), then one day
