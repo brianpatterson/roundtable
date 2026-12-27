@@ -1958,8 +1958,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     before the plan, so there's a history to plan from on its first day.
     - **The `practice` module** starts here, above applications, and owns Practice sessions. The
       Skill, Exercise and prep task ids a session or plan item names are resolved through personas
-      and applications for the `CurrentUser` before they're stored (ADR-0044 rule 1). Sessions here,
-      and stored plans and plan settings in step 13, each get a cross-user test.
+      and applications for the `CurrentUser` before they're stored (ADR-0044 rule 1). Sessions here
+      get a cross-user test.
     - **A session** has a day, one focus, an optional Exercise and an optional note. "Also worked
       on" offers the Exercise's other subskills first, then the rest of the Skill's. Each Skill or
       subskill worked on is rated **struggled**, **okay** or **easy**; one left unrated counts as
@@ -2026,6 +2026,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **At most 20 items in one day's plan,** skipped ones included. Asking for more stops there.
     - **The Agenda's query key** stays with applications (ADR-0135), an exception this step adds to
       `CLAUDE.md` and `docs/architecture.md`.
+    - **Cross-user tests** for stored plans and plan settings.
     - **What moves:** today is fixed once opened, unless the user swaps, skips, asks for more or
       refreshes. Later days are a forecast. Unfinished items take places in the next day's number,
       so a day never grows on its own.

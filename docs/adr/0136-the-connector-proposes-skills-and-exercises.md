@@ -34,9 +34,10 @@ Option 2.
   date, Tags and Skills). Never Prep notes, Self-ratings, Outcomes or the Documents that were sent.
   The tools that tailor still take only saved Applications.
 - **Writes:** only **Proposals**: a Skill, a subskill, an Exercise, or the Skills a Round tests.
-  Each is accepted or dismissed by the user in Roundtable, and changes nothing before that. What's
-  accepted is the user's own, never part of an Archetype. Accepting a Skill asks which Personas it's
-  for, since the plan takes its Skills from Personas.
+  Each is accepted or dismissed by the user in Roundtable, and changes nothing before that. Its row
+  is deleted either way, so decided ones never pile up; Claude can propose a dismissed one again.
+  What's accepted is the user's own, never part of an Archetype. Accepting a Skill asks which
+  Personas it's for, since the plan takes its Skills from Personas.
 - **A Proposal names only Skills the user already has:** a Round's Skills, an Exercise's, or a
   subskill's parent. Each is resolved through personas for the `CurrentUser` when it's proposed, and
   refused if it can't be, so no module stores an id Claude made up or another user's. The Round is
