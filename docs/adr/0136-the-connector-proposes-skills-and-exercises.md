@@ -39,8 +39,9 @@ Option 2.
   for, since the plan takes its Skills from Personas.
 - **A Proposal names only Skills the user already has:** a Round's Skills, an Exercise's, or a
   subskill's parent. Each is resolved through personas for the `CurrentUser` when it's proposed, and
-  refused if it can't be, so no module stores an id Claude made up or another user's. For a Skill
-  that's still a Proposal, the tool says to propose the rest once it's accepted.
+  refused if it can't be, so no module stores an id Claude made up or another user's. The Round is
+  resolved the same way through applications, and another user's is a 404. For a Skill that's still
+  a Proposal, the tool says to propose the rest once it's accepted.
 - **Accepting checks again.** Every Skill a Proposal names is resolved the same way when it's
   accepted, and one archived, hidden on every Persona (ADR-0134) or no longer inherited since then
   refuses the Proposal, which can still be dismissed. A Round's Proposals go with the Round.

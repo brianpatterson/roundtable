@@ -2022,6 +2022,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       the prep task. Swap replaces it. Skip removes it for today without a replacement, and it
       doesn't carry over.
     - **At most 20 items in one day's plan,** skipped ones included. Asking for more stops there.
+    - **The Agenda's query key** stays with applications (ADR-0135), an exception this step adds to
+      `CLAUDE.md` and `docs/architecture.md`.
     - **What moves:** today is fixed once opened, unless the user swaps, skips, asks for more or
       refreshes. Later days are a forecast. Unfinished items take places in the next day's number,
       so a day never grows on its own.
@@ -2039,8 +2041,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     the Job description and Rounds of every open Application, sent ones included. It proposes
     Skills, subskills, Exercises (for one company's Job description, say) and which of the user's
     Skills a Round tests. The user accepts or dismisses each: a Round's on that Round, the rest in
-    the skill library. At most 20 pending. Another user's Proposal is a 404 to accept or dismiss,
-    tested in both modules. It's how a profession with no Archetype gets a list.
+    the skill library. At most 20 pending. Cross-user tests: accepting or dismissing another user's
+    Proposal, in both modules; proposing onto another user's Round; and each new read. It's how a
+    profession with no Archetype gets a list.
 
     **Later:** letting Claude read Prep notes, Self-ratings, Outcomes and sent Documents too, for a
     debrief after a Round, a brief before one, mock interviews and more. The ideas, their risks and

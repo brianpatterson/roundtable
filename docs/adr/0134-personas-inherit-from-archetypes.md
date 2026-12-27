@@ -64,9 +64,10 @@ For what an Exercise holds: the question's text, or a title and a link.
   adds, minus the ones they hide. Basing it on two is how a full-stack Persona is made.
 - What's inherited can't be edited, so there is never a question of whose version wins. The user can
   add their own subskills and Exercises under an inherited Skill.
-- **Hiding is per Persona.** Something hidden on every Persona that would inherit it is treated like
-  something archived: whatever already names its id still reads, but nothing new can name it (a
-  Round, a session, an accepted Proposal), and the plan doesn't pick it.
+- **Hiding is per Persona.** Something hidden on every Persona that would inherit it, or no longer
+  inherited by any, is treated like something archived: whatever already names its id still reads,
+  but nothing new can name it (a Round, a session, an accepted Proposal), and the plan doesn't pick
+  it.
 - Every Archetype, Skill, subskill and Exercise in the files has a permanent UUID, the kind of id a
   prep task's `skill_id` already holds. They're in no table, so a column that can name one (a
   subskill's parent, an Exercise's Skills, what a Persona hides or an inherited Skill one of the
