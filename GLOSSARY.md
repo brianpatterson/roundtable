@@ -122,6 +122,8 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Prep task**: one thing to do before a Round ("redo the LRU cache problem"), up to
   200 characters, optionally naming the Skill it practices. Done when the user ticks it, which
   records when; unticking clears that. Listed in the order added, up to 50 per Round.
+  _(planned)_ It can also belong to an Application ("build a Chrome extension") or to neither
+  ("compose behavioral stories"), with an optional due date for those two.
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
@@ -149,6 +151,12 @@ English ones; the term itself never changes, in the code or in an error message.
   characters, and two that differ only in case or surrounding spaces are the same Skill. An
   archived Skill can't be picked for a new prep task but still shows on the ones that name it.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
+  _(planned)_ A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
+  level deep; names are then unique within their parent, so "caching" can sit under two Skills as
+  two subskills. A Round names the Skills it tests.
+- **Starter set** _(planned)_: Skills and subskills Roundtable offers for a kind of job
+  ("Frontend engineer"), copied into the user's library when they create a Persona. The copies are
+  theirs to change, and never change when the set does.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.
