@@ -1981,7 +1981,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       for the rating and logs a session; unticking removes it.
     - **To settle in planning:** the limits on sessions, a session's note, and prep tasks for each
       Application and for each user; and how tasks outside a Round keep their order, since the
-      unique index on Round and position doesn't cover rows with no Round.
+      unique index on Round and position doesn't cover rows with no Round; and what a tab still open
+      on the previous release shows when applications refuses its tick of a task that names a Skill
+      (ADR-0135), and whether that refusal waits a release.
 13. **The Agenda as a schedule** (ADR-0135, which amends
     [ADR-0070](adr/0070-agenda-home-page-one-endpoint.md)).
     - **The page:** the next Round and how long until it ("Coding at Acme in 4 days"), then one day

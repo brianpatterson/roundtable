@@ -75,13 +75,15 @@ personas → identity.
 - **Ticking a prep task that names a Skill goes through practice**, which writes to two modules. It
   saves the session first, at most one per prep task, then asks applications to tick the task. A
   failure in between leaves a session and an unticked task, and ticking again finishes it (ADR-0044
-  rule 4). Unticking deletes the session first too, so a failure leaves a ticked task to untick
-  again. Ticking a task that already has a session updates its ratings rather than adding one. Only
-  the session made by ticking counts here: More tomorrow on a prep task logs an ordinary session for
-  that day and leaves the task unticked, and the item counts as finished for that day, so it doesn't
-  carry over beside the place it holds. applications' own endpoint then refuses to tick or untick a
-  task that names a Skill, before or after the change, and to change the Skill of a ticked task:
-  untick it first. It exports what practice calls to tick and untick.
+  rule 4). A task whose Skill has since been archived or hidden still ticks and logs its session:
+  the task already named that Skill, so it isn't newly named (ADR-0134). Unticking deletes the
+  session first too, so a failure leaves a ticked task to untick again. Ticking a task that already
+  has a session updates its ratings rather than adding one. Only the session made by ticking counts
+  here: More tomorrow on a prep task logs an ordinary session for that day and leaves the task
+  unticked, and the item counts as finished for that day, so it doesn't carry over beside the place
+  it holds. applications' own endpoint then refuses to tick or untick a task that names a Skill,
+  before or after the change, and to change the Skill of a ticked task: untick it first. It exports
+  what practice calls to tick and untick.
 
 ## Consequences
 

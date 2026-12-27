@@ -62,7 +62,8 @@ Option 2.
 - Any profession can get Skills, subskills and Exercises without us writing an Archetype for it.
 - Practice notes reach the user's Claude. They're the user's own words about what went badly, so
   the consent page names them.
-- The limit is spread over two modules, so requests at once can pass 20, though never go above 40.
+- The limit is spread over two modules, so requests at once can pass 20, though never go above 40,
+  since each module counts and inserts its own in one step that two requests can't interleave.
   That's harmless.
 - "Suggestion" keeps meaning an edit to a Fork, and "Proposal" is the new word for these.
 - Reading Prep notes, Self-ratings and sent Documents would allow more (a debrief, a brief before a

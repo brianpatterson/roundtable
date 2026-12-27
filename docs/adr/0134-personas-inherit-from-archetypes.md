@@ -66,8 +66,8 @@ For what an Exercise holds: the question's text, or a title and a link.
   add their own subskills and Exercises under an inherited Skill.
 - **Hiding is per Persona.** Something hidden on every Persona that would inherit it, or no longer
   inherited by any, is treated like something archived: whatever already names its id still reads,
-  but nothing new can name it (a Round, a session, an accepted Proposal), and the plan doesn't pick
-  it.
+  but nothing new can name it (a Round, an accepted Proposal, a session other than one from ticking
+  a prep task that already does), and the plan doesn't pick it.
 - Every Archetype, Skill, subskill and Exercise in the files has a permanent UUID, the kind of id a
   prep task's `skill_id` already holds. They're in no table, so a column that can name one (a
   subskill's parent, an Exercise's Skills, what a Persona hides or an inherited Skill one of the
