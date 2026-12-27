@@ -114,6 +114,7 @@ const toSuggestion = ({
   ...suggestion,
   // `create` writes the three together, so one set means all are.
   replaced:
+    // Stryker disable next-line LogicalOperator: the three are all null or all set, so any one null means all are
     replacedId === null || replacedPassage === null || replacedReplacement === null
       ? null
       : { id: replacedId, passage: replacedPassage, replacement: replacedReplacement },
@@ -346,6 +347,7 @@ export class Suggestions extends Context.Service<
             Effect.gen(function* () {
               // A UUID names the same Suggestion in either case; Postgres compares them so too.
               const named = items.map((item) => item.replaces?.toLowerCase());
+              // Stryker disable next-line MethodExpression: an undefined id binds as null, and `in (…, null)` matches no row, so keeping it finds the same Suggestions
               const namedIds = [...new Set(named.filter((id) => id !== undefined))];
 
               // The Suggestions to replace, held after the Fork and before their records (the
