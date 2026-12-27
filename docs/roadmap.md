@@ -1933,9 +1933,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **A Skill the user already has:** basing a Persona on an Archetype shows the names that match,
       and the user says which are the same Skill.
     - **Exercises:** a title, an optional link, the Skills it's best for and a note, never the
-      question's text. Algorithms gets NeetCode's core 150. Backend system design and Low-level design
-      start from the [System Design Primer](https://github.com/donnemartin/system-design-primer) (CC
-      BY 4.0, credited in the app). The other lists are ours. Apart from Algorithms, each has 15 to
+      question's text. Algorithms gets NeetCode's core 150. The two system design Skills, Component design
+      and Low-level design start from the openly licensed repositories ADR-0134 names, credited in
+      the app. The other lists are ours. Apart from Algorithms, each has 15 to
       20 per Skill and is drafted for the owner to edit.
     - **Interview types:** `algorithms` and `low_level_design` join the list. `coding` stays, for a
       coding interview of a kind the user doesn't know yet, so no existing Round changes. A Round's

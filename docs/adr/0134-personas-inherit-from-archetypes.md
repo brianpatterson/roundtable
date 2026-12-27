@@ -19,6 +19,17 @@ list. The [System Design Primer](https://github.com/donnemartin/system-design-pr
 BY 4.0: it has an index of backend system design topics, 8 system design and 6 object-oriented
 design questions with solutions, and 23 more system design questions with outside links.
 
+Three more repositories cover what the Primer doesn't:
+
+- [Frontend System Design Interview](https://github.com/design-gurus/frontend-system-design-interview)
+  (CC BY 4.0): 10 concepts, 8 walkthroughs, each named for the one or two concepts it's about, and a
+  bank of 40 questions.
+- [Frontend interview questions](https://github.com/sumitsingh4411/frontend-interview-questions)
+  (MIT): component exercises, 7 of them worked through. Started in July 2026, and it promotes its
+  author's own site.
+- [Awesome Low Level Design](https://github.com/ashishps1/awesome-low-level-design) (GPL-3.0): 33
+  design problems, each with its own page.
+
 ## Options considered
 
 For where Skills come from:
@@ -52,11 +63,15 @@ For what an Exercise holds: the question's text, or a title and a link.
 - An Exercise is a title, an optional http(s) link, the Skills it's best for (one to three
   subskills in our lists) and the user's note. **The question's text is never stored by us.**
 - Algorithms gets NeetCode's core 150 from its repository, with its MIT notice kept beside the
-  file. Backend system design and Low-level design draw their topics and questions from the System
-  Design Primer, linking to its solutions, with the credit, license link and note of our changes that
-  CC BY asks for, shown in the app as well as beside the file. Which subskills an Exercise is best
-  for is our own judgment: the Primer's solutions each link to nearly every topic. Every other list
-  is written by us. No site is scraped.
+  file. Backend system design draws its topics and questions from the System Design Primer, and
+  Frontend system design from the Frontend System Design Interview repository, linking to their
+  solutions, with the credit, license link and note of our changes that CC BY asks for, shown in the
+  app as well as beside the file. Component design draws on the MIT list, with its notice kept.
+- Low-level design uses the Primer's object-oriented questions. For the rest we write our own titles
+  and **only link** to Awesome Low Level Design's pages: nothing is copied from it, so its GPL terms
+  don't reach our files.
+- Which subskills an Exercise is best for is our own judgment: the Primer's solutions, for one, each
+  link to nearly every topic. Every other list is written by us. No site is scraped.
 
 ## Consequences
 
