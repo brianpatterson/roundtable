@@ -49,6 +49,6 @@ Option 2.
 - Any profession can get subskills and Exercises without us writing an Archetype for it.
 - Practice notes reach the user's Claude. They're the user's own words about what went badly, so
   the consent page names them.
-- The limit is spread over two modules, so requests at once can pass 20, though never 40. That's
-  harmless.
+- The limit is spread over two modules, so requests at once can pass 20, though never go above 40.
+  That's harmless.
 - "Suggestion" keeps meaning an edit to a Fork, and "Proposal" is the new word for these.
