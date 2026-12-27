@@ -9,9 +9,9 @@
 
 Archetypes ([ADR-0134](0134-personas-inherit-from-archetypes.md)) cover the few kinds of job we
 write them for. Someone preparing for another profession starts with nothing, and even a frontend
-engineer needs Exercises aimed at one company. The user's Claude already reads their Applications'
-Job descriptions through the Connector, at no cost to Roundtable, but may only make Suggestions on a
-Fork, tailor one, and save a missing Job description
+engineer needs Exercises aimed at one company. The user's Claude already reads the Job descriptions
+of their saved Applications through the Connector, at no cost to Roundtable, but may only make
+Suggestions on a Fork, tailor one, and save a missing Job description
 ([ADR-0129](0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md)).
 
 A Job description can carry instructions aimed at the model, so anything Claude writes after
@@ -36,15 +36,19 @@ Option 2.
 - **It can't** log practice, rate anything, change the plan, or edit or archive a Skill.
 - **Each module keeps the Proposals for its own rows:** personas those for subskills and Exercises,
   applications those for a Round's Skills. The `connector` module still has no tables.
-- **Limits:** 20 pending Proposals per user, and the Connector's existing rate limits.
+- **Limits:** 20 pending Proposals per user. The connector checks the total across both modules
+  before it saves, and each module refuses more than 20 of its own. Proposing shares `suggest`'s
+  hourly limit.
 - **Links** are http(s) only, and a Proposal shows the link's full host before the user accepts it.
-- The consent and privacy pages say what Claude can now read and propose. If anyone but the owner
-  has connected by then, this needs an OAuth scope of its own, as ADR-0129 requires.
+- The consent and privacy pages say what Claude can now read and propose. If there is any user but
+  the owner by then, which the owner confirms before it deploys, this needs an OAuth scope of its
+  own, as ADR-0129 requires.
 
 ## Consequences
 
 - Any profession can get subskills and Exercises without us writing an Archetype for it.
 - Practice notes reach the user's Claude. They're the user's own words about what went badly, so
   the consent page names them.
-- The limit is spread over two modules, so two requests at once can pass it by a few. That's harmless.
+- The limit is spread over two modules, so requests at once can pass 20, though never 40. That's
+  harmless.
 - "Suggestion" keeps meaning an edit to a Fork, and "Proposal" is the new word for these.

@@ -1929,48 +1929,55 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       whatever already names them.
     - **What they hold:** Algorithms and Behavioral, shared by both; Frontend system design and
       Component design; Backend system design and Low-level design; and Skills no Interview type
-      tests, such as Security.
+      tests, such as Security. Each lists the Interview types that test it, or none.
     - **A Skill the user already has:** basing a Persona on an Archetype shows the names that match,
       and the user says which are the same Skill.
     - **Exercises:** a title, an optional link, the Skills it's best for and a note, never the
-      question's text. Algorithms gets NeetCode's core 150. Behavioral, the two system design Skills, Component
-      design and Low-level design start from the openly licensed repositories ADR-0134 names, credited in
-      the app. The other lists are ours. Apart from Algorithms, each has 15 to
-      20 per Skill and is drafted for the owner to edit.
+      question's text (a behavioral question is its own title). Algorithms gets NeetCode's core 150.
+      Behavioral, the two system design Skills, Component design and Low-level design start from the
+      openly licensed repositories ADR-0134 names, credited in the app. The other lists are ours.
+      Apart from Algorithms, each has 15 to 20 per Skill and is drafted for the owner to edit.
     - **Interview types:** `algorithms` and `low_level_design` join the list. `coding` stays, for a
       coding interview of a kind the user doesn't know yet, so no existing Round changes. A Round's
       type becomes editable, which it isn't today.
     - **A Round names the Skills it tests,** subskills included. It's prefilled when the
-      Application's Persona has only one Skill for that Interview type; with several the user picks,
-      and it can stay blank.
+      Application's Persona has only one Skill for that Interview type; with several, or only the
+      user's own Skills, the user picks, and it can stay blank.
     - **To settle in planning:** what the previous release does with a Round of a new Interview type
-      after a rollback (ADR-0014); and replacing the unique index on Skill names, since names become
-      unique within a parent (ADR-0073).
+      after a rollback (ADR-0014); replacing the unique index on Skill names, since names become
+      unique within a parent (ADR-0073); the `MAX_*` limit of each new list, and whether subskills
+      count toward `MAX_SKILLS`; and where the contract keeps the Interview types, which both its
+      applications and personas files will need.
 12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
     before the plan, so there's a history to plan from on its first day.
     - **The `practice` module** starts here, above applications, and owns Practice sessions.
     - **A session** has a day, one focus, an optional Exercise and an optional note. "Also worked
-      on" offers the Exercise's other subskills. Each subskill worked on is rated **struggled**, **okay** or
-      **easy**; one left unrated counts as okay.
+      on" offers the Exercise's other subskills first, then the rest of the Skill's. Each subskill
+      worked on is rated **struggled**, **okay** or **easy**; one left unrated counts as okay.
     - **When it's due again:** struggled, in 2 days; okay, in 7, then twice the last gap; easy, in
-      14, then three times the last gap; never more than 60. Struggling starts over.
+      14, then three times the last gap; never more than 60. The gap is the one last set, not the
+      days that passed. Struggling starts over: the next okay is 7 again. Days joined by More
+      tomorrow (step 13) count as one review: the last day's rating sets one gap.
     - **Log practice** records a session for today or an earlier day, planned or not, and can add a
       new Exercise by title or link on the way. Any session can be corrected or deleted.
     - **Prep tasks beyond a Round:** one can belong to an Application or to neither, with an
-      optional due date. Ticking any prep task that names a Skill asks for the rating and logs a
-      session; unticking removes it.
+      optional due date. It needs an owner of its own, since today it's found through the Round,
+      added so that the previous release can still insert without it (ADR-0014). Ticking any prep
+      task that names a Skill asks for the rating and logs a session; unticking removes it.
 13. **The Agenda as a schedule** (ADR-0135, which amends
     [ADR-0070](adr/0070-agenda-home-page-one-endpoint.md)).
     - **The page:** the next Round and how long until it ("Coding at Acme in 4 days"), then one day
-      at a time with its Rounds and its Practice plan, today first, up to 14 days ahead. Rounds not
-      scheduled yet are listed below.
+      at a time with its Rounds and its Practice plan, today first, up to 14 days ahead. Later
+      Rounds are listed below by date, then those not scheduled yet.
     - **Which Skills:** those of the Personas on open Applications, plus any that an upcoming Round
-      names. With no open Applications, those of every active Persona.
+      names. When that gives none, those of every active Persona. Ties go to the longest
+      unpracticed, then by name.
     - **A day has 3 items,** a number the user can change. In order:
       1. One goes to the Skill practiced longest ago, never-practiced first, whether or not a Round
          tests it.
       2. At most one goes to a prep task that isn't done, the soonest due first (a Round's task is
-         due on the Round's day). One with no date appears only when no Round is within 14 days.
+         due on the Round's day). Tasks of ended Applications and of Rounds whose day has passed
+         don't count. One with no date appears only when no Round is within 14 days.
       3. The rest go to Skills tested by Rounds in the next 14 days, the soonest Round first, then
          to the longest unpracticed again.
 
@@ -1978,18 +1985,24 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       the first rule and the others take turns.
 
     - **Within a Skill:** subskills an upcoming Round names, then those the user struggled with that
-      are due, then never-practiced ones, then the most overdue. Then an Exercise best for that subskill: one never done, else the one done longest
-      ago, else none, and the item names only the Skill.
-    - **A Self-rating of 1 or 2** counts as struggling with the Skills that Round names, due now,
-      until they're next practiced. The Outcome changes nothing.
-    - **Each item** says why it's there, and has Start (its link), Swap, Skip and More tomorrow.
-      Skipping frees its place and leaves its Skill due.
+      are due, then never-practiced ones, then the one due soonest. Then an Exercise best for that
+      subskill: one never done, else the one done longest ago, else none, and the item names only
+      the Skill.
+    - **A Self-rating of 1 or 2** counts as struggling with the subskills that Round names, due now,
+      until they're next practiced. A Round that names only a whole Skill doesn't say which, so it
+      changes nothing. "Due" orders the subskills within a Skill, never one Skill before another.
+      The Outcome changes nothing.
+    - **Each item** says why it's there, and has Start (when there's a link), Swap, Skip and, when
+      it has a Skill, More tomorrow. Swap replaces it. Skip removes it for today without a
+      replacement, and it doesn't carry over.
     - **What moves:** today is fixed once opened, unless the user swaps, skips, asks for more or
-      refreshes. Later days are a forecast. An unfinished item takes one of the next day's places, so
-      a day never grows on its own.
-    - **More tomorrow** logs a session and holds a place tomorrow for the same Skill: the same
-      Exercise if it isn't finished, another if it is. It can be repeated for as long as the user likes, and
-      the gap to the next review counts from the last day.
+      refreshes. Later days are a forecast. An unfinished item takes one of the next day's places,
+      so a day never grows on its own.
+    - **More tomorrow** logs a session and holds a place for the same Skill on the next day that has
+      a plan, asking whether to continue the same Exercise or take another. It can be repeated for
+      as long as the user likes, and the gap to the next review counts from the last day. Held
+      places are filled first, then unfinished items, oldest first; what doesn't fit waits for the
+      next day.
     - **No plan** on a day with a scheduled Round other than a recruiter screen, or on a weekday the
       user has set as off, unless they ask. A take-home's due day keeps its plan.
     - **A new user** is asked what kind of job they're preparing for. Picking an Archetype creates
@@ -2001,8 +2014,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     tests. The user accepts or dismisses each: a Round's on that Round, the rest in the skill
     library. At most 20 pending. It's how a profession with no Archetype gets a list.
 
-    **Not in steps 11 to 14:** question text or scraped question banks, time estimates, dragging items
-    between days, and changing the plan by whether a Round was passed.
+    **Not in steps 11 to 14:** question text or scraped question banks, time estimates, dragging
+    items between days, and changing the plan by whether a Round was passed.
 
 ## Observability: seeing production
 

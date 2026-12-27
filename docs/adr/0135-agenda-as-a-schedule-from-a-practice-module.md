@@ -8,8 +8,8 @@
 ## Context
 
 The owner built Roundtable because they can't tell how to spread their preparation: algorithms
-crowds out behavioral and system design. The Agenda lists upcoming Rounds and leaves the user to work out
-what to practice.
+crowds out behavioral and system design. The Agenda lists upcoming Rounds and leaves the user to
+work out what to practice.
 
 A plan needs a history of practice. The only trace today is a prep task's `completed_at`, which
 belongs to a Round and is deleted with its Application.
@@ -47,10 +47,13 @@ personas → identity.
 
 - **practice owns** Practice sessions, the plan and its settings, and the Agenda's endpoint.
   applications keeps Rounds and prep tasks, and personas the Skills, Archetypes and Exercises.
-  Neither knows about practice.
-- **The Agenda stays the home page** and becomes a schedule: the next Round and the days left,
-  then one day at a time, today first and up to 14 ahead, each with its Rounds and its plan. Rounds
-  not scheduled yet are listed after it. The day is still the user's, by time zone.
+  Neither knows about practice. The Connector sits above it. On the web, practice is a module too
+  and takes over the Agenda's page: applications never imports it, and the shell hands the
+  Application's page practice's way to tick and rate a prep task.
+- **The Agenda stays the home page** and becomes a schedule: the next Round and the days left, then
+  one day at a time, today first and up to 14 ahead, each with its Rounds and its plan. Rounds after
+  the last of those days are listed below it by date, then those not scheduled yet, so no upcoming
+  Round drops off. The day is still the user's, by time zone.
 - **Today's plan is stored** when it's first opened, so it holds still. Later days are worked out
   each time they're read, except the places held by More tomorrow.
 - **The rules that choose** are in `docs/roadmap.md`, step 13. They are plain functions of the
@@ -62,7 +65,10 @@ personas → identity.
 - **Ticking a prep task that names a Skill goes through practice**, which writes to two modules. It
   saves the session first, at most one per prep task, then asks applications to tick the task. A
   failure in between leaves a session and an unticked task, and ticking again finishes it (ADR-0044
-  rule 4). Unticking is the reverse: the task first, then its session.
+  rule 4). Unticking deletes the session first too, so a failure leaves a ticked task to untick
+  again. Ticking a task that already has a session updates its ratings rather than adding one.
+  applications' own endpoint then refuses to tick or untick a task that names a Skill, and exports
+  what practice calls to do it.
 
 ## Consequences
 
@@ -70,7 +76,8 @@ personas → identity.
   yet").
 - The Outcome of a Round never changes the plan. Practice for a Skill eases off because no Round
   that tests it is near, not because the app concluded the user passed.
-- A Round that names no Skill doesn't affect the plan, so the quality of the plan depends on Rounds naming them.
+- A Round that names no Skill doesn't affect the plan, so the quality of the plan depends on Rounds
+  naming them.
 - At a few sessions a week, a Skill with many subskills takes weeks to cover once.
 - The rules and intervals are guesses until they've been used. They're in one place so they can
   change, and changing them needs no migration.

@@ -18,7 +18,7 @@ English ones; the term itself never changes, in the code or in an error message.
   _Fantasy: Adventure Log._
   _(planned)_ It becomes a day-by-day schedule: the next Round and the days left to it, then one
   day at a time, today first and up to 14 days ahead, with that day's Rounds and its Practice plan.
-  Rounds not scheduled yet are listed after it.
+  Later Rounds, then those not scheduled yet, are listed after it.
 - **Application**: one job the user is pursuing at one company, from the moment they save the
   posting until it ends (an offer accepted, a rejection, or a withdrawal). An application can
   exist before it is sent; its **applied date** is when it was sent, not when it was saved.
@@ -57,8 +57,9 @@ English ones; the term itself never changes, in the code or in an error message.
   describes the Application's current status and Persona.
 - **Exercise** _(planned)_: something to do to practice Skills ("Design a news feed", "read the
   caching article"): a title, an optional link to where it's done, the Skills it's best for and the
-  user's own note. Never the question's text. It comes from an Archetype or from the user, and can
-  be practiced many times. Not a Prep task, which is done once.
+  user's own note. Never the question's text, except that a behavioral question is its own title. It
+  comes from an Archetype or from the user, and can be practiced many times. Not a Prep task, which
+  is done once.
 - **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
   Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
@@ -127,17 +128,18 @@ English ones; the term itself never changes, in the code or in an error message.
   Application's Persona can be set, changed or cleared at any time, and its Skills come first
   when picking a prep task's Skill for that Application's Rounds.
 - **Practice plan** _(planned)_: what the user should practice on each day, as part of the Agenda: a
-  number of items they choose (3 to begin with), each a Skill, usually with an Exercise, and why
-  it was picked. Today's is fixed once opened, unless the user swaps, skips, asks for more or
-  refreshes; later days are a forecast. A day with a scheduled Round other than a recruiter screen
-  has none unless the user asks. An unfinished item carries over into the next plan's number until
-  it's done or skipped. **More tomorrow** logs today's Practice session and keeps a place tomorrow
-  for the same Skill.
+  number of items they choose (3 to begin with), each a Skill, usually with an Exercise, or a Prep
+  task, and why it was picked. Today's is fixed once opened, unless the user swaps, skips, asks for
+  more or refreshes; later days are a forecast. A day with a scheduled Round other than a recruiter
+  screen has none unless the user asks. An unfinished item carries over into the next plan's number
+  until it's done or skipped. **More tomorrow** logs today's Practice session and keeps a place on
+  the next day with a plan for the same Skill.
 - **Practice session** _(planned)_: one time the user practiced, with its day, an optional Exercise
   and an optional note. Its **focus** is the one Skill or subskill it was for; it counts for that
   and for any other the user says they also worked on, never for everything its Exercise covers. A
-  subskill's session counts for its parent Skill too. Kept when an Application is deleted.
-  Each Skill it counts for can be rated struggled, okay or easy, which sets when it's **due** again.
+  subskill's session counts for its parent Skill too. Kept when an Application is deleted. Each
+  Skill or subskill the user worked on is rated struggled, okay or easy (okay if left unrated),
+  which sets when it's **due** again; a parent Skill isn't rated through its subskill.
 - **Prep**: what the user does to get ready for one Round: its **Prep notes** and
   its **prep tasks**. Belongs to the Round and goes with it. _Fantasy: Training (Training notes,
   training tasks)._
@@ -152,9 +154,9 @@ English ones; the term itself never changes, in the code or in an error message.
   records when; unticking clears that. Listed in the order added, up to 50 per Round.
   _(planned)_ It can also belong to an Application ("build a Chrome extension") or to neither
   ("compose behavioral stories"), with an optional due date for those two.
-- **Proposal** _(planned)_: something the user's Claude puts forward through the Connector for them to
-  accept or dismiss: a subskill, an Exercise, or the Skills a Round tests. It changes nothing until
-  accepted, and what's accepted is the user's own. Not a Suggestion, which edits a Fork.
+- **Proposal** _(planned)_: something the user's Claude puts forward through the Connector for them
+  to accept or dismiss: a subskill, an Exercise, or the Skills a Round tests. It changes nothing
+  until accepted, and what's accepted is the user's own. Not a Suggestion, which edits a Fork.
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the

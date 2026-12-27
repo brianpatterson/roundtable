@@ -12,12 +12,13 @@ subskills for interviews of the same type, other professions need different Skil
 user can't list what they don't yet know they should study.
 
 Exercises raise a second question. The owner learns on NeetCode, GreatFrontEnd and Hello Interview,
-whose question banks would fill the list. Search summaries of their terms of service, not the
-pages themselves, say that they restrict scraping or copying. NeetCode's public GitHub repository is MIT licensed and
-lists 450 problems with a topic, a difficulty and a LeetCode link, 150 of them marked as its core
-list. The [System Design Primer](https://github.com/donnemartin/system-design-primer) is licensed CC
-BY 4.0: it has an index of backend system design topics, 8 system design and 6 object-oriented
-design questions with solutions, and 23 more system design questions with outside links.
+whose question banks would fill the list. Search summaries of their terms of service, not the pages
+themselves, say that they restrict scraping or copying. NeetCode's public GitHub repository is MIT
+licensed and lists 450 problems with a topic, a difficulty and a LeetCode link, 150 of them marked
+as its core list. The [System Design Primer](https://github.com/donnemartin/system-design-primer) is
+licensed CC BY 4.0: it has an index of backend system design topics, 8 system design and 6
+object-oriented design questions with solutions, and 23 more system design questions with outside
+links.
 
 Five more repositories cover what the Primer doesn't:
 
@@ -26,15 +27,17 @@ Five more repositories cover what the Primer doesn't:
   systems. It covers what the Primer lacks (WebSockets, geospatial search, idempotency). Started
   in June 2026, by a company that sells courses. Its notice keeps its names and logos out of the
   license.
-- [Frontend System Design Interview](https://github.com/design-gurus/frontend-system-design-interview)
-  (CC BY 4.0): 10 concepts, 8 walkthroughs, each named for the one or two concepts it's about, and a
-  bank of 40 questions.
-- [Amazon Leadership Principles](https://github.com/design-gurus/amazon-leadership-principles) (CC BY
-  4.0, the same company, from November 2026): a page for each of the 16 principles, with questions and what
-  separates a weak answer from a strong one, and guides to building a set of stories.
+- [Frontend System Design
+  Interview](https://github.com/design-gurus/frontend-system-design-interview) (CC BY 4.0): 10
+  concepts, 8 walkthroughs, each listed with its main topics and linked to two of the concepts, and
+  a bank of 40 questions.
+- [Amazon Leadership Principles](https://github.com/design-gurus/amazon-leadership-principles) (CC
+  BY 4.0, the same company, from November 2026): a page for each of the 16 principles, with
+  questions and what separates a weak answer from a strong one, and guides to building a set of
+  stories.
 - [Frontend interview questions](https://github.com/sumitsingh4411/frontend-interview-questions)
-  (MIT): component exercises, 7 of them worked through. Started in July 2026, and it promotes its
-  author's own site.
+  (MIT): component exercises, 7 of them worked through. Started in July 2026, and it promotes a
+  practice site, UIRound, throughout.
 - [Awesome Low Level Design](https://github.com/ashishps1/awesome-low-level-design) (GPL-3.0): 33
   design problems, each with its own page.
 
@@ -66,25 +69,32 @@ For what an Exercise holds: the question's text, or a title and a link.
   retired and stays in the file: it's no longer recommended, and history that names it still reads.
 - A Skill is one level deep at most: a subskill has no subskills. Names are unique within a parent.
 - When a Persona is based on an Archetype and the user already has a Skill of the same name, they
-  say whether it's the same one. If it is, personas records on the user's Skill which inherited Skill
-  it stands for, and resolves either id to that one. Nothing in another module is rewritten.
-- An Exercise is a title, an optional http(s) link, the Skills it's best for (one to three
-  subskills in our lists) and the user's note. **The question's text is never stored by us.** A behavioral question is one line long, so
-  there the title is the question.
-- Algorithms gets NeetCode's core 150 from its repository, with its MIT notice kept beside the
-  file. Backend system design draws its topics and questions from Grokking System Design, and
-  Frontend system design from the Frontend System Design Interview repository, linking to their
-  walkthroughs, with the credit, license link and note of our changes that CC BY asks for, shown in the
-  app as well as beside the file. Component design draws on the MIT list, with its notice kept.
+  say whether it's the same one. If it is, personas records on the user's Skill which inherited
+  Skill it stands for, and resolves either id to the inherited Skill's. Nothing in another module is
+  rewritten. When an Archetype later adds a name the user already has under the same parent, both
+  are kept and the Persona's page asks the same question.
+- An Exercise is a title, an optional http(s) link, the Skills it's best for (one to three subskills
+  in our lists) and the user's note. **The question's text is never stored by us.** A behavioral
+  question is one line long, so there the title is the question.
+- A top-level Skill in the files lists the Interview types that test it, or none. A user's own Skill
+  has none, unless it stands for an inherited one.
+- The user's own subskills and Exercises are archived, never deleted, since Practice sessions, plans
+  and Rounds name them (ADR-0044 rule 3).
+- Algorithms gets NeetCode's core 150 from its repository, with its MIT notice kept beside the file.
+  Backend system design draws its topics and questions from Grokking System Design, and Frontend
+  system design from the Frontend System Design Interview repository, linking to their walkthroughs,
+  with the credit, license link and note of our changes that CC BY asks for, shown in the app as
+  well as beside the file. Component design draws on the MIT list, with its notice kept.
 - Behavioral takes its questions from Amazon Leadership Principles on the same CC BY terms. Its
   subskills are named for what any company asks about ("disagreement", "ownership", "failure"),
   grouping the 16 principles, since most Rounds aren't at Amazon.
-- Low-level design uses the Primer's object-oriented questions. For the rest we write our own titles
-  and **only link** to Awesome Low Level Design's pages: nothing is copied from it, so its GPL terms
-  don't reach our files.
-- Which subskills an Exercise is best for is our own judgment, starting from the key patterns those two
-  repositories list for each walkthrough. The Primer isn't the main source because its solutions
-  each link to nearly every topic. Every other list is written by us. No site is scraped.
+- Low-level design uses the Primer's object-oriented questions, on the same CC BY terms. For the
+  rest we write our own titles and **only link** to Awesome Low Level Design's pages: nothing is
+  copied from it, so its GPL terms don't reach our files.
+- Which subskills an Exercise is best for is our own judgment, starting from the key patterns
+  Grokking System Design, and the topics Frontend System Design Interview, list for each
+  walkthrough. The Primer isn't the main source because its solutions each link to nearly every
+  topic. Every other list is written by us. No site is scraped.
 
 ## Consequences
 
