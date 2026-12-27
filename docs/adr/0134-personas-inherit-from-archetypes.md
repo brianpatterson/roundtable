@@ -94,7 +94,8 @@ For what an Exercise holds: the question's text, or a title and a link.
 - Which subskills an Exercise is best for is our own judgment, starting from the key patterns
   Grokking System Design, and the topics Frontend System Design Interview, list for each
   walkthrough. The Primer isn't the main source because its solutions each link to nearly every
-  topic. Every other list is written by us. No site is scraped.
+  topic. Every other list is written by us. No site is scraped. Each repository's license file was
+  read on 2026-12-27; only the three websites' terms were seen as search summaries.
 
 ## Consequences
 

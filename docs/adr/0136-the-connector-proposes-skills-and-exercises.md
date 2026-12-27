@@ -37,6 +37,9 @@ Option 2.
   Each is accepted or dismissed by the user in Roundtable, and changes nothing before that. What's
   accepted is the user's own, never part of an Archetype. Accepting a Skill asks which Personas it's
   for, since the plan takes its Skills from Personas.
+- **A Round's Proposal names only Skills the user already has,** resolved through personas. For one
+  that's still a Proposal, the tool says to propose it for the Round once it's accepted, so
+  applications never holds the id of a Skill that doesn't exist.
 - **It can't** log practice, rate anything, change the plan, or edit or archive a Skill.
 - **Each module keeps the Proposals for its own rows:** personas those for Skills, subskills and
   Exercises, applications those for a Round's Skills. The `connector` module still has no tables.

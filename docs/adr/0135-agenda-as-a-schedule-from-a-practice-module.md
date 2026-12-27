@@ -52,7 +52,9 @@ personas → identity.
   and takes over the Agenda's page: applications never imports it, and the shell hands the
   Application's page practice's way to tick and rate a prep task. The Agenda's query key stays under
   applications' key, which applications exports, so a change to a Round, its Self-rating included,
-  still refreshes the Agenda.
+  still refreshes the Agenda. practice refreshes it by the same key after its own writes. personas
+  can't, being below both, so the Agenda's page always reads again when it opens, which covers
+  changes made on personas' pages.
 - **The Agenda stays the home page** and becomes a schedule: the next Round and the days left, then
   one day at a time, today first and up to 14 ahead, each with its Rounds and its plan. Rounds after
   the last of those days are listed below it by date, then those not scheduled yet, so no upcoming

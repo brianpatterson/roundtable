@@ -1952,7 +1952,10 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       applications and personas files will need.
 12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
     before the plan, so there's a history to plan from on its first day.
-    - **The `practice` module** starts here, above applications, and owns Practice sessions.
+    - **The `practice` module** starts here, above applications, and owns Practice sessions. The
+      Skill, Exercise and prep task ids a session or plan item names are resolved through personas
+      and applications for the `CurrentUser` before they're stored (ADR-0044 rule 1). Sessions here,
+      and stored plans and plan settings in step 13, each get a cross-user test.
     - **A session** has a day, one focus, an optional Exercise and an optional note. "Also worked
       on" offers the Exercise's other subskills first, then the rest of the Skill's. Each subskill
       worked on is rated **struggled**, **okay** or **easy**; one left unrated counts as okay.
@@ -1965,11 +1968,11 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       Skill that's in today's plan finishes that item.
     - **Prep tasks beyond a Round:** one can belong to an Application or to neither, with an
       optional due date. It's filed under exactly one of a Round, an Application or, for neither,
-      the user, which a check constraint keeps. The first two are still scoped to the `CurrentUser`
-      through the Application, and the last by its own `user_id`, so rows the previous release
-      inserts stay valid with nothing to backfill (ADR-0014). Each kind gets a cross-user test.
-      Ticking any prep task that names a Skill asks for the rating and logs a session; unticking
-      removes it.
+      the user, which a check constraint keeps, in a `_postdeploy` migration of its own (ADR-0073).
+      The first two are still scoped to the `CurrentUser` through the Application, and the last by
+      its own `user_id`, so rows the previous release inserts stay valid with nothing to backfill
+      (ADR-0014). Each kind gets a cross-user test. Ticking any prep task that names a Skill asks
+      for the rating and logs a session; unticking removes it.
     - **To settle in planning:** the limits on sessions, a session's note, and prep tasks for each
       Application and for each user.
 13. **The Agenda as a schedule** (ADR-0135, which amends
@@ -2026,9 +2029,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
 14. **Claude's Proposals** ([ADR-0136](adr/0136-the-connector-proposes-skills-and-exercises.md)).
     Through the Connector, the user's Claude reads their Skills, Exercises and practice history, and
     the Job description and Rounds of every open Application, sent ones included. It proposes
-    Skills, subskills, Exercises (for one company's Job description, say) and the Skills a Round
-    tests. The user accepts or dismisses each: a Round's on that Round, the rest in the skill
-    library. At most 20 pending. It's how a profession with no Archetype gets a list.
+    Skills, subskills, Exercises (for one company's Job description, say) and which of the user's
+    Skills a Round tests. The user accepts or dismisses each: a Round's on that Round, the rest in
+    the skill library. At most 20 pending. It's how a profession with no Archetype gets a list.
 
     **Later:** letting Claude read Prep notes, Self-ratings, Outcomes and sent Documents too, for a
     debrief after a Round, a brief before one, mock interviews and more. The ideas, their risks and
