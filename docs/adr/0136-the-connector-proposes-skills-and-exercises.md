@@ -37,13 +37,13 @@ Option 2.
   Each is accepted or dismissed by the user in Roundtable, and changes nothing before that. What's
   accepted is the user's own, never part of an Archetype. Accepting a Skill asks which Personas it's
   for, since the plan takes its Skills from Personas.
-- **A Round's Proposal names only Skills the user already has,** resolved through personas. For one
-  that's still a Proposal, the tool says to propose it for the Round once it's accepted, so
-  applications never holds the id of a Skill that doesn't exist.
-- **Accepting checks again.** Every Skill a Proposal names, a Round's or an Exercise's, is resolved
-  through personas for the `CurrentUser` when it's accepted, and one archived, hidden on every
-  Persona (ADR-0134) or no longer inherited since then refuses the Proposal, which can still be
-  dismissed. A Round's Proposals go with the Round.
+- **A Proposal names only Skills the user already has:** a Round's Skills, an Exercise's, or a
+  subskill's parent. Each is resolved through personas for the `CurrentUser` when it's proposed, and
+  refused if it can't be, so no module stores an id Claude made up or another user's. For a Skill
+  that's still a Proposal, the tool says to propose the rest once it's accepted.
+- **Accepting checks again.** Every Skill a Proposal names is resolved the same way when it's
+  accepted, and one archived, hidden on every Persona (ADR-0134) or no longer inherited since then
+  refuses the Proposal, which can still be dismissed. A Round's Proposals go with the Round.
 - **It can't** log practice, rate anything, change the plan, or edit or archive a Skill.
 - **Each module keeps the Proposals for its own rows:** personas those for Skills, subskills and
   Exercises, applications those for a Round's Skills. The `connector` module still has no tables.

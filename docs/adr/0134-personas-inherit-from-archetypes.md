@@ -77,9 +77,11 @@ For what an Exercise holds: the question's text, or a title and a link.
 - A Skill is one level deep at most: a subskill has no subskills. Names are unique within a parent.
 - When a Persona is based on an Archetype and the user already has a Skill of the same name, they
   say whether it's the same one. If it is, personas records on the user's Skill which inherited
-  Skill it stands for, and resolves either id to the inherited Skill's. Nothing in another module is
-  rewritten. When an Archetype later adds a name the user already has under the same parent, both
-  are kept and the Persona's page asks the same question.
+  Skill it stands for, and resolves either id to the inherited Skill's. Once no Persona inherits it
+  any more, or every one hides it, either id resolves to the user's own Skill instead, so that Skill
+  can still be named and planned, with its whole history. Nothing in another module is rewritten.
+  When an Archetype later adds a name the user already has under the same parent, both are kept and
+  the Persona's page asks the same question.
 - An Exercise is a title, an optional http(s) link, the Skills it's best for (one to three subskills
   in our lists) and the user's note. **The question's text is never stored by us.** A behavioral
   question is one line long, so there the title is the question.
