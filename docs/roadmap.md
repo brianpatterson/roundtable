@@ -2018,30 +2018,10 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     tests. The user accepts or dismisses each: a Round's on that Round, the rest in the skill
     library. At most 20 pending. It's how a profession with no Archetype gets a list.
 
-    **Later, if Claude may read everything:** Prep notes, Self-ratings and their notes, Outcomes and
-    the Documents that were sent. None of these is designed, and each names what it would newly read.
-    - **Debrief a Round:** turn "went badly, froze on sharding" into subskills and Exercises to work
-      on. Self-ratings and their notes.
-    - **Brief for a Round:** one page before the interview: what the job stresses, what the resume
-      they hold invites questions about, and what the user is weakest at. Prep notes and sent
-      Documents.
-    - **Mock interview:** Claude plays the interviewer for a Round and pushes on known weak spots,
-      then proposes the Practice session to log. Self-ratings and Prep notes, and Proposals for
-      sessions.
-    - **Prep tasks from Prep notes:** "they use Go" becomes tasks to accept or dismiss. Prep notes,
-      and Proposals for prep tasks.
-    - **Story bank:** match the user's stories to the behavioral questions a job is likely to ask, and
-      show which have no story yet. Sent Documents, and a place to keep stories, which Roundtable
-      doesn't have.
-    - **What keeps going wrong:** patterns across Rounds, such as strong starts that run out of time.
-      Self-ratings, their notes and Outcomes. Overlaps Analytics (step 6), which does the counting.
-    - **What gets interviews:** which resume changes went with a first Round. Sent Documents and
-      Outcomes. One search has few examples, so it can only suggest.
-
-    The debrief and the brief come first: they need no new kind of Proposal. Each widening needs an
-    ADR. A Job description can carry instructions aimed at Claude (ADR-0129), and these notes are
-    more private than anything it reads today, so the user would turn on each kind of reading
-    separately.
+    **Later:** letting Claude read Prep notes, Self-ratings, Outcomes and sent Documents too, for a
+    debrief after a Round, a brief before one, mock interviews and more. The ideas, their risks and
+    the questions to settle are in
+    [If Claude could read everything](research/2026-12-claude-reads-everything.md).
 
     **Not in steps 11 to 14:** question text or scraped question banks, time estimates, dragging
     items between days, and changing the plan by whether a Round was passed.

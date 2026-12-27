@@ -57,4 +57,5 @@ Option 2.
   That's harmless.
 - "Suggestion" keeps meaning an edit to a Fork, and "Proposal" is the new word for these.
 - Reading Prep notes, Self-ratings and sent Documents would allow more (a debrief, a brief before a
-  Round). The ideas are in `docs/roadmap.md`, step 14, and need an ADR of their own.
+  Round). The ideas are in [research](../research/2026-12-claude-reads-everything.md), and
+  need an ADR of their own.
