@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { Schema } from 'effect';
+import { Cause, Effect, ErrorReporter, Schema } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   APPLICATION_STATUSES,
@@ -8,6 +8,7 @@ import {
   type Application,
 } from '@roundtable/contract';
 import { setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
+import { JobDescriptionAlreadySaved, JobDescriptionChanged } from './job-description.js';
 import { applications } from './schema.js';
 
 const t = setupTestApp();
@@ -219,5 +220,32 @@ describe('an Application’s Job description', () => {
     ]) {
       expect(answer).not.toHaveProperty('jobDescription');
     }
+  });
+});
+
+// Claude's save refusing to replace a Job description, or losing a race with the user, is an
+// expected outcome, not a fault: error tracking must never send either to Sentry.
+describe('the refusals of Claude’s save', () => {
+  const reported = (cause: Cause.Cause<unknown>) => {
+    const errors: string[] = [];
+
+    const reporter = ErrorReporter.layer([
+      ErrorReporter.make(({ error }) => void errors.push(error.name)),
+    ]);
+
+    Effect.runSync(ErrorReporter.report(cause).pipe(Effect.provide(reporter)));
+
+    return errors;
+  };
+
+  it('reports an unexpected failure, so the reporter below is listening', () => {
+    expect(reported(Cause.die(new TypeError('unexpected')))).toEqual(['TypeError']);
+  });
+
+  it.each([
+    ['JobDescriptionAlreadySaved', new JobDescriptionAlreadySaved()],
+    ['JobDescriptionChanged', new JobDescriptionChanged()],
+  ])('never reports %s', (_name, error) => {
+    expect(reported(Cause.fail(error))).toEqual([]);
   });
 });
