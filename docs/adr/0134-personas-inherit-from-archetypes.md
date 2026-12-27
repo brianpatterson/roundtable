@@ -15,7 +15,9 @@ Exercises raise a second question. The owner learns on NeetCode, GreatFrontEnd a
 whose question banks would fill the list. Search summaries of their terms of service, not the
 pages themselves, say that they restrict scraping or copying. NeetCode's public GitHub repository is MIT licensed and
 lists 450 problems with a topic, a difficulty and a LeetCode link, 150 of them marked as its core
-list.
+list. The [System Design Primer](https://github.com/donnemartin/system-design-primer) is licensed CC
+BY 4.0: it has an index of backend system design topics, 8 system design and 6 object-oriented
+design questions with solutions, and 23 more system design questions with outside links.
 
 ## Options considered
 
@@ -50,7 +52,11 @@ For what an Exercise holds: the question's text, or a title and a link.
 - An Exercise is a title, an optional http(s) link, the Skills it's best for (one to three
   subskills in our lists) and the user's note. **The question's text is never stored by us.**
 - Algorithms gets NeetCode's core 150 from its repository, with its MIT notice kept beside the
-  file. Every other list is written by us. No site is scraped.
+  file. Backend system design and Low-level design draw their topics and questions from the System
+  Design Primer, linking to its solutions, with the credit, license link and note of our changes that
+  CC BY asks for, shown in the app as well as beside the file. Which subskills an Exercise is best
+  for is our own judgment: the Primer's solutions each link to nearly every topic. Every other list
+  is written by us. No site is scraped.
 
 ## Consequences
 
