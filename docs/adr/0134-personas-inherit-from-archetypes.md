@@ -1,0 +1,64 @@
+# 0134. Let a Persona inherit its Skills and Exercises from Archetypes kept in the repository
+
+- **Status:** Accepted
+- **Date:** 2026-12-27
+
+## Context
+
+The Practice plan (roadmap step 13) recommends what to practice, so it needs to know which Skills
+a user should have and what they break down into. Today a Skill is a name the user typed, in a flat
+library that starts empty (`GLOSSARY.md`). A frontend and a backend engineer need different
+subskills for interviews of the same type, other professions need different Skills altogether, and a
+user can't list what they don't yet know they should study.
+
+Exercises raise a second question. The owner learns on NeetCode, GreatFrontEnd and Hello Interview,
+whose question banks would fill the list. Search summaries of their terms of service, not the
+pages themselves, say that they restrict scraping or copying. NeetCode's public GitHub repository is MIT licensed and
+lists 450 problems with a topic, a difficulty and a LeetCode link, 150 of them marked as its core
+list.
+
+## Options considered
+
+For where Skills come from:
+
+1. **The user types them all.** Works for every profession, and leaves the hard part to the user.
+2. **Starter sets copied into the library.** Simple: every Skill stays the user's own row. A
+   correction or a new Exercise never reaches anyone who already copied the set.
+3. **Archetypes a Persona is linked to and inherits from.** Improvements reach everyone, and two
+   Archetypes that share Algorithms share its practice history. Skills then come from two places,
+   Roundtable and the user, where today every Skill is a user's row.
+
+For where Archetypes are kept: files in the repository, or tables with a screen to edit them.
+
+For what an Exercise holds: the question's text, or a title and a link.
+
+## Decision
+
+**Option 3, with Archetypes as files in the `personas` module.**
+
+- A Persona is based on any number of Archetypes. Its Skills are theirs, plus the ones the user
+  adds, minus the ones they hide. Basing it on two is how a full-stack Persona is made.
+- What's inherited can't be edited, so there is never a question of whose version wins. The user can
+  add their own subskills and Exercises under an inherited Skill.
+- Every Archetype, Skill, subskill and Exercise in the files has a permanent UUID, the kind of id
+  a prep task's `skill_id` already holds. A rename keeps the id. One that's dropped is marked
+  retired and stays in the file: it's no longer recommended, and history that names it still reads.
+- A Skill is one level deep at most: a subskill has no subskills. Names are unique within a parent.
+- When a Persona is based on an Archetype and the user already has a Skill of the same name, they
+  say whether it's the same one. If it is, personas records on the user's Skill which inherited Skill
+  it stands for, and resolves either id to that one. Nothing in another module is rewritten.
+- An Exercise is a title, an optional http(s) link, the Skills it's best for (one to three
+  subskills in our lists) and the user's note. **The question's text is never stored by us.**
+- Algorithms gets NeetCode's core 150 from its repository, with its MIT notice kept beside the
+  file. Every other list is written by us. No site is scraped.
+
+## Consequences
+
+- A profession we have no Archetype for starts blank, and is filled by the user or by their Claude's
+  Proposals ([ADR-0136](0136-the-connector-proposes-skills-and-exercises.md)).
+- Changing an Archetype is a pull request, reviewed and deployed like code. We maintain the lists.
+- Code that resolves a Skill id has to look in the user's library and in the files. Only
+  `personas/index.ts` does it, so other modules still ask one question: is this Skill the user's to
+  use?
+- Links can die, or lead to a page the user must pay for. The title is usually enough to find it.
+- Revisit files if someone other than a developer has to maintain Archetypes.

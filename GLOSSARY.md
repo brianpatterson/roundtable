@@ -46,6 +46,7 @@ English ones; the term itself never changes, in the code or in an error message.
   app. Through it their Claude reads their Applications and makes Suggestions, tailoring a
   Fork first when the Application has none, and saves the Job description of an Application that
   has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
+  _(planned)_ It also reads their Skills, Exercises and Practice sessions, and makes Proposals.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
@@ -83,6 +84,8 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
   compare like with like; finer detail goes in Tags.
+  _(planned)_ Algorithms and low-level design (which a frontend interview calls component design)
+  join the list; coding stays for one whose kind the user doesn't know yet.
 - **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
   never fetches it from the job's link. The user's Claude may save what it read there
@@ -134,6 +137,7 @@ English ones; the term itself never changes, in the code or in an error message.
   and an optional note. Its **focus** is the one Skill or subskill it was for; it counts for that
   and for any other the user says they also worked on, never for everything its Exercise covers. A
   subskill's session counts for its parent Skill too. Kept when an Application is deleted.
+  Each Skill it counts for can be rated struggled, okay or easy, which sets when it's **due** again.
 - **Prep**: what the user does to get ready for one Round: its **Prep notes** and
   its **prep tasks**. Belongs to the Round and goes with it. _Fantasy: Training (Training notes,
   training tasks)._
@@ -148,6 +152,9 @@ English ones; the term itself never changes, in the code or in an error message.
   records when; unticking clears that. Listed in the order added, up to 50 per Round.
   _(planned)_ It can also belong to an Application ("build a Chrome extension") or to neither
   ("compose behavioral stories"), with an optional due date for those two.
+- **Proposal** _(planned)_: something the user's Claude puts forward through the Connector for them to
+  accept or dismiss: a subskill, an Exercise, or the Skills a Round tests. It changes nothing until
+  accepted, and what's accepted is the user's own. Not a Suggestion, which edits a Fork.
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
