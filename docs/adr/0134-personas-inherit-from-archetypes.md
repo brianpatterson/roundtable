@@ -19,7 +19,7 @@ list. The [System Design Primer](https://github.com/donnemartin/system-design-pr
 BY 4.0: it has an index of backend system design topics, 8 system design and 6 object-oriented
 design questions with solutions, and 23 more system design questions with outside links.
 
-Four more repositories cover what the Primer doesn't:
+Five more repositories cover what the Primer doesn't:
 
 - [Grokking System Design](https://github.com/design-gurus/grokking-system-design) (CC BY 4.0): 30
   pattern pages and 59 walkthroughs, each listed with its key patterns or idea, 8 of them on AI
@@ -29,6 +29,9 @@ Four more repositories cover what the Primer doesn't:
 - [Frontend System Design Interview](https://github.com/design-gurus/frontend-system-design-interview)
   (CC BY 4.0): 10 concepts, 8 walkthroughs, each named for the one or two concepts it's about, and a
   bank of 40 questions.
+- [Amazon Leadership Principles](https://github.com/design-gurus/amazon-leadership-principles) (CC BY
+  4.0, the same company, from November 2026): a page for each of the 16 principles, with questions and what
+  separates a weak answer from a strong one, and guides to building a set of stories.
 - [Frontend interview questions](https://github.com/sumitsingh4411/frontend-interview-questions)
   (MIT): component exercises, 7 of them worked through. Started in July 2026, and it promotes its
   author's own site.
@@ -66,12 +69,16 @@ For what an Exercise holds: the question's text, or a title and a link.
   say whether it's the same one. If it is, personas records on the user's Skill which inherited Skill
   it stands for, and resolves either id to that one. Nothing in another module is rewritten.
 - An Exercise is a title, an optional http(s) link, the Skills it's best for (one to three
-  subskills in our lists) and the user's note. **The question's text is never stored by us.**
+  subskills in our lists) and the user's note. **The question's text is never stored by us.** A behavioral question is one line long, so
+  there the title is the question.
 - Algorithms gets NeetCode's core 150 from its repository, with its MIT notice kept beside the
   file. Backend system design draws its topics and questions from Grokking System Design, and
   Frontend system design from the Frontend System Design Interview repository, linking to their
   walkthroughs, with the credit, license link and note of our changes that CC BY asks for, shown in the
   app as well as beside the file. Component design draws on the MIT list, with its notice kept.
+- Behavioral takes its questions from Amazon Leadership Principles on the same CC BY terms. Its
+  subskills are named for what any company asks about ("disagreement", "ownership", "failure"),
+  grouping the 16 principles, since most Rounds aren't at Amazon.
 - Low-level design uses the Primer's object-oriented questions. For the rest we write our own titles
   and **only link** to Awesome Low Level Design's pages: nothing is copied from it, so its GPL terms
   don't reach our files.

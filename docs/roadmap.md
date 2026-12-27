@@ -1933,8 +1933,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **A Skill the user already has:** basing a Persona on an Archetype shows the names that match,
       and the user says which are the same Skill.
     - **Exercises:** a title, an optional link, the Skills it's best for and a note, never the
-      question's text. Algorithms gets NeetCode's core 150. The two system design Skills, Component design
-      and Low-level design start from the openly licensed repositories ADR-0134 names, credited in
+      question's text. Algorithms gets NeetCode's core 150. Behavioral, the two system design Skills, Component
+      design and Low-level design start from the openly licensed repositories ADR-0134 names, credited in
       the app. The other lists are ours. Apart from Algorithms, each has 15 to
       20 per Skill and is drafted for the owner to edit.
     - **Interview types:** `algorithms` and `low_level_design` join the list. `coding` stays, for a
@@ -1977,11 +1977,11 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       A Skill appears once a day, unless there are fewer Skills than items. With one item a day,
       the first rule and the others take turns.
 
-    - **Within a Skill:** subskills an upcoming Round names, then never-practiced ones, then the most
-      overdue. Then an Exercise best for that subskill: one never done, else the one done longest
+    - **Within a Skill:** subskills an upcoming Round names, then those the user struggled with that
+      are due, then never-practiced ones, then the most overdue. Then an Exercise best for that subskill: one never done, else the one done longest
       ago, else none, and the item names only the Skill.
-    - **A Self-rating of 1 or 2** makes the Skills that Round names due now, until they're next
-      practiced. The Outcome changes nothing.
+    - **A Self-rating of 1 or 2** counts as struggling with the Skills that Round names, due now,
+      until they're next practiced. The Outcome changes nothing.
     - **Each item** says why it's there, and has Start (its link), Swap, Skip and More tomorrow.
       Skipping frees its place and leaves its Skill due.
     - **What moves:** today is fixed once opened, unless the user swaps, skips, asks for more or
