@@ -7,17 +7,17 @@ groomed. **Nothing here is decided or designed.** Terms are in [`GLOSSARY.md`](.
 
 What the user's Claude can read through the Connector:
 
-|                                        | Today      | After step 14       | Everything |
-| -------------------------------------- | ---------- | ------------------- | ---------- |
-| Job description                        | Saved ones | Every open one's    | Yes        |
-| Resume and cover letter not yet sent   | Saved ones | Saved ones          | Yes        |
-| Rounds: type, date, Tags, Skills       | No         | Open Applications'  | Yes        |
-| Skills, Exercises and practice history | No         | Yes, notes included | Yes        |
-| **Prep notes**                         | No         | No                  | **Yes**    |
-| **Self-ratings and their notes**       | No         | No                  | **Yes**    |
-| **Outcomes**                           | No         | No                  | **Yes**    |
-| **Documents that were sent**           | No         | No                  | **Yes**    |
-| **Applications that ended**            | No         | No                  | **Yes**    |
+|                                                                  | Today      | After step 14       | Everything |
+| ---------------------------------------------------------------- | ---------- | ------------------- | ---------- |
+| Job description                                                  | Saved ones | Every open one's    | Yes        |
+| Resume and cover letter not yet sent                             | Saved ones | Saved ones          | Yes        |
+| Rounds: type, date, Tags, Skills                                 | No         | Open Applications'  | Yes        |
+| Skills, Exercises and practice history                           | No         | Yes, notes included | Yes        |
+| **Prep notes**                                                   | No         | No                  | **Yes**    |
+| **Self-ratings and their notes**                                 | No         | No                  | **Yes**    |
+| **Outcomes**                                                     | No         | No                  | **Yes**    |
+| **Documents that were sent**                                     | No         | No                  | **Yes**    |
+| **Applications that ended** (beyond a session's prep task title) | No         | No                  | **Yes**    |
 
 "Today" is [ADR-0096](../adr/0096-ai-through-the-users-own-claude.md) and
 [ADR-0129](../adr/0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md); "After

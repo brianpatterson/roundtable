@@ -51,9 +51,10 @@ Option 2.
   before it saves, and each module refuses more than 20 of its own. Proposing shares `suggest`'s
   hourly limit.
 - **Links** are http(s) only, and a Proposal shows the link's full host before the user accepts it.
-- The consent and privacy pages say what Claude can now read and propose. If there is any user but
-  the owner by then, which the owner confirms before it deploys, this needs an OAuth scope of its
-  own, as ADR-0129 requires.
+- The consent and privacy pages say what Claude can now read and propose, including that a Practice
+  session keeps its prep task's title after the Application has ended or been deleted (ADR-0135). If
+  there is any user but the owner by then, which the owner confirms before it deploys, this needs an
+  OAuth scope of its own, as ADR-0129 requires.
 
 ## Consequences
 

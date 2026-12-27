@@ -2018,6 +2018,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       when it has a Skill, More tomorrow. Done asks for the rating and logs the session, or ticks
       the prep task. Swap replaces it. Skip removes it for today without a replacement, and it
       doesn't carry over.
+    - **At most 20 items in one day's plan,** skipped ones included. Asking for more stops there.
     - **What moves:** today is fixed once opened, unless the user swaps, skips, asks for more or
       refreshes. Later days are a forecast. Unfinished items take places in the next day's number,
       so a day never grows on its own.
