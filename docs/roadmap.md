@@ -1942,7 +1942,11 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       type becomes editable, which it isn't today.
     - **A Round names the Skills it tests,** subskills included. It's prefilled when the
       Application's Persona has only one Skill for that Interview type; with several, or only the
-      user's own Skills, the user picks, and it can stay blank.
+      user's own Skills, the user picks, and it can stay blank. Their ids are resolved through
+      personas for the `CurrentUser` before they're stored.
+    - **Cross-user tests** for each new kind of row: subskills, the user's Exercises, a Persona's
+      Archetypes, what it hides, which inherited Skill one of theirs stands for, and a Round's
+      Skills.
     - **To settle in planning:** what the previous release does with a Round of a new Interview type
       after a rollback (ADR-0014); replacing the unique index on Skill names, since names become
       unique within a parent (ADR-0073), top-level names included, whose empty parent Postgres would
@@ -2031,7 +2035,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     the Job description and Rounds of every open Application, sent ones included. It proposes
     Skills, subskills, Exercises (for one company's Job description, say) and which of the user's
     Skills a Round tests. The user accepts or dismisses each: a Round's on that Round, the rest in
-    the skill library. At most 20 pending. It's how a profession with no Archetype gets a list.
+    the skill library. At most 20 pending. Another user's Proposal is a 404 to accept or dismiss,
+    tested in both modules. It's how a profession with no Archetype gets a list.
 
     **Later:** letting Claude read Prep notes, Self-ratings, Outcomes and sent Documents too, for a
     debrief after a Round, a brief before one, mock interviews and more. The ideas, their risks and

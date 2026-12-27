@@ -64,9 +64,13 @@ For what an Exercise holds: the question's text, or a title and a link.
   adds, minus the ones they hide. Basing it on two is how a full-stack Persona is made.
 - What's inherited can't be edited, so there is never a question of whose version wins. The user can
   add their own subskills and Exercises under an inherited Skill.
-- Every Archetype, Skill, subskill and Exercise in the files has a permanent UUID, the kind of id
-  a prep task's `skill_id` already holds. A rename keeps the id. One that's dropped is marked
-  retired and stays in the file: it's no longer recommended, and history that names it still reads.
+- Every Archetype, Skill, subskill and Exercise in the files has a permanent UUID, the kind of id a
+  prep task's `skill_id` already holds. They're in no table, so a column that can name one (a
+  subskill's parent, an Exercise's Skills, what a Persona hides or an inherited Skill one of the
+  user's stands for) can't be a foreign key, even inside personas: the code checks the id against
+  the files and the user's own rows before storing it. A rename keeps the id. One that's dropped is
+  marked retired and stays in the file: it's no longer recommended, and history that names it still
+  reads.
 - A Skill is one level deep at most: a subskill has no subskills. Names are unique within a parent.
 - When a Persona is based on an Archetype and the user already has a Skill of the same name, they
   say whether it's the same one. If it is, personas records on the user's Skill which inherited
@@ -84,7 +88,9 @@ For what an Exercise holds: the question's text, or a title and a link.
   Backend system design draws its topics and questions from Grokking System Design, and Frontend
   system design from the Frontend System Design Interview repository, linking to their walkthroughs,
   with the credit, license link and note of our changes that CC BY asks for, shown in the app as
-  well as beside the file. Component design draws on the MIT list, with its notice kept.
+  well as beside the file. The design-gurus notices give the credit to use, which names the
+  repository; their names appear nowhere else. Component design draws on the MIT list, with its
+  notice kept.
 - Behavioral takes its questions from Amazon Leadership Principles on the same CC BY terms. Its
   subskills are named for what any company asks about ("disagreement", "ownership", "failure"),
   grouping the 16 principles, since most Rounds aren't at Amazon.

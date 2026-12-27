@@ -145,6 +145,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Prep**: what the user does to get ready for one Round: its **Prep notes** and
   its **prep tasks**. Belongs to the Round and goes with it. _Fantasy: Training (Training notes,
   training tasks)._
+  _(planned)_ A prep task can also belong to an Application or to neither, outside any Round's Prep.
 - **Prep notes**: one plain-text note per Round, written before it ("they use Go, review
   the concurrency chapter"), up to 10,000 characters. Not the Self-rating's note, which is
   written after.

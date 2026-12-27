@@ -40,6 +40,10 @@ Option 2.
 - **A Round's Proposal names only Skills the user already has,** resolved through personas. For one
   that's still a Proposal, the tool says to propose it for the Round once it's accepted, so
   applications never holds the id of a Skill that doesn't exist.
+- **Accepting checks again.** Every Skill a Proposal names, a Round's or an Exercise's, is resolved
+  through personas for the `CurrentUser` when it's accepted, and one archived or no longer inherited
+  since then refuses the Proposal, which can still be dismissed. A Round's Proposals go with the
+  Round.
 - **It can't** log practice, rate anything, change the plan, or edit or archive a Skill.
 - **Each module keeps the Proposals for its own rows:** personas those for Skills, subskills and
   Exercises, applications those for a Round's Skills. The `connector` module still has no tables.
