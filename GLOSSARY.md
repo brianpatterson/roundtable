@@ -132,9 +132,10 @@ English ones; the term itself never changes, in the code or in an error message.
   number of items they choose (3 to begin with), each a Skill, usually with an Exercise, or a Prep
   task, and why it was picked. Today's is fixed once opened, unless the user swaps, skips, asks for
   more or refreshes; later days are a forecast. A day with a scheduled Round other than a recruiter
-  screen has none unless the user asks. An unfinished item carries over into the next plan's number
-  until it's done or skipped. **More tomorrow** logs today's Practice session and keeps a place on
-  the next day with a plan for the same Skill.
+  screen, or a weekday the user has set as off, has none unless the user asks. An unfinished item
+  carries over into the next plan's number until it's done or skipped (with one item a day, once
+  only). **More tomorrow** logs today's Practice session and keeps a place on the next day with a
+  plan for the same Skill.
 - **Practice session** _(planned)_: one time the user practiced, with its day, an optional Exercise
   and an optional note. Its **focus** is the one Skill or subskill it was for; it counts for that
   and for any other the user says they also worked on, never for everything its Exercise covers. A

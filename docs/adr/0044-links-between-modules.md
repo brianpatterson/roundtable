@@ -1,6 +1,7 @@
 # 0044. Link modules by plain ids, archive what's referenced, and keep transactions inside one module
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0135](0135-agenda-as-a-schedule-from-a-practice-module.md)
+  (planned)
 - **Date:** 2026-11-21
 
 ## Context

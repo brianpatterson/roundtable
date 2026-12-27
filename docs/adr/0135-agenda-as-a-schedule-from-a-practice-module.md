@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-27
 - **Amends:** [ADR-0070](0070-agenda-home-page-one-endpoint.md) (what the Agenda shows, and which
-  module serves it)
+  module serves it) and [ADR-0044](0044-links-between-modules.md) (a module above applications, and
+  an exception to rule 3)
 
 ## Context
 
@@ -56,10 +57,12 @@ personas → identity.
   one day at a time, today first and up to 14 ahead, each with its Rounds and its plan. Rounds after
   the last of those days are listed below it by date, then those not scheduled yet, so no upcoming
   Round drops off. The day is still the user's, by time zone.
-- **Today's plan is stored** when it's first opened, so it holds still. Later days are worked out
-  each time they're read, except the places held by More tomorrow. A plan names a prep task by plain
-  id and reads its title and whether it's done from applications each time. Prep tasks are deleted,
-  not archived (an exception to ADR-0044 rule 3), so an item whose task is gone, or whose
+- **Today's plan is stored** when it's first opened, so it holds still. There's one per user and
+  day, kept by a unique constraint: opening it inserts the plan unless one exists, then reads what's
+  stored, so two tabs get the same plan. Later days are worked out each time they're read, except
+  the places held by More tomorrow. A plan names a prep task by plain id and reads its title and
+  whether it's done from applications each time. Prep tasks are deleted, not archived (an exception
+  to ADR-0044 rule 3), so an item whose task is gone, whose Round's day has passed, or whose
   Application has ended, is dropped when the plan is read.
 - **The rules that choose** are in `docs/roadmap.md`, step 13. They are plain functions of the
   Rounds, the sessions and the day, with no AI.
@@ -73,7 +76,8 @@ personas → identity.
   rule 4). Unticking deletes the session first too, so a failure leaves a ticked task to untick
   again. Ticking a task that already has a session updates its ratings rather than adding one. Only
   the session made by ticking counts here: More tomorrow on a prep task logs an ordinary session for
-  that day and leaves the task unticked. applications' own endpoint then refuses to tick or untick a
+  that day and leaves the task unticked, and the item counts as finished for that day, so it doesn't
+  carry over beside the place it holds. applications' own endpoint then refuses to tick or untick a
   task that names a Skill, before or after the change, and to change the Skill of a ticked task:
   untick it first. It exports what practice calls to tick and untick.
 

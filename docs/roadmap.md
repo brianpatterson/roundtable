@@ -1945,7 +1945,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       user's own Skills, the user picks, and it can stay blank.
     - **To settle in planning:** what the previous release does with a Round of a new Interview type
       after a rollback (ADR-0014); replacing the unique index on Skill names, since names become
-      unique within a parent (ADR-0073); the `MAX_*` limit of each new list, and whether subskills
+      unique within a parent (ADR-0073), top-level names included, whose empty parent Postgres would
+      treat as all different without `NULLS NOT DISTINCT`; the limit of each new list and field
+      (subskills, Exercises and their title, link and note, a Round's Skills), and whether subskills
       count toward `MAX_SKILLS`; and where the contract keeps the Interview types, which both its
       applications and personas files will need.
 12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
@@ -1959,11 +1961,17 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       days that passed. Struggling starts over: the next okay is 7 again. Days joined by More
       tomorrow (step 13) count as one review: the last day's rating sets one gap.
     - **Log practice** records a session for today or an earlier day, planned or not, and can add a
-      new Exercise by title or link on the way. Any session can be corrected or deleted.
+      new Exercise by title or link on the way. Any session can be corrected or deleted. Logging a
+      Skill that's in today's plan finishes that item.
     - **Prep tasks beyond a Round:** one can belong to an Application or to neither, with an
-      optional due date. It needs an owner of its own, since today it's found through the Round,
-      added so that the previous release can still insert without it (ADR-0014). Ticking any prep
-      task that names a Skill asks for the rating and logs a session; unticking removes it.
+      optional due date. It's filed under exactly one of a Round, an Application or, for neither,
+      the user, which a check constraint keeps. The first two are still scoped to the `CurrentUser`
+      through the Application, and the last by its own `user_id`, so rows the previous release
+      inserts stay valid with nothing to backfill (ADR-0014). Each kind gets a cross-user test.
+      Ticking any prep task that names a Skill asks for the rating and logs a session; unticking
+      removes it.
+    - **To settle in planning:** the limits on sessions, a session's note, and prep tasks for each
+      Application and for each user.
 13. **The Agenda as a schedule** (ADR-0135, which amends
     [ADR-0070](adr/0070-agenda-home-page-one-endpoint.md)).
     - **The page:** the next Round and how long until it ("Coding at Acme in 4 days"), then one day
@@ -1972,10 +1980,11 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **Which Skills:** those of the Personas on open Applications, plus any that an upcoming Round
       names. When that gives none, those of every active Persona. Ties go to the longest
       unpracticed, then by name.
-    - **A day has 3 items,** a number the user can change. Places held by More tomorrow are filled
-      first, then unfinished items, oldest first. Unfinished items never take the last place, and
-      what doesn't fit waits for the next day (with one item a day, an unfinished one is carried once
-      only). These rules then take one place each, in order:
+    - **A day has 3 items,** a number the user can change, from 1 to 10. Places held by More
+      tomorrow are filled first, then unfinished items, oldest first. Unfinished items never take
+      the last place, and what doesn't fit waits for the next day. The exception is one item a day:
+      an unfinished one is carried to the next plan once, then dropped. These rules then take one
+      place each, in order:
       1. **Neglect:** the Skill practiced longest ago, never-practiced first, whether or not a Round
          tests it.
       2. **Rounds:** of the Skills tested by Rounds in the next 14 days, the one practiced longest
@@ -1984,9 +1993,11 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
          task is due on the Round's day). With no Round in the next 14 days, any will do, those with
          a date first. Tasks of ended Applications and of Rounds whose day has passed don't count.
 
-      Places still left go to the second rule again, then the first. When there are fewer places than
-      rules with something to offer, the rules take turns from day to day, the one that has waited
-      longest first. A Skill appears once a day, unless there are fewer Skills than places.
+      Places still left go to the second rule again, then the first. When there are fewer places
+      than rules with something to offer, the rules take turns from day to day, the one that has
+      waited longest first. A Skill appears once a day, not counting prep tasks, unless there are
+      fewer Skills than places. When a rule picks something that already has an item waiting, that
+      item takes the place, so there are never two.
 
     - **Within a Skill,** among subskills that are due or never practiced: those a Round in the next
       14 days names, then those the user struggled with, then never-practiced ones, then the most
@@ -1996,9 +2007,10 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       until they're next practiced. A Round that names only a whole Skill doesn't say which, so it
       changes nothing. "Due" orders the subskills within a Skill, never one Skill before another.
       The Outcome changes nothing.
-    - **Each item** says why it's there, and has Start (when there's a link), Swap, Skip and, when
-      it has a Skill, More tomorrow. Swap replaces it. Skip removes it for today without a
-      replacement, and it doesn't carry over.
+    - **Each item** says why it's there, and has Start (when there's a link), Done, Swap, Skip and,
+      when it has a Skill, More tomorrow. Done asks for the rating and logs the session, or ticks
+      the prep task. Swap replaces it. Skip removes it for today without a replacement, and it
+      doesn't carry over.
     - **What moves:** today is fixed once opened, unless the user swaps, skips, asks for more or
       refreshes. Later days are a forecast. Unfinished items take places in the next day's number,
       so a day never grows on its own.
