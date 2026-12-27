@@ -32,7 +32,8 @@ Option 2.
 - **Reads:** the user's Skills, Exercises and Practice sessions, with their ratings and notes; and,
   for each open Application, sent ones included, its Job description and its Rounds (Interview type,
   date, Tags and Skills). Never Prep notes, Self-ratings, Outcomes or the Documents that were sent.
-  The tools that tailor still take only saved Applications.
+  The tools that tailor still take only saved Applications. Practice sessions have a read tool of
+  their own, which never returns a Job description, and no other tool returns their notes.
 - **Writes:** only **Proposals**: a Skill, a subskill, an Exercise, or the Skills a Round tests.
   Each is accepted or dismissed by the user in Roundtable, and changes nothing before that. Its row
   is deleted either way, so decided ones never pile up; Claude can propose a dismissed one again.
@@ -61,8 +62,11 @@ Option 2.
 ## Consequences
 
 - Any profession can get Skills, subskills and Exercises without us writing an Archetype for it.
-- Practice notes reach the user's Claude. They're the user's own words about what went badly, so
-  the consent page names them.
+- Practice notes reach the user's Claude. They're the user's own words about what went badly, so the
+  consent page names them. ADR-0129 accepts that a posting could ask Claude to send what it has read
+  somewhere else, which Roundtable can't prevent. That now reaches these notes and the dates and
+  companies of open Rounds. A tool of their own lowers the risk without removing it, since notes and
+  a Job description can still end up in one conversation.
 - The limit is spread over two modules, so requests at once can pass 20, though never go above 40,
   since each module counts and inserts its own in one step that two requests can't interleave.
   That's harmless.

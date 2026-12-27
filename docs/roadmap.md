@@ -1969,9 +1969,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       set it: okay, by 2; easy, by 3 (so easy after a first okay is 21, and okay after a first easy
       is 28). Never more than 60. The gap is the one last set, not the days that passed. Days joined
       by More tomorrow (step 13) count as one review: the last day's rating sets one gap.
-    - **Log practice** records a session for today or an earlier day, planned or not, and can add a
-      new Exercise by title or link on the way. Any session can be corrected or deleted. Logging a
-      Skill that's in today's plan finishes that item.
+    - **Log practice** records a session for today or a day in the past year, planned or not, and
+      can add a new Exercise by title or link on the way. Any session can be corrected or deleted.
+      Logging a Skill that's in today's plan finishes that item.
     - **Prep tasks beyond a Round:** one can belong to an Application or to neither, with an
       optional due date. It's filed under exactly one of a Round, an Application or, for neither,
       the user, which a check constraint keeps, in a `_postdeploy` migration of its own (ADR-0073).
