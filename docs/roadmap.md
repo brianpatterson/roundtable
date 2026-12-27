@@ -1958,8 +1958,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     before the plan, so there's a history to plan from on its first day.
     - **The `practice` module** starts here, above applications, and owns Practice sessions. The
       Skill, Exercise and prep task ids a session or plan item names are resolved through personas
-      and applications for the `CurrentUser` before they're stored (ADR-0044 rule 1). Sessions here
-      get a cross-user test.
+      and applications for the `CurrentUser` before they're stored (ADR-0044 rule 1).
     - **A session** has a day, one focus, an optional Exercise and an optional note. "Also worked
       on" offers the Exercise's other subskills first, then the rest of the Skill's. Each Skill or
       subskill worked on is rated **struggled**, **okay** or **easy**; one left unrated counts as
@@ -1970,15 +1969,20 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       is 28). Never more than 60. The gap is the one last set, not the days that passed. Days joined
       by More tomorrow (step 13) count as one review: the last day's rating sets one gap.
     - **Log practice** records a session for today or a day in the past year, planned or not, and
-      can add a new Exercise by title or link on the way. Any session can be corrected or deleted.
-      Logging a Skill that's in today's plan finishes that item.
+      can add a new Exercise by title or link on the way (the Exercise is saved first, so a failure
+      in between leaves only an Exercise the user can use or archive). Any session can be corrected
+      or deleted. Logging a Skill that's in today's plan finishes that item.
     - **Prep tasks beyond a Round:** one can belong to an Application or to neither, with an
       optional due date. It's filed under exactly one of a Round, an Application or, for neither,
       the user, which a check constraint keeps, in a `_postdeploy` migration of its own (ADR-0073).
       The first two are still scoped to the `CurrentUser` through the Application, and the last by
       its own `user_id`, so rows the previous release inserts stay valid with nothing to backfill
-      (ADR-0014). Each kind gets a cross-user test. Ticking any prep task that names a Skill asks
-      for the rating and logs a session; unticking removes it.
+      (ADR-0014). Ticking any prep task that names a Skill asks for the rating and logs a session;
+      unticking removes it.
+    - **Cross-user tests:** reading, correcting or deleting another user's session; each kind of
+      prep task; logging a session that names another user's Skill, Exercise or prep task, which is
+      refused; and ticking or unticking another user's prep task through practice, which is a 404,
+      saves no session and leaves the task as it was.
     - **To settle in planning:** the limits on sessions, a session's note, and prep tasks for each
       Application and for each user; and how tasks outside a Round keep their order, since the
       unique index on Round and position doesn't cover rows with no Round; and what a tab still open
@@ -2044,9 +2048,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     the Job description and Rounds of every open Application, sent ones included. It proposes
     Skills, subskills, Exercises (for one company's Job description, say) and which of the user's
     Skills a Round tests. The user accepts or dismisses each: a Round's on that Round, the rest in
-    the skill library. At most 20 pending. Cross-user tests: accepting or dismissing another user's
-    Proposal, in both modules; proposing onto another user's Round; and each new read. It's how a
-    profession with no Archetype gets a list.
+    the skill library. At most 20 pending. Cross-user tests: listing, accepting or dismissing
+    another user's Proposal, in both modules; proposing onto another user's Round; and each new
+    read. It's how a profession with no Archetype gets a list.
 
     **Later:** letting Claude read Prep notes, Self-ratings, Outcomes and sent Documents too, for a
     debrief after a Round, a brief before one, mock interviews and more. The ideas, their risks and
