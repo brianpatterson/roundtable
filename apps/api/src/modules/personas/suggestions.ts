@@ -133,6 +133,10 @@ export const suggestionOrder = [
  * `for update skip locked`, so a second transaction doing the same for the user finds them locked
  * and deletes nothing. `for update` also locks the rows `offset` skips, so the delete runs only
  * when an unlocked count says there are rows past the cap.
+ *
+ * `= any(array(…))`, not `in (…)`, so the select runs once whatever Postgres believes about the
+ * table. With `in` and statistics taken while the rows were being inserted, it planned a join that
+ * ran the select again for every row: minutes, holding their locks.
  */
 const trimRecords = (tx: Transaction, userId: string) =>
   Effect.gen(function* () {
@@ -154,7 +158,9 @@ const trimRecords = (tx: Transaction, userId: string) =>
       .offset(MAX_SUGGESTION_RECORDS)
       .for('update', { skipLocked: true });
 
-    yield* tx.delete(suggestionRecords).where(inArray(suggestionRecords.id, pastTheCap));
+    yield* tx
+      .delete(suggestionRecords)
+      .where(sql`${suggestionRecords.id} = any(array(${pastTheCap}))`);
   }).pipe(Effect.orDie);
 
 /**

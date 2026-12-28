@@ -895,8 +895,8 @@ describe('its errors, as a caller handles them', () => {
 });
 
 /** `howMany` decided records of the user's, decided a second apart from the start of 2026. */
-const insertDecidedRecords = (howMany: number) =>
-  t.db.execute(sql`
+const insertDecidedRecords = (howMany: number, db: Pick<typeof t.db, 'execute'> = t.db) =>
+  db.execute(sql`
     insert into suggestion_records
       (id, user_id, kind, new_claim, quoted_job, passage_length, replacement_length, created_at,
        outcome, decided_at)
@@ -953,6 +953,24 @@ describe(`the records cap (${MAX_SUGGESTION_RECORDS} decided)`, () => {
 
       expect(decided?.count).toBe(MAX_SUGGESTION_RECORDS + 3);
     });
+  });
+
+  it('deletes them quickly when Postgres believes the table is empty', async () => {
+    const { personaId, applicationId } = await forked();
+
+    // What autovacuum does when it analyzes during the insert: it counts the table's pages but
+    // sees none of the uncommitted rows.
+    await t.db.transaction(async (tx) => {
+      await insertDecidedRecords(MAX_SUGGESTION_RECORDS + 3, tx);
+      await t.db.execute(sql`analyze suggestion_records`);
+    });
+
+    // Run once per row, the trim's select takes minutes here, far past the test's timeout.
+    await seedSuggestions(userId, personaId, applicationId, 'resume', [item('Shipped')]);
+
+    const [decided] = await decidedRecords();
+
+    expect(decided?.count).toBe(MAX_SUGGESTION_RECORDS);
   });
 
   it('leaves records at the cap alone', async () => {
