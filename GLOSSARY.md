@@ -38,10 +38,10 @@ English ones; the term itself never changes, in the code or in an error message.
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
 - **Available** _(planned)_ (of a Skill or subskill): it can be newly named, by a Round or a Prep
-  task for example. One of the user's own is until it's archived, unless it stands for an available
-  inherited one. An inherited Skill is while some Persona inherits it and doesn't hide it, and an
-  inherited subskill while some Persona has its Skill that way and hides neither. A subskill of the
-  user's also needs its Skill to be available. What isn't available still shows wherever it's
+  task for example. One of the user's own is until it's archived, and also while it stands for an
+  available inherited one. An inherited Skill is while some Persona inherits it and doesn't hide it,
+  and an inherited subskill while some Persona has its Skill that way and hides neither. A subskill
+  of the user's also needs its Skill to be available. What isn't available still shows wherever it's
   already named. An Exercise is available while it's neither archived nor retired and a Skill it
   names is available.
 - **Comparison**: two texts of one Document side by side (stacked on a phone), its

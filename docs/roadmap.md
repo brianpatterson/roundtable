@@ -1975,12 +1975,12 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **`skills` gains `parent_id`** in the first ticket and **`stands_for`** in the second, plain
       ids that may name a file's item. Names become unique for each user and parent: two partial
       unique indexes, for top-level names and for subskills, replace `skills_user_id_name_key`. A
-      third lets one Skill of the user's stand for each inherited one. Index changes are
-      `_postdeploy` migrations, each after the one that adds its column. A plain index on `user_id`
-      joins the first ticket's columns, since partial indexes can't serve listing a user's Skills.
-      In the short time before the unique ones run, a subskill that shares a name with any other
-      Skill passes the new check and fails on the old index, a 500 for those few minutes, which is
-      accepted.
+      third, on `(user_id, stands_for)` where `stands_for` isn't null, lets one Skill of each user's
+      stand for each inherited one. Index changes are `_postdeploy` migrations, each after the one
+      that adds its column. A plain index on `user_id` joins the first ticket's columns, since
+      partial indexes can't serve listing a user's Skills. In the short time before the unique ones
+      run, a subskill that shares a name with any other Skill passes the new check and fails on the
+      old index, a 500 for those few minutes, which is accepted.
     - **`GET /api/skills`** still lists the user's own rows, now with `parentId` and `standsFor`, so
       an open tab keeps working. **`GET /api/skills/tree`** answers ADR-0138's tree. Creating a
       Skill takes an optional `parentId`: the id of an available top-level Skill, inherited or the
@@ -2039,10 +2039,11 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       already. The contract alone keeps the limit, as it does for Tags. The server never fills it
       in. In `CreateRound` and the `PUT` below, every id goes through `Skills.resolve` for the
       `CurrentUser` before it's stored: one that isn't theirs is a `SkillNotFound`, and a newly
-      named unavailable one is `SkillArchived`. A Round names either a whole Skill or some of its
-      subskills: when it's sent both, the subskills are dropped, and so is a second id for the same
-      node: the first sent stays, as sent. A later match can make two saved ids one Skill, so
-      whoever reads them shows a node once.
+      named unavailable one is `SkillArchived`. An id the Round already holds is kept when it's sent
+      back, even one nothing knows (ADR-0138), and so is an Exercise's. A Round names either a whole
+      Skill or some of its subskills: when it's sent both, the subskills are dropped, and so is a
+      second id for the same node: the first sent stays, as sent. A later match can make two saved
+      ids one Skill, so whoever reads them shows a node once.
     - **`PUT /api/applications/:id/rounds/:roundId`** replaces a Round's Interview type, Skills and
       schedule together: what isn't sent is cleared, except the type, which is required. The type
       can be changed at any time, and its Outcome, Self-rating, Tags and Prep stay. The older
@@ -2091,7 +2092,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     nothing. Changing another user's Skill, Exercise, Persona (its Archetypes and what it hides) or
     Round is a 404. Each new read shows nothing of another user's: the tree, a Skill's Exercises
     (asked for by another user's Skill id, a `SkillNotFound`), a Persona's `allSkills` and
-    `hiddenSkillIds`, and what `LosesOwnItems` lists.
+    `hiddenSkillIds`, and what `LosesOwnItems` lists. Two users can each match a Skill to the same
+    inherited one.
 
 12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
     before the plan, so there's a history to plan from on its first day.

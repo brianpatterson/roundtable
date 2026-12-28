@@ -54,10 +54,12 @@ user's, each once:
   it, and so may an Exercise. "Already" compares nodes, not ids, and is decided inside the
   transaction that holds the row. This also applies to the user's own archived Skills on Prep tasks,
   which the API accepts today and only the picker leaves out.
-- **A saved id that nothing knows** is left out of what's read, and never an error. It can happen
-  after a deploy that added to the files is rolled back, since the database keeps rows the new
-  release saved. The row stays, so the item is back once the files have it again. Saving such an id
-  is refused as a `SkillNotFound` or `ArchetypeNotFound`.
+- **A saved id that nothing knows** is left out of the tree and the pages, and never an error. It
+  can happen after a deploy that added to the files is rolled back, since the database keeps rows
+  the new release saved. The row stays, so the item is back once the files have it again. A row that
+  already holds such an id may keep it: responses still carry the id, a form sends it back though it
+  can't show it, and the save accepts it. Naming it anywhere new is a `SkillNotFound` or an
+  `ArchetypeNotFound`.
 
 **Matching.** The user says that one of their Skills stands for an inherited one:
 
