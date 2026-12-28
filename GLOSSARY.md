@@ -29,12 +29,18 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Archetype** _(planned)_: a kind of candidate Roundtable describes ("Frontend engineer"), with
   the Skills, subskills and Exercises that kind of job calls for. A Persona can be based on one or
   more, and inherits what they hold, later changes included: it's a link, never a copy. The user
-  can hide what's inherited and add their own beside or under it, but not change it. What
-  Roundtable drops from an Archetype is retired, never deleted, so practice history keeps it. It has
-  no Documents and can't be used on an Application. Not a Persona.
+  can hide an inherited Skill or subskill on a Persona and add their own beside or under it, but not
+  change what's inherited. A Skill of the user's can **stand for** an inherited one when the user
+  says they're the same, and the two are then one Skill. What Roundtable drops from an Archetype is
+  retired, never deleted, so practice history keeps it. It has no Documents and can't be used on an
+  Application. Not a Persona.
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
+- **Available** _(planned)_ (of a Skill or subskill): it can be newly named, by a Round or a Prep
+  task for example. One of the user's own is until it's archived. An inherited one is while some
+  Persona inherits it and doesn't hide it. A subskill also needs its Skill to be available. What
+  isn't available still shows wherever it's already named.
 - **Comparison**: two texts of one Document side by side (stacked on a phone), its
   Markdown as written, line by line, with the changed words marked: any two of its Versions, a
   Version and the draft as last saved, or a Fork and the Version it came from.
