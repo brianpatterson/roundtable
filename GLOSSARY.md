@@ -106,7 +106,7 @@ English ones; the term itself never changes, in the code or in an error message.
   themselves.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
   unique per user ignoring case and surrounding spaces (_(planned)_ a subskill's only within its
-  Skill); it has a limit that counts archived
+  Skill, and a top-level Skill's only among the top-level ones); it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
   a Library.
 - **Mode**: how bright the app is: light, dark, or following the device's system
@@ -199,9 +199,12 @@ English ones; the term itself never changes, in the code or in an error message.
   archived Skill can't be picked for a new prep task but still shows on the ones that name it.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
   _(planned)_ A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
-  level deep; names are then unique within their parent, so "caching" can sit under two Skills as
-  two subskills. A Skill under no other is **top-level**. A Persona has whole Skills, each with all its subskills
-  but the ones hidden on that Persona. A Round names the Skills
+  level deep, and never moves to another; a subskill's name is unique within its Skill, so
+  "caching" can sit under two Skills as two subskills, and beside a top-level "caching" too. A
+  Skill under no other is **top-level**. A subskill is available only while its Skill is too. A
+  Skill of the user's and the inherited one it stands for count as one Skill
+  ([ADR-0138](docs/adr/0138-how-inherited-skills-resolve-match-and-hide.md)). A Persona has whole
+  Skills, each with all its subskills but the ones hidden on that Persona. A Round names the Skills
   it tests: naming one that has subskills means any of them may come up, and naming subskills
   narrows it.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
