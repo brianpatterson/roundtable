@@ -75,9 +75,10 @@ user's, each once:
 - **Equal names under one parent** are matched, or the user renames theirs. Until then both are
   listed, and the Persona's page keeps asking.
 - **`SkillNameTaken`** refuses a new or changed name that one of the user's own already has under
-  the same node, archived or not, or that an available inherited one has, unless it's the one this Skill stands for. It also refuses a match
-  that would put two of the user's own subskills with one name under one node. Restoring a Skill is
-  never refused for its name: the Persona's page asks instead.
+  the same node, archived or not, or that an available inherited one has, unless it's the one this
+  Skill stands for. It also refuses a match that would put two of the user's own subskills with one
+  name under one node. Restoring a Skill is never refused for its name: the Persona's page asks
+  instead.
 
 **A Persona has whole Skills.** Its Skills are the ones it inherits and doesn't hide, and the user's
 own top-level Skills added to it, each with all its available subskills except the ones this Persona
@@ -85,12 +86,13 @@ hides. A Skill the Persona inherits and hides stays hidden there even when the u
 stands for it was added.
 
 **Hiding** is for Skills and subskills, not Exercises. What a Persona hides is kept when it stops
-using the Archetype, so it's still hidden if it's based on it again. Until then a kept hide does nothing: it applies
-only while the Persona is based on an Archetype that holds the Skill. Hiding something, or changing a Persona's Archetypes, is refused when it would make any of the
-user's own subskills or Exercises unavailable, with their names, until it's sent again as confirmed.
-Archiving a Skill or undoing a match never asks, since the user is acting on their own Skill and can
-reverse it. The server decides this, so no client works out the rules a second time. An Exercise is available while it's neither archived nor retired and at least one Skill it names is
-available.
+using the Archetype, so it's still hidden if it's based on it again. Until then a kept hide does
+nothing: it applies only while the Persona is based on an Archetype that holds the Skill. Hiding
+something, or changing a Persona's Archetypes, is refused when it would make any of the user's own
+subskills or Exercises unavailable, with their names, until it's sent again as confirmed. Archiving
+a Skill or undoing a match never asks, since the user is acting on their own Skill and can reverse
+it. The server decides this, so no client works out the rules a second time. An Exercise is
+available while it's neither archived nor retired and at least one Skill it names is available.
 
 **Algorithms has 143 of NeetCode's core 150.** The 7 that need a paid LeetCode account are left out.
 
