@@ -49,11 +49,11 @@ user's, each once:
   everything it holds that isn't itself retired.
 - **A Skill of the user's is available** while it isn't archived, and a subskill of theirs only
   while the Skill it's under is available too.
-- **Something unavailable is still in the tree,** so whatever names it can show its name. Newly naming it is refused with `SkillArchived`. A Prep task or a Round that names it already may keep
+- **Something unavailable is still in the tree,** so whatever names it can show its name. Newly
+  naming it is refused with `SkillArchived`. A Prep task or a Round that names it already may keep
   it, and so may an Exercise. "Already" compares nodes, not ids, and is decided inside the
   transaction that holds the row. This also applies to the user's own archived Skills on Prep tasks,
   which the API accepts today and only the picker leaves out.
-
 - **A saved id that nothing knows** is left out of what's read, and never an error. It can happen
   after a deploy that added to the files is rolled back, since the database keeps rows the new
   release saved. The row stays, so the item is back once the files have it again. Saving such an id
