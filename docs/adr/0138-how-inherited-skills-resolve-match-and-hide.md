@@ -86,10 +86,11 @@ stands for it was added.
 
 **Hiding** is for Skills and subskills, not Exercises. What a Persona hides is kept when it stops
 using the Archetype, so it's still hidden if it's based on it again. Until then a kept hide does nothing: it applies
-only while the Persona is based on an Archetype that holds the Skill. A save that would make any of
-the user's own subskills or Exercises unavailable is refused with their names, until it's sent
-again as confirmed. The server decides this, so no client works out the rules a second time. An
-Exercise is available while at least one Skill it names is.
+only while the Persona is based on an Archetype that holds the Skill. Hiding something, or changing a Persona's Archetypes, is refused when it would make any of the
+user's own subskills or Exercises unavailable, with their names, until it's sent again as confirmed.
+Archiving a Skill or undoing a match never asks, since the user is acting on their own Skill and can
+reverse it. The server decides this, so no client works out the rules a second time. An Exercise is available while it's neither archived nor retired and at least one Skill it names is
+available.
 
 **Algorithms has 143 of NeetCode's core 150.** The 7 that need a paid LeetCode account are left out.
 

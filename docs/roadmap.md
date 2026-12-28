@@ -1998,7 +1998,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       `PUT /api/personas/:id/archetypes`. An id that isn't an Archetype, or is a retired one the
       Persona doesn't have, is an `ArchetypeNotFound` (404). A list has at most 20 ids, and a
       repeated one counts once. `PUT` and `DELETE /api/personas/:id/hidden-skills/:skillId` hide and
-      show an inherited Skill or subskill; any other id is a `SkillNotFound`.
+      show an inherited Skill or subskill. `PUT` takes any id in the files that the Persona inherits
+      now, and any other is a `SkillNotFound`. `DELETE` also clears a kept hide, and one that isn't
+      hidden is a no-op.
     - **`LosesOwnItems`** (409) refuses either `PUT` when it would make any of the user's own
       subskills or Exercises unavailable, and lists them (`subskills` as id and name, `exercises` as
       id and title, which the third ticket fills). Sending it again with `confirmed: true` saves it.
@@ -2077,6 +2079,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
 
     **Cross-user tests** for each new kind of row: subskills, the user's Exercises, a Persona's
     Archetypes, what it hides, which inherited Skill one of theirs stands for, and a Round's Skills.
+    Naming another user's Skill as a subskill's parent, in an Exercise, or in a Round (on create and
+    on `PUT`) is refused and stores nothing, and editing another user's Round is a 404.
 
 12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
     before the plan, so there's a history to plan from on its first day.
