@@ -2086,11 +2086,12 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
 
     **Cross-user tests** for each new kind of row: subskills, the user's Exercises, a Persona's
     Archetypes, what it hides, which inherited Skill one of theirs stands for, and a Round's Skills.
-    Naming another user's Skill as a subskill's parent, in an Exercise, or in a Round (on create and
-    on `PUT`) is refused and stores nothing, and editing another user's Round is a 404. Each new
-    read shows nothing of another user's: the tree, a Skill's Exercises (asked for by another user's
-    Skill id, a `SkillNotFound`), a Persona's `allSkills` and `hiddenSkillIds`, and what
-    `LosesOwnItems` lists.
+    Naming another user's Skill as a subskill's parent, in an Exercise, in a Round (on create and on
+    `PUT`) or in a Prep task, setting `standsFor` to it, or hiding it, is refused and stores
+    nothing. Changing another user's Skill, Exercise, Persona (its Archetypes and what it hides) or
+    Round is a 404. Each new read shows nothing of another user's: the tree, a Skill's Exercises
+    (asked for by another user's Skill id, a `SkillNotFound`), a Persona's `allSkills` and
+    `hiddenSkillIds`, and what `LosesOwnItems` lists.
 
 12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
     before the plan, so there's a history to plan from on its first day.
