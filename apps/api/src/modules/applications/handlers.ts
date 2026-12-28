@@ -20,7 +20,14 @@ import {
   type RoundSchedule,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
-import { Documents, Personas, Skills, Suggestions } from '../personas/index.js';
+import {
+  Documents,
+  Personas,
+  Skills,
+  Suggestions,
+  checkNamedSkills,
+  type ResolvedSkill,
+} from '../personas/index.js';
 import { forkToChange, forkToRead, forkToTailor } from './fork-access.js';
 import { readJobDescription, saveJobDescription } from './job-description.js';
 import { ownedBy } from './owned-by.js';
@@ -113,19 +120,35 @@ export const ApplicationsLive = HttpApiBuilder.group(
         .pipe(Effect.orDie);
 
     /**
-     * A Skill id a request names: the signed-in user's (archived or not), or `SkillNotFound`.
-     * Run it before `changeRound`, not inside its transaction: it's personas' read, and no
-     * transaction spans two modules (ADR-0044). Skills are never deleted, so one can't go missing
-     * in between.
+     * What personas' tree holds for the Skill id a request names, none when it names none. Run it
+     * before `changeRound`, not inside its transaction: it's personas' read, and no transaction
+     * spans two modules (ADR-0044). Inside, `skillToStore` compares it with what the task holds.
+     * A Skill archived in between is then saved, which a task may name anyway (ADR-0138).
      */
-    const checkSkill = (skillId: string | null | undefined) =>
+    const resolveSkill = (skillId: string | null | undefined) =>
       Effect.gen(function* () {
-        if (skillId === undefined || skillId === null) return;
+        if (skillId === undefined || skillId === null) return new Map<string, ResolvedSkill>();
 
         const user = yield* CurrentUser;
 
-        yield* skills.findOwned(user.id, skillId);
+        return yield* skills.resolve(user.id, [skillId]);
       });
+
+    /**
+     * The Skill id to store for a task, given what `resolveSkill` found and the id the task names
+     * now (null for a new one), read inside the transaction holding its Round: `SkillNotFound` for
+     * one that isn't the user's, `SkillArchived` for one newly named that isn't available.
+     */
+    const skillToStore = (
+      found: ReadonlyMap<string, ResolvedSkill>,
+      skillId: string | null,
+      already: string | null,
+    ) =>
+      skillId === null
+        ? Effect.succeed(null)
+        : checkNamedSkills(found, [skillId], already === null ? [] : [already]).pipe(
+            Effect.map((ids) => ids[0] ?? null),
+          );
 
     /**
      * The Persona a request picks for an Application: the signed-in user's (archived or not), or
@@ -163,11 +186,13 @@ export const ApplicationsLive = HttpApiBuilder.group(
         return yield* access(db, user.id, id);
       });
 
-    /** Fails with `PrepTaskNotFound` unless the Round `roundId` has the task `taskId`. */
+    /**
+     * The task `taskId` of the Round `roundId`, with the Skill it names, or `PrepTaskNotFound`.
+     */
     const findTask = (tx: Transaction, roundId: string, taskId: string) =>
       Effect.gen(function* () {
         const [task] = yield* tx
-          .select({ id: prepTasks.id })
+          .select({ id: prepTasks.id, skillId: prepTasks.skillId })
           .from(prepTasks)
           .where(and(eq(prepTasks.id, taskId), eq(prepTasks.roundId, roundId)))
           .pipe(Effect.orDie);
@@ -576,12 +601,13 @@ export const ApplicationsLive = HttpApiBuilder.group(
         setRound(params, { prepNotes: payload.notes?.trim() ? payload.notes : null }),
 
       // The Round's row is held, so two tasks added at once can't both pass the limit or take one
-      // place.
+      // place. A missing Round is answered before a bad Skill, and a bad Skill before the limit.
       addPrepTask: ({ params, payload }) =>
-        Effect.andThen(
-          checkSkill(payload.skillId),
+        Effect.flatMap(resolveSkill(payload.skillId), (found) =>
           changeRound(db, params, (tx, { id: roundId }) =>
             Effect.gen(function* () {
+              const skillId = yield* skillToStore(found, payload.skillId ?? null, null);
+
               const [existing] = yield* tx
                 .select({ count: count(), last: max(prepTasks.position) })
                 .from(prepTasks)
@@ -596,7 +622,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
                 .values({
                   roundId,
                   title: payload.title,
-                  skillId: payload.skillId ?? null,
+                  skillId,
                   // Stryker disable next-line OptionalChaining,UnaryOperator: the aggregate always answers one row, and positions only order a Round's tasks, so where they start doesn't show
                   position: (existing?.last ?? -1) + 1,
                 })
@@ -605,19 +631,24 @@ export const ApplicationsLive = HttpApiBuilder.group(
           ),
         ),
 
-      // Marking a done task done keeps the date it was first done.
+      // Marking a done task done keeps the date it was first done. A missing Round or task is
+      // answered before a bad Skill; the Skill the task names already may stay, available or not.
       updatePrepTask: ({ params, payload }) =>
-        Effect.andThen(
-          checkSkill(payload.skillId),
+        Effect.flatMap(resolveSkill(payload.skillId), (found) =>
           changeRound(db, params, (tx, round) =>
             Effect.gen(function* () {
               const task = yield* findTask(tx, round.id, params.taskId);
+
+              const skillId =
+                payload.skillId === undefined
+                  ? undefined
+                  : yield* skillToStore(found, payload.skillId, task.skillId);
 
               yield* tx
                 .update(prepTasks)
                 .set({
                   ...(payload.title !== undefined && { title: payload.title }),
-                  ...(payload.skillId !== undefined && { skillId: payload.skillId }),
+                  ...(skillId !== undefined && { skillId }),
                   ...(payload.done !== undefined && {
                     completedAt: payload.done
                       ? sql`coalesce(${prepTasks.completedAt}, now())`

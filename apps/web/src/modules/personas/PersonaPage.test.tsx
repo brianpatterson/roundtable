@@ -486,7 +486,7 @@ describe('PersonaPage: Skills', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Coding' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'That skill is archived. Restore it to add it.',
+      "That skill isn't available any more. Pick another.",
     );
     await waitFor(() => expect(box('Coding').getAttribute('aria-checked')).toBe('false'));
   });

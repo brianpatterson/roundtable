@@ -16,6 +16,7 @@ import {
   PersonaArchived,
   PersonaNotFound,
   PutDocument,
+  SkillArchived,
   SkillNotFound,
   Suggestion,
   SuggestionNoLongerFits,
@@ -1143,19 +1144,21 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
       success: Round,
       error: RoundNotFound,
     }),
-    // Adds a prep task, last and not done. A Skill that isn't the user's is a 404.
+    // Adds a prep task, last and not done. A Skill that isn't the user's is a 404, and one that
+    // isn't available (ADR-0138) a 409 SkillArchived.
     HttpApiEndpoint.post('addPrepTask', '/:id/rounds/:roundId/prep-tasks', {
       params: RoundParams,
       payload: CreatePrepTask.check(isFreeOfNul),
       success: Round.pipe(HttpApiSchema.status(201)),
-      error: [RoundNotFound, TooManyPrepTasks, SkillNotFound],
+      error: [RoundNotFound, TooManyPrepTasks, SkillNotFound, SkillArchived],
     }),
-    // Renames a prep task, changes or clears its Skill, or marks it done or not done.
+    // Renames a prep task, changes or clears its Skill, or marks it done or not done. A new Skill
+    // must be available; the one the task names already may stay, whatever it has become.
     HttpApiEndpoint.patch('updatePrepTask', '/:id/rounds/:roundId/prep-tasks/:taskId', {
       params: PrepTaskParams,
       payload: UpdatePrepTask.check(isFreeOfNul),
       success: Round,
-      error: [RoundNotFound, PrepTaskNotFound, SkillNotFound],
+      error: [RoundNotFound, PrepTaskNotFound, SkillNotFound, SkillArchived],
     }),
     HttpApiEndpoint.delete('deletePrepTask', '/:id/rounds/:roundId/prep-tasks/:taskId', {
       params: PrepTaskParams,

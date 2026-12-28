@@ -137,8 +137,11 @@ export function makeApiClient(options: ApiClientOptions) {
     /** The upcoming Rounds across open Applications, with today in `timeZone` (UTC without). */
     agenda: (timeZone?: string) =>
       run((client) => client.agenda.list({ query: timeZone === undefined ? {} : { timeZone } })),
-    /** Every Skill of the user's, archived ones included, by name ignoring case. */
+    /** Every Skill of the user's, subskills and archived ones included, by name ignoring case. */
     listSkills: () => run((client) => client.skills.list()),
+    /** The Skill tree (ADR-0138): every Skill the user can name, each with its subskills. */
+    getSkillTree: () => run((client) => client.skills.tree()),
+    /** Adds a Skill: a subskill of the Skill `parentId`, or top-level without one. */
     createSkill: (payload: CreateSkill) => run((client) => client.skills.create({ payload })),
     /** Renames, archives (`archived: true`) or restores (`archived: false`) a Skill. */
     updateSkill: (id: string, payload: UpdateSkill) =>

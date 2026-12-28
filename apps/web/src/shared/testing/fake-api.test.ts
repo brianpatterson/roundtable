@@ -47,6 +47,71 @@ describe('the fake API', () => {
     expect(await client().listRounds(id)).toEqual([seeded]);
   });
 
+  describe('the Skill tree', () => {
+    it('is its own Skills unseeded, a subskill unavailable while it or its Skill is archived', async () => {
+      const design = fake.seedSkill({ name: 'System design', archivedAt: new Date() });
+      const caching = fake.seedSkill({ name: 'Caching', parentId: design.id });
+      const algorithms = fake.seedSkill({ name: 'algorithms' });
+
+      const tree = await client().getSkillTree();
+
+      expect(tree.map((node) => [node.name, node.available])).toEqual([
+        ['algorithms', true],
+        ['System design', false],
+      ]);
+      expect(tree[1]?.subskills).toMatchObject([
+        { id: caching.id, available: false, archivedAt: null },
+      ]);
+      expect(tree[0]).toMatchObject({ id: algorithms.id, subskills: [], inherited: false });
+    });
+
+    it('is what a test seeds, and prep tasks are checked against it', async () => {
+      const { id } = fake.seedApplication();
+      const seeded = fake.seedRound(id);
+      const hidden = crypto.randomUUID();
+
+      fake.seedSkillTree([
+        {
+          id: hidden,
+          name: 'Behavioral',
+          inherited: true,
+          available: false,
+          archivedAt: null,
+          interviewTypes: ['behavioral'],
+          otherId: null,
+          subskills: [],
+        },
+      ]);
+
+      expect((await client().getSkillTree()).map((node) => node.id)).toEqual([hidden]);
+      await expect(
+        client().addPrepTask(id, seeded.id, { title: 'Practice', skillId: hidden }),
+      ).rejects.toMatchObject({ key: 'skillArchived' });
+      await expect(
+        client().addPrepTask(id, seeded.id, { title: 'Practice', skillId: crypto.randomUUID() }),
+      ).rejects.toMatchObject({ key: 'skillNotFound' });
+    });
+
+    it('lets a prep task keep a Skill it names already, unavailable since', async () => {
+      const { id } = fake.seedApplication();
+      const archived = fake.seedSkill({ name: 'Old', archivedAt: new Date() });
+      const task = {
+        id: crypto.randomUUID(),
+        title: 'Practice',
+        skillId: archived.id,
+        completedAt: null,
+      };
+      const seeded = fake.seedRound(id, { prepTasks: [task] });
+
+      const saved = await client().updatePrepTask(id, seeded.id, task.id, {
+        title: 'Renamed',
+        skillId: archived.id,
+      });
+
+      expect(saved.prepTasks).toMatchObject([{ title: 'Renamed', skillId: archived.id }]);
+    });
+  });
+
   describe('overrides', () => {
     it('answers with an override’s response, a 500 here', async () => {
       fake.on('applications.list', serverError);

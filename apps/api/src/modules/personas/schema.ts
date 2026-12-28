@@ -45,14 +45,24 @@ export const skills = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     name: text().notNull(),
+    // The Skill this one is a subskill of; null for a top-level Skill. A plain id with no foreign
+    // key, since it may name an item of the Archetype files (ADR-0138). Never changes.
+    parentId: uuid('parent_id'),
     // When it was archived; null while active. Restoring clears it.
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
-    // One Skill per name per user, ignoring case. Every query filters by user, so it serves the
-    // list and the count too.
-    uniqueIndex('skills_user_id_name_key').on(t.userId, nameKey(t.name)),
+    // Every query filters by user: it serves the list, the tree and the count.
+    index('skills_user_id_idx').on(t.userId),
+    // One name per place per user, ignoring case: once at the top, and once under each Skill. A
+    // subskill can have a top-level Skill's name, or another Skill's subskill's.
+    uniqueIndex('skills_user_id_top_name_key')
+      .on(t.userId, nameKey(t.name))
+      .where(sql`${t.parentId} is null`),
+    uniqueIndex('skills_user_id_parent_id_name_key')
+      .on(t.userId, t.parentId, nameKey(t.name))
+      .where(sql`${t.parentId} is not null`),
     check(
       'skills_name_check',
       sql`char_length(${t.name}) between 1 and ${sql.raw(String(MAX_SKILL_NAME))}`,

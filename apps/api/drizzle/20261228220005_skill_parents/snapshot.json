@@ -1,0 +1,90 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6b416445-b86a-48ec-8cae-e2c6d7c990ae",
+  "prevIds": [
+    "a014a009-b44b-47db-9e74-0b6862bbbbef"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "skills",
+        "parent_id"
+      ],
+      "writes": [
+        "s|col|public.skills.parent_id",
+        "n|col|public.skills.parent_id",
+        "e|col|public.skills.parent_id"
+      ],
+      "reads": [
+        "n|tbl|public.skills",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "skills",
+        "skills_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.skills_user_id_idx",
+        "n|idx|public.skills_user_id_idx",
+        "e|idx|public.skills_user_id_idx",
+        "n|rel|public.skills_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.skills",
+        "n|sch|public",
+        "n|col|public.skills.user_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "skills",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "skills",
+        "name": "skills_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

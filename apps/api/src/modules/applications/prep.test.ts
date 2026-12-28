@@ -9,6 +9,8 @@ import {
   MAX_PREP_TASKS,
   PrepTaskNotFound,
   Round,
+  RoundNotFound,
+  SkillArchived,
   SkillNotFound,
   TooManyPrepTasks,
 } from '@roundtable/contract';
@@ -69,8 +71,14 @@ async function createRound(as = cookie) {
 
 type RoundRef = Awaited<ReturnType<typeof createRound>>;
 
-async function createSkill(name: string, as = cookie) {
-  const res = await request('POST', '/api/skills', { name }, as);
+/** A Skill of `as`'s, a subskill of `parentId` when it's given. */
+async function createSkill(name: string, as = cookie, parentId?: string) {
+  const res = await request(
+    'POST',
+    '/api/skills',
+    parentId === undefined ? { name } : { name, parentId },
+    as,
+  );
 
   expect(res.statusCode).toBe(201);
 
@@ -386,25 +394,123 @@ describe('prep tasks', () => {
 });
 
 describe('a prep task’s Skill', () => {
-  it('names one of the user’s Skills, archived ones included, and clears it with null', async () => {
+  it('names one of the user’s available Skills or subskills, and clears it with null', async () => {
     const round = await createRound();
     const skillId = await createSkill('System design');
-    const archived = await createSkill('Old skill');
-    await request('PATCH', `/api/skills/${archived}`, { archived: true });
+    const subskillId = await createSkill('Caching', cookie, skillId);
 
     const task = await addTask(round, { title: 'Design a cache', skillId });
 
     expect(task.skillId).toBe(skillId);
 
     const url = `${round.url}/prep-tasks/${task.id}`;
-    const changed = await request('PATCH', url, { skillId: archived });
+    const changed = await request('PATCH', url, { skillId: subskillId });
 
     expect(changed.statusCode).toBe(200);
-    expect(changed.json<RoundJson>().prepTasks?.[0]?.skillId).toBe(archived);
+    expect(changed.json<RoundJson>().prepTasks?.[0]?.skillId).toBe(subskillId);
 
     const cleared = await request('PATCH', url, { skillId: null });
 
     expect(cleared.json<RoundJson>().prepTasks?.[0]?.skillId).toBeNull();
+  });
+
+  it('refuses an archived Skill, or a subskill of one, on a new task: 409 SkillArchived', async () => {
+    const round = await createRound();
+    const archived = await createSkill('Old skill');
+    const under = await createSkill('Under it', cookie, archived);
+    const archivedSub = await createSkill('Archived sub', cookie, await createSkill('Active'));
+
+    await request('PATCH', `/api/skills/${archived}`, { archived: true });
+    await request('PATCH', `/api/skills/${archivedSub}`, { archived: true });
+
+    for (const skillId of [archived, under, archivedSub]) {
+      const res = await request('POST', `${round.url}/prep-tasks`, { title: 'Practice', skillId });
+
+      expect(res.statusCode).toBe(409);
+      expect(Schema.decodeUnknownSync(SkillArchived)(res.json())).toBeInstanceOf(SkillArchived);
+    }
+
+    expect((await listed(round)).prepTasks).toEqual([]);
+  });
+
+  it('refuses changing a task to an archived Skill: 409 SkillArchived, changing nothing', async () => {
+    const round = await createRound();
+    const skillId = await createSkill('System design');
+    const archived = await createSkill('Old skill');
+    const task = await addTask(round, { title: 'Practice', skillId });
+
+    await request('PATCH', `/api/skills/${archived}`, { archived: true });
+
+    const res = await request('PATCH', `${round.url}/prep-tasks/${task.id}`, {
+      title: 'Renamed',
+      skillId: archived,
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(Schema.decodeUnknownSync(SkillArchived)(res.json())).toBeInstanceOf(SkillArchived);
+    expect((await listed(round)).prepTasks).toMatchObject([{ title: 'Practice', skillId }]);
+  });
+
+  it('keeps a Skill the task names already when it is saved again, archived since', async () => {
+    const round = await createRound();
+    const skillId = await createSkill('System design');
+    const task = await addTask(round, { title: 'Practice', skillId });
+
+    await request('PATCH', `/api/skills/${skillId}`, { archived: true });
+
+    const res = await request('PATCH', `${round.url}/prep-tasks/${task.id}`, {
+      title: 'Renamed',
+      skillId: skillId.toUpperCase(),
+      done: true,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<RoundJson>().prepTasks?.[0]).toMatchObject({ title: 'Renamed', skillId });
+
+    // And a change that leaves the Skill out keeps it too.
+    const renamed = await request('PATCH', `${round.url}/prep-tasks/${task.id}`, {
+      title: 'Again',
+    });
+
+    expect(renamed.json<RoundJson>().prepTasks?.[0]).toMatchObject({ title: 'Again', skillId });
+  });
+
+  it('answers a missing Round or task before a bad Skill, and a bad Skill before the limit', async () => {
+    const round = await createRound();
+    await addTask(round, { title: 'Practice' });
+    const archived = await createSkill('Old skill');
+
+    await request('PATCH', `/api/skills/${archived}`, { archived: true });
+
+    const missingRound = `/api/applications/${round.applicationId}/rounds/${MISSING_ID}`;
+
+    expect(
+      Schema.decodeUnknownSync(RoundNotFound)(
+        (
+          await request('POST', `${missingRound}/prep-tasks`, { title: 'X', skillId: archived })
+        ).json(),
+      ),
+    ).toBeInstanceOf(RoundNotFound);
+    expect(
+      Schema.decodeUnknownSync(PrepTaskNotFound)(
+        (
+          await request('PATCH', `${round.url}/prep-tasks/${MISSING_ID}`, {
+            skillId: archived,
+          })
+        ).json(),
+      ),
+    ).toBeInstanceOf(PrepTaskNotFound);
+
+    for (let i = 1; i < MAX_PREP_TASKS; i++) await addTask(round, { title: `Task ${i}` });
+
+    const full = await request('POST', `${round.url}/prep-tasks`, {
+      title: 'One more',
+      skillId: archived,
+    });
+
+    expect(full.statusCode).toBe(409);
+    expect(Schema.decodeUnknownSync(SkillArchived)(full.json())).toBeInstanceOf(SkillArchived);
+    expect((await listed(round)).prepTasks).toHaveLength(MAX_PREP_TASKS);
   });
 
   it('refuses a Skill that doesn’t exist, storing nothing', async () => {
