@@ -87,7 +87,8 @@ English ones; the term itself never changes, in the code or in an error message.
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
   compare like with like; finer detail goes in Tags.
   _(planned)_ Algorithms and low-level design (which a frontend interview calls component design)
-  join the list; coding stays for one whose kind the user doesn't know yet.
+  join the list; coding stays for one whose kind the user doesn't know yet. A Round's can be
+  changed at any time, and nothing else about the Round changes with it.
 - **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
   never fetches it from the job's link. The user's Claude may save what it read there
@@ -189,7 +190,9 @@ English ones; the term itself never changes, in the code or in an error message.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
   _(planned)_ A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
   level deep; names are then unique within their parent, so "caching" can sit under two Skills as
-  two subskills. A Round names the Skills it tests.
+  two subskills. A Persona has whole Skills, each with all its subskills. A Round names the Skills
+  it tests: naming one that has subskills means any of them may come up, and naming subskills
+  narrows it.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.
