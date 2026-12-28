@@ -17,7 +17,7 @@
     "check:migrations": "tsx src/platform/database/check-migrations.ts"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.1",
+    "@effect/vitest": "4.2.2",
     "@stryker-mutator/api": "10.2.0",
     "@stryker-mutator/core": "10.2.0",
     "@stryker-mutator/vitest-runner": "10.2.0",
@@ -28,13 +28,13 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@better-auth/cimd": "1.7.31",
-    "@better-auth/mcp": "1.7.31",
-    "@better-auth/oauth-provider": "1.7.31",
-    "@effect/platform-node": "4.2.1",
-    "@effect/sql-pg": "4.2.1",
+    "@better-auth/cimd": "1.7.32",
+    "@better-auth/mcp": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
+    "@effect/platform-node": "4.2.2",
+    "@effect/sql-pg": "4.2.2",
     "@roundtable/contract": "workspace:*",
-    "@sentry/node": "^11.28.0",
+    "@sentry/node": "^11.29.0",
     "better-auth": "1.7.31",
     "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.1",
