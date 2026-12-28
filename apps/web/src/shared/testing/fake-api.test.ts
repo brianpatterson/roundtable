@@ -95,12 +95,14 @@ describe('the fake API', () => {
     it('lets a prep task keep a Skill it names already, unavailable since', async () => {
       const { id } = fake.seedApplication();
       const archived = fake.seedSkill({ name: 'Old', archivedAt: new Date() });
+
       const task = {
         id: crypto.randomUUID(),
         title: 'Practice',
         skillId: archived.id,
         completedAt: null,
       };
+
       const seeded = fake.seedRound(id, { prepTasks: [task] });
 
       const saved = await client().updatePrepTask(id, seeded.id, task.id, {
