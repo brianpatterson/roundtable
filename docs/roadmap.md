@@ -1917,43 +1917,184 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **Later:** PDF back in Export (minor: the menu item and its print call); a link that opens a chat in Claude's mobile
       app, if one is documented; edits to the consent flow once there are other users (ADR-0129).
 
-11. **Skills to practice** (steps 11 to 14 designed 2026-12-27, and **built next, before step 6**;
-    terms in `GLOSSARY.md`; [ADR-0134](adr/0134-personas-inherit-from-archetypes.md)). The app can't
-    recommend practice until it knows what a Skill breaks down into and which Rounds test it.
-    - **Subskills:** a Skill can sit under one other Skill, one level deep. A Skill without any is
-      practiced directly.
-    - **Archetypes:** Frontend engineer and Backend engineer to begin with, as files in `personas`
-      with permanent ids. A Persona is based on any number of them ("Based on", when creating it and
-      on its page), inherits their Skills and Exercises, later changes included, and can hide
-      or add to them. Stopping removes what was inherited from the Persona; its ids keep working for
-      whatever already names them.
-    - **What they hold:** Algorithms and Behavioral, shared by both; Frontend system design and
-      Component design; Backend system design and Low-level design; and Skills no Interview type
-      tests, such as Security. Each lists the Interview types that test it, or none.
-    - **A Skill the user already has:** basing a Persona on an Archetype shows the names that match,
-      and the user says which are the same Skill.
-    - **Exercises:** a title, an optional link, the Skills it's best for and a note, never the
-      question's text (a behavioral question is its own title). Algorithms gets NeetCode's core 150.
-      Behavioral, the two system design Skills, Component design and Low-level design start from the
-      openly licensed repositories ADR-0134 names, credited in the app. The other lists are ours.
-      Apart from Algorithms, each has 15 to 20 per Skill and is drafted for the owner to edit.
-    - **Interview types:** `algorithms` and `low_level_design` join the list. `coding` stays, for a
-      coding interview of a kind the user doesn't know yet, so no existing Round changes. A Round's
-      type becomes editable, which it isn't today.
-    - **A Round names the Skills it tests,** subskills included. It's prefilled when the
-      Application's Persona has only one Skill for that Interview type; with several, or only the
-      user's own Skills, the user picks, and it can stay blank. Their ids are resolved through
-      personas for the `CurrentUser` before they're stored.
-    - **Cross-user tests** for each new kind of row: subskills, the user's Exercises, a Persona's
-      Archetypes, what it hides, which inherited Skill one of theirs stands for, and a Round's
-      Skills.
-    - **To settle in planning:** what the previous release does with a Round of a new Interview type
-      after a rollback (ADR-0014); replacing the unique index on Skill names, since names become
-      unique within a parent (ADR-0073), top-level names included, whose empty parent Postgres would
-      treat as all different without `NULLS NOT DISTINCT`; the limit of each new list and field
-      (subskills, Exercises and their title, link and note, a Round's Skills), and whether subskills
-      count toward `MAX_SKILLS`; and where the contract keeps the Interview types, which both its
-      applications and personas files will need.
+11. **Skills to practice** (steps 11 to 14 designed 2026-12-27, this one planned 2026-12-28, and
+    **built next, before step 6**; terms in `GLOSSARY.md`;
+    [ADR-0134](adr/0134-personas-inherit-from-archetypes.md),
+    [ADR-0137](adr/0137-ship-a-new-enum-value-in-two-releases.md),
+    [ADR-0138](adr/0138-how-inherited-skills-resolve-match-and-hide.md)). The app can't recommend
+    practice until it knows what a Skill breaks down into and which Rounds test it.
+
+    **Built in three parts, each deployed before the next starts:**
+    1. **Reading the new Interview types** (one factory ticket, outside the Batch): `algorithms` and
+       `low_level_design` can be read and labeled, but not saved or picked. They come right after
+       `coding` in the list. The list moves to `packages/contract/src/interview-types.ts`
+       (ADR-0137). `coding` stays, for a coding interview of a kind the user doesn't know yet, so no
+       existing Round changes.
+    2. **The Archetype files** (by hand, since the factory can't browse the web and the owner edits
+       every list). Nothing reads them yet.
+    3. **The Batch:** four API tickets (subskills; Archetypes and matching; Exercises; a Round's
+       type and Skills), then four web tickets (the Skills pages, with the skill library dialog; a
+       Skill's Exercises; the Persona page, with the Personas page's count; adding and editing a
+       Round, with the Prep task's Skill picker).
+
+    **The Archetype files**
+    - **Where:** `apps/api/src/modules/personas/archetypes/`, in TypeScript: one file for each
+      Skill, holding its subskills, its Exercises and its credits, and one listing the Archetypes
+      with the ids of their Skills. Each source's license notice is kept there too.
+    - **Skills:**
+
+      | Skill                  | Archetypes | Interview types that test it |
+      | ---------------------- | ---------- | ---------------------------- |
+      | Algorithms             | both       | algorithms, coding           |
+      | Behavioral             | both       | behavioral, hiring manager   |
+      | Security               | both       | none                         |
+      | Frontend system design | Frontend   | system design                |
+      | Component design       | Frontend   | low-level design, coding     |
+      | Accessibility          | Frontend   | none                         |
+      | Backend system design  | Backend    | system design                |
+      | Low-level design       | Backend    | low-level design, coding     |
+      | Databases              | Backend    | none                         |
+
+    - **An Exercise** has a title, an optional link and one to three subskills, all of the Skill
+      whose file it's in. A file lists its Exercises from easiest to hardest, and the app keeps that
+      order. There's no difficulty field.
+    - **Lists:** Algorithms takes NeetCode's 18 topics as its subskills and 143 problems, linked to
+      LeetCode. Every other Skill has 15 to 20 Exercises, from the sources ADR-0134 names or written
+      by us, drafted for the owner to edit.
+    - **Tests** on the files: every id is a UUID used once; every id a list names exists; one to
+      three subskills for each Exercise; http(s) links; every name, title and link within the
+      contract's limits; every name unique within its parent; and a snapshot file of every id with
+      its name, so a dropped or changed id shows in review. The Exercise limits below join the
+      contract with this part, and `isWebUrl` moves to its `requests.ts`, since personas can't
+      import applications.
+    - **The services take the files as a parameter,** so the Batch's tests use a small fixture of
+      their own, retired items and saved ids the files don't have included, and don't break when a
+      list is edited.
+
+    **Subskills and the tree** (`personas`)
+    - **`skills` gains `parent_id`** in the first ticket and **`stands_for`** in the second, plain
+      ids that may name a file's item. Names become unique for each user and parent: two partial
+      unique indexes, for top-level names and for subskills, replace `skills_user_id_name_key`. A
+      third, on `(user_id, stands_for)` where `stands_for` isn't null, lets one Skill of each user's
+      stand for each inherited one. Index changes are `_postdeploy` migrations, each after the one
+      that adds its column. A plain index on `user_id` joins the first ticket's columns, since
+      partial indexes can't serve listing a user's Skills. In the short time before the unique ones
+      run, a subskill that shares a name with any other Skill passes the new check and fails on the
+      old index, a 500 for those few minutes, which is accepted.
+    - **`GET /api/skills`** still lists the user's own rows, now with `parentId` and `standsFor`, so
+      an open tab keeps working. **`GET /api/skills/tree`** answers ADR-0138's tree. Creating a
+      Skill takes an optional `parentId`: the id of an available top-level Skill, inherited or the
+      user's own. An unavailable one is `SkillArchived`, and a subskill is `SkillNotFound`. Updating
+      a Skill also takes `standsFor` (second ticket), an inherited Skill's id or null to undo. A
+      Skill's parent never changes. `SkillArchived`'s message covers a hidden Skill too.
+    - **`Skills.resolve`** replaces `Skills.findOwned` for other modules: given ids, it answers each
+      one's node, or `SkillNotFound` when any is neither in the files nor the user's. A new Prep
+      task, or one whose Skill changes, must name an available one, which reverses a case in
+      `prep.test.ts`.
+    - **Limits:** `MAX_SKILLS` becomes 500, counting the user's own Skills and subskills together,
+      archived ones included. `MAX_PERSONA_SKILLS` stays 50 and counts only Skills the user added.
+      Nothing inherited counts toward either.
+
+    **Personas based on Archetypes** (`personas`)
+    - **Tables** `persona_archetypes` and `persona_hidden_skills`: a Persona's id and a file item's
+      id each, both together the primary key.
+    - **`GET /api/archetypes`** lists each one with its name, its Skills' ids and whether it's
+      retired. A Persona's set is chosen when it's created or replaced whole with
+      `PUT /api/personas/:id/archetypes`. An id that isn't an Archetype, or is a retired one the
+      Persona doesn't have, is an `ArchetypeNotFound` (404). A list has at most 20 ids, and a
+      repeated one counts once. `PUT` and `DELETE /api/personas/:id/hidden-skills/:skillId` hide and
+      show an inherited Skill or subskill. `PUT` takes any id in the files that the Persona inherits
+      now, and any other is a `SkillNotFound`. `DELETE` also clears a kept hide, and one that isn't
+      hidden is a no-op.
+    - **`LosesOwnItems`** (409) refuses either `PUT` when it would make any of the user's own
+      subskills or Exercises unavailable, and lists them (`subskills` as id and name, `exercises` as
+      id and title, which the third ticket fills). Sending it again with `confirmed: true` saves it.
+    - **A Persona's response** adds `archetypeIds`; `hiddenSkillIds`, those it would otherwise
+      inherit; and `allSkills`, every Skill it has by name, each `{ id, subskillIds }` with its
+      node's id and the ids of the available subskills this Persona doesn't hide. `skillIds` stays
+      the user's own Skills added to it, which are top-level: adding a subskill or an inherited
+      Skill is a `SkillNotFound`.
+    - Existing Personas start based on none.
+
+    **Exercises** (`personas`)
+    - **Table** `exercises`: the user's own, archived and never deleted. A title of 1 to 200
+      characters, an optional http(s) link of up to 2,000, an optional note of up to 2,000, and one
+      to three Skills or subskills, from any Skill, in a `uuid[]` column. At most 500 for each user,
+      archived ones included. Titles needn't be unique.
+    - **`GET /api/skills/:id/exercises`** answers the Exercises for a Skill and all its subskills
+      (for a subskill's id, only its own), and the credits its page shows. An Exercise is
+      `{ id, title, link, note, skillIds, inherited, archivedAt }`, with a null link, note or date
+      when there is none. A credit is `{ name, url, license, licenseUrl, changes }`: the source, its
+      license and what we changed. Inherited ones come first, in the file's order, only when they
+      aren't retired and name something available; then the user's own, in the order added, archived
+      ones included. In the path and in `skillIds`, a Skill that isn't the user's or in the files is
+      a `SkillNotFound`; a newly named unavailable one is `SkillArchived`; and of two ids for one
+      node, the first stays. The 501st Exercise is `TooManyExercises` (400). Changing one that's
+      missing, another user's or inherited is an `ExerciseNotFound` (404). `POST /api/exercises` and
+      `PATCH /api/exercises/:id` add, change, archive and restore. An inherited Exercise can't be
+      changed, hidden or given a note.
+
+    **A Round's type and Skills** (`applications`)
+    - **`rounds.skill_ids`,** a `uuid[]` of up to 10 ids as sent, empty for Rounds that exist
+      already. The contract alone keeps the limit, as it does for Tags. The server never fills it
+      in. In `CreateRound` and the `PUT` below, every id goes through `Skills.resolve` for the
+      `CurrentUser` before it's stored: one that isn't theirs is a `SkillNotFound`, and a newly
+      named unavailable one is `SkillArchived`. An id the Round already holds is kept when it's sent
+      back, even one nothing knows (ADR-0138), and so is an Exercise's. A Round names either a whole
+      Skill or some of its subskills: when it's sent both, the subskills are dropped, and so is a
+      second id for the same node: the first sent stays, as sent. A later match can make two saved
+      ids one Skill, so whoever reads them shows a node once.
+    - **`PUT /api/applications/:id/rounds/:roundId`** replaces a Round's Interview type, Skills and
+      schedule together: what isn't sent is cleared, except the type, which is required. The type
+      can be changed at any time, and its Outcome, Self-rating, Tags and Prep stay. The older
+      `…/schedule` endpoint stays for tabs opened before this release; step 12 removes it.
+      `CreateRound` takes `skillIds` too.
+    - Both new Interview types can now be saved and picked, so `OFFERED_INTERVIEW_TYPES` goes.
+
+    **Pages**
+    - **`/skills`** lists every available Skill, with the user's archived ones in a closed section,
+      and is linked from the Personas page and each Persona, in place of their Skill library
+      buttons. **`/skills/:id`** shows a Skill's subskills and Exercises; a subskill's id opens its
+      Skill's page. An unavailable Skill's page still opens, and says why. The user's own can be
+      added, renamed, archived and restored there, and one of their own Skills matched with "Same
+      as…". A matched one says so, with Undo. Credits are below the Exercises.
+    - **The skill library dialog** stays as the quick way to add a top-level Skill from another
+      page, beside the Skill pickers. It lists the user's own top-level Skills, except those shown
+      as an inherited one.
+    - **The Persona page** has "Based on", a checkbox for each Archetype, also in the New persona
+      dialog. Below it are the inherited Skills, each linked to its page, with its subskills under
+      it and Hide on both; what's hidden is in a closed section, with Show. Then the user's own
+      Skills as checkboxes, as now: one matched to a Skill this Persona inherits isn't listed again,
+      and one matched to a Skill it doesn't is listed by its node's name. Every tick saves at once,
+      one at a time. On `LosesOwnItems`, a dialog names what would go and asks.
+    - **Matching names:** after a save bases a Persona on an Archetype, a dialog asks about each of
+      the user's active Skills that has the name of an inherited one: the same, or rename mine.
+      Subskills are asked about once their Skills are matched. It can be closed, and a notice on the
+      Persona page then asks again.
+    - **"Edit round"** replaces "Edit schedule": type, Skills and schedule, saved together. The
+      Skills picker, there and in Add round, lists the Skills of the Application's Persona that
+      match the type, then its others, then the rest of the user's. Add round starts with a Skill
+      picked when it's the only one the Persona has for that type, and follows the type until the
+      user changes the Skills. In Edit round, changing the type leaves the Skills alone. The picker
+      is grouped checkboxes, where ticking a whole Skill clears its subskills. At the limit of 10,
+      what isn't ticked is disabled, with a note, as on the Persona page; an Exercise's form does
+      the same at three. Both also list what's already named but no longer available, ticked and
+      marked, so saving another change keeps it and the user can untick it. A browser test covers
+      that.
+    - **A Round shows its Skills** by name in its open section on the Application page, not on the
+      Agenda. The Personas page counts the Skills in `allSkills`.
+    - **A Prep task's Skill picker** offers subskills and inherited Skills too.
+
+    **Cross-user tests** for each new kind of row: subskills, the user's Exercises, a Persona's
+    Archetypes, what it hides, which inherited Skill one of theirs stands for, and a Round's Skills.
+    Naming another user's Skill as a subskill's parent, in an Exercise, in a Round (on create and on
+    `PUT`) or in a Prep task, setting `standsFor` to it, or hiding it, is refused and stores
+    nothing. Changing another user's Skill, Exercise, Persona (its Archetypes and what it hides) or
+    Round is a 404. Each new read shows nothing of another user's: the tree, a Skill's Exercises
+    (asked for by another user's Skill id, a `SkillNotFound`), a Persona's `allSkills` and
+    `hiddenSkillIds`, and what `LosesOwnItems` lists. Two users can each match a Skill to the same
+    inherited one.
+
 12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
     before the plan, so there's a history to plan from on its first day.
     - **The `practice` module** starts here, above applications, and owns Practice sessions. The
@@ -1988,6 +2129,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       unique index on Round and position doesn't cover rows with no Round; and what a tab still open
       on the previous release shows when applications refuses its tick of a task that names a Skill
       (ADR-0135), and whether that refusal waits a release.
+    - **Removes** `PUT …/rounds/:roundId/schedule`, which step 11 kept for tabs opened before it.
 13. **The Agenda as a schedule** (ADR-0135, which amends
     [ADR-0070](adr/0070-agenda-home-page-one-endpoint.md)).
     - **The page:** the next Round and how long until it ("Coding at Acme in 4 days"), then one day
@@ -2049,8 +2191,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     Skills, subskills, Exercises (for one company's Job description, say) and which of the user's
     Skills a Round tests. The user accepts or dismisses each: a Round's on that Round, the rest in
     the skill library. At most 20 pending. Cross-user tests: listing, accepting or dismissing
-    another user's Proposal, in both modules; proposing onto another user's Round; and each new
-    read. It's how a profession with no Archetype gets a list.
+    another user's Proposal, in both modules; proposing onto another user's Round; proposing a
+    subskill, an Exercise or a Round's Skill that names another user's Skill, which is refused and
+    stores nothing; and each new read. It's how a profession with no Archetype gets a list.
 
     **Later:** letting Claude read Prep notes, Self-ratings, Outcomes and sent Documents too, for a
     debrief after a Round, a brief before one, mock interviews and more. The ideas, their risks and

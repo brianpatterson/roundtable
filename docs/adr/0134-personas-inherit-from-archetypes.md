@@ -1,6 +1,6 @@
 # 0134. Let a Persona inherit its Skills and Exercises from Archetypes kept in the repository
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0138](0138-how-inherited-skills-resolve-match-and-hide.md)
 - **Date:** 2026-12-27
 
 ## Context

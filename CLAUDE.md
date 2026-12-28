@@ -125,7 +125,9 @@ pnpm check          # lint + format + typecheck + Effect diagnostics + dependenc
    is made nullable or given a default first; a rename is add, copy and make the old one
    nullable, switch the code, then drop the old column post-deploy; never `RENAME`. New tables
    are free: their indexes and constraints stay in the same migration. `pnpm check:migrations`
-   checks all of this against `main` and replays the deploy.
+   checks all of this against `main` and replays the deploy. It can't
+   check this one: a new value in an enum the app stores ships in two releases, readable first and
+   saved second ([ADR-0137](docs/adr/0137-ship-a-new-enum-value-in-two-releases.md)).
 6. **API contract:** request and response shapes live in `packages/contract`, in the module's file (the one
    exception: the Connector's MCP tools, called by MCP clients and never by the browser, have their schemas in
    `modules/connector/tools.ts`). Validate every
