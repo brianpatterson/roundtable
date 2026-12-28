@@ -1933,8 +1933,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     2. **The Archetype files** (by hand, since the factory can't browse the web and the owner edits
        every list). Nothing reads them yet.
     3. **The Batch:** four API tickets (subskills; Archetypes and matching; Exercises; a Round's
-       type and Skills), then four web tickets (the Skills pages; a Skill's Exercises; the Persona
-       page; adding and editing a Round).
+       type and Skills), then four web tickets (the Skills pages, with the skill library dialog; a
+       Skill's Exercises; the Persona page, with the Personas page's count; adding and editing a
+       Round, with the Prep task's Skill picker).
 
     **The Archetype files**
     - **Where:** `apps/api/src/modules/personas/archetypes/`, in TypeScript: one file for each
@@ -1967,15 +1968,18 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       contract with this part, and `isWebUrl` moves to its `requests.ts`, since personas can't
       import applications.
     - **The services take the files as a parameter,** so the Batch's tests use a small fixture of
-      their own, retired items included, and don't break when a list is edited.
+      their own, retired items and saved ids the files don't have included, and don't break when a
+      list is edited.
 
     **Subskills and the tree** (`personas`)
     - **`skills` gains `parent_id`** in the first ticket and **`stands_for`** in the second, plain
       ids that may name a file's item. Names become unique for each user and parent: two partial
       unique indexes, for top-level names and for subskills, replace `skills_user_id_name_key`. A
       third lets one Skill of the user's stand for each inherited one. Index changes are
-      `_postdeploy` migrations, each after the one that adds its column. In the short time before
-      they run, a subskill that shares a name with any other Skill fails to save.
+      `_postdeploy` migrations, each after the one that adds its column. A plain index on `user_id`
+      joins the first ticket's columns, since partial indexes can't serve listing a user's Skills.
+      In the short time before the unique ones run, a subskill that shares a name with any other
+      Skill fails to save.
     - **`GET /api/skills`** still lists the user's own rows, now with `parentId` and `standsFor`, so
       an open tab keeps working. **`GET /api/skills/tree`** answers ADR-0138's tree. Creating a
       Skill takes an optional `parentId`: the id of an available top-level Skill, inherited or the
@@ -2059,8 +2063,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       dialog. Below it are the inherited Skills, each linked to its page, with its subskills under
       it and Hide on both; what's hidden is in a closed section, with Show. Then the user's own
       Skills as checkboxes, as now: one matched to a Skill this Persona inherits isn't listed again,
-      and one matched to a Skill it doesn't is listed by the inherited name. Every tick saves at
-      once, one at a time. On `LosesOwnItems`, a dialog names what would go and asks.
+      and one matched to a Skill it doesn't is listed by its node's name. Every tick saves at once,
+      one at a time. On `LosesOwnItems`, a dialog names what would go and asks.
     - **Matching names:** after a save bases a Persona on an Archetype, a dialog asks about each of
       the user's active Skills that has the name of an inherited one: the same, or rename mine.
       Subskills are asked about once their Skills are matched. It can be closed, and a notice on the
@@ -2072,7 +2076,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       user changes the Skills. In Edit round, changing the type leaves the Skills alone. The picker
       is grouped checkboxes, where ticking a whole Skill clears its subskills. At the limit of 10,
       what isn't ticked is disabled, with a note, as on the Persona page; an Exercise's form does
-      the same at three.
+      the same at three. Both also list what's already named but no longer available, ticked and
+      marked, so saving another change keeps it and the user can untick it. A browser test covers
+      that.
     - **A Round shows its Skills** by name in its open section on the Application page, not on the
       Agenda. The Personas page counts the Skills in `allSkills`.
     - **A Prep task's Skill picker** offers subskills and inherited Skills too.

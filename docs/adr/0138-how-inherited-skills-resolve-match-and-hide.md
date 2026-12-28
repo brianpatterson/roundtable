@@ -49,11 +49,15 @@ user's, each once:
   everything it holds that isn't itself retired.
 - **A Skill of the user's is available** while it isn't archived, and a subskill of theirs only
   while the Skill it's under is available too.
-- **Something unavailable is still in the tree,** so whatever names it can show its name. Newly
-  naming it is refused with `SkillArchived`. A Prep task or a Round that names it already may keep
+- **Something unavailable is still in the tree,** so whatever names it can show its name. Newly naming it is refused with `SkillArchived`. A Prep task or a Round that names it already may keep
   it, and so may an Exercise. "Already" compares nodes, not ids, and is decided inside the
   transaction that holds the row. This also applies to the user's own archived Skills on Prep tasks,
   which the API accepts today and only the picker leaves out.
+
+- **A saved id that nothing knows** is left out of what's read, and never an error. It can happen
+  after a deploy that added to the files is rolled back, since the database keeps rows the new
+  release saved. The row stays, so the item is back once the files have it again. Saving such an id
+  is refused as a `SkillNotFound` or `ArchetypeNotFound`.
 
 **Matching.** The user says that one of their Skills stands for an inherited one:
 
@@ -107,6 +111,6 @@ available while it's neither archived nor retired and at least one Skill it name
 - Names and titles in the files are data, like a Skill the user typed: they're in English and in no
   message catalog ([ADR-0100](0100-ui-text-in-message-catalogs.md)).
 - Two Skills the user thinks of as different can't have the same name in one place.
-- Retiring a Skill would make the user's own subskills under it unavailable at a deploy, with no save
-  to warn them. Settle how they keep them before the first Skill is retired.
+- Retiring a Skill or a subskill can make the user's own subskills and Exercises unavailable at a
+  deploy, with no save to warn them. Settle how they keep them before the first one is retired.
 - Revisit hiding Exercises if users ask for it once the Practice plan picks them.
