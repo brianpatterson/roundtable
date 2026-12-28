@@ -3,12 +3,12 @@ import type { TFunction } from 'i18next';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  INTERVIEW_TYPES,
   isFinished,
+  OFFERED_INTERVIEW_TYPES,
   prepProgress,
   RoundNotFound,
   type ApplicationStatus,
-  type InterviewType,
+  type OfferedInterviewType,
   type Round,
   type RoundSchedule,
 } from '@roundtable/contract';
@@ -323,17 +323,22 @@ export function AddRound({
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
-  const [interviewType, setInterviewType] = useState<InterviewType>(INTERVIEW_TYPES[0]);
+
+  const [interviewType, setInterviewType] = useState<OfferedInterviewType>(
+    OFFERED_INTERVIEW_TYPES[0],
+  );
+
   const [schedule, setSchedule] = useState<ScheduleDraft>(EMPTY_SCHEDULE);
   const [problem, setProblem] = useState<string>();
 
-  const typeOptions = INTERVIEW_TYPES.map((type) => ({
+  // Only the types a Round can be saved with: the rest are read, not offered yet (ADR-0137).
+  const typeOptions = OFFERED_INTERVIEW_TYPES.map((type) => ({
     value: type,
     label: interviewTypeLabel(type, t),
   }));
 
   const add = useDialogMutation(dialog, {
-    mutationFn: ({ type, when }: { type: InterviewType; when: RoundSchedule }) =>
+    mutationFn: ({ type, when }: { type: OfferedInterviewType; when: RoundSchedule }) =>
       api.createRound(applicationId, { interviewType: type, ...when, ...inUserTimeZone() }),
     onSuccess: async () => {
       // Adding the first Round can move the application to interviewing, so the application and

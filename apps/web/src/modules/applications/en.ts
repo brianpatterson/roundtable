@@ -19,6 +19,8 @@ export const en = {
     recruiter_screen: 'Recruiter screen',
     hiring_manager: 'Hiring manager',
     coding: 'Coding',
+    algorithms: 'Algorithms',
+    low_level_design: 'Low-level design',
     system_design: 'System design',
     behavioral: 'Behavioral',
     take_home: 'Take-home',

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Schema } from 'effect';
 import { AgendaRound, APPLICATION_STATUSES, Application } from '@roundtable/contract';
 import { setupTestApp, signUp, type Json } from '#test/helpers';
+import { rounds } from './schema.js';
 
 const t = setupTestApp();
 let cookie: string;
@@ -88,9 +89,9 @@ describe('agenda API', () => {
 
     expect(res.statusCode).toBe(200);
 
-    const rounds = Schema.decodeUnknownSync(Schema.Array(AgendaRound))(res.json());
+    const upcoming = Schema.decodeUnknownSync(Schema.Array(AgendaRound))(res.json());
 
-    expect(rounds).toMatchObject([
+    expect(upcoming).toMatchObject([
       {
         id: screen.id,
         applicationId: acme.id,
@@ -102,6 +103,26 @@ describe('agenda API', () => {
       },
       { id: design.id, applicationId: globex.id, company: 'Globex', jobTitle: 'Globex engineer' },
     ]);
+  });
+
+  it('carries Rounds of the interview types not offered yet (ADR-0137)', async () => {
+    const application = await createApplication('Acme');
+
+    // One at a time: Rounds inserted together share a creation time, so their order would be a tie.
+    await t.db
+      .insert(rounds)
+      .values({ applicationId: application.id, interviewType: 'algorithms' });
+    await t.db
+      .insert(rounds)
+      .values({ applicationId: application.id, interviewType: 'low_level_design' });
+
+    const res = await readAgenda();
+
+    expect(res.statusCode).toBe(200);
+
+    const decoded = Schema.decodeUnknownSync(Schema.Array(AgendaRound))(res.json());
+
+    expect(decoded.map((round) => round.interviewType)).toEqual(['algorithms', 'low_level_design']);
   });
 
   it('leaves out the Rounds of rejected, withdrawn and accepted Applications', async () => {

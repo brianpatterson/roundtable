@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-26_
+_Last updated: 2026-12-28_
 
 ## 1. What the system does
 
@@ -1005,8 +1005,12 @@ erDiagram
   application owns its Rounds, and they're deleted with it. They have no `user_id`: every query
   reaches them through an application filtered on the session's user, so another user's are a
   404 like their applications. `interview_type` is a Postgres enum made from the contract's
-  `INTERVIEW_TYPES` (recruiter screen, hiring manager, coding, system design, behavioral,
-  take-home, presentation, other). Adding the first Round of an `applied` application moves it to
+  `INTERVIEW_TYPES` (`interview-types.ts`: recruiter screen, hiring manager, coding, algorithms,
+  low-level design, system design, behavioral, take-home, presentation, other). Algorithms and
+  low-level design are read but not offered yet: `CreateRound` takes only
+  `OFFERED_INTERVIEW_TYPES`, the other eight, so saving either is a 400 and Add round doesn't list
+  them, until the next release offers them
+  ([ADR-0137](adr/0137-ship-a-new-enum-value-in-two-releases.md)). Adding the first Round of an `applied` application moves it to
   `interviewing`, in the same transaction, holding the application's row; any other status stays.
   A Round's schedule is `starts_at` (an instant) with an optional `duration_minutes`, or `due_on`
   (a calendar date with no time zone), or none of them (not scheduled yet)

@@ -135,6 +135,8 @@ describe('what the contract accepts', () => {
       { interviewType: 'other' },
     ],
     'unknown type': [{ interviewType: 'onsite' }, false],
+    'algorithms, read but not offered yet': [{ interviewType: 'algorithms' }, false],
+    'low-level design, read but not offered yet': [{ interviewType: 'low_level_design' }, false],
     'missing type': [{}, false],
     'a start, as a Date': [
       { interviewType: 'coding', startsAt: '2026-11-25T15:30:00Z' },
@@ -605,6 +607,46 @@ describe('what the contract accepts', () => {
     expect(Schema.is(contract.DocumentKind)('resume')).toBe(true);
     expect(Schema.is(contract.DocumentKind)('cover-letter')).toBe(true);
     expect(Schema.is(contract.DocumentKind)('portfolio')).toBe(false);
+  });
+
+  it('lists every Interview type in display order, and offers all but the two new ones', () => {
+    expect(contract.INTERVIEW_TYPES).toEqual([
+      'recruiter_screen',
+      'hiring_manager',
+      'coding',
+      'algorithms',
+      'low_level_design',
+      'system_design',
+      'behavioral',
+      'take_home',
+      'presentation',
+      'other',
+    ]);
+    expect(contract.OFFERED_INTERVIEW_TYPES).toEqual([
+      'recruiter_screen',
+      'hiring_manager',
+      'coding',
+      'system_design',
+      'behavioral',
+      'take_home',
+      'presentation',
+      'other',
+    ]);
+    expect(Schema.is(contract.InterviewType)('algorithms')).toBe(true);
+    expect(Schema.is(contract.OfferedInterviewType)('algorithms')).toBe(false);
+    expect(Schema.is(contract.OfferedInterviewType)('coding')).toBe(true);
+  });
+
+  it.each(['algorithms', 'low_level_design'])('reads a Round of %s', (interviewType) => {
+    const round = Schema.decodeUnknownSync(contract.Round)({
+      id: 'r',
+      applicationId: 'a',
+      interviewType,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    });
+
+    expect(round.interviewType).toBe(interviewType);
   });
 
   it('reads a Round from a server before Tags as having none', () => {

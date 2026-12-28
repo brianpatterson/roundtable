@@ -1,0 +1,45 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a014a009-b44b-47db-9e74-0b6862bbbbef",
+  "prevIds": [
+    "9c1dd6d8-5e86-4e46-bdeb-b09a02af2429"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "interview_type"
+      ],
+      "writes": [
+        "s|enum|public.interview_type"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"interview_type\"]",
+      "set": {
+        "values": [
+          "recruiter_screen",
+          "hiring_manager",
+          "coding",
+          "algorithms",
+          "low_level_design",
+          "system_design",
+          "behavioral",
+          "take_home",
+          "presentation",
+          "other"
+        ]
+      }
+    }
+  ]
+}
