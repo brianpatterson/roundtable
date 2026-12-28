@@ -1979,7 +1979,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       `_postdeploy` migrations, each after the one that adds its column. A plain index on `user_id`
       joins the first ticket's columns, since partial indexes can't serve listing a user's Skills.
       In the short time before the unique ones run, a subskill that shares a name with any other
-      Skill fails to save.
+      Skill passes the new check and fails on the old index, a 500 for those few minutes, which is
+      accepted.
     - **`GET /api/skills`** still lists the user's own rows, now with `parentId` and `standsFor`, so
       an open tab keeps working. **`GET /api/skills/tree`** answers ADR-0138's tree. Creating a
       Skill takes an optional `parentId`: the id of an available top-level Skill, inherited or the
@@ -2086,7 +2087,10 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     **Cross-user tests** for each new kind of row: subskills, the user's Exercises, a Persona's
     Archetypes, what it hides, which inherited Skill one of theirs stands for, and a Round's Skills.
     Naming another user's Skill as a subskill's parent, in an Exercise, or in a Round (on create and
-    on `PUT`) is refused and stores nothing, and editing another user's Round is a 404.
+    on `PUT`) is refused and stores nothing, and editing another user's Round is a 404. Each new
+    read shows nothing of another user's: the tree, a Skill's Exercises (asked for by another user's
+    Skill id, a `SkillNotFound`), a Persona's `allSkills` and `hiddenSkillIds`, and what
+    `LosesOwnItems` lists.
 
 12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
     before the plan, so there's a history to plan from on its first day.
