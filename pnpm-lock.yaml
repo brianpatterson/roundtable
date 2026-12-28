@@ -286,8 +286,8 @@ importers:
         specifier: 1.7.31
         version: 1.7.31(@opentelemetry/api@1.10.0)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@effect/sql-pg@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(zod@4.6.7))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.4.0))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)))
       diff:
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^10.0.1
+        version: 10.0.1
       docx:
         specifier: ^9.18.0
         version: 9.18.0
@@ -2066,9 +2066,8 @@ packages:
   diff-match-patch@1.0.5:
     resolution: {integrity: sha512-IayShXAgj/QMXgB0IWmKx+rOPuGMhqm5w6jvFxmVenXKIzRqTAAsbBPT3kWQeGANj3jGgvcvv4yK6SxqYmikgw==}
 
-  diff@9.0.0:
-    resolution: {integrity: sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==}
-    engines: {node: '>=0.3.1'}
+  diff@10.0.1:
+    resolution: {integrity: sha512-fWUzbsVHDNoW/++dd0s3nrRiidk2uU12VJYV+km5D1KrDmYeBytG2aNcdHQqB/M2dHGBtrKAV2/sFVCvk1392w==}
 
   dingbat-to-unicode@1.0.2:
     resolution: {integrity: sha512-R0bRerYzy/EZP6QzD3Hkl6JjUDA1Mnn+pd928w0nWjPzihnbAR6dcjGJGiRyznj5E4S1duEKzWrTqw02DPcdzg==}
@@ -4573,7 +4572,7 @@ snapshots:
 
   diff-match-patch@1.0.5: {}
 
-  diff@9.0.0: {}
+  diff@10.0.1: {}
 
   dingbat-to-unicode@1.0.2: {}
 
