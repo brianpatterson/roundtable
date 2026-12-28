@@ -1996,9 +1996,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **`GET /api/archetypes`** lists each one with its name, its Skills' ids and whether it's
       retired. A Persona's set is chosen when it's created or replaced whole with
       `PUT /api/personas/:id/archetypes`. An id that isn't an Archetype, or is a retired one the
-      Persona doesn't have, is an `ArchetypeNotFound` (404). `PUT` and
-      `DELETE /api/personas/:id/hidden-skills/:skillId` hide and show an inherited Skill or
-      subskill; any other id is a `SkillNotFound`.
+      Persona doesn't have, is an `ArchetypeNotFound` (404). A list has at most 20 ids, and a
+      repeated one counts once. `PUT` and `DELETE /api/personas/:id/hidden-skills/:skillId` hide and
+      show an inherited Skill or subskill; any other id is a `SkillNotFound`.
     - **`LosesOwnItems`** (409) refuses either `PUT` when it would make any of the user's own
       subskills or Exercises unavailable, and lists them (`subskills` as id and name, `exercises` as
       id and title, which the third ticket fills). Sending it again with `confirmed: true` saves it.
@@ -2020,21 +2020,27 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       when there is none. A credit is `{ name, url, license, licenseUrl, changes }`: the source, its
       license and what we changed. Inherited ones come first, in the file's order, only when they
       aren't retired and name something available; then the user's own, in the order added, archived
-      ones included. A newly named Skill must be available. `POST /api/exercises` and
+      ones included. In the path and in `skillIds`, a Skill that isn't the user's or in the files is
+      a `SkillNotFound`; a newly named unavailable one is `SkillArchived`; and of two ids for one
+      node, the first stays. The 501st Exercise is `TooManyExercises` (400). Changing one that's
+      missing, another user's or inherited is an `ExerciseNotFound` (404). `POST /api/exercises` and
       `PATCH /api/exercises/:id` add, change, archive and restore. An inherited Exercise can't be
       changed, hidden or given a note.
 
     **A Round's type and Skills** (`applications`)
     - **`rounds.skill_ids`,** a `uuid[]` of up to 10 ids as sent, empty for Rounds that exist
-      already. The contract alone keeps the limit, as it does for Tags. The server saves what it's
-      sent, and never fills it in. A Round names either a whole Skill or some of its subskills: when
-      it's sent both, the subskills are dropped, and so is a second id for the same node: the first
-      sent stays, as sent. A later match can make two saved ids one Skill, so whoever reads them
-      shows a node once.
+      already. The contract alone keeps the limit, as it does for Tags. The server never fills it
+      in. In `CreateRound` and the `PUT` below, every id goes through `Skills.resolve` for the
+      `CurrentUser` before it's stored: one that isn't theirs is a `SkillNotFound`, and a newly
+      named unavailable one is `SkillArchived`. A Round names either a whole Skill or some of its
+      subskills: when it's sent both, the subskills are dropped, and so is a second id for the same
+      node: the first sent stays, as sent. A later match can make two saved ids one Skill, so
+      whoever reads them shows a node once.
     - **`PUT /api/applications/:id/rounds/:roundId`** replaces a Round's Interview type, Skills and
-      schedule together, all as sent. The type can be changed at any time, and its Outcome,
-      Self-rating, Tags and Prep stay. The older `…/schedule` endpoint stays for tabs opened before
-      this release; step 12 removes it. `CreateRound` takes `skillIds` too.
+      schedule together: what isn't sent is cleared, except the type, which is required. The type
+      can be changed at any time, and its Outcome, Self-rating, Tags and Prep stay. The older
+      `…/schedule` endpoint stays for tabs opened before this release; step 12 removes it.
+      `CreateRound` takes `skillIds` too.
     - Both new Interview types can now be saved and picked, so `OFFERED_INTERVIEW_TYPES` goes.
 
     **Pages**
@@ -2062,7 +2068,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       match the type, then its others, then the rest of the user's. Add round starts with a Skill
       picked when it's the only one the Persona has for that type, and follows the type until the
       user changes the Skills. In Edit round, changing the type leaves the Skills alone. The picker
-      is grouped checkboxes, where ticking a whole Skill clears its subskills.
+      is grouped checkboxes, where ticking a whole Skill clears its subskills. At the limit of 10,
+      what isn't ticked is disabled, with a note, as on the Persona page; an Exercise's form does
+      the same at three.
     - **A Round shows its Skills** by name in its open section on the Application page, not on the
       Agenda. The Personas page counts the Skills in `allSkills`.
     - **A Prep task's Skill picker** offers subskills and inherited Skills too.
