@@ -1,6 +1,6 @@
 # 0096. Bring AI in through the user's own Claude, as a Connector that only makes Suggestions
 
-- **Status:** Accepted; eval records deferred and Suggestions' records shaped by [ADR-0124](0124-decide-suggestions-on-the-server.md); what it may write widened by [ADR-0129](0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md)
+- **Status:** Accepted; eval records deferred and Suggestions' records shaped by [ADR-0124](0124-decide-suggestions-on-the-server.md); what it may write widened by [ADR-0129](0129-claude-replaces-its-suggestions-and-saves-a-missing-job-description.md), and what it may read and write by [ADR-0136](0136-the-connector-proposes-skills-and-exercises.md)
 - **Date:** 2026-12-02
 
 ## Context

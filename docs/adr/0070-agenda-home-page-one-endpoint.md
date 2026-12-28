@@ -1,6 +1,6 @@
 # 0070. Make the Agenda the home page, served by one endpoint that cuts off by the user's day
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0135](0135-agenda-as-a-schedule-from-a-practice-module.md)
 - **Date:** 2026-11-24
 
 ## Context

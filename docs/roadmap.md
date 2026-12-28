@@ -1095,7 +1095,7 @@ by plain ids ([ADR-0044](adr/0044-links-between-modules.md)). Each step ships so
        or its Persona's draft with Tailor) while saved, and what was sent after.
      - **Later:** forking an older Version, updating a Fork onto a newer Version, and grouping by
        Version or Fork in analytics.
-6. **Analytics v1** (built after step 8, the UX rework, step 9 and step 10): pass rate and average self-rating per
+6. **Analytics v1** (built after step 8, the UX rework, and steps 9 to 14): pass rate and average self-rating per
    interview type, with the count of rounds behind each.
 7. **Calendar**: an ICS feed to subscribe to from Google or Apple Calendar (its secret URL and
    revocation designed first), then a month grid if the agenda isn't enough.
@@ -1916,6 +1916,149 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
 
     - **Later:** PDF back in Export (minor: the menu item and its print call); a link that opens a chat in Claude's mobile
       app, if one is documented; edits to the consent flow once there are other users (ADR-0129).
+
+11. **Skills to practice** (steps 11 to 14 designed 2026-12-27, and **built next, before step 6**;
+    terms in `GLOSSARY.md`; [ADR-0134](adr/0134-personas-inherit-from-archetypes.md)). The app can't
+    recommend practice until it knows what a Skill breaks down into and which Rounds test it.
+    - **Subskills:** a Skill can sit under one other Skill, one level deep. A Skill without any is
+      practiced directly.
+    - **Archetypes:** Frontend engineer and Backend engineer to begin with, as files in `personas`
+      with permanent ids. A Persona is based on any number of them ("Based on", when creating it and
+      on its page), inherits their Skills and Exercises, later changes included, and can hide
+      or add to them. Stopping removes what was inherited from the Persona; its ids keep working for
+      whatever already names them.
+    - **What they hold:** Algorithms and Behavioral, shared by both; Frontend system design and
+      Component design; Backend system design and Low-level design; and Skills no Interview type
+      tests, such as Security. Each lists the Interview types that test it, or none.
+    - **A Skill the user already has:** basing a Persona on an Archetype shows the names that match,
+      and the user says which are the same Skill.
+    - **Exercises:** a title, an optional link, the Skills it's best for and a note, never the
+      question's text (a behavioral question is its own title). Algorithms gets NeetCode's core 150.
+      Behavioral, the two system design Skills, Component design and Low-level design start from the
+      openly licensed repositories ADR-0134 names, credited in the app. The other lists are ours.
+      Apart from Algorithms, each has 15 to 20 per Skill and is drafted for the owner to edit.
+    - **Interview types:** `algorithms` and `low_level_design` join the list. `coding` stays, for a
+      coding interview of a kind the user doesn't know yet, so no existing Round changes. A Round's
+      type becomes editable, which it isn't today.
+    - **A Round names the Skills it tests,** subskills included. It's prefilled when the
+      Application's Persona has only one Skill for that Interview type; with several, or only the
+      user's own Skills, the user picks, and it can stay blank. Their ids are resolved through
+      personas for the `CurrentUser` before they're stored.
+    - **Cross-user tests** for each new kind of row: subskills, the user's Exercises, a Persona's
+      Archetypes, what it hides, which inherited Skill one of theirs stands for, and a Round's
+      Skills.
+    - **To settle in planning:** what the previous release does with a Round of a new Interview type
+      after a rollback (ADR-0014); replacing the unique index on Skill names, since names become
+      unique within a parent (ADR-0073), top-level names included, whose empty parent Postgres would
+      treat as all different without `NULLS NOT DISTINCT`; the limit of each new list and field
+      (subskills, Exercises and their title, link and note, a Round's Skills), and whether subskills
+      count toward `MAX_SKILLS`; and where the contract keeps the Interview types, which both its
+      applications and personas files will need.
+12. **Practice log** ([ADR-0135](adr/0135-agenda-as-a-schedule-from-a-practice-module.md)). Built
+    before the plan, so there's a history to plan from on its first day.
+    - **The `practice` module** starts here, above applications, and owns Practice sessions. The
+      Skill, Exercise and prep task ids a session or plan item names are resolved through personas
+      and applications for the `CurrentUser` before they're stored (ADR-0044 rule 1).
+    - **A session** has a day, one focus, an optional Exercise and an optional note. "Also worked
+      on" offers the Exercise's other subskills first, then the rest of the Skill's. Each Skill or
+      subskill worked on is rated **struggled**, **okay** or **easy**; one left unrated counts as
+      okay.
+    - **When it's due again:** struggled, in 2 days. The first rating, or the first after
+      struggling: okay, in 7; easy, in 14. After that the last gap is multiplied, whichever rating
+      set it: okay, by 2; easy, by 3 (so easy after a first okay is 21, and okay after a first easy
+      is 28). Never more than 60. The gap is the one last set, not the days that passed. Days joined
+      by More tomorrow (step 13) count as one review: the last day's rating sets one gap.
+    - **Log practice** records a session for today or a day in the past year, planned or not, and
+      can add a new Exercise by title or link on the way (the Exercise is saved first, so a failure
+      in between leaves only an Exercise the user can use or archive). Any session can be corrected
+      or deleted. Logging a Skill that's in today's plan finishes that item.
+    - **Prep tasks beyond a Round:** one can belong to an Application or to neither, with an
+      optional due date. It's filed under exactly one of a Round, an Application or, for neither,
+      the user, which a check constraint keeps, in a `_postdeploy` migration of its own (ADR-0073).
+      The first two are still scoped to the `CurrentUser` through the Application, and the last by
+      its own `user_id`, so rows the previous release inserts stay valid with nothing to backfill
+      (ADR-0014). Ticking any prep task that names a Skill asks for the rating and logs a session;
+      unticking removes it.
+    - **Cross-user tests:** reading, correcting or deleting another user's session; each kind of
+      prep task; logging a session that names another user's Skill, Exercise or prep task, which is
+      refused; and ticking or unticking another user's prep task through practice, which is a 404,
+      saves no session and leaves the task as it was.
+    - **To settle in planning:** the limits on sessions, a session's note, and prep tasks for each
+      Application and for each user; and how tasks outside a Round keep their order, since the
+      unique index on Round and position doesn't cover rows with no Round; and what a tab still open
+      on the previous release shows when applications refuses its tick of a task that names a Skill
+      (ADR-0135), and whether that refusal waits a release.
+13. **The Agenda as a schedule** (ADR-0135, which amends
+    [ADR-0070](adr/0070-agenda-home-page-one-endpoint.md)).
+    - **The page:** the next Round and how long until it ("Coding at Acme in 4 days"), then one day
+      at a time with its Rounds and its Practice plan, today first, up to 14 days ahead. Later
+      Rounds are listed below by date, then those not scheduled yet.
+    - **Which Skills:** those of the Personas on open Applications, plus any that an upcoming Round
+      names. When that gives none, those of every active Persona. Ties go to the longest
+      unpracticed, then by name.
+    - **A day has 3 items,** a number the user can change, from 1 to 10. Places held by More
+      tomorrow are filled first, then unfinished items, oldest first. Unfinished items never take
+      the last place, and what doesn't fit waits for the next day. The exception is one item a day:
+      an unfinished one is carried to the next plan once, then dropped. These rules then take one
+      place each, in order:
+      1. **Neglect:** the Skill practiced longest ago, never-practiced first, whether or not a Round
+         tests it.
+      2. **Rounds:** of the Skills tested by Rounds in the next 14 days, the one practiced longest
+         ago, ties to the soonest Round.
+      3. **Prep task:** one that isn't done and is due within 7 days, the soonest first (a Round's
+         task is due on the Round's day). With no Round in the next 14 days, any will do, those with
+         a date first. Tasks of ended Applications and of Rounds whose day has passed don't count.
+
+      Places still left go to the second rule again, then the first. When there are fewer places
+      than rules with something to offer, the rules take turns from day to day, the one that has
+      waited longest first. A Skill appears once a day, not counting prep tasks, unless there are
+      fewer Skills than places. When a rule picks something that already has an item waiting, that
+      item takes the place, so there are never two.
+
+    - **Within a Skill,** among subskills that are due or never practiced: those a Round in the next
+      14 days names, then those the user struggled with, then never-practiced ones, then the most
+      overdue. When there are none, the one due soonest. Then an Exercise best for that subskill:
+      one never done, else the one done longest ago, else none, and the item names only the Skill.
+    - **A Self-rating of 1 or 2** counts as struggling with the subskills that Round names, due now,
+      until they're next practiced. A Round that names only a whole Skill doesn't say which, so it
+      changes nothing. "Due" orders the subskills within a Skill, never one Skill before another.
+      The Outcome changes nothing.
+    - **Each item** says why it's there, and has Start (when there's a link), Done, Swap, Skip and,
+      when it has a Skill, More tomorrow. Done asks for the rating and logs the session, or ticks
+      the prep task. Swap replaces it. Skip removes it for today without a replacement, and it
+      doesn't carry over.
+    - **At most 20 items in one day's plan,** skipped ones included. Asking for more stops there.
+    - **The Agenda's query key** stays with applications (ADR-0135), an exception this step adds to
+      `CLAUDE.md` and `docs/architecture.md`.
+    - **Cross-user tests** for stored plans and plan settings.
+    - **What moves:** today is fixed once opened, unless the user swaps, skips, asks for more or
+      refreshes. Later days are a forecast. Unfinished items take places in the next day's number,
+      so a day never grows on its own.
+    - **More tomorrow** logs a session and holds a place for the same Skill on the next day that has
+      a plan, asking whether to continue the same Exercise or take another. It can be repeated for
+      as long as the user likes, and the gap to the next review counts from the last day.
+    - **No plan** on a day with a scheduled Round other than a recruiter screen, or on a weekday the
+      user has set as off, unless they ask. A take-home's due day keeps its plan.
+    - **A new user** is asked what kind of job they're preparing for. Picking an Archetype creates
+      the Persona and fills today, with no Application needed. "Something else" names a Persona that
+      starts blank, for them or their Claude (step 14) to fill.
+    - **Fantasy** shows the new terms as they are, for now.
+14. **Claude's Proposals** ([ADR-0136](adr/0136-the-connector-proposes-skills-and-exercises.md)).
+    Through the Connector, the user's Claude reads their Skills, Exercises and practice history, and
+    the Job description and Rounds of every open Application, sent ones included. It proposes
+    Skills, subskills, Exercises (for one company's Job description, say) and which of the user's
+    Skills a Round tests. The user accepts or dismisses each: a Round's on that Round, the rest in
+    the skill library. At most 20 pending. Cross-user tests: listing, accepting or dismissing
+    another user's Proposal, in both modules; proposing onto another user's Round; and each new
+    read. It's how a profession with no Archetype gets a list.
+
+    **Later:** letting Claude read Prep notes, Self-ratings, Outcomes and sent Documents too, for a
+    debrief after a Round, a brief before one, mock interviews and more. The ideas, their risks and
+    the questions to settle are in
+    [If Claude could read everything](research/2026-12-claude-reads-everything.md).
+
+    **Not in steps 11 to 14:** question text or scraped question banks, time estimates, dragging
+    items between days, and changing the plan by whether a Round was passed.
 
 ## Observability: seeing production
 

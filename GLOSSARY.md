@@ -16,6 +16,9 @@ English ones; the term itself never changes, in the code or in an error message.
   take-home, its due day) in the user's time zone; dated Rounds come first in date order, then
   the ones not scheduled yet. The home page, and the answer to "what should I prepare for next?".
   _Fantasy: Adventure Log._
+  _(planned)_ It becomes a day-by-day schedule: the next Round and the days left to it, then one
+  day at a time, today first and up to 14 days ahead, with that day's Rounds and its Practice plan.
+  Later Rounds, then those not scheduled yet, are listed after it.
 - **Application**: one job the user is pursuing at one company, from the moment they save the
   posting until it ends (an offer accepted, a rejection, or a withdrawal). An application can
   exist before it is sent; its **applied date** is when it was sent, not when it was saved.
@@ -23,6 +26,12 @@ English ones; the term itself never changes, in the code or in an error message.
   interviewing, offer, accepted, rejected or withdrawn; Rounds carry the detail within
   interviewing. Adding the first Round moves an applied Application to interviewing.
   _Fantasy: Quest._
+- **Archetype** _(planned)_: a kind of candidate Roundtable describes ("Frontend engineer"), with
+  the Skills, subskills and Exercises that kind of job calls for. A Persona can be based on one or
+  more, and inherits what they hold, later changes included: it's a link, never a copy. The user
+  can hide what's inherited and add their own beside or under it, but not change it. What
+  Roundtable drops from an Archetype is retired, never deleted, so practice history keeps it. It has
+  no Documents and can't be used on an Application. Not a Persona.
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
@@ -37,6 +46,8 @@ English ones; the term itself never changes, in the code or in an error message.
   app. Through it their Claude reads their Applications and makes Suggestions, tailoring a
   Fork first when the Application has none, and saves the Job description of an Application that
   has none; it changes nothing else. Their Claude plan pays for the work, never Roundtable.
+  _(planned)_ It also reads their Skills, Exercises and Practice sessions, and the Job
+  description and Rounds of every open Application, and makes Proposals.
 - **Document**: a Persona's resume or its cover letter, written in Markdown. Each
   Persona has exactly one of each, empty until the user writes it. A Document has a **draft**
   the user edits freely, saved as they type, and a history of Versions. Documents come only
@@ -45,6 +56,11 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Documents list**: what an Application will send of each kind of Document while saved, or
   what it sent once sent, as the API lists it (ADR-0092); the page reads it only once it
   describes the Application's current status and Persona.
+- **Exercise** _(planned)_: something to do to practice Skills ("Design a news feed", "read the
+  caching article"): a title, an optional link to where it's done, the Skills it's best for and the
+  user's own note. Never the question's text, except that a behavioral question is its own title. It
+  comes from an Archetype or from the user, and can be practiced many times. Not a Prep task, which
+  is done once.
 - **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
   Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
@@ -70,6 +86,8 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
   coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
   compare like with like; finer detail goes in Tags.
+  _(planned)_ Algorithms and low-level design (which a frontend interview calls component design)
+  join the list; coding stays for one whose kind the user doesn't know yet.
 - **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
   never fetches it from the job's link. The user's Claude may save what it read there
@@ -110,9 +128,24 @@ English ones; the term itself never changes, in the code or in an error message.
   library (an archived Skill can't be added, but stays where it was) and listed by name. An
   Application's Persona can be set, changed or cleared at any time, and its Skills come first
   when picking a prep task's Skill for that Application's Rounds.
+- **Practice plan** _(planned)_: what the user should practice on each day, as part of the Agenda: a
+  number of items they choose (3 to begin with), each a Skill, usually with an Exercise, or a Prep
+  task, and why it was picked. Today's is fixed once opened, unless the user swaps, skips, asks for
+  more or refreshes; later days are a forecast. A day with a scheduled Round other than a recruiter
+  screen, or a weekday the user has set as off, has none unless the user asks. An unfinished item
+  carries over into the next plan's number until it's done or skipped (with one item a day, once
+  only). **More tomorrow** logs today's Practice session and keeps a place on the next day with a
+  plan for the same Skill.
+- **Practice session** _(planned)_: one time the user practiced, with its day, an optional Exercise
+  and an optional note. Its **focus** is the one Skill or subskill it was for; it counts for that
+  and for any other the user says they also worked on, never for everything its Exercise covers. A
+  subskill's session counts for its parent Skill too. Kept when an Application is deleted. Each
+  Skill or subskill the user worked on is rated struggled, okay or easy (okay if left unrated),
+  which sets when it's **due** again; a parent Skill isn't rated through its subskill.
 - **Prep**: what the user does to get ready for one Round: its **Prep notes** and
   its **prep tasks**. Belongs to the Round and goes with it. _Fantasy: Training (Training notes,
   training tasks)._
+  _(planned)_ A prep task can also belong to an Application or to neither, outside any Round's Prep.
 - **Prep notes**: one plain-text note per Round, written before it ("they use Go, review
   the concurrency chapter"), up to 10,000 characters. Not the Self-rating's note, which is
   written after.
@@ -122,6 +155,11 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Prep task**: one thing to do before a Round ("redo the LRU cache problem"), up to
   200 characters, optionally naming the Skill it practices. Done when the user ticks it, which
   records when; unticking clears that. Listed in the order added, up to 50 per Round.
+  _(planned)_ It can also belong to an Application ("build a Chrome extension") or to neither
+  ("compose behavioral stories"), with an optional due date for those two.
+- **Proposal** _(planned)_: something the user's Claude puts forward through the Connector for them
+  to accept or dismiss: a Skill, a subskill, an Exercise, or the Skills a Round tests. It changes nothing
+  until accepted, and what's accepted is the user's own. Not a Suggestion, which edits a Fork.
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
@@ -149,6 +187,9 @@ English ones; the term itself never changes, in the code or in an error message.
   characters, and two that differ only in case or surrounding spaces are the same Skill. An
   archived Skill can't be picked for a new prep task but still shows on the ones that name it.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
+  _(planned)_ A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
+  level deep; names are then unique within their parent, so "caching" can sit under two Skills as
+  two subskills. A Round names the Skills it tests.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.
