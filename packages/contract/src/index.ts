@@ -13,6 +13,8 @@ export * from './applications.js';
 
 export * from './identity.js';
 
+export * from './interview-types.js';
+
 export * from './personas.js';
 
 export * from './requests.js';

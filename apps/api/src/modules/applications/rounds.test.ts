@@ -5,6 +5,7 @@ import {
   Application,
   INTERVIEW_TYPES,
   MAX_TAGS,
+  OFFERED_INTERVIEW_TYPES,
   Round,
   RoundNotFound,
   TooManyTags,
@@ -63,10 +64,10 @@ async function statusOf(applicationId: string) {
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
 describe('rounds API', () => {
-  it('adds a Round of each interview type and lists them in the order they were added', async () => {
+  it('adds a Round of each offered interview type and lists them in the order they were added', async () => {
     const application = await createApplication();
 
-    for (const interviewType of INTERVIEW_TYPES) {
+    for (const interviewType of OFFERED_INTERVIEW_TYPES) {
       const res = await addRound(application.id, interviewType);
 
       expect(res.statusCode, interviewType).toBe(201);
@@ -77,8 +78,46 @@ describe('rounds API', () => {
     const list = await request('GET', roundsOf(application.id));
 
     expect(list.statusCode).toBe(200);
-    expect(list.json<RoundJson[]>().map((r) => r.interviewType)).toEqual([...INTERVIEW_TYPES]);
+    expect(list.json<RoundJson[]>().map((r) => r.interviewType)).toEqual([
+      ...OFFERED_INTERVIEW_TYPES,
+    ]);
     expect(() => Schema.decodeUnknownSync(Schema.Array(Round))(list.json())).not.toThrow();
+  });
+
+  it('lists a Round of an interview type that is read but not offered yet (ADR-0137)', async () => {
+    const application = await createApplication();
+
+    const unoffered = INTERVIEW_TYPES.filter(
+      (type) => !OFFERED_INTERVIEW_TYPES.some((offered) => offered === type),
+    );
+
+    expect(unoffered).toEqual(['algorithms', 'low_level_design']);
+
+    // One at a time: Rounds inserted together share a creation time, so their order would be a tie.
+    for (const interviewType of unoffered) {
+      await t.db.insert(rounds).values({ applicationId: application.id, interviewType });
+    }
+
+    const list = await request('GET', roundsOf(application.id));
+
+    expect(list.statusCode).toBe(200);
+    expect(list.json<RoundJson[]>().map((r) => r.interviewType)).toEqual(unoffered);
+    expect(
+      Schema.decodeUnknownSync(Schema.Array(Round))(list.json()).map((r) => r.interviewType),
+    ).toEqual(unoffered);
+  });
+
+  it('refuses to save an interview type that is not offered yet, and stores nothing', async () => {
+    const application = await createApplication();
+
+    for (const interviewType of ['algorithms', 'low_level_design']) {
+      const res = await addRound(application.id, interviewType);
+
+      expect(res.statusCode, interviewType).toBe(400);
+    }
+
+    expect((await request('GET', roundsOf(application.id))).json()).toEqual([]);
+    expect(await t.db.select().from(rounds)).toEqual([]);
   });
 
   it('lists no Rounds for an application without any, and only its own', async () => {

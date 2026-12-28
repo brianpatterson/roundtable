@@ -94,6 +94,19 @@ describe('AgendaPage', () => {
     expect(rowsUnder('Not scheduled yet')).toEqual(['Wayne – EngineerHiring manager']);
   });
 
+  it('names the Interview types not offered yet (ADR-0137)', async () => {
+    seedRound('Acme', 'algorithms');
+    seedRound('Globex', 'low_level_design');
+    renderPage();
+
+    await screen.findByRole('link', { name: 'Acme – Engineer' });
+
+    expect(rowsUnder('Not scheduled yet')).toEqual([
+      'Acme – EngineerAlgorithms',
+      'Globex – EngineerLow-level design',
+    ]);
+  });
+
   it('links each Round to its application', async () => {
     const acme = seedRound('Acme', 'coding', { startsAt: '2026-12-01T12:15:00-08:00' });
 

@@ -1,5 +1,6 @@
 // The web app's typed client (packages/shared/src/client.ts) against the real server: the same
 // code the browser runs, with fetch pointed at the app in-process instead of the network.
+import { sql } from 'drizzle-orm';
 import { Schema } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -78,6 +79,21 @@ describe('the web client', () => {
     await expect(api.deleteRound(application.id, round.id)).rejects.toThrow(
       'That round no longer exists.',
     );
+  });
+
+  it('decodes Rounds of the Interview types not offered yet, in a list and on the Agenda', async () => {
+    const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
+    const types = ['algorithms', 'low_level_design'];
+
+    // Inserted through the database: the API can't save either type yet (ADR-0137).
+    for (const interviewType of types) {
+      await t.db.execute(
+        sql`insert into rounds (application_id, interview_type) values (${application.id}, ${interviewType})`,
+      );
+    }
+
+    expect((await api.listRounds(application.id)).map((r) => r.interviewType)).toEqual(types);
+    expect((await api.agenda()).map((r) => r.interviewType)).toEqual(types);
   });
 
   it('adds and removes a Round’s Tags, and says when it has too many', async () => {

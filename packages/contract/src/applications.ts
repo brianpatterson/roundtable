@@ -3,6 +3,7 @@
 import { Effect, ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Authorization } from './identity.js';
+import { InterviewType, OfferedInterviewType } from './interview-types.js';
 import {
   DocumentEmpty,
   DocumentKind,
@@ -404,26 +405,6 @@ export const AcceptedSuggestions = Schema.Struct({
 
 export type AcceptedSuggestions = typeof AcceptedSuggestions.Type;
 
-/**
- * What a Round tests (GLOSSARY.md), in display order. Fixed, so analytics can compare like with
- * like. The Postgres enum is made from it (apps/api/src/modules/applications/schema.ts): a new
- * type needs a migration, and removing one needs expand/contract (ADR-0014).
- */
-export const INTERVIEW_TYPES = [
-  'recruiter_screen',
-  'hiring_manager',
-  'coding',
-  'system_design',
-  'behavioral',
-  'take_home',
-  'presentation',
-  'other',
-] as const;
-
-export const InterviewType = Schema.Literals(INTERVIEW_TYPES);
-
-export type InterviewType = typeof InterviewType.Type;
-
 /** A duration's bounds, in whole minutes: a five-minute call to an eight-hour onsite. */
 export const ROUND_DURATION_MINUTES = { minimum: 5, maximum: 480 } as const;
 
@@ -492,7 +473,8 @@ const isConsistentSchedule = Schema.makeFilter((value: ScheduleFields) => {
 });
 
 export const CreateRound = Schema.Struct({
-  interviewType: InterviewType,
+  /** Only an offered type: a type the previous release can't read isn't saved yet (ADR-0137). */
+  interviewType: OfferedInterviewType,
   ...scheduleFields,
   /** The user's time zone: it puts a take-home's due day among the other Rounds. */
   timeZone: Schema.optional(TimeZone),
