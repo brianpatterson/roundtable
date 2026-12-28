@@ -170,7 +170,7 @@ const errors = {
   SkillArchived: single(
     Schema.is(SkillArchived),
     'skillArchived',
-    'That skill is archived. Restore it to add it.',
+    "That skill isn't available any more. Pick another.",
   ),
   PersonaNotFound: single(
     Schema.is(PersonaNotFound),

@@ -39,8 +39,8 @@ export class Personas extends Context.Service<
       changes: UpdatePersona,
     ) => Effect.Effect<Persona, PersonaNotFound | PersonaNameTaken>;
     /**
-     * Adds the user's Skill `skillId` to their Persona `id`. One it has already is a no-op, even
-     * archived; a newly added one must be active.
+     * Adds the user's top-level Skill `skillId` to their Persona `id`. One it has already is a
+     * no-op, even archived; a newly added one must be active. A subskill is `SkillNotFound`.
      */
     readonly addSkill: (
       userId: string,
@@ -88,7 +88,8 @@ export class Personas extends Context.Service<
                   .pipe(Effect.orDie);
 
           // Stryker restore ArrayDeclaration
-          return rows.map((row): Persona => ({
+          // A Persona is never under another: the Library's `parentId` is always null here.
+          return rows.map(({ parentId: _parentId, ...row }): Persona => ({
             ...row,
             skillIds: links.filter((link) => link.personaId === row.id).map((link) => link.skillId),
           }));
@@ -111,7 +112,7 @@ export class Personas extends Context.Service<
       });
 
       /**
-       * The user's Skill `skillId`, whether it's archived, or `SkillNotFound`. The row is read
+       * The user's Skill `skillId`, whether it's archived and what it's under, or `SkillNotFound`. The row is read
        * `for share`: archiving a Skill holds only the skills lock, not this one, so it waits for
        * this transaction to commit (or this read waits for the archive) and no link is added to a
        * Skill archived in between.
@@ -119,7 +120,7 @@ export class Personas extends Context.Service<
       const ownedSkill = (tx: Transaction, userId: string, skillId: string) =>
         Effect.gen(function* () {
           const [skill] = yield* tx
-            .select({ archivedAt: skills.archivedAt })
+            .select({ archivedAt: skills.archivedAt, parentId: skills.parentId })
             .from(skills)
             .where(and(eq(skills.id, skillId), eq(skills.userId, userId)))
             .for('share')
@@ -143,6 +144,9 @@ export class Personas extends Context.Service<
           return yield* library.changing(userId, id, (tx) =>
             Effect.gen(function* () {
               const skill = yield* ownedSkill(tx, userId, skillId);
+
+              // A Persona has whole Skills (ADR-0138): a subskill is never one of them.
+              if (skill.parentId !== null) return yield* new SkillNotFound();
 
               // Stryker disable ObjectLiteral: only whether a row comes back is read, and selecting no columns still returns the row
               const [linked] = yield* tx

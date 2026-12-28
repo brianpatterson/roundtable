@@ -5,6 +5,7 @@
 import { Effect, ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Authorization } from './identity.js';
+import { InterviewType } from './interview-types.js';
 import { isFreeOfNul } from './requests.js';
 
 /**
@@ -48,25 +49,43 @@ const UpdateLibraryItem = (name: ReturnType<typeof LibraryName>) =>
 /** The most characters a Skill's name can have, once trimmed. */
 export const MAX_SKILL_NAME = 80;
 
-/** The most Skills one user can have, archived ones included. */
-export const MAX_SKILLS = 200;
+/** The most Skills one user can have, top-level Skills and subskills together, archived ones included. */
+export const MAX_SKILLS = 500;
 
 /** A Skill's name: 1–80 characters once trimmed, ignoring case when compared. */
 export const SkillName = LibraryName(MAX_SKILL_NAME);
 
-export const CreateSkill = Schema.Struct({ name: SkillName });
+/** A Skill's id: a UUID. A malformed one fails the params schema: 400, before any handler runs. */
+const SkillId = Schema.String.check(Schema.isUUID());
+
+/** Whether `value` could be a Skill's id. */
+export const isSkillId = Schema.is(SkillId);
+
+/**
+ * Adds a Skill. With a `parentId`, the id of one of the user's available top-level Skills, it's a
+ * subskill of that Skill; left out or null, it's top-level. A Skill's parent never changes.
+ */
+export const CreateSkill = Schema.Struct({
+  name: SkillName,
+  parentId: Schema.optional(Schema.NullOr(SkillId)),
+});
 
 export type CreateSkill = typeof CreateSkill.Type;
 
-/** Renames, archives or restores a Skill. */
+/** Renames, archives or restores a Skill. A `parentId` sent with it is ignored: a Skill never moves. */
 export const UpdateSkill = UpdateLibraryItem(SkillName);
 
 export type UpdateSkill = typeof UpdateSkill.Type;
 
-/** A Skill as the API returns it: `Date`s in code, ISO 8601 strings on the wire. */
+/**
+ * A Skill as the API returns it: `Date`s in code, ISO 8601 strings on the wire. `parentId` is the
+ * Skill it's a subskill of, null at the top; a server from before subskills leaves it out, which
+ * reads as null.
+ */
 export const Skill = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
+  parentId: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** When it was archived: hidden from pickers, still shown where it's named. Null while active. */
   archivedAt: Schema.NullOr(Schema.DateFromString),
   createdAt: Schema.DateFromString,
@@ -74,11 +93,34 @@ export const Skill = Schema.Struct({
 
 export type Skill = typeof Skill.Type;
 
-/** A Skill's id: a UUID. A malformed one fails the params schema: 400, before any handler runs. */
-const SkillId = Schema.String.check(Schema.isUUID());
+/**
+ * A subskill in the Skill tree (ADR-0138): `available` while neither it nor its Skill is archived
+ * (or hidden, once Skills are inherited); `archivedAt` is its own date, null for an inherited one;
+ * `otherId` is the other id that means the same Skill, null when there's none.
+ */
+export const SubskillNode = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  inherited: Schema.Boolean,
+  available: Schema.Boolean,
+  archivedAt: Schema.NullOr(Schema.DateFromString),
+  otherId: Schema.NullOr(Schema.String),
+});
 
-/** Whether `value` could be a Skill's id. */
-export const isSkillId = Schema.is(SkillId);
+export type SubskillNode = typeof SubskillNode.Type;
+
+/**
+ * A top-level Skill in the Skill tree (ADR-0138), with the Interview types that test it and its
+ * subskills, by name ignoring case. Unavailable ones are in the tree too, so whatever names them can
+ * show their names.
+ */
+export const SkillNode = Schema.Struct({
+  ...SubskillNode.fields,
+  interviewTypes: Schema.Array(InterviewType),
+  subskills: Schema.Array(SubskillNode),
+});
+
+export type SkillNode = typeof SkillNode.Type;
 
 /**
  * A missing Skill, or another user's: always 404, never 403, so existence never leaks. Defined
@@ -92,8 +134,21 @@ export class SkillNotFound extends Schema.TaggedError<
 }
 
 /**
- * The user already has a Skill by that name, ignoring case and surrounding spaces. `archived` says
- * whether that Skill is archived, so the user can be told to restore it instead.
+ * The Skill isn't available (ADR-0138): archived, or under an archived Skill (or, once Skills are
+ * inherited, hidden). So it can't be newly named: as a subskill's parent, on a Persona, or on a Prep
+ * task that doesn't name it already. A 409. Defined once, here, for other modules' endpoints too.
+ */
+export class SkillArchived extends Schema.TaggedError<
+  SkillArchived,
+  { readonly brand: unique symbol }
+>()('SkillArchived', {}, { httpApiStatus: 409 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/**
+ * The user already has a Skill by that name in the same place (at the top, or under the same Skill),
+ * ignoring case and surrounding spaces. `archived` says whether that Skill is archived, so the user
+ * can be told to restore it instead.
  */
 export class SkillNameTaken extends Schema.TaggedError<
   SkillNameTaken,
@@ -102,7 +157,10 @@ export class SkillNameTaken extends Schema.TaggedError<
   readonly [ErrorReporter.ignore] = true;
 }
 
-/** The user already has `MAX_SKILLS` Skills, archived ones included: a 400, like a bad body. */
+/**
+ * The user already has `MAX_SKILLS` Skills and subskills together, archived ones included: a 400,
+ * like a bad body.
+ */
 export class TooManySkills extends Schema.TaggedError<
   TooManySkills,
   { readonly brand: unique symbol }
@@ -112,12 +170,16 @@ export class TooManySkills extends Schema.TaggedError<
 
 export class SkillsApi extends HttpApiGroup.make('skills')
   .add(
-    // Every Skill of the user's, archived ones included, by name ignoring case.
+    // Every Skill of the user's, subskills and archived ones included, by name ignoring case.
     HttpApiEndpoint.get('list', '/', { success: Schema.Array(Skill) }),
+    // The Skill tree (ADR-0138): every Skill the user can name, each once, with its subskills.
+    HttpApiEndpoint.get('tree', '/tree', { success: Schema.Array(SkillNode) }),
+    // A parent that's archived is SkillArchived; one that's a subskill, missing or another user's is
+    // SkillNotFound. The parent is checked before the name, and the name before the limit.
     HttpApiEndpoint.post('create', '/', {
       payload: CreateSkill.check(isFreeOfNul),
       success: Skill.pipe(HttpApiSchema.status(201)),
-      error: [SkillNameTaken, TooManySkills],
+      error: [SkillNotFound, SkillArchived, SkillNameTaken, TooManySkills],
     }),
     // Renames, archives or restores a Skill. There's no delete: other modules refer to Skills.
     HttpApiEndpoint.patch('update', '/:id', {
@@ -226,14 +288,6 @@ export class TooManyPersonaSkills extends Schema.TaggedError<
   readonly [ErrorReporter.ignore] = true;
 }
 
-/** The Skill is archived, so it can't be newly added to a Persona: a 409. */
-export class SkillArchived extends Schema.TaggedError<
-  SkillArchived,
-  { readonly brand: unique symbol }
->()('SkillArchived', {}, { httpApiStatus: 409 }) {
-  readonly [ErrorReporter.ignore] = true;
-}
-
 export class PersonasApi extends HttpApiGroup.make('personas')
   .add(
     // Every Persona of the user's, archived ones included, by name ignoring case.
@@ -250,7 +304,8 @@ export class PersonasApi extends HttpApiGroup.make('personas')
       success: Persona,
       error: [PersonaNotFound, PersonaNameTaken],
     }),
-    // Adds one of the user's active Skills; one the Persona has already is a no-op.
+    // Adds one of the user's active top-level Skills; one the Persona has already is a no-op. A
+    // subskill is SkillNotFound: a Persona has whole Skills.
     HttpApiEndpoint.post('addSkill', '/:id/skills', {
       params: { id: PersonaId },
       payload: AddPersonaSkill.check(isFreeOfNul),

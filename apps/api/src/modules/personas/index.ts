@@ -1,9 +1,9 @@
 // The personas module's public interface (ADR-0023): other modules and server.ts import from here,
 // never from the files behind it. Owns the skill library, Personas, their Documents and the
 // Suggestions on their Forks. Another
-// module checks a Skill id with `Skills.findOwned` and a Persona id with `Personas.findOwned`
-// (ADR-0044). The App provides PersonasLive once, and PersonasServices to the modules that call
-// personas.
+// module names Skills with `Skills.resolve`, before its transaction, then `checkNamedSkills` inside
+// it (ADR-0138), and checks a Persona id with `Personas.findOwned` (ADR-0044). The App provides
+// PersonasLive once, and PersonasServices to the modules that call personas.
 import { Layer } from 'effect';
 import { Documents } from './documents.js';
 import { DocumentsApiLive, PersonasApiLive, SkillsApiLive, VersionsApiLive } from './handlers.js';
@@ -14,6 +14,8 @@ import { Suggestions } from './suggestions.js';
 export { Documents, NO_TEXT } from './documents.js';
 
 export { Personas } from './personas.js';
+
+export { checkNamedSkills, type ResolvedSkill } from './skill-tree.js';
 
 export { Skills } from './skills.js';
 

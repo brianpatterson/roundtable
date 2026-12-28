@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { Database } from '../../platform/database/effect.js';
 import { nameKey, personas, skills } from './schema.js';
@@ -16,6 +16,8 @@ type LibraryTable = typeof skills | typeof personas;
 export interface LibraryItem {
   readonly id: string;
   readonly name: string;
+  /** The entry it's under (a Skill's subskill), null at the top: always null without `parent`. */
+  readonly parentId: string | null;
   readonly archivedAt: Date | null;
   readonly createdAt: Date;
 }
@@ -29,6 +31,12 @@ export interface LibraryChanges {
 /** What makes a table a Library: everything that differs between Skills and Personas. */
 export interface LibraryConfig<A, NotFound, NameTaken, TooMany> {
   readonly table: LibraryTable;
+  /**
+   * The column naming the entry another is under, when entries can be (a Skill's subskills): a name
+   * is then taken only in its place, at the top or under one entry. Without it, every entry is at
+   * the top.
+   */
+  readonly parent?: typeof skills.parentId;
   /** The advisory lock every change takes for the user, so two at once can't both pass a rule. */
   readonly lock: 'skills' | 'personas';
   /** The most entries one user can have, archived ones included. */
@@ -70,8 +78,16 @@ const make = <A, NotFound, NameTaken, TooMany>(
     const columns = {
       id: table.id,
       name: table.name,
+      parentId: config.parent ?? sql<string | null>`null::uuid`,
       archivedAt: table.archivedAt,
       createdAt: table.createdAt,
+    };
+
+    /** The entries in the place `parentId` names: under that entry, or at the top when null. */
+    const inPlace = (parentId: string | null) => {
+      if (config.parent === undefined) return undefined;
+
+      return parentId === null ? isNull(config.parent) : eq(config.parent, parentId);
     };
 
     const ownedBy = (userId: string, id: string) => and(eq(table.id, id), eq(table.userId, userId));
@@ -117,10 +133,16 @@ const make = <A, NotFound, NameTaken, TooMany>(
         .pipe(Effect.catchTag('SqlError', Effect.die));
 
     /**
-     * Fails with `nameTaken` if the user has another entry (not `exceptId`) by `name`, compared the
-     * way the unique index compares them.
+     * Fails with `nameTaken` if the user has another entry (not `exceptId`) by `name` in the place
+     * `parentId` names, compared the way the unique indexes compare them.
      */
-    const checkNameFree = (tx: Transaction, userId: string, name: string, exceptId?: string) =>
+    const checkNameFree = (
+      tx: Transaction,
+      userId: string,
+      name: string,
+      parentId: string | null,
+      exceptId?: string,
+    ) =>
       Effect.gen(function* () {
         const [taken] = yield* tx
           .select({ archivedAt: table.archivedAt })
@@ -128,6 +150,7 @@ const make = <A, NotFound, NameTaken, TooMany>(
           .where(
             and(
               eq(table.userId, userId),
+              inPlace(parentId),
               sql`${nameKey(table.name)} = ${nameKey(sql`${name}`)}`,
               exceptId === undefined ? undefined : ne(table.id, exceptId),
             ),
@@ -138,27 +161,29 @@ const make = <A, NotFound, NameTaken, TooMany>(
       });
 
     /**
-     * Runs `change` on the user's entry `id` under their lock, then answers with the entry as it
-     * is after it. Another user's entry is `notFound`, before `change` runs.
+     * Runs `change` on the user's entry `id` under their lock, given the entry it's under, then
+     * answers with the entry as it is after it. Another user's entry is `notFound`, before `change`
+     * runs.
      */
     const changing = <E>(
       userId: string,
       id: string,
-      change: (tx: Transaction) => Effect.Effect<void, E>,
+      change: (
+        tx: Transaction,
+        owned: { readonly parentId: string | null },
+      ) => Effect.Effect<void, E>,
     ) =>
       locked(userId, (tx) =>
         Effect.gen(function* () {
-          // Stryker disable ObjectLiteral: only whether a row comes back is read, and selecting no columns still returns the row
           const [owned] = yield* tx
-            .select({ id: table.id })
+            .select({ parentId: columns.parentId })
             .from(table)
             .where(ownedBy(userId, id))
             .pipe(Effect.orDie);
 
-          // Stryker restore ObjectLiteral
           if (!owned) return yield* Effect.fail(errors.notFound());
 
-          yield* change(tx);
+          yield* change(tx, owned);
 
           return yield* read(tx, userId, id);
         }),
@@ -177,11 +202,26 @@ const make = <A, NotFound, NameTaken, TooMany>(
         return yield* config.answer(db, items);
       }),
 
-      /** Adds an entry named `name` (already trimmed by the contract). */
-      create: Effect.fn('Library.create')(function* (userId: string, name: string) {
-        return yield* locked(userId, (tx) =>
+      /**
+       * Adds an entry named `name` (already trimmed by the contract), under the entry `parentId`
+       * when it's given and the Library has a `parent`. `checkParent` runs first, under the lock: it
+       * decides whether the entry can go there. Then the name is checked, then the limit.
+       */
+      create: <E = never>(
+        userId: string,
+        name: string,
+        place: {
+          readonly parentId: string | null;
+          readonly checkParent: (tx: Transaction) => Effect.Effect<void, E>;
+        } = { parentId: null, checkParent: () => Effect.void },
+      ) =>
+        locked(userId, (tx) =>
           Effect.gen(function* () {
-            yield* checkNameFree(tx, userId, name);
+            yield* place.checkParent(tx);
+
+            const parentId = config.parent === undefined ? null : place.parentId;
+
+            yield* checkNameFree(tx, userId, name, parentId);
 
             const [owned] = yield* tx
               .select({ count: count() })
@@ -195,7 +235,7 @@ const make = <A, NotFound, NameTaken, TooMany>(
 
             const [created] = yield* tx
               .insert(table)
-              .values({ userId, name })
+              .values({ userId, name, ...(parentId !== null && { parentId }) })
               .returning(columns)
               .pipe(Effect.orDie);
 
@@ -203,19 +243,23 @@ const make = <A, NotFound, NameTaken, TooMany>(
 
             return yield* answerOne(tx, created);
           }),
-        );
-      }),
+        ).pipe(Effect.withSpan('Library.create')),
 
-      /** Renames, archives or restores the user's entry `id`. */
+      /**
+       * Renames, archives or restores the user's entry `id`. A new name is checked in the entry's
+       * own place; restoring is never refused for its name.
+       */
       update: Effect.fn('Library.update')(function* (
         userId: string,
         id: string,
         changes: LibraryChanges,
       ) {
-        return yield* changing(userId, id, (tx) =>
+        return yield* changing(userId, id, (tx, owned) =>
           Effect.gen(function* () {
             // Its own name in another case isn't taken: that's a rename to the same entry.
-            if (changes.name !== undefined) yield* checkNameFree(tx, userId, changes.name, id);
+            if (changes.name !== undefined) {
+              yield* checkNameFree(tx, userId, changes.name, owned.parentId, id);
+            }
 
             yield* tx
               .update(table)

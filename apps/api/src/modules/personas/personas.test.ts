@@ -147,6 +147,28 @@ describe('a Persona’s Skills', () => {
     expect((await list())[0]?.skillIds).toEqual([]);
   });
 
+  it('refuses a subskill, archived or not: 404 SkillNotFound, and removing one is a no-op', async () => {
+    const persona = await created('Backend engineer');
+    const design = await skill('System design');
+    const subskill = await request('POST', '/api/skills', { name: 'Caching', parentId: design });
+    const caching = subskill.json<{ id: string }>().id;
+    const archived = await request('POST', '/api/skills', { name: 'Queues', parentId: design });
+    const queues = archived.json<{ id: string }>().id;
+
+    await archiveSkill(queues);
+
+    for (const res of [await addSkill(persona.id, caching), await addSkill(persona.id, queues)]) {
+      expect(res.statusCode).toBe(404);
+      expect(Schema.is(SkillNotFound)(decodedError(res))).toBe(true);
+    }
+
+    const removed = await removeSkill(persona.id, caching);
+
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json()).toEqual(persona);
+    expect((await list())[0]?.skillIds).toEqual([]);
+  });
+
   it('keeps an archived Skill it has, and adding it again changes nothing', async () => {
     const persona = await created('Backend engineer');
     const sql = await skill('SQL');

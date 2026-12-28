@@ -149,7 +149,8 @@ export const rounds = pgTable(
 // A Round's prep tasks (GLOSSARY.md, Prep): they go when it does, and with it its application.
 // Whose they are is the application's user_id, reached through the Round. `skill_id` names one of
 // the personas module's Skills: a plain id, no foreign key (ADR-0044 rule 1), checked through
-// personas' `Skills.findOwned` before it's stored. Skills are archived, never deleted.
+// personas' `Skills.resolve` and `checkNamedSkills` before it's stored. Skills are archived, never
+// deleted.
 export const prepTasks = pgTable(
   'prep_tasks',
   {

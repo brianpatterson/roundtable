@@ -321,6 +321,15 @@ describe('what the contract accepts', () => {
     empty: [{ name: '' }, false],
     missing: [{}, false],
     'unknown key is dropped': [{ name: 'SQL', archivedAt: null }, { name: 'SQL' }],
+    'a parent': [
+      { name: 'Caching', parentId: '00000000-0000-4000-8000-000000000001' },
+      { name: 'Caching', parentId: '00000000-0000-4000-8000-000000000001' },
+    ],
+    'a null parent': [
+      { name: 'SQL', parentId: null },
+      { name: 'SQL', parentId: null },
+    ],
+    'a malformed parent': [{ name: 'Caching', parentId: 'not-a-uuid' }, false],
   } satisfies Record<string, Case>;
 
   it.each(Object.entries(skillCases))('skill: %s', (_name, [input, decoded]) => {
@@ -342,6 +351,10 @@ describe('what the contract accepts', () => {
     'only unknown keys': [{ archivedAt: null }, false],
     'blank name': [{ name: ' ' }, false],
     'archived as text': [{ archived: 'true' }, false],
+    'a parent is dropped': [
+      { name: 'SQL', parentId: '00000000-0000-4000-8000-000000000001' },
+      { name: 'SQL' },
+    ],
   } satisfies Record<string, Case>;
 
   it.each(Object.entries(skillUpdateCases))('skill update: %s', (_name, [input, decoded]) => {
@@ -915,6 +928,17 @@ describe('responses from the release before the status rework still decode', () 
     });
 
     expect(suggestion.replaced).toBeNull();
+  });
+
+  it('reads a Skill from before subskills as top-level', () => {
+    const skill = Schema.decodeSync(contract.Skill)({
+      id: '00000000-0000-4000-8000-000000000006',
+      name: 'System design',
+      archivedAt: null,
+      createdAt: before.createdAt,
+    });
+
+    expect(skill.parentId).toBeNull();
   });
 });
 

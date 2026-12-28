@@ -42,6 +42,7 @@ import {
   ReportNotFound,
   RoundNotFound,
   RoundtableApi,
+  SkillArchived,
   SkillNotFound,
   SuggestionNoLongerFits,
   SuggestionNotFound,
@@ -88,6 +89,7 @@ import {
   type RoundSchedule,
   type RoundTag,
   type Skill,
+  type SkillNode,
   type Suggestion,
   type ThemeChoice,
   type UpdateApplication,
@@ -142,6 +144,7 @@ export const round = (fields: Partial<Round> = {}): Round => ({
 export const skill = (fields: Partial<Skill> = {}): Skill => ({
   id: crypto.randomUUID(),
   name: 'System design',
+  parentId: null,
   archivedAt: null,
   createdAt: CREATED,
   ...fields,
@@ -246,6 +249,7 @@ export interface Received {
   'applications.deletePrepTask': PrepTaskParams;
   'agenda.list': AgendaQuery;
   'skills.list': object;
+  'skills.tree': object;
   'skills.create': CreateSkill;
   'skills.update': UpdateSkill;
   'personas.list': object;
@@ -298,6 +302,8 @@ export function createFakeApi() {
   let applications: Application[] = [];
   let rounds: Round[] = [];
   let skills: Skill[] = [];
+  /** The Skill tree a test seeded (`seedSkillTree`); unseeded, it's the fake's own Skills'. */
+  let seededSkillTree: readonly SkillNode[] | undefined;
   let personas: Persona[] = [];
   let documents: Document[] = [];
   let versions: Version[] = [];
@@ -488,11 +494,66 @@ export function createFakeApi() {
       return replaceRound({ ...changed, updatedAt: new Date() });
     });
 
-  /** A Skill id a prep task names: one the fake holds, archived or not, or `SkillNotFound`. */
+  /** A Skill id a Persona names: one the fake holds, archived or not, or `SkillNotFound`. */
   const checkSkill = (skillId: string | null | undefined) =>
     skillId === undefined || skillId === null || skills.some((s) => s.id === skillId)
       ? Effect.void
       : Effect.fail(new SkillNotFound());
+
+  /**
+   * The Skill tree: what a test seeded, or else the fake's own Skills, with the API's rule for
+   * what's available (a Skill while it isn't archived, a subskill while neither it nor its Skill
+   * is). Later rules come from what a test seeds, never from here.
+   */
+  const skillTree = (): readonly SkillNode[] => {
+    if (seededSkillTree) return seededSkillTree;
+
+    const byName = (a: Skill, b: Skill) =>
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
+
+    return skills
+      .filter((s) => s.parentId === null)
+      .toSorted(byName)
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        inherited: false,
+        available: s.archivedAt === null,
+        archivedAt: s.archivedAt,
+        interviewTypes: [],
+        otherId: null,
+        subskills: skills
+          .filter((sub) => sub.parentId === s.id)
+          .toSorted(byName)
+          .map((sub) => ({
+            id: sub.id,
+            name: sub.name,
+            inherited: false,
+            available: s.archivedAt === null && sub.archivedAt === null,
+            archivedAt: sub.archivedAt,
+            otherId: null,
+          })),
+      }));
+  };
+
+  /**
+   * A Skill id a prep task names, given the one it names `already` (null for a new task), as the
+   * API checks it: one the tree doesn't hold is `SkillNotFound`, and one that isn't available is
+   * `SkillArchived`, unless the task names it already.
+   */
+  const checkPrepSkill = (skillId: string | null | undefined, already: string | null) => {
+    if (skillId === undefined || skillId === null) return Effect.void;
+
+    const node = skillTree()
+      .flatMap((n) => [n, ...n.subskills])
+      .find((n) => n.id === skillId || n.otherId === skillId);
+
+    if (!node) return skillId === already ? Effect.void : Effect.fail(new SkillNotFound());
+
+    const namesIt = already !== null && (already === node.id || already === node.otherId);
+
+    return node.available || namesIt ? Effect.void : Effect.fail(new SkillArchived());
+  };
 
   const SystemFake = HttpApiBuilder.group(RoundtableApi, 'system', (handlers) =>
     Effect.succeed(
@@ -1113,11 +1174,12 @@ export function createFakeApi() {
             payload,
             changePrep(params, (existing) =>
               Effect.gen(function* () {
+                // As the API: a bad Skill before the limit.
+                yield* checkPrepSkill(payload.skillId, null);
+
                 if (existing.prepTasks.length >= MAX_PREP_TASKS) {
                   return yield* new TooManyPrepTasks();
                 }
-
-                yield* checkSkill(payload.skillId);
 
                 const task = {
                   id: crypto.randomUUID(),
@@ -1137,11 +1199,11 @@ export function createFakeApi() {
             payload,
             changePrep(params, (existing) =>
               Effect.gen(function* () {
-                if (!existing.prepTasks.some((task) => task.id === params.taskId)) {
-                  return yield* new PrepTaskNotFound();
-                }
+                const named = existing.prepTasks.find((task) => task.id === params.taskId);
 
-                yield* checkSkill(payload.skillId);
+                if (!named) return yield* new PrepTaskNotFound();
+
+                yield* checkPrepSkill(payload.skillId, named.skillId);
 
                 const prepTasks = existing.prepTasks.map((task) =>
                   task.id === params.taskId
@@ -1212,8 +1274,8 @@ export function createFakeApi() {
     ),
   );
 
-  // The skill library: stores what it's told. It enforces neither the name rule nor the limit
-  // (the API's database does both); a test that needs a 409 or a 400 overrides the endpoint.
+  // The skill library: stores what it's told. It enforces neither the name rule, the limit nor a
+  // parent's rules (the API does); a test that needs a 409, a 404 or a 400 overrides the endpoint.
   const SkillsFake = HttpApiBuilder.group(RoundtableApi, 'skills', (handlers) =>
     Effect.succeed(
       handlers.handleAll({
@@ -1228,12 +1290,18 @@ export function createFakeApi() {
             ),
           ),
 
+        tree: () => answer('skills.tree', {}, Effect.sync(skillTree)),
+
         create: ({ payload }) =>
           answer(
             'skills.create',
             payload,
             Effect.sync(() => {
-              const created = skill({ name: payload.name, createdAt: new Date() });
+              const created = skill({
+                name: payload.name,
+                parentId: payload.parentId ?? null,
+                createdAt: new Date(),
+              });
 
               skills = [...skills, created];
 
@@ -1720,6 +1788,14 @@ export function createFakeApi() {
       return seeded;
     },
 
+    /**
+     * Sets the Skill tree `GET /api/skills/tree` answers, and prep tasks are checked against, in
+     * place of the fake's own Skills': inherited Skills, matches and hidden ones come from here.
+     */
+    seedSkillTree(nodes: readonly SkillNode[]) {
+      seededSkillTree = nodes;
+    },
+
     /** Adds a Persona, every field defaulted, and returns it. */
     seedPersona(fields: Partial<Persona> = {}) {
       const seeded = persona(fields);
@@ -1974,6 +2050,7 @@ export function createFakeApi() {
       applications = [];
       rounds = [];
       skills = [];
+      seededSkillTree = undefined;
       personas = [];
       documents = [];
       versions = [];

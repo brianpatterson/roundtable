@@ -268,10 +268,66 @@ describe('the web client', () => {
     });
   });
 
-  it('says when the user has too many Skills', async () => {
-    for (let i = 0; i < MAX_SKILLS; i++) await api.createSkill({ name: `Skill ${i}` });
+  it('adds a subskill, lists it with its parentId, and decodes the Skill tree', async () => {
+    const design = await api.createSkill({ name: 'System design' });
+    const caching = await api.createSkill({ name: 'Caching', parentId: design.id });
 
-    await expect(api.createSkill({ name: 'One more' })).rejects.toThrow(
+    expect(caching).toMatchObject({ name: 'Caching', parentId: design.id });
+    expect(design.parentId).toBeNull();
+    expect(await api.listSkills()).toEqual([caching, design]);
+
+    await api.updateSkill(caching.id, { archived: true });
+
+    const tree = await api.getSkillTree();
+
+    expect(tree).toEqual([
+      {
+        id: design.id,
+        name: 'System design',
+        inherited: false,
+        available: true,
+        archivedAt: null,
+        interviewTypes: [],
+        otherId: null,
+        subskills: [
+          {
+            id: caching.id,
+            name: 'Caching',
+            inherited: false,
+            available: false,
+            archivedAt: expect.any(Date),
+            otherId: null,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('says a Skill isn’t available when a Prep task newly names an archived one', async () => {
+    const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
+    const round = await api.createRound(application.id, { interviewType: 'coding' });
+    const skill = await api.createSkill({ name: 'Old skill' });
+
+    await api.updateSkill(skill.id, { archived: true });
+
+    await expect(
+      api.addPrepTask(application.id, round.id, { title: 'Practice', skillId: skill.id }),
+    ).rejects.toMatchObject({
+      key: 'skillArchived',
+      message: "That skill isn't available any more. Pick another.",
+    });
+  });
+
+  it('says when the user has too many Skills', async () => {
+    const { cookie, user } = await signUp(t);
+    const client = clientFor(cookie);
+
+    // Through the database: 500 creates one by one would take longer than a test may.
+    await t.db.execute(
+      sql`insert into skills (user_id, name) select ${user.id}, 'Skill ' || n from generate_series(1, ${MAX_SKILLS}) n`,
+    );
+
+    await expect(client.createSkill({ name: 'One more' })).rejects.toThrow(
       `You can have at most ${MAX_SKILLS} skills, archived ones included.`,
     );
   });
@@ -662,7 +718,7 @@ describe('the web client', () => {
     await api.updateSkill(archived.id, { archived: true });
 
     await expect(api.addPersonaSkill(persona.id, archived.id)).rejects.toThrow(
-      'That skill is archived. Restore it to add it.',
+      "That skill isn't available any more. Pick another.",
     );
 
     for (let i = 0; i < MAX_PERSONA_SKILLS; i++) {

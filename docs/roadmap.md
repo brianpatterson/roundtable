@@ -1932,8 +1932,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
        existing Round changes.
     2. **The Archetype files** (by hand, since the factory can't browse the web and the owner edits
        every list). Nothing reads them yet.
-    3. **The Batch:** four API tickets (subskills; Archetypes and matching; Exercises; a Round's
-       type and Skills), then four web tickets (the Skills pages, with the skill library dialog; a
+    3. **The Batch:** five API tickets (subskills; Archetypes; matching; Exercises; a Round's type
+       and Skills), then four web tickets (the Skills pages, with the skill library dialog; a
        Skill's Exercises; the Persona page, with the Personas page's count; adding and editing a
        Round, with the Prep task's Skill picker).
 
@@ -1972,7 +1972,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       list is edited.
 
     **Subskills and the tree** (`personas`)
-    - **`skills` gains `parent_id`** in the first ticket and **`stands_for`** in the second, plain
+    - **`skills` gains `parent_id`** in the first ticket and **`stands_for`** in the third, plain
       ids that may name a file's item. Names become unique for each user and parent: two partial
       unique indexes, for top-level names and for subskills, replace `skills_user_id_name_key`. A
       third, on `(user_id, stands_for)` where `stands_for` isn't null, lets one Skill of each user's
@@ -1985,12 +1985,15 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       an open tab keeps working. **`GET /api/skills/tree`** answers ADR-0138's tree. Creating a
       Skill takes an optional `parentId`: the id of an available top-level Skill, inherited or the
       user's own. An unavailable one is `SkillArchived`, and a subskill is `SkillNotFound`. Updating
-      a Skill also takes `standsFor` (second ticket), an inherited Skill's id or null to undo. A
+      a Skill also takes `standsFor` (third ticket), an inherited Skill's id or null to undo. A
       Skill's parent never changes. `SkillArchived`'s message covers a hidden Skill too.
-    - **`Skills.resolve`** replaces `Skills.findOwned` for other modules: given ids, it answers each
-      one's node, or `SkillNotFound` when any is neither in the files nor the user's. A new Prep
-      task, or one whose Skill changes, must name an available one, which reverses a case in
-      `prep.test.ts`.
+    - **`Skills.resolve`** replaces `Skills.findOwned` for other modules: given ids, it answers a
+      map from each one in the user's tree to its node, and leaves out any that's neither in the
+      files nor the user's. Inside the caller's transaction, which alone knows the ids it holds
+      already (no transaction spans two modules, ADR-0044), personas' pure `checkNamedSkills`
+      then answers the ids to store, or `SkillNotFound` for a missing one and `SkillArchived` for
+      an unavailable one the row doesn't hold. A new Prep task, or one whose Skill changes, must
+      name an available one, which reverses a case in `prep.test.ts`.
     - **Limits:** `MAX_SKILLS` becomes 500, counting the user's own Skills and subskills together,
       archived ones included. `MAX_PERSONA_SKILLS` stays 50 and counts only Skills the user added.
       Nothing inherited counts toward either.
@@ -2008,7 +2011,7 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       hidden is a no-op.
     - **`LosesOwnItems`** (409) refuses either `PUT` when it would make any of the user's own
       subskills or Exercises unavailable, and lists them (`subskills` as id and name, `exercises` as
-      id and title, which the third ticket fills). Sending it again with `confirmed: true` saves it.
+      id and title, which the fourth ticket fills). Sending it again with `confirmed: true` saves it.
     - **A Persona's response** adds `archetypeIds`; `hiddenSkillIds`, those it would otherwise
       inherit; and `allSkills`, every Skill it has by name, each `{ id, subskillIds }` with its
       node's id and the ids of the available subskills this Persona doesn't hide. `skillIds` stays

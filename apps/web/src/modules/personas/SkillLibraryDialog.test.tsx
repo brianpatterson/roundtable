@@ -269,8 +269,9 @@ describe('SkillLibraryDialog: adding', () => {
   });
 
   it(`disables the field and Add skill with a note once the library holds ${MAX_SKILLS} Skills`, async () => {
+    // All but one archived: the collapsed Archived section renders no rows, so the test stays fast.
     for (let i = 0; i < MAX_SKILLS; i += 1) {
-      fake.seedSkill({ name: `Skill ${i}`, archivedAt: i % 2 ? new Date() : null });
+      fake.seedSkill({ name: `Skill ${i}`, archivedAt: i > 0 ? new Date() : null });
     }
 
     await openLibrary();
@@ -302,7 +303,10 @@ describe('SkillLibraryDialog: adding', () => {
   });
 
   it('doesn’t send a name left in the field once the library fills up', async () => {
-    for (let i = 0; i < MAX_SKILLS - 1; i += 1) fake.seedSkill({ name: `Skill ${i}` });
+    // Only the two it archives are active: the rest stay in the collapsed Archived section.
+    for (let i = 0; i < MAX_SKILLS - 1; i += 1) {
+      fake.seedSkill({ name: `Skill ${i}`, archivedAt: i > 1 ? new Date() : null });
+    }
 
     await openLibrary();
     await userEvent.type(nameField(), 'Coding');
@@ -326,7 +330,9 @@ describe('SkillLibraryDialog: adding', () => {
   });
 
   it('keeps the field enabled, without the note, below the limit', async () => {
-    for (let i = 0; i < MAX_SKILLS - 1; i += 1) fake.seedSkill({ name: `Skill ${i}` });
+    for (let i = 0; i < MAX_SKILLS - 1; i += 1) {
+      fake.seedSkill({ name: `Skill ${i}`, archivedAt: new Date() });
+    }
 
     await openLibrary();
 

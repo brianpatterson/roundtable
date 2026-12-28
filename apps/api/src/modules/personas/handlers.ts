@@ -23,6 +23,13 @@ export const SkillsApiLive = HttpApiBuilder.group(
           return yield* library.list(user.id);
         }),
 
+      tree: () =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* library.tree(user.id);
+        }),
+
       create: ({ payload }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
