@@ -32,7 +32,7 @@ English ones; the term itself never changes, in the code or in an error message.
   can hide an inherited Skill or subskill on a Persona and add their own beside or under it, but not
   change what's inherited. A Skill of the user's can **stand for** an inherited one when the user
   says they're the same, and the two are then one Skill. What Roundtable drops from an Archetype is
-  retired, never deleted, so practice history keeps it. It has no Documents and can't be used on an
+  **retired**, never deleted: it can't be newly picked, and practice history keeps it. It has no Documents and can't be used on an
   Application. Not a Persona.
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
@@ -40,7 +40,8 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Available** _(planned)_ (of a Skill or subskill): it can be newly named, by a Round or a Prep
   task for example. One of the user's own is until it's archived. An inherited one is while some
   Persona inherits it and doesn't hide it. A subskill also needs its Skill to be available. What
-  isn't available still shows wherever it's already named.
+  isn't available still shows wherever it's already named. An Exercise is available while a Skill it
+  names is.
 - **Comparison**: two texts of one Document side by side (stacked on a phone), its
   Markdown as written, line by line, with the changed words marked: any two of its Versions, a
   Version and the draft as last saved, or a Fork and the Version it came from.
@@ -102,7 +103,8 @@ English ones; the term itself never changes, in the code or in an error message.
   saved by Claude, which may have shortened or reworded it, until the user saves or clears it
   themselves.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
-  unique per user ignoring case and surrounding spaces; it has a limit that counts archived
+  unique per user ignoring case and surrounding spaces (_(planned)_ a subskill's only within its
+  Skill); it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
   a Library.
 - **Mode**: how bright the app is: light, dark, or following the device's system
@@ -196,7 +198,8 @@ English ones; the term itself never changes, in the code or in an error message.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
   _(planned)_ A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
   level deep; names are then unique within their parent, so "caching" can sit under two Skills as
-  two subskills. A Persona has whole Skills, each with all its subskills. A Round names the Skills
+  two subskills. A Skill under no other is **top-level**. A Persona has whole Skills, each with all its subskills
+  but the ones hidden on that Persona. A Round names the Skills
   it tests: naming one that has subskills means any of them may come up, and naming subskills
   narrows it.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
