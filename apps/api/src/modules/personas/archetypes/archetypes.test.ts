@@ -1,0 +1,133 @@
+// The rules the Archetype files keep (roadmap step 11). They're edited by hand, and users' rows name
+// their ids, so a slip here would reach someone's library.
+import { describe, expect, it } from 'vitest';
+import {
+  isSkillId,
+  isWebUrl,
+  MAX_EXERCISE_LINK,
+  MAX_EXERCISE_SKILLS,
+  MAX_EXERCISE_TITLE,
+  MAX_SKILL_NAME,
+} from '@roundtable/contract';
+import { ARCHETYPE_FILES } from './index.js';
+
+const { archetypes, skills } = ARCHETYPE_FILES;
+
+/** Everything with an id, and the name the snapshot shows for it. */
+const items = [
+  ...archetypes.map(({ id, name }) => ({ id, label: `Archetype: ${name}` })),
+  ...skills.flatMap((skill) => [
+    { id: skill.id, label: `Skill: ${skill.name}` },
+    ...skill.subskills.map(({ id, name }) => ({ id, label: `Subskill: ${skill.name} / ${name}` })),
+    ...skill.exercises.map(({ id, title }) => ({
+      id,
+      label: `Exercise: ${skill.name} / ${title}`,
+    })),
+  ]),
+];
+
+/** The values that appear more than once, ignoring case, as Skill names are compared. */
+const repeated = (values: readonly string[]) => {
+  const seen = new Set<string>();
+
+  return values.filter((value) => {
+    const key = value.toLowerCase();
+
+    if (seen.has(key)) return true;
+
+    seen.add(key);
+
+    return false;
+  });
+};
+
+/** The values that are blank, padded with spaces, or longer than `max`. */
+const outsideLimit = (values: readonly string[], max: number) =>
+  values.filter((value) => value === '' || value !== value.trim() || value.length > max);
+
+describe('the Archetype files', () => {
+  it('give every item a UUID of its own', () => {
+    expect(items.filter(({ id }) => !isSkillId(id))).toEqual([]);
+
+    expect(repeated(items.map(({ id }) => id))).toEqual([]);
+  });
+
+  // Sorted by id, so moving an item changes nothing here, and a line that goes or changes its id is
+  // one to stop at: users' rows may name it. Mark a dropped item `retired` instead of deleting it.
+  it('keep every id', async () => {
+    const lines = items.map(({ id, label }) => `${id}  ${label}\n`).toSorted();
+
+    await expect(lines.join('')).toMatchFileSnapshot('ids.snapshot.txt');
+  });
+
+  it('name each Archetype, and each of its Skills, once', () => {
+    const known = new Set(skills.map(({ id }) => id));
+
+    expect(repeated(archetypes.map(({ name }) => name))).toEqual([]);
+
+    expect(
+      outsideLimit(
+        archetypes.map(({ name }) => name),
+        MAX_SKILL_NAME,
+      ),
+    ).toEqual([]);
+
+    for (const { name, skillIds } of archetypes) {
+      expect(skillIds, name).not.toEqual([]);
+
+      expect(repeated(skillIds), name).toEqual([]);
+
+      expect(
+        skillIds.filter((id) => !known.has(id)),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it('name each Skill once, within the limit', () => {
+    const names = skills.map(({ name }) => name);
+
+    expect(repeated(names)).toEqual([]);
+
+    expect(outsideLimit(names, MAX_SKILL_NAME)).toEqual([]);
+  });
+
+  it.each(skills)('$name: subskills and Exercises are named once, within the limits', (skill) => {
+    const names = skill.subskills.map(({ name }) => name);
+    const titles = skill.exercises.map(({ title }) => title);
+
+    expect(repeated(names)).toEqual([]);
+
+    expect(outsideLimit(names, MAX_SKILL_NAME)).toEqual([]);
+
+    expect(repeated(titles)).toEqual([]);
+
+    expect(outsideLimit(titles, MAX_EXERCISE_TITLE)).toEqual([]);
+  });
+
+  it.each(skills)('$name: each Exercise is best for one to three of its subskills', (skill) => {
+    const own = new Set(skill.subskills.map(({ id }) => id));
+
+    for (const { title, subskillIds } of skill.exercises) {
+      expect(subskillIds.length, title).toBeGreaterThanOrEqual(1);
+
+      expect(subskillIds.length, title).toBeLessThanOrEqual(MAX_EXERCISE_SKILLS);
+
+      expect(repeated(subskillIds), title).toEqual([]);
+
+      expect(
+        subskillIds.filter((id) => !own.has(id)),
+        title,
+      ).toEqual([]);
+    }
+  });
+
+  it.each(skills)('$name: every link is a web address within the limit', (skill) => {
+    const links = [
+      ...skill.exercises.flatMap(({ link }) => link ?? []),
+      ...skill.credits.flatMap(({ url, licenseUrl }) => [url, licenseUrl]),
+    ];
+
+    expect(links.filter((link) => !isWebUrl(link) || link.length > MAX_EXERCISE_LINK)).toEqual([]);
+  });
+});

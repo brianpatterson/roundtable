@@ -130,6 +130,15 @@ export class SkillsApi extends HttpApiGroup.make('skills')
   .middleware(Authorization)
   .prefix('/api/skills') {}
 
+/** The most characters an Exercise's title can have, once trimmed. */
+export const MAX_EXERCISE_TITLE = 200;
+
+/** The most characters an Exercise's link can have. */
+export const MAX_EXERCISE_LINK = 2000;
+
+/** The most Skills or subskills one Exercise can name. */
+export const MAX_EXERCISE_SKILLS = 3;
+
 /** The most characters a Persona's name can have, once trimmed. */
 export const MAX_PERSONA_NAME = 80;
 

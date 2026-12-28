@@ -1,4 +1,4 @@
-// What every request body shares, whichever module it belongs to.
+// What request bodies share, whichever module they belong to.
 import { Schema } from 'effect';
 
 /** A request body as decoded: JSON, with the Dates some fields decode to and absent optionals. */
@@ -78,3 +78,7 @@ export const isFreeOfNul = Schema.makeFilter((value: RequestValue) => {
 
   return path && { path, issue: 'must not contain NUL characters' };
 });
+
+/** Whether `value` is a web address the API takes as a link: http(s) only. */
+export const isWebUrl = (value: string) =>
+  URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol);
