@@ -2314,6 +2314,8 @@ export function createFakeApi() {
       rounds = [];
       skills = [];
       seededSkillTree = undefined;
+      ownExercises = [];
+      seededSkillExercises.clear();
       personas = [];
       archetypes = [];
       documents = [];
