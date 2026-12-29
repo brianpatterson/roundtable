@@ -104,8 +104,8 @@ English ones; the term itself never changes, in the code or in an error message.
   saved by Claude, which may have shortened or reworded it, until the user saves or clears it
   themselves.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
-  unique per user ignoring case and surrounding spaces (_(planned)_ a subskill's only within its
-  Skill, and a top-level Skill's only among the top-level ones); it has a limit that counts archived
+  unique per user ignoring case and surrounding spaces (a subskill's only within its Skill, and a
+  top-level Skill's only among the top-level ones); it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
   a Library.
 - **Mode**: how bright the app is: light, dark, or following the device's system
@@ -193,11 +193,12 @@ English ones; the term itself never changes, in the code or in an error message.
   margins the browser prints it with, so the preview's pages are the printed ones. A preview too narrow for
   sheets reflows the text instead and shows only the page count.
 - **Skill**: something the user practices ("system design", "behavioral stories"). Each user has
-  one skill library, where they add, rename, archive and restore Skills; a name is up to 80
+  one skill library, the Skills page, where they add, rename, archive and restore Skills, and each
+  Skill has a page of its own; a name is up to 80
   characters, and two that differ only in case or surrounding spaces are the same Skill. An
   archived Skill can't be picked for a new prep task but still shows on the ones that name it.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
-  _(planned)_ A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
+  A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
   level deep, and never moves to another; a subskill's name is unique within its Skill, so
   "caching" can sit under two Skills as two subskills, and beside a top-level "caching" too. A
   Skill under no other is **top-level**. A subskill is available only while its Skill is too. A
