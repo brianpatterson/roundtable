@@ -113,6 +113,7 @@ function SkillDetails({
   /** Rename, Archive or Restore, and Undo when it's matched, for one of the user's own. */
   const ownActions = (node: SubskillNode, named: boolean) => {
     const archived = node.archivedAt !== null;
+
     const name = (key: 'common.renameName' | 'common.archiveName' | 'common.restoreName') =>
       named ? t(key, { name: node.name }) : undefined;
 

@@ -75,7 +75,13 @@ describe('useSkillLabel', () => {
 
   it('marks any other unavailable one as not available', () => {
     const hidden = treeNode({ name: 'Behavioral', inherited: true, available: false });
-    const archivedSkill = treeNode({ name: 'Leadership', available: false, archivedAt: new Date() });
+
+    const archivedSkill = treeNode({
+      name: 'Leadership',
+      available: false,
+      archivedAt: new Date(),
+    });
+
     const under = subskillNode({ name: 'Feedback', available: false });
 
     expect(label()({ skill: hidden, subskill: null })).toBe('Behavioral (not available)');
@@ -120,7 +126,9 @@ describe('useSkillTree and useRefreshSkills', () => {
     fake.seedPersona({ name: 'Backend engineer' });
     renderWithClient(<Everything />);
 
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Tree' }).textContent).toBe('Coding'));
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'Tree' }).textContent).toBe('Coding'),
+    );
     await waitFor(() =>
       expect(screen.getByRole('status', { name: 'Personas' }).textContent).toBe('Backend engineer'),
     );

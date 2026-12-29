@@ -39,9 +39,11 @@ export function skillGroups(
 ): readonly SelectGroup<string>[] {
   const none = { options: [{ value: NO_SKILL, label: t('prep.noSkill') }] };
   const optionOf = (skill: Skill) => skillOption(skill, t);
+
   const listed = skills.filter(
     (skill) => (skill.archivedAt === null && skill.parentId === null) || skill.id === keep,
   );
+
   const ownIds = new Set(persona?.skillIds);
 
   // Stryker disable next-line ArrayDeclaration: the fallback is used only without a Persona, which returns the flat list before `own` is read

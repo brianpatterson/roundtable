@@ -4,12 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { SkillNode } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
-import {
-  serverError,
-  setUpFakeApi,
-  subskillNode,
-  treeNode,
-} from '../../shared/testing/fake-api';
+import { serverError, setUpFakeApi, subskillNode, treeNode } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { SkillPage, useSkillTree } from './index';
 
@@ -238,10 +233,11 @@ describe('SkillPage: a Skill of the user’s own', () => {
 
     const row = within(screen.getByRole('list', { name: 'Subskills' })).getByRole('listitem');
 
-    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Rename Graphs',
-      'Archive Graphs',
-    ]);
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Rename Graphs', 'Archive Graphs']);
   });
 
   it('adds a subskill under it in the same dialog, and lists it at once', async () => {
@@ -378,17 +374,17 @@ describe('SkillPage: inherited Skills', () => {
 
     expect(pageButtons()).toEqual(['Add subskill']);
 
-    const [caching, sharding] = within(screen.getByRole('list', { name: 'Subskills' })).getAllByRole(
-      'listitem',
-    );
+    const [caching, sharding] = within(
+      screen.getByRole('list', { name: 'Subskills' }),
+    ).getAllByRole('listitem');
 
     expect(within(caching!).queryAllByRole('button')).toEqual([]);
     // Caching, inherited and unmatched, is one to say it's the same as.
-    expect(within(sharding!).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Rename',
-      'Archive',
-      'Same as…',
-    ]);
+    expect(
+      within(sharding!)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Rename', 'Archive', 'Same as…']);
   });
 
   it('says why an inherited Skill none of the Personas has is shown, and takes nothing new', async () => {
@@ -456,9 +452,7 @@ describe('SkillPage: inherited Skills', () => {
   it('shows a failed "Same as…" in its dialog', async () => {
     fake.seedSkill({ id: SCALING, name: 'Scaling' });
     fake.seedSkillTree([treeNode({ id: SCALING, name: 'Scaling' }), systemDesign()]);
-    fake.on('skills.update', () =>
-      Response.json({ _tag: 'SkillAlreadyMatched' }, { status: 409 }),
-    );
+    fake.on('skills.update', () => Response.json({ _tag: 'SkillAlreadyMatched' }, { status: 409 }));
     await renderSkill(SCALING, 'Scaling');
 
     await userEvent.click(screen.getByRole('button', { name: 'Same as…' }));
@@ -572,7 +566,9 @@ describe('SkillPage: matching a subskill', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Caching' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(subskillRows()).toEqual(['CachingSame as your subskill “Caches”', 'Queues']));
+    await waitFor(() =>
+      expect(subskillRows()).toEqual(['CachingSame as your subskill “Caches”', 'Queues']),
+    );
     expect(fake.received('skills.update')).toEqual([{ standsFor: CACHING }]);
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
@@ -581,7 +577,9 @@ describe('SkillPage: matching a subskill', () => {
     fake.seedSkill({ id: CACHES, name: 'Caches', parentId: SYSTEM_DESIGN, standsFor: CACHING });
     fake.seedSkillTree([
       systemDesign({
-        subskills: [subskillNode({ id: CACHING, name: 'Caching', inherited: true, otherId: CACHES })],
+        subskills: [
+          subskillNode({ id: CACHING, name: 'Caching', inherited: true, otherId: CACHES }),
+        ],
       }),
     ]);
     await renderSkill(SYSTEM_DESIGN, 'System design');
@@ -589,9 +587,11 @@ describe('SkillPage: matching a subskill', () => {
     const row = within(screen.getByRole('list', { name: 'Subskills' })).getByRole('listitem');
 
     expect(await within(row).findByText('Same as your subskill “Caches”')).toBeDefined();
-    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Undo the match of Caches',
-    ]);
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Undo the match of Caches']);
 
     await userEvent.click(within(row).getByRole('button'));
 

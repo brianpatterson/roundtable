@@ -258,9 +258,8 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
   const topLevel = skills.data?.filter((skill) => skill.parentId === null);
 
   const listed =
-    topLevel?.filter(
-      (skill) => skill.archivedAt === null || persona.skillIds.includes(skill.id),
-    ) ?? [];
+    topLevel?.filter((skill) => skill.archivedAt === null || persona.skillIds.includes(skill.id)) ??
+    [];
 
   // Stryker disable next-line BooleanLiteral: anyActive is read only once skills.data is set, so the fallback never shows
   const anyActive = topLevel?.some((skill) => skill.archivedAt === null) ?? false;

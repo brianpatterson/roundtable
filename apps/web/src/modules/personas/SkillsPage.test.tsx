@@ -4,12 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MAX_SKILL_NAME, MAX_SKILLS } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
-import {
-  serverError,
-  setUpFakeApi,
-  subskillNode,
-  treeNode,
-} from '../../shared/testing/fake-api';
+import { serverError, setUpFakeApi, subskillNode, treeNode } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { SkillsPage } from './index';
 
@@ -224,8 +219,10 @@ describe('SkillsPage: New skill', () => {
       ),
     ).toBeDefined();
     expect(within(dialog).queryByRole('textbox')).toBeNull();
-    expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'Close',
-    ]);
+    expect(
+      within(dialog)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Close']);
   });
 });

@@ -143,7 +143,7 @@ export const en = {
     kind: 'Skill',
     notFound: 'Skill not found',
     elsewhere: 'The link may be wrong, or the skill may belong to another account.',
-    archivedNotice: "You archived this skill, so nothing new can name it. Restore it to use it.",
+    archivedNotice: 'You archived this skill, so nothing new can name it. Restore it to use it.',
     unavailableNotice: 'None of your personas has this skill now.',
     // A Skill of the user's that stands for the inherited one this page shows (ADR-0138).
     sameAsSkill: 'Same as your skill “{{name}}”',

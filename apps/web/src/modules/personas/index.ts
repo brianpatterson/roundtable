@@ -53,13 +53,7 @@ export { VersionPage } from './VersionPage';
 // rather than the API, and call `useRefreshSkills` after any change that touches Skills.
 export { findSkill, useSkillLabel, type FoundSkill } from './skillTree';
 
-export {
-  usePersonas,
-  useRefreshSkills,
-  useSkills,
-  useSkillTree,
-  useVersion,
-} from './queries';
+export { usePersonas, useRefreshSkills, useSkills, useSkillTree, useVersion } from './queries';
 
 // Its words, in English and in Fantasy's labels, which the shell assembles with every other
 // module's (ADR-0100, ADR-0102).
