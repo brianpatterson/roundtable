@@ -29,6 +29,7 @@ import {
   DOCUMENT_KINDS,
   DocumentEmpty,
   DraftChanged,
+  ExerciseNotFound,
   ForkNotFound,
   ForkSent,
   ForkTooLong,
@@ -69,6 +70,7 @@ import {
   type AuthProvider,
   type ConnectedApp,
   type CreateApplication,
+  type CreateExercise,
   type CreatePersona,
   type CreatePrepTask,
   type CreateReport,
@@ -77,6 +79,7 @@ import {
   type CreateVersion,
   type Document,
   type DocumentKind,
+  type Exercise,
   type Fork,
   type HidePersonaSkill,
   type ImportDocument,
@@ -92,10 +95,12 @@ import {
   type RoundTag,
   type SetPersonaArchetypes,
   type Skill,
+  type SkillExercises,
   type SkillNode,
   type Suggestion,
   type ThemeChoice,
   type UpdateApplication,
+  type UpdateExercise,
   type UpdatePersona,
   type UpdatePreferences,
   type UpdatePrepTask,
@@ -151,6 +156,18 @@ export const skill = (fields: Partial<Skill> = {}): Skill => ({
   standsFor: null,
   archivedAt: null,
   createdAt: CREATED,
+  ...fields,
+});
+
+/** An Exercise of the user's own, every field defaulted: a test names only what it cares about. */
+export const exercise = (fields: Partial<Exercise> = {}): Exercise => ({
+  id: crypto.randomUUID(),
+  title: 'Design a news feed',
+  link: null,
+  note: null,
+  skillIds: [],
+  inherited: false,
+  archivedAt: null,
   ...fields,
 });
 
@@ -259,6 +276,9 @@ export interface Received {
   'skills.tree': object;
   'skills.create': CreateSkill;
   'skills.update': UpdateSkill;
+  'exercises.listForSkill': Params;
+  'exercises.create': CreateExercise;
+  'exercises.update': UpdateExercise;
   'personas.list': object;
   'personas.create': CreatePersona;
   'personas.update': UpdatePersona;
@@ -318,6 +338,10 @@ export function createFakeApi() {
   let personas: Persona[] = [];
   /** The Archetypes `GET /api/archetypes` lists: none until a test seeds them. */
   let archetypes: Archetype[] = [];
+  /** The user's own Exercises, in the order added. */
+  let ownExercises: Exercise[] = [];
+  /** The inherited Exercises and credits a test seeded for a Skill id (`seedSkillExercises`). */
+  const seededSkillExercises = new Map<string, SkillExercises>();
   let documents: Document[] = [];
   let versions: Version[] = [];
   let forks: Fork[] = [];
@@ -1356,6 +1380,107 @@ export function createFakeApi() {
     ),
   );
 
+  /**
+   * The ids an Exercise names to be listed for `skillId`, as the API finds them: by either id of a
+   * node of the Skill tree, a top-level Skill's with its subskills', a subskill's alone. One the
+   * tree doesn't hold is only itself.
+   */
+  const idsForSkill = (skillId: string): ReadonlySet<string> => {
+    const both = (node: { id: string; otherId: string | null }) =>
+      node.otherId === null ? [node.id] : [node.id, node.otherId];
+
+    for (const node of skillTree()) {
+      if (both(node).includes(skillId)) {
+        return new Set([node, ...node.subskills].flatMap(both));
+      }
+
+      const sub = node.subskills.find((each) => both(each).includes(skillId));
+
+      if (sub) return new Set(both(sub));
+    }
+
+    return new Set([skillId]);
+  };
+
+  // Exercises: the user's own stored as told, after the inherited ones and the credits a test
+  // seeded (`seedSkillExercises`). It works out no availability and enforces neither the Skills'
+  // rules nor the limit (the API does); a test that needs one overrides the endpoint.
+  const ExercisesFake = HttpApiBuilder.group(RoundtableApi, 'exercises', (handlers) =>
+    Effect.succeed(
+      handlers.handleAll({
+        listForSkill: ({ params }) =>
+          answer(
+            'exercises.listForSkill',
+            params,
+            Effect.sync(() => {
+              const seeded = seededSkillExercises.get(params.id);
+              const ids = idsForSkill(params.id);
+
+              return {
+                exercises: [
+                  ...(seeded?.exercises ?? []),
+                  ...ownExercises.filter((e) => e.skillIds.some((id) => ids.has(id))),
+                ],
+                credits: seeded?.credits ?? [],
+              };
+            }),
+          ),
+
+        create: ({ payload }) =>
+          answer(
+            'exercises.create',
+            payload,
+            Effect.sync(() => {
+              const created = exercise({
+                title: payload.title,
+                link: payload.link ?? null,
+                note: payload.note?.trim() ? payload.note : null,
+                skillIds: [...payload.skillIds],
+              });
+
+              ownExercises = [...ownExercises, created];
+
+              return created;
+            }),
+          ),
+
+        update: ({ params, payload }) =>
+          answer(
+            'exercises.update',
+            payload,
+            Effect.suspend(() => {
+              const existing = ownExercises.find((e) => e.id === params.id);
+
+              if (!existing) return Effect.fail(new ExerciseNotFound());
+
+              const updated: Exercise = {
+                ...existing,
+                title: payload.title ?? existing.title,
+                link: payload.link === undefined ? existing.link : payload.link,
+                note:
+                  payload.note === undefined
+                    ? existing.note
+                    : payload.note?.trim()
+                      ? payload.note
+                      : null,
+                skillIds: payload.skillIds === undefined ? existing.skillIds : payload.skillIds,
+                archivedAt:
+                  payload.archived === undefined
+                    ? existing.archivedAt
+                    : payload.archived
+                      ? (existing.archivedAt ?? new Date())
+                      : null,
+              };
+
+              ownExercises = ownExercises.map((e) => (e.id === updated.id ? updated : e));
+
+              return Effect.succeed(updated);
+            }),
+          ),
+      }),
+    ),
+  );
+
   /** Changes Persona `id` with `change`, or fails: not found. */
   const changePersona = (id: string, change: (persona: Persona) => Persona) =>
     Effect.suspend(() => {
@@ -1756,6 +1881,7 @@ export function createFakeApi() {
       ApplicationsFake,
       AgendaFake,
       SkillsFake,
+      ExercisesFake,
       ArchetypesFake,
       PersonasFake,
       DocumentsFake,
@@ -1862,6 +1988,23 @@ export function createFakeApi() {
      */
     seedSkillTree(nodes: readonly SkillNode[]) {
       seededSkillTree = nodes;
+    },
+
+    /**
+     * Sets what `GET /api/skills/:id/exercises` answers for `skillId` before the user's own: the
+     * inherited Exercises, as the API would list them, and the credits.
+     */
+    seedSkillExercises(skillId: string, seeded: SkillExercises) {
+      seededSkillExercises.set(skillId, seeded);
+    },
+
+    /** Adds an Exercise of the user's own, every field defaulted, and returns it. */
+    seedExercise(fields: Partial<Exercise> = {}) {
+      const seeded = exercise(fields);
+
+      ownExercises = [...ownExercises, seeded];
+
+      return seeded;
     },
 
     /** Sets the Archetypes `GET /api/archetypes` lists, in this order. */

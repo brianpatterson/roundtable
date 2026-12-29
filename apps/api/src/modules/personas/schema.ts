@@ -16,6 +16,9 @@ import {
 import {
   DOCUMENT_KINDS,
   MAX_DOCUMENT_TEXT,
+  MAX_EXERCISE_LINK,
+  MAX_EXERCISE_NOTE,
+  MAX_EXERCISE_TITLE,
   MAX_PERSONA_NAME,
   MAX_SKILL_NAME,
   MAX_SUGGESTION_JOB_QUOTE,
@@ -150,6 +153,46 @@ export const personaHiddenSkills = pgTable(
     skillId: uuid('skill_id').notNull(),
   },
   (t) => [primaryKey({ columns: [t.personaId, t.skillId] })],
+);
+
+// The user's own Exercises (GLOSSARY.md): things to do to practice Skills. Archived, never
+// deleted, and gone with the account through the foreign key to users (ADR-0044 rule 2). The
+// Archetype files' Exercises aren't stored: they're read from the files. `skill_ids` are plain ids
+// of Skills and subskills, the user's own or the files', so no foreign key (ADR-0138); how many
+// there are is kept by the contract alone, as a Round's Tags are.
+export const exercises = pgTable(
+  'exercises',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    // Null when it has none.
+    link: text(),
+    // Null when it has none; kept as sent, and a blank one is none.
+    note: text(),
+    skillIds: uuid('skill_ids').array().notNull(),
+    // When it was archived; null while active. Restoring clears it.
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    // Every query filters by user, and lists in the order they were added; it serves the count too.
+    index('exercises_user_id_created_at_idx').on(t.userId, t.createdAt),
+    check(
+      'exercises_title_check',
+      sql`char_length(${t.title}) between 1 and ${sql.raw(String(MAX_EXERCISE_TITLE))}`,
+    ),
+    check(
+      'exercises_link_check',
+      sql`char_length(${t.link}) between 1 and ${sql.raw(String(MAX_EXERCISE_LINK))}`,
+    ),
+    check(
+      'exercises_note_check',
+      sql`char_length(${t.note}) between 1 and ${sql.raw(String(MAX_EXERCISE_NOTE))}`,
+    ),
+  ],
 );
 
 export const documentKind = pgEnum('document_kind', DOCUMENT_KINDS);

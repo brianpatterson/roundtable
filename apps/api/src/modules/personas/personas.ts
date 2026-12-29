@@ -18,6 +18,7 @@ import {
   type UpdatePersona,
 } from '@roundtable/contract';
 import { Archetypes, checkArchetypes, inFileOrder } from './archetypes.js';
+import { lostExercises, readOwnExercises } from './exercises.js';
 import { Library, lockFor, type LibraryItem, type Reader, type Transaction } from './library.js';
 import {
   nameKey,
@@ -92,7 +93,8 @@ export class Personas extends Context.Service<
     /**
      * Replaces the Archetypes the user's Persona `id` is based on. An id the files don't have, or
      * a retired one, is `ArchetypeNotFound` unless the Persona has it already. One that would make
-     * any of the user's own subskills unavailable is `LosesOwnItems` unless `confirmed`.
+     * any of the user's own subskills or Exercises unavailable is `LosesOwnItems` unless
+     * `confirmed`.
      */
     readonly setArchetypes: (
       userId: string,
@@ -102,8 +104,8 @@ export class Personas extends Context.Service<
     /**
      * Hides the inherited Skill or subskill `skillId` from the user's Persona `id`: one it inherits,
      * or would if it didn't hide that very item (then a no-op). Any other is `SkillNotFound`. One
-     * that would make any of the user's own subskills unavailable is `LosesOwnItems` unless
-     * `confirmed`.
+     * that would make any of the user's own subskills or Exercises unavailable is `LosesOwnItems`
+     * unless `confirmed`.
      */
     readonly hideSkill: (
       userId: string,
@@ -219,10 +221,10 @@ export class Personas extends Context.Service<
 
       /**
        * Changes what the user's Persona `id` inherits, under the personas lock and then the skills
-       * lock, so no Skill is added or archived in between. `next` answers what it would inherit
-       * after, from what it does now, or fails. When the tree after makes any of the user's own
-       * subskills unavailable that are available before, it's `LosesOwnItems`, and nothing
-       * changes, unless `confirmed`; otherwise `save` stores it.
+       * lock, so no Skill or Exercise is added or archived in between. `next` answers what it
+       * would inherit after, from what it does now, or fails. When the tree after makes any of the
+       * user's own subskills or Exercises unavailable that are available before, it's
+       * `LosesOwnItems`, and nothing changes, unless `confirmed`; otherwise `save` stores it.
        */
       const changingInheritance = <E>(
         userId: string,
@@ -240,10 +242,14 @@ export class Personas extends Context.Service<
             const current = all.get(key) ?? { id, archetypeIds: [], hiddenIds: [] };
             const after = yield* next(current);
             const others = [...all.values()].filter((persona) => persona.id.toLowerCase() !== key);
-            const lost = lostSubskills(rows, before, skillTree(rows, files, [...others, after]));
+            const treeAfter = skillTree(rows, files, [...others, after]);
+            const subskills = lostSubskills(rows, before, treeAfter);
 
-            if (lost.length > 0 && !confirmed) {
-              return yield* new LosesOwnItems({ subskills: lost, exercises: [] });
+            // Read under the skills lock, which every save of an Exercise holds too.
+            const lost = lostExercises(yield* readOwnExercises(tx, userId), before, treeAfter);
+
+            if ((subskills.length > 0 || lost.length > 0) && !confirmed) {
+              return yield* new LosesOwnItems({ subskills, exercises: lost });
             }
 
             yield* save(tx, after);

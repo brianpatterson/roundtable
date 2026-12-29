@@ -374,6 +374,96 @@ describe('what the contract accepts', () => {
     else expect(exit).toEqual(Exit.succeed(decoded));
   });
 
+  const SKILL_A = '00000000-0000-4000-8000-000000000001';
+  const SKILL_B = '00000000-0000-4000-8000-000000000002';
+  const SKILL_C = '00000000-0000-4000-8000-000000000003';
+  const SKILL_D = '00000000-0000-4000-8000-000000000004';
+  const exercise = { title: 'Design a cache', skillIds: [SKILL_A] };
+
+  const exerciseCases = {
+    minimal: [exercise, exercise],
+    'trims the title': [{ ...exercise, title: '  Design a cache ' }, exercise],
+    'title at the limit, once trimmed': [
+      { ...exercise, title: ` ${long(contract.MAX_EXERCISE_TITLE)} ` },
+      { ...exercise, title: long(contract.MAX_EXERCISE_TITLE) },
+    ],
+    'title too long': [{ ...exercise, title: long(contract.MAX_EXERCISE_TITLE + 1) }, false],
+    'blank title': [{ ...exercise, title: '   ' }, false],
+    'missing title': [{ skillIds: [SKILL_A] }, false],
+    'an https link': [
+      { ...exercise, link: 'https://example.com/a' },
+      { ...exercise, link: 'https://example.com/a' },
+    ],
+    'a null link': [
+      { ...exercise, link: null },
+      { ...exercise, link: null },
+    ],
+    'link at the limit': [
+      { ...exercise, link: `https://e.com/${long(contract.MAX_EXERCISE_LINK - 14)}` },
+      { ...exercise, link: `https://e.com/${long(contract.MAX_EXERCISE_LINK - 14)}` },
+    ],
+    'link too long': [
+      { ...exercise, link: `https://e.com/${long(contract.MAX_EXERCISE_LINK - 13)}` },
+      false,
+    ],
+    'a javascript: link': [{ ...exercise, link: 'javascript:alert(1)' }, false],
+    'a link that is no URL': [{ ...exercise, link: 'example.com' }, false],
+    'a note kept as sent': [
+      { ...exercise, note: '  Use LRU.\n' },
+      { ...exercise, note: '  Use LRU.\n' },
+    ],
+    'a blank note': [
+      { ...exercise, note: '   ' },
+      { ...exercise, note: '   ' },
+    ],
+    'note at the limit, as sent': [
+      { ...exercise, note: long(contract.MAX_EXERCISE_NOTE) },
+      { ...exercise, note: long(contract.MAX_EXERCISE_NOTE) },
+    ],
+    'note too long, as sent': [
+      { ...exercise, note: ` ${long(contract.MAX_EXERCISE_NOTE)}` },
+      false,
+    ],
+    'three Skills': [
+      { ...exercise, skillIds: [SKILL_A, SKILL_B, SKILL_C] },
+      { ...exercise, skillIds: [SKILL_A, SKILL_B, SKILL_C] },
+    ],
+    'four Skills': [{ ...exercise, skillIds: [SKILL_A, SKILL_B, SKILL_C, SKILL_D] }, false],
+    'no Skills': [{ ...exercise, skillIds: [] }, false],
+    'missing Skills': [{ title: 'Design a cache' }, false],
+    'a malformed Skill id': [{ ...exercise, skillIds: ['not-a-uuid'] }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(exerciseCases))('exercise: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.CreateExercise)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  const exerciseUpdateCases = {
+    'a title': [{ title: ' Design a cache ' }, { title: 'Design a cache' }],
+    'clearing the link and note': [
+      { link: null, note: null },
+      { link: null, note: null },
+    ],
+    'new Skills': [{ skillIds: [SKILL_B] }, { skillIds: [SKILL_B] }],
+    archive: [{ archived: true }, { archived: true }],
+    restore: [{ archived: false }, { archived: false }],
+    empty: [{}, false],
+    'only unknown keys': [{ inherited: true }, false],
+    'no Skills': [{ skillIds: [] }, false],
+    'an ftp link': [{ link: 'ftp://example.com' }, false],
+    'blank title': [{ title: ' ' }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(exerciseUpdateCases))('exercise update: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.UpdateExercise)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
   // One more different Archetype id than a Persona can be based on, the first FIRST_ID.
   const FIRST_ID = 'aaaaaaaa-0000-4000-8000-000000000000';
 
@@ -1190,6 +1280,7 @@ describe('expected errors stay out of Sentry', () => {
       'ConnectedAppNotFound',
       'DocumentEmpty',
       'DraftChanged',
+      'ExerciseNotFound',
       'ForkNotFound',
       'ForkSent',
       'ForkTooLong',
@@ -1208,6 +1299,7 @@ describe('expected errors stay out of Sentry', () => {
       'SuggestionNoLongerFits',
       'SuggestionNotFound',
       'TooManyApplications',
+      'TooManyExercises',
       'TooManyPersonaSkills',
       'TooManyPersonas',
       'TooManyPrepTasks',
@@ -1266,6 +1358,11 @@ describe('expected errors stay out of Sentry', () => {
     expect(new contract.LosesOwnItems({ subskills: [], exercises: [] })[ErrorReporter.ignore]).toBe(
       true,
     );
+  });
+
+  it('ExerciseNotFound (404) and TooManyExercises (400) set ErrorReporter.ignore', () => {
+    expect(new contract.ExerciseNotFound()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.TooManyExercises()[ErrorReporter.ignore]).toBe(true);
   });
 
   it('ConnectedAppNotFound (404) sets ErrorReporter.ignore', () => {

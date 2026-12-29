@@ -18,12 +18,31 @@ export const IDS = {
   underRetired: '05000000-0000-4000-8000-000000000031',
   accessibility: '05000000-0000-4000-8000-000000000004',
   contrast: '05000000-0000-4000-8000-000000000041',
+  designCache: '0e000000-0000-4000-8000-000000000001',
+  designQueue: '0e000000-0000-4000-8000-000000000002',
+  retiredExercise: '0e000000-0000-4000-8000-000000000003',
+  shardTable: '0e000000-0000-4000-8000-000000000004',
+  shortestPath: '0e000000-0000-4000-8000-000000000005',
+  underRetiredExercise: '0e000000-0000-4000-8000-000000000006',
+  checkContrast: '0e000000-0000-4000-8000-000000000007',
 } as const;
 
 /** An id the fixture doesn't have, as a row saved by a release with more in its files would. */
 export const UNKNOWN = '0f000000-0000-4000-8000-000000000000';
 
-const skill = (fields: Omit<FileSkill, 'exercises' | 'credits'>): FileSkill => ({
+/** System design's credit, the only one in the fixture. */
+export const DESIGN_CREDIT = {
+  name: 'Some source',
+  url: 'https://example.com/source',
+  license: 'CC BY 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+  changes: 'Titles shortened.',
+};
+
+const skill = (
+  fields: Omit<FileSkill, 'exercises' | 'credits'> &
+    Partial<Pick<FileSkill, 'exercises' | 'credits'>>,
+): FileSkill => ({
   exercises: [],
   credits: [],
   ...fields,
@@ -55,18 +74,40 @@ export const FIXTURE: ArchetypeFiles = {
         { id: IDS.caching, name: 'Caching' },
         { id: IDS.sharding, name: 'Sharding', retired: true },
       ],
+      exercises: [
+        { id: IDS.designCache, title: 'Design a cache', subskillIds: [IDS.caching] },
+        {
+          id: IDS.designQueue,
+          title: 'Design a queue',
+          link: 'https://example.com/queue',
+          subskillIds: [IDS.queues, IDS.caching],
+        },
+        {
+          id: IDS.retiredExercise,
+          title: 'Retired exercise',
+          subskillIds: [IDS.caching],
+          retired: true,
+        },
+        // Names only a retired subskill, so it's never available.
+        { id: IDS.shardTable, title: 'Shard a table', subskillIds: [IDS.sharding] },
+      ],
+      credits: [DESIGN_CREDIT],
     }),
     skill({
       id: IDS.algorithms,
       name: 'Algorithms',
       interviewTypes: ['algorithms', 'coding'],
       subskills: [{ id: IDS.graphs, name: 'Graphs' }],
+      exercises: [{ id: IDS.shortestPath, title: 'Shortest path', subskillIds: [IDS.graphs] }],
     }),
     skill({
       id: IDS.retiredSkill,
       name: 'Retired skill',
       interviewTypes: [],
       subskills: [{ id: IDS.underRetired, name: 'Under retired' }],
+      exercises: [
+        { id: IDS.underRetiredExercise, title: 'Under retired', subskillIds: [IDS.underRetired] },
+      ],
       retired: true,
     }),
     skill({
@@ -74,6 +115,7 @@ export const FIXTURE: ArchetypeFiles = {
       name: 'Accessibility',
       interviewTypes: [],
       subskills: [{ id: IDS.contrast, name: 'Contrast' }],
+      exercises: [{ id: IDS.checkContrast, title: 'Check contrast', subskillIds: [IDS.contrast] }],
     }),
   ],
 };

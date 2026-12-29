@@ -25,6 +25,8 @@ export const en = {
   tooManySkills: 'You can have at most {{max}} skills, archived ones included.',
   skillArchived: "That skill isn't available any more. Pick another.",
   skillAlreadyMatched: 'Another of your skills already stands for that one.',
+  exerciseNotFound: 'That exercise no longer exists.',
+  tooManyExercises: 'You can have at most {{max}} exercises, archived ones included.',
   personaNotFound: 'That persona no longer exists.',
   personaArchived: 'That persona is archived. Restore it to pick it.',
   personaNameTaken: {
