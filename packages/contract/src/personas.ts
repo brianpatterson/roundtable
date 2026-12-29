@@ -6,7 +6,7 @@ import { Effect, ErrorReporter, Schema, SchemaGetter, SchemaTransformation } fro
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Authorization } from './identity.js';
 import { InterviewType } from './interview-types.js';
-import { isFreeOfNul, isWebUrl } from './requests.js';
+import { isFreeOfNul, WebUrl } from './requests.js';
 
 /**
  * The name of an entry in a Library (GLOSSARY.md), a Skill or a Persona: 1–`max` characters once
@@ -243,10 +243,7 @@ export const MAX_EXERCISES = 500;
 const ExerciseTitle = LibraryName(MAX_EXERCISE_TITLE);
 
 /** An Exercise's link: an http(s) address of at most `MAX_EXERCISE_LINK` characters. */
-const ExerciseLink = Schema.String.check(
-  Schema.isMaxLength(MAX_EXERCISE_LINK),
-  Schema.makeFilter((value: string) => (isWebUrl(value) ? undefined : 'must be an http(s) URL')),
-);
+const ExerciseLink = WebUrl(MAX_EXERCISE_LINK);
 
 /** An Exercise's note, kept and measured as sent, as Prep notes are: a blank one is none. */
 const ExerciseNote = Schema.String.check(Schema.isMaxLength(MAX_EXERCISE_NOTE));

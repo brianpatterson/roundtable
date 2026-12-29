@@ -24,7 +24,7 @@ import {
   TooManyVersions,
   VersionSummary,
 } from './personas.js';
-import { isFreeOfNul, isWebUrl } from './requests.js';
+import { isFreeOfNul, WebUrl } from './requests.js';
 
 /**
  * The stages an application can be in, in display order (ADR-0045). `saved` is a posting not yet
@@ -78,14 +78,8 @@ const Text = Schema.String.pipe(
   ),
 );
 
-/**
- * http(s) only: the web app renders it as a link, so `javascript:` or `data:` URLs would be a
- * stored-XSS path if React or the CSP ever stopped blocking them.
- */
-const JobUrl = Schema.String.check(
-  Schema.isMaxLength(2000),
-  Schema.makeFilter((value: string) => (isWebUrl(value) ? undefined : 'must be an http(s) URL')),
-);
+/** A posting's address: an http(s) URL of at most 2000 characters. */
+const JobUrl = WebUrl(2000);
 
 /**
  * Whether `value` names a time zone, like `America/New_York` or `UTC`: one `Intl` knows, written
