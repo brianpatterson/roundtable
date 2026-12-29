@@ -3,6 +3,7 @@ import { HttpApiBuilder } from 'effect/http-api';
 import { CurrentUser, RoundtableApi } from '@roundtable/contract';
 import { Archetypes } from './archetypes.js';
 import { Documents } from './documents.js';
+import { Exercises } from './exercises.js';
 import { Personas } from './personas.js';
 import { Skills } from './skills.js';
 
@@ -43,6 +44,38 @@ export const SkillsApiLive = HttpApiBuilder.group(
           const user = yield* CurrentUser;
 
           return yield* library.update(user.id, params.id, payload);
+        }),
+    });
+  }),
+);
+
+/** The Exercises' endpoints, for the signed-in user. The rules live in the Exercises service. */
+export const ExercisesApiLive = HttpApiBuilder.group(
+  RoundtableApi,
+  'exercises',
+  Effect.fn(function* (handlers) {
+    const service = yield* Exercises;
+
+    return handlers.handleAll({
+      listForSkill: ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.listForSkill(user.id, params.id);
+        }),
+
+      create: ({ payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.create(user.id, payload);
+        }),
+
+      update: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.update(user.id, params.id, payload);
         }),
     });
   }),

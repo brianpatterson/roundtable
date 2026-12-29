@@ -6,7 +6,7 @@ import { Effect, ErrorReporter, Schema, SchemaGetter, SchemaTransformation } fro
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Authorization } from './identity.js';
 import { InterviewType } from './interview-types.js';
-import { isFreeOfNul } from './requests.js';
+import { isFreeOfNul, isWebUrl } from './requests.js';
 
 /**
  * The name of an entry in a Library (GLOSSARY.md), a Skill or a Persona: 1–`max` characters once
@@ -233,6 +233,165 @@ export const MAX_EXERCISE_LINK = 2000;
 /** The most Skills or subskills one Exercise can name. */
 export const MAX_EXERCISE_SKILLS = 3;
 
+/** The most characters an Exercise's note can have, as sent. */
+export const MAX_EXERCISE_NOTE = 2000;
+
+/** The most Exercises of their own one user can have, archived ones included. */
+export const MAX_EXERCISES = 500;
+
+/** An Exercise's title: 1–200 characters once trimmed, trimmed in both directions. */
+const ExerciseTitle = LibraryName(MAX_EXERCISE_TITLE);
+
+/** An Exercise's link: an http(s) address of at most `MAX_EXERCISE_LINK` characters. */
+const ExerciseLink = Schema.String.check(
+  Schema.isMaxLength(MAX_EXERCISE_LINK),
+  Schema.makeFilter((value: string) => (isWebUrl(value) ? undefined : 'must be an http(s) URL')),
+);
+
+/** An Exercise's note, kept and measured as sent, as Prep notes are: a blank one is none. */
+const ExerciseNote = Schema.String.check(Schema.isMaxLength(MAX_EXERCISE_NOTE));
+
+/**
+ * The Skills and subskills an Exercise names: 1 to `MAX_EXERCISE_SKILLS` ids, from any Skill. The
+ * contract alone keeps the number, as it does a Round's Tags.
+ */
+const ExerciseSkillIds = Schema.Array(SkillId).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_EXERCISE_SKILLS),
+);
+
+/** An Exercise's id: a UUID. A malformed one fails the params schema: 400. */
+const ExerciseId = Schema.String.check(Schema.isUUID());
+
+/**
+ * Adds an Exercise of the user's own (GLOSSARY.md): a title, an optional link and note (null is
+ * none, and so is a blank note), and the Skills or subskills it's for. Two can have one title.
+ */
+export const CreateExercise = Schema.Struct({
+  title: ExerciseTitle,
+  link: Schema.optional(Schema.NullOr(ExerciseLink)),
+  note: Schema.optional(Schema.NullOr(ExerciseNote)),
+  skillIds: ExerciseSkillIds,
+});
+
+export type CreateExercise = typeof CreateExercise.Type;
+
+/**
+ * Changes any of an Exercise's fields, archives it (`archived: true`) or restores it
+ * (`archived: false`). A null link or note clears it. At least one field is required. Archiving an
+ * archived one keeps the date it was first archived.
+ */
+export const UpdateExercise = Schema.Struct({
+  title: Schema.optional(ExerciseTitle),
+  link: Schema.optional(Schema.NullOr(ExerciseLink)),
+  note: Schema.optional(Schema.NullOr(ExerciseNote)),
+  skillIds: Schema.optional(ExerciseSkillIds),
+  archived: Schema.optional(Schema.Boolean),
+}).check(
+  Schema.makeFilter((value) =>
+    value.title === undefined &&
+    value.link === undefined &&
+    value.note === undefined &&
+    value.skillIds === undefined &&
+    value.archived === undefined
+      ? 'At least one field is required'
+      : undefined,
+  ),
+);
+
+export type UpdateExercise = typeof UpdateExercise.Type;
+
+/**
+ * An Exercise as the API returns it: one from the Archetype files (`inherited`), which has no note
+ * and is never archived, or one of the user's own. `skillIds` are the Skills and subskills it's
+ * for, as stored; a missing link, note or date is null.
+ */
+export const Exercise = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  link: Schema.NullOr(Schema.String),
+  note: Schema.NullOr(Schema.String),
+  skillIds: Schema.Array(Schema.String),
+  inherited: Schema.Boolean,
+  /** When it was archived: still listed, marked. Null while active, and for an inherited one. */
+  archivedAt: Schema.NullOr(Schema.DateFromString),
+});
+
+export type Exercise = typeof Exercise.Type;
+
+/**
+ * Whose work a Skill's inherited lists draw on (ADR-0134): the source, its license and what we
+ * changed, which CC BY asks us to say.
+ */
+export const ExerciseCredit = Schema.Struct({
+  name: Schema.String,
+  url: Schema.String,
+  license: Schema.String,
+  licenseUrl: Schema.String,
+  changes: Schema.String,
+});
+
+export type ExerciseCredit = typeof ExerciseCredit.Type;
+
+/**
+ * A Skill's Exercises: the inherited ones first, in the file's order, then the user's own, in the
+ * order they were added, archived ones included; and the credits its page shows.
+ */
+export const SkillExercises = Schema.Struct({
+  exercises: Schema.Array(Exercise),
+  credits: Schema.Array(ExerciseCredit),
+});
+
+export type SkillExercises = typeof SkillExercises.Type;
+
+/**
+ * A missing Exercise, another user's or an inherited one, which can't be changed: always 404, never
+ * 403, so existence never leaks.
+ */
+export class ExerciseNotFound extends Schema.TaggedError<
+  ExerciseNotFound,
+  { readonly brand: unique symbol }
+>()('ExerciseNotFound', {}, { httpApiStatus: 404 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/** The user already has `MAX_EXERCISES` Exercises of their own, archived ones included: a 400. */
+export class TooManyExercises extends Schema.TaggedError<
+  TooManyExercises,
+  { readonly brand: unique symbol }
+>()('TooManyExercises', {}, { httpApiStatus: 400 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/**
+ * Exercises (GLOSSARY.md): the ones a Skill comes with and the user's own. Every id in `skillIds`
+ * goes through the Skill tree: one that isn't the user's or in the files is SkillNotFound, a newly
+ * named unavailable one SkillArchived, and of two ids for one node the first stays. The Skills are
+ * checked before the limit.
+ */
+export class ExercisesApi extends HttpApiGroup.make('exercises')
+  .add(
+    // A Skill's, by either id of its node, with its subskills'; a subskill's, only its own.
+    HttpApiEndpoint.get('listForSkill', '/api/skills/:id/exercises', {
+      params: { id: SkillId },
+      success: SkillExercises,
+      error: [SkillNotFound],
+    }),
+    HttpApiEndpoint.post('create', '/api/exercises', {
+      payload: CreateExercise.check(isFreeOfNul),
+      success: Exercise.pipe(HttpApiSchema.status(201)),
+      error: [SkillNotFound, SkillArchived, TooManyExercises],
+    }),
+    // Changes, archives or restores one of the user's own. There's no delete: it's archived.
+    HttpApiEndpoint.patch('update', '/api/exercises/:id', {
+      params: { id: ExerciseId },
+      payload: UpdateExercise.check(isFreeOfNul),
+      success: Exercise,
+      error: [ExerciseNotFound, SkillNotFound, SkillArchived],
+    }),
+  )
+  .middleware(Authorization) {}
+
 /** The most characters a Persona's name can have, once trimmed. */
 export const MAX_PERSONA_NAME = 80;
 
@@ -320,7 +479,7 @@ export type Persona = typeof Persona.Type;
 
 /**
  * Replaces the whole set of Archetypes a Persona is based on; `[]` clears it. `confirmed` saves it
- * even when it makes some of the user's own subskills unavailable (`LosesOwnItems`).
+ * even when it makes some of the user's own subskills or Exercises unavailable (`LosesOwnItems`).
  */
 export const SetPersonaArchetypes = Schema.Struct({
   archetypeIds: ArchetypeIds,
@@ -331,7 +490,7 @@ export type SetPersonaArchetypes = typeof SetPersonaArchetypes.Type;
 
 /**
  * Hides an inherited Skill or subskill from a Persona. `confirmed` saves it even when it makes some
- * of the user's own subskills unavailable (`LosesOwnItems`).
+ * of the user's own subskills or Exercises unavailable (`LosesOwnItems`).
  */
 export const HidePersonaSkill = Schema.Struct({ confirmed: Schema.optional(Schema.Boolean) });
 
@@ -480,8 +639,8 @@ export class PersonasApi extends HttpApiGroup.make('personas')
       error: [PersonaNotFound, SkillNotFound],
     }),
     // Replaces the Archetypes it's based on. An unknown id, or a retired one it isn't based on
-    // already, is ArchetypeNotFound; one that would make the user's own subskills unavailable is
-    // LosesOwnItems until it's sent as confirmed.
+    // already, is ArchetypeNotFound; one that would make the user's own subskills or Exercises
+    // unavailable is LosesOwnItems until it's sent as confirmed.
     HttpApiEndpoint.put('setArchetypes', '/:id/archetypes', {
       params: { id: PersonaId },
       payload: SetPersonaArchetypes.check(isFreeOfNul),

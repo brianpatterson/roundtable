@@ -439,6 +439,82 @@ describe('the web client', () => {
     ).toEqual([skillId]);
   });
 
+  it('lists a Skill’s Exercises and credits, adds and changes one, and says what a hide would leave', async () => {
+    const archetypes = await api.listArchetypes();
+
+    await api.createPersona({ name: 'Engineer', archetypeIds: archetypes.map((each) => each.id) });
+
+    // A Skill the files credit, with an inherited Exercise that has a link.
+    const listed = await Promise.all(
+      (await api.getSkillTree())
+        .filter((each) => each.inherited && each.available)
+        .map(async (each) => ({ node: each, listed: await api.listSkillExercises(each.id) })),
+    );
+
+    const withCredit = listed.find(
+      (each) =>
+        each.listed.credits.length > 0 &&
+        each.listed.exercises.some((exercise) => exercise.link !== null),
+    );
+
+    const inherited = withCredit?.listed.exercises.find((exercise) => exercise.link !== null);
+
+    if (withCredit === undefined || inherited === undefined) {
+      throw new Error('no credited Skill with a linked Exercise in the files');
+    }
+
+    expect(inherited).toEqual({
+      id: expect.any(String),
+      title: expect.any(String),
+      link: expect.stringMatching(/^https?:\/\//),
+      note: null,
+      skillIds: expect.any(Array),
+      inherited: true,
+      archivedAt: null,
+    });
+    expect(withCredit.listed.credits[0]).toEqual({
+      name: expect.any(String),
+      url: expect.any(String),
+      license: expect.any(String),
+      licenseUrl: expect.any(String),
+      changes: expect.any(String),
+    });
+
+    const subskillId = inherited.skillIds[0] ?? '';
+    const mine = await api.createExercise({ title: ' Mine ', skillIds: [subskillId] });
+
+    expect(mine).toEqual({
+      id: expect.any(String),
+      title: 'Mine',
+      link: null,
+      note: null,
+      skillIds: [subskillId],
+      inherited: false,
+      archivedAt: null,
+    });
+
+    const archived = await api.updateExercise(mine.id, {
+      link: 'https://example.com/mine',
+      archived: true,
+    });
+
+    expect(archived.archivedAt).toBeInstanceOf(Date);
+    expect((await api.listSkillExercises(subskillId)).exercises.at(-1)).toEqual(archived);
+
+    const restored = await api.updateExercise(mine.id, { archived: false, link: null });
+    const [persona] = await api.listPersonas();
+    const refused = api.hidePersonaSkill(persona?.id ?? '', withCredit.node.id);
+
+    await expect(refused).rejects.toMatchObject({
+      key: 'losesOwnItems',
+      cause: new LosesOwnItems({ subskills: [], exercises: [{ id: restored.id, title: 'Mine' }] }),
+    });
+    await expect(api.updateExercise(crypto.randomUUID(), { title: 'X' })).rejects.toMatchObject({
+      key: 'exerciseNotFound',
+      message: 'That exercise no longer exists.',
+    });
+  });
+
   it('says when a Persona’s name is taken, and to restore an archived one instead', async () => {
     const persona = await api.createPersona({ name: 'Backend engineer' });
 
