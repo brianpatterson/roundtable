@@ -23,7 +23,7 @@ import {
   TooManyVersions,
   VersionSummary,
 } from './personas.js';
-import { isFreeOfNul } from './requests.js';
+import { isFreeOfNul, isWebUrl } from './requests.js';
 
 /**
  * The stages an application can be in, in display order (ADR-0045). `saved` is a posting not yet
@@ -76,10 +76,6 @@ const Text = Schema.String.pipe(
     new SchemaTransformation.Transformation(SchemaGetter.trim(), SchemaGetter.trim()),
   ),
 );
-
-/** Whether `value` is a web address the API takes as a job link: http(s) only. */
-export const isWebUrl = (value: string) =>
-  URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol);
 
 /**
  * http(s) only: the web app renders it as a link, so `javascript:` or `data:` URLs would be a

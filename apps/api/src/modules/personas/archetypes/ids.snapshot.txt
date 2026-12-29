@@ -1,0 +1,396 @@
+0120a28a-29ca-49cd-956a-8dcbca4d94d8  Exercise: Algorithms / Add Two Numbers
+01f6df2c-a556-4f0c-bfdf-424d48ad669a  Exercise: Behavioral / Why do you want to work here?
+02841a7a-9647-4497-be76-4f3f957b7c79  Subskill: Algorithms / Stack
+02b45cba-8a73-46e9-986b-198f51d22e95  Exercise: Behavioral / Tell me about a time you made something simpler.
+03da9f7b-9ad0-4936-ad63-e0f1765661f8  Skill: Component design
+04d84def-8e52-4fd2-929a-00829431d5b5  Exercise: Algorithms / Subsets II
+052c1dde-c57f-4177-971a-03091d20c868  Subskill: Algorithms / Sliding Window
+060fea79-a991-40d0-9d0d-1eff5e85ad5f  Exercise: Algorithms / Binary Tree Maximum Path Sum
+076f3c43-c2c8-4cff-a6f9-79e613f60e94  Exercise: Low-level design / Deliver messages to a topic’s subscribers, in one process
+07cd9e95-ae38-4e7e-8ad1-4bff15ea7b3b  Subskill: Frontend system design / State management
+07ef08d1-42a2-437f-ae7f-3ec07a81457b  Exercise: Frontend system design / Design an email client
+0853126a-b26e-45bb-acf7-73808b172697  Exercise: Databases / Add read replicas, and handle their lag
+0895a8ec-99a0-4737-b51b-7a2c431e4b1e  Exercise: Algorithms / Best Time to Buy and Sell Stock
+08d180b5-4c65-42da-a6a2-8011a4104eb5  Exercise: Behavioral / Describe a time you supported a colleague who was struggling.
+0905c94c-a163-4f4d-8146-1f88c90155cd  Subskill: Accessibility / Semantic HTML and landmarks
+0932b2f1-1f78-43f5-93ab-1e0713b7e1d0  Subskill: Low-level design / Concurrency
+09566f47-0958-4048-b480-532f80e81cfd  Subskill: Databases / Choosing a database
+09a4c91d-1a4b-4deb-a62f-71ff377fcd6e  Exercise: Security / Respond to an API key committed to a public repository
+0a255bb6-e608-4ed2-bfbd-68b2608e6e62  Exercise: Security / Explain each risk in the OWASP Top 10 with an example
+0a2cf600-e783-4dd6-a93f-e952a64d135f  Exercise: Backend system design / Design a distributed message queue
+0a7bdedb-33c1-48ae-bfb8-36baa3ace26f  Exercise: Algorithms / Trapping Rain Water
+0acdc94d-8c84-405d-bb26-bb669068c1af  Exercise: Component design / Build a toast system
+0b784a04-ef92-4c1f-9677-5603c1ee2144  Exercise: Algorithms / Min Cost to Connect All Points
+0b94677f-0801-40a4-ad9a-48105ec8174f  Subskill: Behavioral / Ownership
+0d790fd3-87ac-4ce2-b337-f2915ef32995  Exercise: Algorithms / Combination Sum II
+0f82d51a-1896-47c4-903e-73165b616b1d  Exercise: Accessibility / Mark up a sortable data table
+1006d5da-c5ab-4320-bc6f-b2c748ea717e  Exercise: Databases / Read a query plan and speed up a slow query
+102fabc2-4104-4aae-ad7e-84b68f5615be  Exercise: Algorithms / Decode Ways
+105e88fe-0701-432e-aa5f-e36cfecd13d5  Exercise: Algorithms / Unique Paths
+1080c8ad-9b78-4798-84f5-4bf587976f65  Exercise: Algorithms / Longest Increasing Path in a Matrix
+1095c3f8-6938-4c17-b9d7-1431cf4605b6  Subskill: Security / Dependencies and supply chain
+10afe122-b90e-4ea2-b16f-843209700826  Subskill: Algorithms / 2-D Dynamic Programming
+11098ff1-af7e-4865-a421-017d6cf8fc60  Exercise: Algorithms / Two Sum
+11e200fa-6509-43d2-94af-0c25a62fb5f2  Exercise: Frontend system design / Design an AI chat assistant with streamed responses
+12c61169-dd0e-4b51-907e-68e84da35a6c  Exercise: Databases / Stop two people from booking the same seat
+14173937-ede7-4df0-9a7b-2525854903d0  Exercise: Low-level design / Lend, return and reserve a library’s books
+14c66e4f-3efd-4d8c-85b8-6533e11585ff  Exercise: Algorithms / N Queens
+153cd022-6e9e-4d50-b7f4-eab0416504f8  Exercise: Algorithms / Climbing Stairs
+17a21495-8f64-43f0-b958-0c1c48fbe7a4  Exercise: Databases / Model an app’s access patterns for a key-value store
+185acfb0-e621-40c7-a5ca-6f88eedf42bd  Exercise: Behavioral / Tell me about a time you changed a plan because of customer feedback.
+18937ab5-817a-4397-b589-55d169747d04  Exercise: Low-level design / Design a hash map
+198857c8-c569-4b1b-ab0b-bec68e0b4752  Exercise: Algorithms / Surrounded Regions
+1aa64fec-8e75-4c69-b475-75aaff35d0fb  Subskill: Databases / Transactions and locking
+1b360ab6-4a54-4752-8bf8-93bfa6d175ac  Exercise: Frontend system design / Design a real-time dashboard
+1b7239f5-a35c-4449-a07c-149e0dca7256  Subskill: Frontend system design / Offline and storage
+1da8d708-9c8a-4069-93d3-1f9feb7d6acd  Exercise: Algorithms / Redundant Connection
+1f26a780-6867-4c01-b0e1-4371652355e8  Exercise: Accessibility / Write the alt text for a photo, an icon button, a chart and a decoration
+1f410311-6ad1-4d8f-b7bd-5819c930370d  Exercise: Frontend system design / Design a collaborative editor
+21b54341-90b4-4da5-b7a8-1960965e04ad  Subskill: Backend system design / Requirements and estimation
+236c6642-8a2f-4372-90e5-a8f28cb22cdf  Exercise: Frontend system design / Design a video player
+23d88858-f2e8-4bb1-a8e6-f0196ef91ec5  Subskill: Component design / State and data flow
+24002dc5-719c-4a0d-8072-c69166121d60  Exercise: Algorithms / Last Stone Weight
+2528b8d3-a52a-4825-957a-1b82d28bcfd2  Subskill: Component design / Async data and race conditions
+254d7806-73f9-402a-820e-ecde92d00c3c  Exercise: Frontend system design / Design client-side error monitoring and performance reporting
+2550ddee-1a51-493c-b1f2-1c915aed7632  Exercise: Frontend system design / Split one large frontend among 10 teams
+25e10a9a-755a-432f-83d1-575771e8d12d  Exercise: Algorithms / Construct Binary Tree from Preorder and Inorder Traversal
+265dbfec-ebe4-49fb-9486-800a9100ced6  Exercise: Low-level design / Split shared expenses among friends
+26928d96-d23e-42c4-80f7-ff021f777dfd  Exercise: Algorithms / Regular Expression Matching
+269f6373-8d84-4458-8df1-208cffc47003  Exercise: Frontend system design / Design a multi-step form with validation and saved progress
+273669fa-a10c-427e-961b-0c7568b1848c  Exercise: Algorithms / Largest Rectangle in Histogram
+27371e6f-db03-4e5a-b258-40a8e900dce2  Exercise: Algorithms / Time Based Key Value Store
+2792e755-3b01-4110-b62a-30e6fc39cb21  Exercise: Backend system design / Design an ad click aggregator
+27f46be2-939c-4eff-9ffa-dacb453977b7  Exercise: Algorithms / Partition Labels
+285fa34c-4147-43e8-bee2-58967f97dc0b  Subskill: Component design / Component APIs
+29550daf-7c5b-424e-a1a5-b460b9ff819d  Subskill: Algorithms / Graphs
+295dfc0e-5f3d-4a4f-865f-5c05cd24dcea  Exercise: Algorithms / Koko Eating Bananas
+2991205b-b552-47a6-84bd-96be7f0e0ccb  Exercise: Component design / Build a virtualized list
+29bc98c9-6373-4f17-a47e-d5447796fcf9  Exercise: Algorithms / Balanced Binary Tree
+2ab4df84-b19c-4229-bf0a-ffa6a33cdde4  Exercise: Backend system design / Design an API gateway
+2b11e724-01b6-4b79-ac9e-8ef162d49c05  Exercise: Algorithms / Reorder List
+2b5ee3bd-801b-449a-a4db-46d8061148eb  Exercise: Low-level design / Model chess, with every piece’s moves
+2b912657-fb6e-4a2e-80f7-cddccb133141  Exercise: Security / Walk through “Sign in with…” using OAuth, OIDC and PKCE
+2d7039cd-8019-48af-82cf-b669cdbb9f5a  Subskill: Algorithms / Bit Manipulation
+2e8ac99f-1b8c-49e1-84bd-20c7829e1de5  Exercise: Algorithms / Gas Station
+2ead52e5-0275-4e10-b11d-1004d429d0de  Subskill: Component design / Forms and inputs
+2f7503fb-5d3f-405c-9f63-f06d013b06f2  Exercise: Behavioral / Walk me through your background.
+2fa25474-b06d-429b-a7c0-f6f25e2610aa  Exercise: Algorithms / Missing Number
+30643431-3146-4468-8d4a-17146963b204  Exercise: Algorithms / Swim in Rising Water
+306e4182-6176-4498-bba8-ba4cdde972ad  Exercise: Security / Render a comment that contains HTML without allowing XSS
+30860902-f654-4455-a7fb-78fae1823327  Exercise: Algorithms / Design Twitter
+3148337c-381a-41a0-ac5f-6a19a9bda30d  Exercise: Algorithms / Number of 1 Bits
+318ec1d6-5ff3-4a10-845b-d7d1a228a6b9  Exercise: Algorithms / Remove Nth Node From End of List
+3259df2d-7704-465a-bc94-6a83c2dccd37  Exercise: Algorithms / Merge Triplets to Form Target Triplet
+32e02368-9309-4ecf-90d2-27088c6803a9  Subskill: Algorithms / Math & Geometry
+33541268-f6c6-4985-9b15-0b2bdebb19f4  Exercise: Security / Choose the security headers for a new site
+33ebef39-9dbe-4a75-9912-d26a6d15d269  Subskill: Frontend system design / Architecture across teams
+34018f7b-0e6c-4271-bd7f-de93f39070ad  Exercise: Algorithms / Binary Tree Right Side View
+344fb166-97ae-41ae-9d38-3df6707e66d3  Exercise: Algorithms / Word Break
+34f06a76-90ac-47dd-b69f-ac422063c921  Exercise: Backend system design / Design a unique ID generator
+36074e3f-8e48-4f93-a9bf-41d29143a78a  Exercise: Behavioral / Describe the most difficult problem you have debugged.
+36495310-dcf1-4157-b7ec-23f4b4dc3f0f  Exercise: Behavioral / Tell me about a time you had to say no to a customer request.
+36692ebc-51e6-4542-b2ae-e764be3c92d4  Subskill: Behavioral / Failure and feedback
+3675e3eb-cb58-4f3e-a211-d89347aa7e9f  Subskill: Algorithms / Linked List
+36f86658-ebbb-4dd2-8de0-00dc289d356a  Exercise: Behavioral / Tell me about a mistake you made.
+37607761-25c2-443d-92aa-5a997153396b  Exercise: Algorithms / Maximum Product Subarray
+37838cbc-6167-4b0b-8c53-0f2c5c5b98b9  Exercise: Accessibility / Make an animated page respect reduced motion
+387666a6-900d-46aa-aa7c-de66706c58d4  Exercise: Algorithms / Palindrome Partitioning
+39f45c8d-cbbe-4bb3-ba38-a47311508da2  Subskill: Databases / Replication and partitioning
+3af012c9-14bf-4836-98fa-e08bb09936b7  Exercise: Algorithms / Merge K Sorted Lists
+3b1ac278-125a-478c-bf65-b4811a6f6144  Exercise: Algorithms / Rotting Oranges
+3cba50e4-85c8-4cf6-bc79-f7ba4a4e95a8  Subskill: Behavioral / Quality and simplicity
+3d39f807-bfeb-4f6f-9d58-47bc12d24561  Exercise: Algorithms / Binary Search
+3d53a03c-4618-440e-a0eb-8a7e9053dca3  Exercise: Security / Respond to a compromised npm package in your build
+3d700362-f717-4f90-afd1-acfd49d9142f  Exercise: Algorithms / Permutation in String
+3e09dd6b-20e9-48e4-a465-58414dead55e  Exercise: Security / Accept file uploads from strangers
+3e6432eb-a79a-47f9-83d4-bbc83b92dfcf  Exercise: Algorithms / Letter Combinations of a Phone Number
+3e98ba13-fd10-4e7f-a57c-ecc89dedc637  Subskill: Behavioral / Disagreement
+3f823405-ca57-4f60-b454-7fd06412d670  Exercise: Algorithms / Maximum Depth of Binary Tree
+407a9ddc-ab39-4710-a335-e7d28bd4073b  Subskill: Frontend system design / Component API design
+40c02512-71a2-4a2c-bc39-0bfed9e8c28f  Exercise: Algorithms / Generate Parentheses
+4195faef-ceee-4ff0-865f-cd853b82352a  Exercise: Security / Fetch a URL that a user gives your server, without SSRF
+41c229a5-5853-4186-89fd-e632dcfbb9ca  Exercise: Algorithms / Merge Intervals
+444b279c-1932-4255-9e56-dfcbf38f6b6e  Exercise: Backend system design / Design WhatsApp
+474fafc9-9553-445d-9ac2-7f16a2022543  Exercise: Algorithms / LRU Cache
+47fcc9f0-22db-45b7-9565-7bbcaa0bdfe3  Exercise: Component design / Build a form with validation
+484313c2-fe92-48a4-9d1b-1d33195e1d1a  Exercise: Accessibility / Audit a page against WCAG 2.2 AA and put the fixes in order
+48b6e761-cb82-4a56-b7c9-7cfa8dd77e89  Exercise: Component design / Build a star rating
+48c62abf-e0db-47a4-9bb1-2c708871739b  Exercise: Algorithms / Daily Temperatures
+49b06cfc-0779-48aa-ba1c-8efe290a514c  Subskill: Databases / Data modeling
+49fda9ac-783f-4dff-ba77-7f6efea6f708  Subskill: Algorithms / Binary Search
+4bade13e-04e3-42dc-b065-f5fc0418991f  Subskill: Low-level design / Data structures
+4befe188-3f7d-4e85-9d3b-5f0164e47cbe  Subskill: Component design / Drag and pointer input
+4caa821f-acac-4209-aed1-da75ab62db36  Subskill: Algorithms / Heap / Priority Queue
+4fdbdb92-15ac-414a-973e-f311414ee74b  Subskill: Behavioral / Background and motivation
+50f8249f-a61d-453d-bd71-993909d603d0  Exercise: Accessibility / Label a form and tie each error to its field
+5110fd32-946b-4899-853f-aa5151b1b686  Exercise: Algorithms / Linked List Cycle
+525cf36d-0871-413a-a9b2-193bb671a2da  Exercise: Algorithms / Diameter of Binary Tree
+52de2e67-2fa8-4538-a7a6-1dbf78b5ebf6  Exercise: Algorithms / Target Sum
+542bb3f1-3c7a-4037-be57-10c561530570  Exercise: Component design / Build an accessible modal dialog
+54b4ec26-1449-4fd2-8f00-93335473b9ba  Exercise: Backend system design / Design YouTube
+55876d51-a9d7-485f-944a-9d7eeb955b56  Exercise: Component design / Build a kanban board with drag and drop
+55a9a643-3035-4170-bd7b-c87f07fc7a67  Exercise: Algorithms / Course Schedule II
+55b12e3e-591a-4828-8e07-5d4ae2aa46f6  Exercise: Accessibility / Build tabs with arrow keys and the right roles
+56c173c4-84f0-46cc-83a6-d7d51cddd41f  Exercise: Component design / Build an autocomplete
+590401ac-3df5-4dbb-9614-bca757cdb4ce  Exercise: Accessibility / Fix a color palette that fails contrast
+595ab65a-9643-417c-bc9a-750452d34157  Exercise: Algorithms / Longest Common Subsequence
+59939261-2906-4d48-9839-2a18d5c57ebb  Exercise: Algorithms / Burst Balloons
+59f38016-e04e-4ce8-aaf0-ec0e20a10ca8  Subskill: Behavioral / Helping others grow
+5a195f05-cdd5-4ca6-89b1-07e181d8c0dc  Archetype: Backend engineer
+5a34ad65-3a81-4218-8dbb-db7479189c86  Subskill: Low-level design / State machines
+5a3b03d6-230e-4dbf-868b-01c6d6e4085c  Exercise: Low-level design / Design a chat server
+5a7f3029-96f0-4ae1-9653-bf5e5e1cf59a  Subskill: Accessibility / ARIA
+5a91d35b-33a5-4585-a19e-af2dbd27730b  Subskill: Security / Access control
+5ab80095-2a5e-4b45-acda-5420e36d88ad  Exercise: Behavioral / Tell me about a decision you made without all the data you wanted.
+5ac47bbf-444e-4b53-8678-c059b8645879  Subskill: Security / Threat modeling
+5b512680-8b57-44de-b281-0fdf85101624  Exercise: Algorithms / Search in Rotated Sorted Array
+5cec7762-3742-4b74-8feb-893dfc56213a  Exercise: Low-level design / Model a game of tic-tac-toe for any board size
+5d11c125-aefc-4926-89c3-aca3fa24dfea  Exercise: Frontend system design / Design a checkout flow
+5dca3164-621e-41de-8003-10393e5f3e3d  Exercise: Component design / Build an accordion
+5f4b4ff7-389b-4f4d-99e4-92f0ffe94e3d  Exercise: Databases / Explain each isolation level by what it still lets go wrong
+60188d44-a1ca-47ea-aa23-d35316fe1439  Exercise: Databases / Page through a large table without OFFSET
+6051daf2-9ad0-4fac-bab1-72eb39a26d06  Exercise: Algorithms / Word Search II
+61daa9c9-b62b-47cc-a43e-f3aab1e05483  Exercise: Accessibility / Use a site with only the keyboard, and fix what you can’t reach
+62c44dd3-0801-4ffa-85cc-76eae44e85b0  Exercise: Algorithms / Evaluate Reverse Polish Notation
+638d879a-6db8-42e6-91c0-0cc66fb5a6d9  Subskill: Frontend system design / Data fetching and caching
+641f8b0d-0b05-441c-bcca-6b27c60f1051  Exercise: Low-level design / Take a cash machine from card in to cash out
+65c58b2c-5c94-47ac-af95-6f5741a6727d  Subskill: Backend system design / Consistency and coordination
+6704aa69-e091-4468-9214-df9f73be3534  Exercise: Security / Fix a search endpoint that is open to SQL injection
+68c588f2-f88b-4bff-81b9-de017bf8998c  Exercise: Algorithms / House Robber
+68ee1789-3cb4-4e53-b4f7-59bfe5fc66f8  Exercise: Algorithms / Coin Change II
+6906c4d8-bd48-4229-b6b0-8d3ba500bf69  Subskill: Security / Browser defenses
+69723e95-ec11-44b6-aaa6-e32c14f6db21  Exercise: Backend system design / Design ChatGPT
+698e0fe7-c2f7-4f62-ab99-637f7170db88  Subskill: Security / Cross-site scripting
+69a4128d-a93c-4e56-95a7-61d2d0fe8aa2  Exercise: Algorithms / Cheapest Flights Within K Stops
+69d6fce6-2f16-4dc6-9c94-d28179ec4dfb  Exercise: Algorithms / Pow(x, n)
+6a504d60-4d1a-4007-86f8-aaff78c08aea  Exercise: Algorithms / Clone Graph
+6a853c48-03eb-4158-bdaf-7a592a49b983  Exercise: Algorithms / Set Matrix Zeroes
+6c12845f-3532-4f8f-b77e-694049d722a2  Subskill: Security / Cross-origin requests
+6e48753b-9558-4c11-ad3c-ce2ea3eb8818  Exercise: Algorithms / Maximum Subarray
+703dd74f-dfc7-47ac-a393-5a04bf17c300  Exercise: Frontend system design / Design a news feed
+7078194e-6b1d-4926-bd29-c045118c894e  Subskill: Backend system design / Partitioning and replication
+7190aae0-59ba-49ec-865d-889968a026bb  Exercise: Component design / Build a range slider with two thumbs
+719b0b61-df0d-4106-bbda-5231778563bb  Exercise: Algorithms / Median of Two Sorted Arrays
+71ffe8db-97eb-49d3-aac7-709f3f4ce61f  Exercise: Algorithms / Valid Anagram
+72b3f369-cdb1-46a3-a507-98e61b8ae91d  Exercise: Frontend system design / Design a data table with sorting, filtering and 100,000 rows
+72ebdd60-8e67-48a5-9d6d-4dc45d344ead  Subskill: Databases / Migrations and backups
+73d58835-0f2e-4f0e-97c2-dfc3f5590270  Exercise: Algorithms / Two Sum II Input Array Is Sorted
+75052dae-93fc-47fc-a983-95b7f6e2d6ed  Exercise: Algorithms / Number of Islands
+750915c1-4e14-4917-9711-8cdd5868018c  Exercise: Algorithms / Invert Binary Tree
+753929a9-3175-40f1-8edd-f2510c73b586  Exercise: Databases / Write joins and subqueries
+754cf927-a913-4fa3-b4d4-dbb74e397a0c  Subskill: Frontend system design / Performance and Core Web Vitals
+75d53649-6131-4bf5-af53-9c98cb0c4693  Exercise: Databases / Choose a shard key, and say what gets harder
+75f9254c-a56f-4739-ba02-b48d9862802d  Exercise: Algorithms / Jump Game
+769b5a3c-905a-4f7f-b3a6-7041b55927e7  Subskill: Algorithms / Backtracking
+76b4eec0-c3e6-4ffb-b71d-30538dfc709a  Exercise: Component design / Build a command palette
+76f4a611-8ef7-443c-8078-d1fe9192b541  Subskill: Backend system design / Load balancing and rate limiting
+772ea990-0ec5-48b3-abbc-1364710a71d4  Exercise: Algorithms / Longest Substring Without Repeating Characters
+778ee803-5ed8-409a-9ef4-e83e5bf65178  Exercise: Algorithms / Min Stack
+77b810a8-f2e1-4743-9880-abea89587759  Exercise: Component design / Build tabs
+78f994b8-f2e4-401e-a444-545ae03e52f0  Exercise: Accessibility / Announce new search results without moving focus
+793d108a-5216-40bd-94f1-20c2388a2d34  Exercise: Low-level design / Design a least recently used cache
+7a270071-79f1-4f47-9880-91471239de0b  Exercise: Algorithms / Sum of Two Integers
+7a8043a2-5f8f-49e2-af4a-c5415149897e  Subskill: Accessibility / Labels and text alternatives
+7bb03670-cde5-4fff-91de-2a59dfff8c29  Exercise: Component design / Build a tree view with three-state checkboxes
+7d075cce-b61e-4f96-89ef-544d4c9a41ae  Subskill: Algorithms / Two Pointers
+7da88e26-1f45-42c9-84a2-40793e1538c2  Exercise: Algorithms / Max Area of Island
+7de394af-036a-4bab-8ab0-5c09792acf54  Exercise: Security / Choose between a session cookie and a JWT for a web app
+7ee20b61-ec5b-4bfa-9060-3b555b68a07a  Exercise: Algorithms / Kth Largest Element in an Array
+80da145d-7679-48bf-8658-c06801b33828  Exercise: Algorithms / Jump Game II
+815e7dcb-d923-44d1-b5c5-18d5a129bce1  Exercise: Algorithms / Valid Palindrome
+81b5ce93-8b1d-43df-9462-5f53e56c0712  Exercise: Algorithms / Merge Two Sorted Lists
+81fa577b-c0c9-4651-84cf-099d99f09dd3  Subskill: Databases / SQL queries
+82965ffe-ea0c-4edc-8f0d-a7fe43ec390b  Exercise: Behavioral / Give an example of a time you had too many priorities. How did you choose?
+82efc033-5589-48b5-a8aa-569694eb1631  Exercise: Behavioral / Tell me about a time you took on something outside your area of responsibility.
+83b23387-d25f-484c-a605-5eff2d7312f3  Exercise: Algorithms / Combination Sum
+83f220cf-35bd-41ce-a025-ced4aad7ddfe  Exercise: Accessibility / Add a skip link and landmarks to a page
+852615b5-d7d7-4450-8ae8-a7467835fb02  Subskill: Algorithms / Intervals
+85748221-ed10-456b-bbaf-18ab04f27a2c  Exercise: Accessibility / Remove the ARIA that makes a page worse
+8632860e-670c-4c04-a0fe-d2b54bbd4d50  Exercise: Algorithms / Coin Change
+865c89fe-ae71-4010-9ae6-212255585113  Subskill: Accessibility / Color, zoom and motion
+8788a14e-6f2e-40ac-ac4a-412141cd703a  Exercise: Component design / Build a to-do list with filters
+89dc07df-09fa-4a04-ba6b-bc47a7dc5058  Subskill: Accessibility / Screen readers and live regions
+8addde40-c6ee-48fb-b04c-64b2f779f168  Exercise: Algorithms / K Closest Points to Origin
+8ae38378-5bbb-412f-b3db-e1cb02fb0848  Subskill: Behavioral / Learning
+8b035041-08bc-460d-bf2c-410b0db5e8ba  Exercise: Algorithms / Minimum Interval to Include Each Query
+8b38f49f-ce14-45cc-8434-51721123e4dd  Exercise: Backend system design / Design a web crawler
+8cba74ea-ddf7-4135-9444-f2e990756241  Subskill: Component design / Keyboard and focus
+8d11ea5f-746b-4354-ba49-47c1cd521716  Exercise: Low-level design / Design a call center
+8dcf501e-1997-4b2e-a64f-ae8d03d1349c  Exercise: Algorithms / Best Time to Buy and Sell Stock with Cooldown
+8e75b515-414e-40d9-922b-ad3a71b15383  Exercise: Frontend system design / Design a design system used by 40 teams
+8e8d9787-f315-4857-9435-93146aa8df29  Exercise: Frontend system design / Design a file uploader with progress, pause and resume
+9030136b-ef5e-4217-8998-bfef1adfe0f8  Exercise: Security / Load a third-party script you don’t fully trust
+90e0b30a-fb25-47a3-bdca-b36a051b6eed  Exercise: Behavioral / Tell me about a time you delivered a project under a tight deadline.
+91a3bc02-bdb5-4861-9f4c-30c3052e0c4f  Exercise: Component design / Build an infinite scrolling list
+92bbc49a-a5d6-4545-b231-ca5da014c069  Exercise: Behavioral / Describe a time you received critical feedback. What did you do with it?
+92bce33f-7db8-49b3-9c86-7bc2216ae07e  Exercise: Security / Write a Content Security Policy for an app with inline scripts
+92c2cbf9-c214-442b-847b-80a21786ace2  Skill: Accessibility
+93eee625-7661-4cbb-bd21-c7a9a8b288d3  Exercise: Security / Fix an endpoint that shows one user another user’s invoice
+9455534f-554f-49c9-aaac-54c811adc37e  Subskill: Databases / Storage engines
+95bd4226-5651-466c-ab15-c2ca9e268d76  Exercise: Algorithms / Subsets
+96f14ab2-e310-4984-9e5f-55a424c21f95  Exercise: Algorithms / Task Scheduler
+97a2eef3-94aa-451b-b289-548a50d0b98d  Subskill: Algorithms / Advanced Graphs
+991ced42-6e39-42f6-9bd8-eacb42b9ad53  Subskill: Low-level design / Interfaces and SOLID principles
+9a5c1c94-09f4-438f-96a6-0e15f8d0591e  Subskill: Low-level design / Design patterns
+9bb7602d-4626-43bc-92a4-6781dd9bcb6c  Exercise: Backend system design / Design Ticketmaster
+9c156c7e-c70b-4fdd-a2fd-4244e9a0ea4f  Subskill: Backend system design / Real-time delivery
+9d03a2d0-c83b-4518-be8e-4af6b71ff933  Exercise: Algorithms / Multiply Strings
+9d4651f8-3ccb-48ba-8ce5-d495e93cf370  Exercise: Backend system design / Design a system that scales to millions of users on AWS
+9df811a3-b38a-4f5d-a2c5-2a773d74cddc  Exercise: Low-level design / Model a vending machine that takes coins and gives change
+9e4a6aed-3080-40f0-9a37-7660fd1c73eb  Subskill: Backend system design / Caching and CDNs
+9fbc565d-aa6e-4094-bd7c-80b21dffd331  Exercise: Algorithms / Longest Increasing Subsequence
+9ff17de7-b080-4d93-b6d5-b72b3c986bb4  Exercise: Algorithms / Kth Smallest Element in a BST
+a027b184-f877-4a47-9e23-ec7fd68e6be8  Exercise: Algorithms / Top K Frequent Elements
+a0edf405-d00d-4383-9b9f-dbe1c9d13f19  Skill: Databases
+a0f709a2-4a0e-4778-a792-a1d4e651dff7  Exercise: Security / Protect a money transfer form from CSRF
+a114d977-56f2-4575-b53b-e13d90e0d465  Exercise: Algorithms / Non Overlapping Intervals
+a1ceed1f-76f9-4cc9-aa2f-90cdf01dd7b9  Exercise: Security / Tell stored, reflected and DOM XSS apart, with an example of each
+a32bd49f-e301-4458-ac26-8362d0908aad  Exercise: Component design / Build a one-time code input
+a3be4760-960a-456f-9b13-8315daf33d9e  Exercise: Algorithms / Hand of Straights
+a3c3e3f2-217d-4563-98d3-9b289d27e0cf  Exercise: Algorithms / Find the Duplicate Number
+a3e6026c-c1a0-4d55-91b1-2a79bccde437  Exercise: Databases / Write aggregates and window functions
+a453485e-2de8-465e-893d-4552e07c269f  Exercise: Frontend system design / Design a travel search page with a map
+a4aa42f0-95c5-410d-a86b-1fe34b025ed2  Exercise: Databases / Plan backups, and a restore to one point in time
+a64064ad-35a1-4117-b20e-403eba041b16  Exercise: Security / Store passwords so that a leaked database gives none away
+a66a67b5-9cb1-4e11-a93f-fdfc4fea757c  Exercise: Frontend system design / Design a kanban board with drag and drop
+a6b0d790-c771-44d4-86bc-d4b45f0ca020  Subskill: Component design / Overlays and positioning
+a905e550-ab52-42af-9d1f-9bd885446469  Exercise: Frontend system design / Design a product page for an online store
+a9ea6d94-d895-4440-993f-9e2ae9bec1d4  Archetype: Frontend engineer
+aa6a7243-4360-4c9b-bce1-5ec653db3878  Exercise: Databases / Keep two databases consistent without one transaction
+ac18f93f-186e-4d0a-ad68-f2ed621479b2  Exercise: Accessibility / Decide where focus goes after a route change and after a delete
+ac2d7dd6-7d23-4e09-96e6-84ac22dc688e  Exercise: Algorithms / Detect Squares
+ac407547-cbcf-4e48-b0d1-2b73915a5644  Exercise: Algorithms / Car Fleet
+ac431b8a-78e6-4905-8141-2df1f477f5c5  Exercise: Algorithms / Reverse Bits
+acac4439-b8f5-42e4-9165-7a2166024f69  Subskill: Algorithms / Trees
+acd6ead2-c69c-4aed-87ed-243ed6ded248  Exercise: Algorithms / Distinct Subsequences
+adc5353e-6550-492b-a4ac-91c2d4af3c14  Exercise: Backend system design / Design a distributed cache
+af99ef1a-2170-4749-91d5-e204e90132d0  Exercise: Algorithms / Course Schedule
+afeb8a78-3adb-4dba-b363-ff69823c09e1  Subskill: Algorithms / 1-D Dynamic Programming
+b0547240-6f79-4212-b9f7-ac0629133399  Exercise: Accessibility / Show the errors of a long form after it’s submitted
+b10bad75-779c-4611-8521-bb71d862e7cd  Exercise: Databases / Choose the column order of a composite index
+b1a2e1f6-449c-4da9-9c33-b50620458849  Subskill: Accessibility / WCAG and testing
+b1b17938-c88b-4f1e-9b82-9ef9b26d2394  Exercise: Algorithms / Serialize and Deserialize Binary Tree
+b66323a2-7b22-4249-a7d6-8b40b289fb8f  Exercise: Algorithms / Find Minimum in Rotated Sorted Array
+b69b5727-3ac6-47d2-af34-34848ff453e8  Exercise: Algorithms / Palindromic Substrings
+b73211c2-61ef-4915-948d-da291687890a  Exercise: Algorithms / Pacific Atlantic Water Flow
+b88bb9df-35ae-432a-8aa0-a3c5f2924ceb  Exercise: Backend system design / Design a notification system
+b8eff6f9-7be2-4d5b-9628-a936cbe94993  Subskill: Frontend system design / Real-time updates
+b97dd348-b6dd-4588-af89-719b4ff83d60  Exercise: Accessibility / Finish a checkout with a screen reader and the screen off
+b9c61179-dd13-49bb-9705-8acc35f6b277  Exercise: Algorithms / Copy List With Random Pointer
+b9c834cf-9374-4835-b9b3-f6ff22c0548b  Subskill: Low-level design / Classes and relationships
+bb2575f1-9e41-4c51-9be8-2ee3d23efec7  Exercise: Algorithms / Spiral Matrix
+bb6b98c9-abfb-4bb5-8a8b-3d7e7fca15ec  Exercise: Algorithms / Word Ladder
+bbf02c64-4ee1-49e0-a543-8efede60d73c  Subskill: Backend system design / Queues and stream processing
+bbfeabb8-33a0-41eb-86d8-82f47c47692d  Exercise: Algorithms / Interleaving String
+bc561046-6e05-46dd-8179-803b51fd10cc  Exercise: Algorithms / Binary Tree Level Order Traversal
+bc6c1582-a013-4a77-ae19-826824c0bea6  Exercise: Security / Explain what CORS protects and what it doesn’t
+bcb85eea-a01c-4cc1-9af1-f8ab4b903bdf  Exercise: Algorithms / Insert Interval
+bd3f43f4-5657-41e7-9b84-b2a7443abd97  Exercise: Databases / Explain how an index finds a row, and when it isn’t used
+bd9c929e-341c-4eca-9812-9e5c157333a7  Subskill: Component design / Large lists and tables
+bfa918c1-5fa3-4fbf-9fed-d938b21b7e30  Exercise: Component design / Build nested comments
+bfda9c9b-c8d4-45f9-9ab9-90fac5813c7b  Exercise: Algorithms / Container With Most Water
+c07bbe8d-1c92-4507-8012-7b519b350b6e  Exercise: Algorithms / Group Anagrams
+c0c8999e-3116-4b3f-89f1-c1b12b8df47a  Exercise: Low-level design / Run an auction that closes on time with bids still arriving
+c11185a4-adf9-4b17-a6eb-6b6b93fbd707  Exercise: Algorithms / Single Number
+c1506753-9d84-4755-8eb3-4f59d2a016cc  Subskill: Behavioral / Judgment
+c1e60822-06cb-479c-a5d5-bdc086ae1139  Exercise: Component design / Build a multi-select with search
+c26ffd62-a753-4234-b050-4c17d0cfc76f  Exercise: Behavioral / Tell me about someone you mentored. What can that person do now?
+c2eb2cb8-0727-4d7d-8eba-4cecc8b5f91e  Exercise: Backend system design / Design a rate limiter
+c350b3de-711f-4acf-bcb4-44e277c8346d  Exercise: Databases / Compare a B-tree with an LSM tree
+c4cfcfda-f49a-466f-ac40-6e5283cd8006  Exercise: Frontend system design / Design autocomplete
+c5670b69-bc4a-4427-98b0-0b1cda7fde30  Subskill: Backend system design / Idempotency and failure handling
+c63d8c22-3a4d-49c4-8e2a-cb8343f94877  Subskill: Algorithms / Greedy
+c6d4fc37-d514-4486-9967-1c62c57ebbb5  Exercise: Algorithms / Sliding Window Maximum
+c7749b92-0293-43bc-9404-d8bc6d2edc09  Exercise: Algorithms / Counting Bits
+c9d76f88-d49f-4f81-8aa8-8f4a3cb04c2f  Exercise: Accessibility / Explain the four WCAG principles with a failure of each
+ca1e66ed-d97f-4a9f-8e03-7ba2f140a711  Exercise: Security / Threat model a password reset flow
+ca8019fd-3eed-4931-bf4c-f26848f6c569  Exercise: Low-level design / Sell cinema seats without selling one twice
+cb29d633-69e5-4384-b9be-a3ebb4efa08f  Skill: Frontend system design
+cb5fcde2-ee18-4a8d-b553-50b378e0bcef  Subskill: Accessibility / Forms and errors
+cbab570b-5101-41b5-b21d-69b57949c281  Exercise: Accessibility / Rebuild a page made of divs with semantic elements
+cbe2c921-8874-4bf6-8625-0868dc01a96b  Exercise: Databases / Model customers, orders and products in third normal form
+cc4a2a42-bfa9-424c-b2b0-f91c0f82f59b  Exercise: Algorithms / Word Search
+cca8a43f-491c-4389-b3f8-e14022230418  Exercise: Accessibility / Explain how an element gets its accessible name
+cd1033b6-497f-4d8e-bc40-1e18fe3cb6da  Exercise: Behavioral / Tell me about a time you did not meet a goal.
+cd5d37d1-3002-4c22-a9c3-9bbaf9786dae  Exercise: Algorithms / Reverse Nodes in K Group
+cd96b309-bc4b-4a13-be19-fdfbf1140e3d  Subskill: Algorithms / Tries
+cde680f7-cfe0-4346-ac8d-2185e9e50e6e  Exercise: Behavioral / Tell me about a time you committed to a decision you did not agree with.
+cdf98683-d578-485b-99d6-8a6a5c8a1585  Exercise: Databases / Choose between Postgres, DynamoDB and Cassandra for one workload
+ce6b9471-1973-4d51-bc59-0059df4031a5  Exercise: Low-level design / Design a deck of cards
+cec0843a-31c5-496b-b445-00d518c56d3a  Exercise: Algorithms / Valid Parenthesis String
+cf929292-bea4-4637-b7ed-9ec4bf45efbd  Exercise: Low-level design / Control the lights at a crossroads
+cf96cac1-480a-41d3-9e36-33207a41830c  Exercise: Low-level design / Write a logger that can send to several places
+d02e4eb4-f35b-4d26-acf7-7b11490933e8  Skill: Algorithms
+d037abc7-8ad0-4878-86d6-7fd8995f7b79  Exercise: Algorithms / Reverse Linked List
+d0dac086-7636-4932-a32b-e3aa9a117d5e  Subskill: Accessibility / Keyboard and focus
+d0dba958-5d67-4627-8024-eebeaa0e3989  Exercise: Backend system design / Design a proximity service
+d30fc5d3-87bd-4d8c-b0da-40e7cd5ffc2b  Exercise: Algorithms / Contains Duplicate
+d3908a18-dbd1-40e9-9539-bb05cfc72a9f  Subskill: Frontend system design / Rendering strategies
+d3b5e0d8-2cf3-465a-8ba1-f39d97d7bebe  Exercise: Algorithms / Reconstruct Itinerary
+d4d451d7-7e4e-4c5b-9b01-4f839c2040ae  Exercise: Security / Design roles and permissions for an app many companies share
+d501138a-e50d-4fa4-84bb-044c376c13c2  Skill: Security
+d576cd18-b3d8-4c2d-bb49-2724e83829cb  Exercise: Low-level design / Dispatch several elevators in one building
+d6399b4d-7574-4577-b90a-8aba108c0722  Exercise: Algorithms / House Robber II
+d7f76e3b-74de-455a-a929-5fc7968c8bf8  Exercise: Frontend system design / Design a toast notification system
+d85cc38d-e41c-4022-879a-c16686a33179  Exercise: Algorithms / Longest Palindromic Substring
+d885d935-8226-4384-9efb-24e8ed75b4db  Exercise: Algorithms / 3Sum
+d8c1b0f2-c12b-4513-8dc1-f50fd0f827c3  Subskill: Databases / Indexes and query plans
+d942ccbc-5e1e-45e9-879b-9238524dca0e  Subskill: Security / Authentication and sessions
+da5a4a64-868a-4721-9c1f-b577d286b053  Exercise: Algorithms / Happy Number
+da737c8f-a54b-4124-8548-69fa248eb0a2  Exercise: Frontend system design / Design a chat app
+da756fc6-7f8a-4d3f-bce6-0df7d94b5235  Exercise: Algorithms / Network Delay Time
+da8ae65c-f41d-482d-b0dc-026119ffd77c  Exercise: Algorithms / Find Median From Data Stream
+db37e8d8-e0f9-4769-a548-230d60a65c65  Exercise: Accessibility / Make a page work at 400% zoom
+db8aa87a-9e68-4c97-bad4-adc9f27a76d4  Exercise: Algorithms / Permutations
+dca27611-130e-4376-b032-f28f995f0757  Subskill: Algorithms / Arrays & Hashing
+dcd3e914-dc64-492a-8487-7942ba707326  Exercise: Algorithms / Min Cost Climbing Stairs
+dd221c28-d79b-4424-8ee4-88fa7f7ff27f  Subskill: Backend system design / Search and geospatial indexes
+dd626bca-d867-4f93-919d-687de0dece39  Exercise: Algorithms / Minimum Window Substring
+de51f2a0-9a3b-4c69-897d-4ca7e3237c03  Exercise: Algorithms / Lowest Common Ancestor of a Binary Search Tree
+de6993aa-c73d-4241-81c0-02e970f9dc2c  Exercise: Algorithms / Plus One
+deaec3e7-bfac-40bb-bea1-e25a6e70539a  Exercise: Algorithms / Longest Repeating Character Replacement
+df344d31-f2e7-4291-a303-2a49b34b8f3e  Exercise: Backend system design / Design typeahead
+e038d8f5-869b-4678-b318-b9b069f634b3  Exercise: Security / Stop another site from framing yours
+e064cb0c-b412-43bf-8b54-d170b8dc5d31  Skill: Low-level design
+e12e6f71-02ee-4495-981c-1cc289c4dbd8  Exercise: Algorithms / Product of Array Except Self
+e169ab9b-05f3-482c-9f12-5de329987fac  Exercise: Algorithms / Edit Distance
+e17efc52-a021-414d-9deb-75f8ae776dd0  Subskill: Behavioral / Customer focus
+e19506b4-94aa-4480-abc1-ec82a144b61f  Subskill: Security / Injection and untrusted input
+e1b1f573-08f7-48e5-8efc-41d3ed4771a9  Exercise: Algorithms / Search a 2D Matrix
+e3436679-0828-4458-9483-8b85559574a4  Exercise: Algorithms / Implement Trie Prefix Tree
+e3538459-a269-4337-8cbd-b3efaa02ee95  Skill: Backend system design
+e428c75c-40ec-449c-856f-de54b000c8f7  Exercise: Component design / Build a carousel
+e5cf4cd7-9b7c-48eb-90ac-a5b066015be9  Exercise: Accessibility / Build a dialog that keeps focus inside and gives it back
+e60d05e6-4eca-49d2-9a7d-1bf326c59d8e  Exercise: Databases / Rename a column with no downtime
+e65abd40-cdfc-4791-8fde-c683441755c9  Skill: Behavioral
+e6715b57-c4cb-4994-9bf0-c1bbcda26f24  Exercise: Backend system design / Design a payment system
+e6b5e4d5-b700-4979-9c72-63609bafe7a0  Exercise: Algorithms / Valid Sudoku
+e7337e14-af7f-4cc6-9fd5-1886df61e0e6  Exercise: Backend system design / Design Twitter
+e7a591fd-210c-4287-b1cd-d370b8a49f4c  Exercise: Algorithms / Partition Equal Subset Sum
+e824862f-ee7b-498e-a93a-169c2744c978  Exercise: Algorithms / Same Tree
+e84b6ab5-44a7-47cf-8d1c-e4f0410229c3  Exercise: Behavioral / How do you balance quality against a deadline? Give a specific example.
+e8673d3d-210a-4d44-ba10-1a75b1aaaddc  Exercise: Behavioral / Tell me about a time you acted without waiting for approval.
+e9dd1f04-92aa-4b8d-819b-59fc0b11fc37  Subskill: Security / Passwords, keys and secrets
+ea95a055-76d3-4a7b-bed6-6b2098f26ebe  Exercise: Behavioral / Tell me about something you had to learn quickly.
+eb0698f6-268c-4096-9be0-91a1dbf17e2e  Exercise: Algorithms / Longest Consecutive Sequence
+eb378939-5466-45b8-b27b-82b2fafb6111  Exercise: Algorithms / Valid Parentheses
+eb513e30-edf2-4168-8943-1d996f72e22d  Exercise: Algorithms / Subtree of Another Tree
+ebd22f96-5346-40ba-81ed-f2cd8e8e0780  Exercise: Backend system design / Design a distributed job scheduler
+ec3596d2-6ed5-4ce3-af80-4790c521da64  Exercise: Databases / Choose between SQL and NoSQL for three products
+ee019c34-9cb1-4fc2-85dd-0b37fa8a5946  Exercise: Backend system design / Design a metrics and monitoring system
+ee19fa6d-b68c-48f8-9780-4f98745035fb  Exercise: Algorithms / Design Add and Search Words Data Structure
+f0245b7e-0d08-49c0-a71a-5ae0a0076e8f  Exercise: Behavioral / Tell me about a time you disagreed with your manager.
+f09f48e8-4819-4d87-9840-bc6df08ae23e  Exercise: Databases / Explain how a write-ahead log survives a crash
+f1403d37-2fd5-4794-9e4f-a2d98302fc6b  Exercise: Algorithms / Validate Binary Search Tree
+f144a943-1df5-4ea9-bb8a-2c9ee7ae3e96  Exercise: Accessibility / Build a combobox that screen readers can use
+f24ab951-b8e6-4848-a41e-bf3e7f866986  Exercise: Low-level design / Design a parking lot
+f4633725-ec00-4598-a93d-ea2c58a64df9  Exercise: Algorithms / Reverse Integer
+f47d198e-f0eb-4d35-8446-51bdce405b59  Exercise: Backend system design / Design TinyURL
+f57e9a08-b6f4-4523-a179-8566a8044310  Exercise: Databases / Decide when to denormalize
+f5c5719a-faf4-444b-bf7a-a26a69764172  Subskill: Behavioral / Delivering results
+f9e31b12-9245-49ab-a9c0-e19794e9bb34  Exercise: Algorithms / Rotate Image
+fc617d8d-c4b3-4f1d-97fb-0d0d86de58b9  Exercise: Frontend system design / Design an image gallery
+fdbb08d5-6fd9-4391-a2eb-1b1c010c6584  Exercise: Algorithms / Kth Largest Element in a Stream
+fe9bda30-63e5-4976-b839-1cc4d4379ecb  Exercise: Component design / Build a sortable, virtualized data grid
+fee3fee3-469d-4fbd-a72c-1205b45d94a5  Exercise: Algorithms / Count Good Nodes in Binary Tree
+ff231f6d-fe06-4007-aa91-aa1bc97c273b  Exercise: Component design / Build a date picker
