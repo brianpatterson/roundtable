@@ -39,12 +39,21 @@ export { PersonaPage } from './PersonaPage';
 
 export { PersonasPage } from './PersonasPage';
 
-// The skill library in a dialog, opened in place wherever a Skill is picked (a Round's prep too).
+// The skill library in a dialog, opened in place beside a Round's Prep task's Skill picker.
 export { useSkillLibraryDialog, type SkillLibraryDialog } from './SkillLibraryDialog';
+
+// The Skills page and a Skill's own page (ADR-0138's tree).
+export { SkillPage } from './SkillPage';
+
+export { SkillsPage } from './SkillsPage';
 
 export { VersionPage } from './VersionPage';
 
-export { usePersonas, useSkills, useVersion } from './queries';
+// The Skill tree, read and named the one way: other modules (Exercises, Personas, Prep) use these
+// rather than the API, and call `useRefreshSkills` after any change that touches Skills.
+export { findSkill, useSkillLabel, type FoundSkill } from './skillTree';
+
+export { usePersonas, useRefreshSkills, useSkills, useSkillTree, useVersion } from './queries';
 
 // Its words, in English and in Fantasy's labels, which the shell assembles with every other
 // module's (ADR-0100, ADR-0102).

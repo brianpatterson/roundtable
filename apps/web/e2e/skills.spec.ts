@@ -1,4 +1,4 @@
-// Covers: personas
+// Covers: personas, applications
 import { checkLooks, expect, test } from './support';
 
 test('adds, renames, archives and restores a Skill in the skill library dialog', async ({
@@ -6,13 +6,34 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
 }, testInfo) => {
   // Each project and each retry adds its own, so no attempt finds another's row (the database
   // is reset per run, not per attempt, and every test shares one user).
-  const name = `Systems ${testInfo.project.name} ${testInfo.retry}`;
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const name = `Systems ${suffix}`;
   const renamed = `Distributed ${name}`;
 
-  // The skill library, opened in place from the Personas page.
-  await page.goto('/personas');
+  // A Round to prepare for, added through the API with the signed-in user's cookies.
+  const created = await page.request.post('/api/applications', {
+    data: { company: `Umbrella ${suffix}`, jobTitle: 'Backend Engineer', status: 'interviewing' },
+  });
 
-  const opener = page.getByRole('button', { name: 'Skill library' });
+  expect(created.status()).toBe(201);
+
+  // SAFETY: a 201 from POST /api/applications is the contract's Application, which has an id.
+  const { id } = (await created.json()) as { id: string };
+
+  const round = await page.request.post(`/api/applications/${id}/rounds`, {
+    data: { interviewType: 'coding' },
+  });
+
+  expect(round.status()).toBe(201);
+
+  // The skill library, opened in place beside the Prep task's Skill picker. Fantasy calls Prep
+  // Training.
+  await page.goto(`/applications/${id}`);
+
+  const opener = page
+    .getByRole('form', { name: /^Add a (prep|training) task to Coding 1$/ })
+    .getByRole('button', { name: 'Skill library' });
+
   const library = page.getByRole('dialog', { name: 'Skill library' });
   const field = library.getByRole('textbox', { name: 'Skill name' });
 
@@ -22,7 +43,7 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
   };
 
   await openLibrary();
-  await expect(page).toHaveURL('/personas');
+  await expect(page).toHaveURL(`/applications/${id}`);
   await checkLooks(page, testInfo, 'skill-library-dialog', openLibrary);
 
   // Add: the field clears and the dialog stays open with the new Skill listed.

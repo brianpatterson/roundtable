@@ -18,17 +18,20 @@ test('adds a Persona, ticks a Skill on its page and archives it', async ({ page 
   ).toHaveAttribute('aria-current', 'page');
   await closeNavigation(page);
 
-  // A Skill to pick, from the skill library beside the heading.
-  await page.getByRole('button', { name: 'Skill library' }).click();
+  // A Skill to pick, added on the Skills page, which the Skills link beside the heading opens.
+  await page.getByRole('link', { name: 'Skills' }).click();
+  await expect(page).toHaveURL('/skills');
+  await page.getByRole('button', { name: 'New skill' }).click();
 
-  const library = page.getByRole('dialog', { name: 'Skill library' });
-  const skillField = library.getByRole('textbox', { name: 'Skill name' });
+  const newSkill = page.getByRole('dialog', { name: 'New skill' });
+  const skillField = newSkill.getByRole('textbox', { name: 'Skill name' });
 
   await skillField.fill(skillName);
   await skillField.press('Enter');
-  await expect(library.getByRole('list', { name: 'Skills' }).getByText(skillName)).toBeVisible();
-  await library.getByRole('button', { name: 'Close' }).click();
-  await expect(library).toBeHidden();
+  await expect(newSkill).toBeHidden();
+  await expect(page.getByRole('list', { name: 'Skills' }).getByText(skillName)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/personas');
 
   // Add, in the New persona dialog.
   const dialog = page.getByRole('dialog', { name: 'New persona' });

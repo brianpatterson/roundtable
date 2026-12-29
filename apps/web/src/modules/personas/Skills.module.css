@@ -1,0 +1,76 @@
+/* The Skills page and a Skill's page: their lists, notices and rows of actions. */
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A Skill or subskill: its name (and what it's matched to) with its count or its actions beside
+   it, under it on a phone. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-1) var(--ds-space-3);
+  padding: var(--ds-space-2) 0;
+  border-bottom: 1px solid var(--ds-color-outline-variant);
+}
+
+/* A row's name, with the line saying what it's matched to under it. */
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  min-width: 0;
+
+  & > p {
+    margin: 0;
+  }
+}
+
+/* A long name wraps instead of widening the page. */
+.name {
+  overflow-wrap: anywhere;
+}
+
+/* A Skill's page's own actions, or a row's, in a row that wraps. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+/* A notice and the action that answers it (Undo, Restore), the action wrapping under it. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-3);
+
+  & > p {
+    margin: 0;
+  }
+}
+
+/* The subskills: the heading with Add subskill beside it, then the list and the archived ones. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2) var(--ds-space-3);
+
+  & > h3 {
+    margin: 0;
+  }
+}

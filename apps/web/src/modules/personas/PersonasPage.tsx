@@ -2,11 +2,10 @@ import { Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_PERSONAS, type Persona } from '@roundtable/contract';
-import { Alert, Button, Link, Page } from '../../design-system';
+import { Alert, Button, ButtonLink, Link, Page } from '../../design-system';
 import { useErrorText } from '../../shared/i18n';
 import { useNewPersonaDialog } from './NewPersonaDialog';
 import styles from './Personas.module.css';
-import { useSkillLibraryDialog } from './SkillLibraryDialog';
 import { usePersonas } from './queries';
 
 /** One Persona in a list: its name, linking to its page, and how many Skills it has. */
@@ -27,10 +26,10 @@ function PersonaItem({ persona }: { readonly persona: Persona }) {
 }
 
 /**
- * The Personas page: the user's Personas (GLOSSARY.md), with Skill library and New persona buttons
- * as its header's actions, each opening its dialog. Each Persona links to its own page, where it's
- * renamed, archived and given its Skills. Archived Personas sit in a collapsed section below the
- * active ones, as in the skill library.
+ * The Personas page: the user's Personas (GLOSSARY.md), with a Skills link (to the Skills page)
+ * and New persona, which opens its dialog, as its header's actions. Each Persona links to its own
+ * page, where it's renamed, archived and given its Skills. Archived Personas sit in a collapsed
+ * section below the active ones.
  */
 export function PersonasPage() {
   const { t } = useTranslation('personas');
@@ -40,7 +39,6 @@ export function PersonasPage() {
   const [showArchived, setShowArchived] = useState(false);
   // Full only once the list has loaded: before then (or if it failed) the API's own limit applies.
   const newPersona = useNewPersonaDialog((personas.data?.length ?? 0) >= MAX_PERSONAS);
-  const library = useSkillLibraryDialog();
 
   const active = personas.data?.filter((persona) => persona.archivedAt === null) ?? [];
   const archived = personas.data?.filter((persona) => persona.archivedAt !== null) ?? [];
@@ -48,18 +46,17 @@ export function PersonasPage() {
   return (
     <>
       {/* Before the page, so that when the page goes (New persona opens the Persona's page) the
-          dialogs unmount while their openers, in the header, are still in the document: a dialog
+          dialog unmounts while its opener, in the header, is still in the document: a dialog
           that can't return focus to its opener sends it to an earlier one, such as the phone's
-          navigation button, away from the next page's heading. Both portal to the body. */}
+          navigation button, away from the next page's heading. It portals to the body. */}
       {newPersona.dialog}
-      {library.dialog}
       <Page
         title={t('personasPage.title')}
         actions={
           <>
-            <Button variant="text" onClick={library.open}>
-              {t('common.skillLibrary')}
-            </Button>
+            <ButtonLink variant="text" to="/skills">
+              {t('common.skills')}
+            </ButtonLink>
             <Button variant="tonal" onClick={newPersona.open}>
               <Plus size={20} aria-hidden="true" />
               {t('personasPage.newPersona')}

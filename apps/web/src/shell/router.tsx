@@ -26,6 +26,8 @@ import {
   DraftComparisonPage,
   PersonaPage,
   PersonasPage,
+  SkillPage,
+  SkillsPage,
   VersionPage,
   VersionsComparisonPage,
 } from '../modules/personas';
@@ -154,6 +156,23 @@ const personaRoute = createRoute({
   },
 });
 
+// The Skills (ADR-0138's tree) and each Skill's own page, by either id of its node or a subskill's.
+const skillsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/skills',
+  component: SkillsPage,
+});
+
+const skillRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/skills/$skillId',
+  component: function SkillRoute() {
+    const { skillId } = skillRoute.useParams();
+
+    return <SkillPage skillId={skillId} />;
+  },
+});
+
 const documentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/personas/$personaId/documents/$kind',
@@ -211,6 +230,8 @@ const routeTree = rootRoute.addChildren([
   forkComparisonRoute,
   personasRoute,
   personaRoute,
+  skillsRoute,
+  skillRoute,
   documentRoute,
   draftComparisonRoute,
   versionRoute,

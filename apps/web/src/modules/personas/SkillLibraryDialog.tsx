@@ -2,12 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_SKILL_NAME, MAX_SKILLS, type Skill } from '@roundtable/contract';
-import { Alert, Button, Dialog, FormDialog, TextField, useSnackbar } from '../../design-system';
+import { Alert, Button, FormDialog, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
-import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
+import { useDialog, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { skillNameProblem } from './names';
-import { skillsQueryKey, useSkills } from './queries';
+import { skillsQueryKey, useRefreshSkills, useSkills, useSkillTree } from './queries';
+import { RenameSkill, type SkillToRename } from './RenameSkillDialog';
 import styles from './SkillLibraryDialog.module.css';
 
 export interface SkillLibraryDialog {
@@ -18,25 +19,29 @@ export interface SkillLibraryDialog {
 }
 
 /**
- * The skill library (GLOSSARY.md) in a dialog (UX rework step 2), opened in place from wherever a
- * Skill is picked: a field to add a Skill, and a way to rename, archive and restore each. Archived
- * Skills sit in a collapsed section below the active ones. There's no delete: prep tasks name
- * Skills (ADR-0044 rule 3). It reads `useSkills()`, so a Skill added here shows at once wherever
- * else the library is listed.
+ * The skill library (GLOSSARY.md) in a dialog (UX rework step 2), opened in place beside a Prep
+ * task's Skill picker: a field to add a Skill, and a way to rename, archive and restore each of the
+ * user's own top-level Skills, except those the Skill tree shows as an inherited one (ADR-0138's
+ * Matching: their page has them). Archived Skills sit in a collapsed section below the active ones.
+ * There's no delete: prep tasks name Skills (ADR-0044 rule 3). It reads `useSkills()`, so a Skill
+ * added here shows at once wherever else Skills are listed.
  */
 export function useSkillLibraryDialog(): SkillLibraryDialog {
   // Read here, so opening the dialog doesn't ask for the library again.
   const skills = useSkills();
+  const tree = useSkillTree();
 
-  return useDialog((dialog) => <SkillLibrary dialog={dialog} skills={skills} />);
+  return useDialog((dialog) => <SkillLibrary dialog={dialog} skills={skills} tree={tree.data} />);
 }
 
 function SkillLibrary({
   dialog,
   skills,
+  tree,
 }: {
   readonly dialog: DialogState<void>;
   readonly skills: ReturnType<typeof useSkills>;
+  readonly tree: ReturnType<typeof useSkillTree>['data'];
 }) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
@@ -44,7 +49,7 @@ function SkillLibrary({
   const showSnackbar = useSnackbar();
   const archivedId = useId();
   const [showArchived, setShowArchived] = useState(false);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: skillsQueryKey });
+  const refresh = useRefreshSkills();
 
   // Adding, which leaves the library open: a plain mutation, not the dialog's.
   const [name, setName] = useState('');
@@ -110,11 +115,21 @@ function SkillLibrary({
   });
 
   // Renaming, in a dialog on top.
-  const renameDialog = useDialog<Skill>((renaming) => <RenameSkill dialog={renaming} />);
+  const renameDialog = useDialog<SkillToRename>((renaming) => <RenameSkill dialog={renaming} />);
 
   const pending = create.isPending;
-  const active = skills.data?.filter((skill) => skill.archivedAt === null) ?? [];
-  const archived = skills.data?.filter((skill) => skill.archivedAt !== null) ?? [];
+
+  // The user's own Skills that show as an inherited one: the tree's node is that one.
+  const shownAsInherited = new Set(
+    tree?.flatMap((node) => (node.inherited && node.otherId !== null ? [node.otherId] : [])),
+  );
+
+  const listed =
+    skills.data?.filter((skill) => skill.parentId === null && !shownAsInherited.has(skill.id)) ??
+    [];
+
+  const active = listed.filter((skill) => skill.archivedAt === null);
+  const archived = listed.filter((skill) => skill.archivedAt !== null);
 
   const skillItem = (skill: Skill) => (
     <li key={skill.id} className={styles.skill}>
@@ -130,7 +145,7 @@ function SkillLibrary({
         {skill.archivedAt === null ? (
           <Button
             variant="text"
-            aria-label={t('skillLibraryDialog.archiveName', { name: skill.name })}
+            aria-label={t('common.archiveName', { name: skill.name })}
             disabled={setArchived.isPending}
             onClick={() => setArchived.mutate({ skill, archived: true })}
           >
@@ -139,7 +154,7 @@ function SkillLibrary({
         ) : (
           <Button
             variant="text"
-            aria-label={t('skillLibraryDialog.restoreName', { name: skill.name })}
+            aria-label={t('common.restoreName', { name: skill.name })}
             disabled={setArchived.isPending}
             onClick={() => setArchived.mutate({ skill, archived: false })}
           >
@@ -169,7 +184,7 @@ function SkillLibrary({
         <div className={styles.add}>
           <TextField
             ref={fieldRef}
-            label={t('skillLibraryDialog.name')}
+            label={t('common.skillName')}
             description={full ? t('skillLibraryDialog.full', { count: MAX_SKILLS }) : undefined}
             value={name}
             onChange={(e) => {
@@ -187,7 +202,9 @@ function SkillLibrary({
           </Button>
         </div>
       )}
-      {skills.data?.length === 0 && <p className={styles.text}>{t('skillLibraryDialog.empty')}</p>}
+      {skills.data && listed.length === 0 && (
+        <p className={styles.text}>{t('skillLibraryDialog.empty')}</p>
+      )}
       {active.length > 0 && (
         <ul className={styles.list} aria-label={t('skillLibraryDialog.list')}>
           {active.map(skillItem)}
@@ -217,62 +234,5 @@ function SkillLibrary({
       {/* Inside the library's dialog, so it's nested in it: Escape closes only this one. */}
       {renameDialog.dialog}
     </FormDialog>
-  );
-}
-
-/** Renames a Skill, in a dialog on top of the library. */
-function RenameSkill({ dialog }: { readonly dialog: DialogState<Skill> }) {
-  const { t } = useTranslation('personas');
-  const errorText = useErrorText();
-  const queryClient = useQueryClient();
-  const skill = dialog.subject;
-  const [newName, setNewName] = useState(skill.name);
-  const [problem, setProblem] = useState<string>();
-
-  const rename = useDialogMutation(dialog, {
-    mutationFn: (renamed: string) => api.updateSkill(skill.id, { name: renamed }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: skillsQueryKey }),
-  });
-
-  const save = () => {
-    const why = skillNameProblem(newName, t);
-
-    setProblem(why);
-
-    // Stryker disable next-line MethodExpression: the client's SkillName schema trims the name as it sends it
-    if (!why) rename.mutate(newName.trim());
-  };
-
-  return (
-    <Dialog
-      open={dialog.open}
-      onOpenChange={dialog.onOpenChange}
-      title={t('common.renameName', { name: skill.name })}
-      description={t('skillLibraryDialog.renameDescription')}
-      pending={rename.isPending}
-      actions={
-        <>
-          <Button variant="text" disabled={rename.isPending} onClick={dialog.close}>
-            {t('common.cancel')}
-          </Button>
-          <Button disabled={rename.isPending} onClick={save}>
-            {t('common.save')}
-          </Button>
-        </>
-      }
-    >
-      <TextField
-        label={t('common.name')}
-        value={newName}
-        onChange={(e) => {
-          setNewName(e.target.value);
-          setProblem(undefined);
-          rename.reset();
-        }}
-        maxLength={MAX_SKILL_NAME}
-        required
-        error={problem ?? (rename.error ? errorText(rename.error) : undefined)}
-      />
-    </Dialog>
   );
 }

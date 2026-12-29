@@ -12,6 +12,7 @@ import {
 import {
   Alert,
   Button,
+  ButtonLink,
   Checkbox,
   Dialog,
   Link,
@@ -26,8 +27,7 @@ import { BackToPersonas } from './backLinks';
 import { useDocumentNames } from './documents';
 import { personaNameProblem } from './names';
 import styles from './Personas.module.css';
-import { personaListQueryKey, usePersonas, useSkills } from './queries';
-import { useSkillLibraryDialog } from './SkillLibraryDialog';
+import { personaListQueryKey, usePersonas, useRefreshSkills, useSkills } from './queries';
 
 /**
  * A Persona's own page: its name, Rename and Archive (or Restore), and its Skills as checkboxes.
@@ -212,17 +212,17 @@ function PersonaDocuments({ persona }: { readonly persona: Persona }) {
 }
 
 /**
- * The Persona's Skills: every active Skill in the library, by name, ticked when the Persona has
- * it, and any archived Skill it has, marked so. Ticking adds a Skill and unticking removes it; the
- * box shows the change at once, and a failure puts it back and shows why in a snackbar. The Skill
- * library button beside the heading opens the library, whose new Skills show here as they're added.
+ * The Persona's Skills: every active top-level Skill of the user's, by name, ticked when the
+ * Persona has it, and any archived Skill it has, marked so. Subskills aren't listed: a Persona has
+ * whole Skills. Ticking adds a Skill and unticking removes it; the box shows the change at once,
+ * and a failure puts it back and shows why in a snackbar. The Skills link beside the heading goes
+ * to the Skills page.
  */
 function PersonaSkills({ persona }: { readonly persona: Persona }) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
-  const queryClient = useQueryClient();
+  const refreshSkills = useRefreshSkills();
   const skills = useSkills();
-  const library = useSkillLibraryDialog();
   const headingId = useId();
   // The changes sent and not yet answered: each Skill's id, and whether it's being ticked.
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -236,8 +236,9 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
         ? api.addPersonaSkill(persona.id, skill.id)
         : api.removePersonaSkill(persona.id, skill.id),
     onSuccess: async (_updated, { skill }) => {
-      // The box keeps its new state until the list it's read from has it too.
-      await queryClient.invalidateQueries({ queryKey: personaListQueryKey });
+      // The box keeps its new state until the list it's read from has it too. A Persona's Skills
+      // are a change to Skills, so everything read about them is asked for again.
+      await refreshSkills();
       settle(skill.id);
     },
     onError: (_error, { skill }) => settle(skill.id),
@@ -254,23 +255,24 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
     toggle.mutate({ skill, checked });
   };
 
-  // Every active Skill, and the archived ones the Persona has, in the library's order.
+  // Every active top-level Skill, and the archived ones the Persona has, in the library's order.
+  const topLevel = skills.data?.filter((skill) => skill.parentId === null);
+
   const listed =
-    skills.data?.filter(
-      (skill) => skill.archivedAt === null || persona.skillIds.includes(skill.id),
-    ) ?? [];
+    topLevel?.filter((skill) => skill.archivedAt === null || persona.skillIds.includes(skill.id)) ??
+    [];
 
   // Stryker disable next-line BooleanLiteral: anyActive is read only once skills.data is set, so the fallback never shows
-  const anyActive = skills.data?.some((skill) => skill.archivedAt === null) ?? false;
+  const anyActive = topLevel?.some((skill) => skill.archivedAt === null) ?? false;
   const full = listed.filter((skill) => has(skill.id)).length >= MAX_PERSONA_SKILLS;
 
   return (
     <section className={styles.skills} aria-labelledby={headingId}>
       <div className={styles.skillsHeader}>
         <h3 id={headingId}>{t('personaPage.skills')}</h3>
-        <Button variant="text" onClick={library.open}>
-          {t('common.skillLibrary')}
-        </Button>
+        <ButtonLink variant="text" to="/skills">
+          {t('common.skills')}
+        </ButtonLink>
       </div>
       {skills.isPending && <p>{t('common.loading')}</p>}
       {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
@@ -297,7 +299,6 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
           })}
         </div>
       )}
-      {library.dialog}
     </section>
   );
 }

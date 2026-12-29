@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MAX_SKILL_NAME, MAX_SKILLS } from '@roundtable/contract';
 import { describe, expect, it } from 'vitest';
 import { SnackbarProvider, createSnackbars } from '../../design-system';
-import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { serverError, setUpFakeApi, treeNode } from '../../shared/testing/fake-api';
 import { usePersonas, useSkillLibraryDialog, useSkills } from './index';
 
 // The dialog calls the real typed client, answered by the in-memory API (ADR-0071). The fake keeps
@@ -13,6 +13,10 @@ const fake = setUpFakeApi();
 
 const nameTaken = (archived: boolean) => () =>
   Response.json({ _tag: 'SkillNameTaken', archived }, { status: 409 });
+
+/** An inherited Skill's id, as the Archetype files give it, and one of the user's own. */
+const SYSTEM_DESIGN = 'a7e2d6c0-0000-4000-8000-000000000001';
+const SCALING = 'c3a9e1f0-0000-4000-8000-000000000002';
 
 /** Every Skill `useSkills` returns, by name: what another module (prep tasks) would see. */
 function SkillNames() {
@@ -145,6 +149,41 @@ describe('SkillLibraryDialog: opening', () => {
 
     await libraryGone();
     await waitFor(() => expect(document.activeElement).toBe(opener()));
+  });
+});
+
+describe('SkillLibraryDialog: what it lists', () => {
+  it('lists the user’s own top-level Skills, without their subskills', async () => {
+    const coding = fake.seedSkill({ name: 'Coding' });
+
+    fake.seedSkill({ name: 'Graphs', parentId: coding.id });
+    fake.seedSkill({ name: 'Trees', parentId: coding.id, archivedAt: new Date() });
+    await openLibrary();
+
+    await waitFor(() => expect(activeNames()).toEqual(['Coding']));
+    expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull();
+  });
+
+  it('leaves out a Skill of the user’s that the tree shows as an inherited one', async () => {
+    const mine = fake.seedSkill({ name: 'Scaling', standsFor: SYSTEM_DESIGN });
+
+    fake.seedSkill({ name: 'Coding' });
+    fake.seedSkillTree([
+      treeNode({ id: 'b1f8c4de-0000-4000-8000-000000000001', name: 'Coding' }),
+      treeNode({ id: SYSTEM_DESIGN, name: 'System design', inherited: true, otherId: mine.id }),
+    ]);
+    await openLibrary();
+
+    await waitFor(() => expect(activeNames()).toEqual(['Coding']));
+    expect(fake.received('skills.tree')).toHaveLength(1);
+  });
+
+  it('keeps a Skill of the user’s matched to one no Persona has now, shown as their own', async () => {
+    fake.seedSkill({ id: SCALING, name: 'Scaling', standsFor: SYSTEM_DESIGN });
+    fake.seedSkillTree([treeNode({ id: SCALING, name: 'Scaling', otherId: SYSTEM_DESIGN })]);
+    await openLibrary();
+
+    await waitFor(() => expect(activeNames()).toEqual(['Scaling']));
   });
 });
 
@@ -413,7 +452,7 @@ describe('SkillLibraryDialog: renaming', () => {
     expect(description?.textContent).toBe('The new name shows wherever this skill is named.');
   });
 
-  it('asks the server again for the Skills only after a rename, not the Personas', async () => {
+  it('asks the server again for the Skills, the tree and the Personas after a rename', async () => {
     fake.seedSkill({ name: 'Algorithms' });
     fake.seedPersona({ name: 'Backend engineer' });
     await openLibrary();
@@ -431,8 +470,9 @@ describe('SkillLibraryDialog: renaming', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(activeNames()).toEqual(['Data structures']));
+    await waitFor(() => expect(fake.received('personas.list')).toHaveLength(2));
     expect(fake.received('skills.list')).toHaveLength(2);
-    expect(fake.received('personas.list')).toHaveLength(1);
+    expect(fake.received('skills.tree')).toHaveLength(2);
   });
 
   it('says a name of only spaces is blank, keeps the dialog open and sends nothing', async () => {
@@ -693,7 +733,7 @@ describe('SkillLibraryDialog: archiving and restoring', () => {
     await waitFor(() => expect(document.activeElement).toBe(closeButton()));
   });
 
-  it('asks the server again for the Skills only, not the Personas shown beside them', async () => {
+  it('asks the server again for the Skills, the tree and the Personas shown beside them', async () => {
     fake.seedSkill({ name: 'Algorithms' });
     fake.seedPersona({ name: 'Backend engineer' });
     await openLibrary();
@@ -707,7 +747,8 @@ describe('SkillLibraryDialog: archiving and restoring', () => {
 
     await waitFor(() => expect(archivedToggle().textContent).toBe('Archived (1)'));
     expect(fake.received('skills.list')).toHaveLength(2);
-    expect(fake.received('personas.list')).toHaveLength(1);
+    expect(fake.received('skills.tree')).toHaveLength(2);
+    expect(fake.received('personas.list')).toHaveLength(2);
   });
 
   it('shows a failure in an error snackbar and leaves the Skill where it was', async () => {

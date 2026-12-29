@@ -579,39 +579,27 @@ describe('PersonasPage: adding', () => {
   });
 });
 
-describe('PersonasPage: the skill library', () => {
-  const libraryButton = () => screen.getByRole('button', { name: 'Skill library' });
+describe('PersonasPage: the Skills link', () => {
+  const skillsLink = () => screen.getByRole('link', { name: 'Skills' });
 
-  it('opens the library from its button beside the heading, with no link to a Skills page', async () => {
-    fake.seedSkill({ name: 'System design' });
-    await renderPage();
+  it('links to the Skills page beside New persona, in place of the skill library', async () => {
+    const router = await renderPage();
 
-    expect(screen.queryByRole('link', { name: 'Skill library' })).toBeNull();
-    expect(libraryButton().parentElement?.contains(newPersonaButton())).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Skill library' })).toBeNull();
+    expect(skillsLink().getAttribute('href')).toBe('/skills');
+    expect(skillsLink().parentElement?.contains(newPersonaButton())).toBe(true);
 
-    await userEvent.click(libraryButton());
+    await userEvent.click(skillsLink());
 
-    const dialog = await screen.findByRole('dialog', { name: 'Skill library' });
-
-    expect(await within(dialog).findByText('System design')).toBeDefined();
-
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Skill name' }), 'Coding');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add skill' }));
-
-    expect(await within(dialog).findByText('Coding')).toBeDefined();
-    expect(fake.received('skills.create')).toEqual([{ name: 'Coding' }]);
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    await dialogGone();
-    await waitFor(() => expect(document.activeElement).toBe(libraryButton()));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/skills'));
   });
 
-  it('shows Skill library while the Personas load and when they fail', async () => {
+  it('shows Skills while the Personas load and when they fail', async () => {
     fake.on('personas.list', serverError);
     renderLoading();
 
     expect(await screen.findByRole('alert')).toBeDefined();
-    expect(libraryButton()).toBeDefined();
+    expect(skillsLink()).toBeDefined();
   });
 });
 
