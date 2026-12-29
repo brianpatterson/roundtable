@@ -61,14 +61,17 @@ export interface LibraryConfig<A, NotFound, NameTaken, TooMany> {
   /**
    * Whether a new name, already free among the user's own entries in the place `parentId` names,
    * may be taken there: for names the user's entries aren't alone in holding (an available
-   * inherited Skill's). Runs under the lock, after the user's own are checked, and only for a name
-   * that's new: one that only changes case, or is sent unchanged, isn't.
+   * inherited Skill's, or one of the user's own under another id of the same Skill). `id` is the
+   * entry being renamed, undefined for a new one. Runs under the lock, after the user's own are
+   * checked, and only for a name that's new: one that only changes case, or is sent unchanged,
+   * isn't.
    */
   readonly checkName?: (
     tx: Transaction,
     userId: string,
     name: string,
     parentId: string | null,
+    id: string | undefined,
   ) => Effect.Effect<void, NameTaken>;
 }
 
@@ -157,8 +160,16 @@ const make = <A, NotFound, NameTaken, TooMany>(
         .pipe(Effect.catchTag('SqlError', Effect.die));
 
     /** `config.checkName`, or nothing to check without one. */
-    const checkName = (tx: Transaction, userId: string, name: string, parentId: string | null) =>
-      config.checkName === undefined ? Effect.void : config.checkName(tx, userId, name, parentId);
+    const checkName = (
+      tx: Transaction,
+      userId: string,
+      name: string,
+      parentId: string | null,
+      id?: string,
+    ) =>
+      config.checkName === undefined
+        ? Effect.void
+        : config.checkName(tx, userId, name, parentId, id);
 
     /**
      * Fails with `nameTaken` if the user has another entry (not `exceptId`) by `name` in the place
@@ -231,25 +242,24 @@ const make = <A, NotFound, NameTaken, TooMany>(
       }),
 
       /**
-       * Adds an entry named `name` (already trimmed by the contract), under the entry `parentId`
-       * when it's given and the Library has a `parent`. `checkParent` runs first, under the lock: it
-       * decides whether the entry can go there. Then the name is checked, then the limit. Then
-       * `afterInsert` adds what hangs off the new entry, before it's answered.
+       * Adds an entry named `name` (already trimmed by the contract), under the entry `parentOf`
+       * answers when it's given and the Library has a `parent`, else at the top. `parentOf` runs
+       * first, under the lock: it decides whether the entry can go there, and which id it's stored
+       * under. Then the name is checked, then the limit. Then `afterInsert` adds what hangs off the
+       * new entry, before it's answered.
        */
       create: <E = never>(
         userId: string,
         name: string,
         place: {
-          readonly parentId?: string | null;
-          readonly checkParent?: (tx: Transaction) => Effect.Effect<void, E>;
+          readonly parentOf?: (tx: Transaction) => Effect.Effect<string | null, E>;
           readonly afterInsert?: (tx: Transaction, id: string) => Effect.Effect<void>;
         } = {},
       ) =>
         locked(userId, (tx) =>
           Effect.gen(function* () {
-            if (place.checkParent !== undefined) yield* place.checkParent(tx);
-
-            const parentId = config.parent === undefined ? null : (place.parentId ?? null);
+            const parent = place.parentOf === undefined ? null : yield* place.parentOf(tx);
+            const parentId = config.parent === undefined ? null : parent;
 
             yield* checkNameFree(tx, userId, name, parentId);
             yield* checkName(tx, userId, name, parentId);
@@ -279,24 +289,31 @@ const make = <A, NotFound, NameTaken, TooMany>(
         ).pipe(Effect.withSpan('Library.create')),
 
       /**
-       * Renames, archives or restores the user's entry `id`. A new name is checked in the entry's
-       * own place; restoring is never refused for its name.
+       * Renames, archives or restores the user's entry `id`. `before` runs first, under the lock,
+       * for what else the instance changes in the same transaction (a Skill's match), so the name
+       * is judged after it. A new name is checked in the entry's own place; restoring is never
+       * refused for its name.
        */
-      update: Effect.fn('Library.update')(function* (
+      update: <E = never>(
         userId: string,
         id: string,
         changes: LibraryChanges,
-      ) {
-        return yield* changing(userId, id, (tx, owned) =>
+        before?: (tx: Transaction) => Effect.Effect<void, E>,
+      ) =>
+        changing(userId, id, (tx, owned) =>
           Effect.gen(function* () {
+            if (before !== undefined) yield* before(tx);
+
             // Its own name in another case isn't taken: that's a rename to the same entry.
             if (changes.name !== undefined) {
               yield* checkNameFree(tx, userId, changes.name, owned.parentId, id);
 
               if (changes.name.toLowerCase() !== owned.name.toLowerCase()) {
-                yield* checkName(tx, userId, changes.name, owned.parentId);
+                yield* checkName(tx, userId, changes.name, owned.parentId, id);
               }
             }
+
+            if (changes.name === undefined && changes.archived === undefined) return;
 
             yield* tx
               .update(table)
@@ -310,8 +327,7 @@ const make = <A, NotFound, NameTaken, TooMany>(
               .where(ownedBy(userId, id))
               .pipe(Effect.orDie);
           }),
-        );
-      }),
+        ).pipe(Effect.withSpan('Library.update')),
 
       /**
        * The user's entry `id` as its row holds it, archived or not, and nothing more: for another

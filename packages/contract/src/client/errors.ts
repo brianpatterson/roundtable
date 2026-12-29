@@ -35,6 +35,7 @@ import {
   PersonaArchived,
   PersonaNameTaken,
   PersonaNotFound,
+  SkillAlreadyMatched,
   SkillArchived,
   SkillNameTaken,
   SkillNotFound,
@@ -173,6 +174,11 @@ const errors = {
     Schema.is(SkillArchived),
     'skillArchived',
     "That skill isn't available any more. Pick another.",
+  ),
+  SkillAlreadyMatched: single(
+    Schema.is(SkillAlreadyMatched),
+    'skillAlreadyMatched',
+    'Another of your skills already stands for that one.',
   ),
   PersonaNotFound: single(
     Schema.is(PersonaNotFound),

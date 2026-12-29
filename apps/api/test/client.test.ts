@@ -304,6 +304,33 @@ describe('the web client', () => {
     ]);
   });
 
+  it('matches a Skill to an inherited one, decodes the node and standsFor, and says when it’s taken', async () => {
+    const [archetype] = await api.listArchetypes();
+    const inheritedId = archetype?.skillIds[0];
+
+    if (archetype === undefined || inheritedId === undefined) throw new Error('no Archetype');
+
+    await api.createPersona({ name: 'Engineer', archetypeIds: [archetype.id] });
+
+    const mine = await api.createSkill({ name: 'Mine' });
+    const other = await api.createSkill({ name: 'Other' });
+    const matched = await api.updateSkill(mine.id, { standsFor: inheritedId });
+
+    expect(matched).toMatchObject({ id: mine.id, standsFor: inheritedId });
+    expect(await api.listSkills()).toEqual([matched, { ...other, standsFor: null }]);
+
+    const node = (await api.getSkillTree()).find((each) => each.id === inheritedId);
+
+    expect(node).toMatchObject({ inherited: true, available: true, otherId: mine.id });
+    expect(node?.archivedAt).toBeNull();
+
+    await expect(api.updateSkill(other.id, { standsFor: inheritedId })).rejects.toMatchObject({
+      key: 'skillAlreadyMatched',
+      message: 'Another of your skills already stands for that one.',
+    });
+    expect((await api.updateSkill(mine.id, { standsFor: null })).standsFor).toBeNull();
+  });
+
   it('says a Skill isn’t available when a Prep task newly names an archived one', async () => {
     const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
     const round = await api.createRound(application.id, { interviewType: 'coding' });

@@ -101,7 +101,7 @@ const libraries: readonly Instance[] = [
     entry: 'Skill',
     path: '/api/skills',
     max: MAX_SKILLS,
-    extra: { parentId: null },
+    extra: { parentId: null, standsFor: null },
     decodeEntry: (res) => {
       Schema.decodeUnknownSync(Skill)(res.json());
     },

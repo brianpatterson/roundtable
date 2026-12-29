@@ -1,0 +1,64 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ec562fcd-a141-442c-964c-9f425715452c",
+  "prevIds": [
+    "2640808b-d179-4efa-894e-3ce850cffb96"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "skills",
+        "skills_user_id_stands_for_key"
+      ],
+      "writes": [
+        "s|idx|public.skills_user_id_stands_for_key",
+        "n|idx|public.skills_user_id_stands_for_key",
+        "e|idx|public.skills_user_id_stands_for_key",
+        "n|rel|public.skills_user_id_stands_for_key"
+      ],
+      "reads": [
+        "n|tbl|public.skills",
+        "n|sch|public",
+        "n|col|public.skills.user_id",
+        "n|col|public.skills.stands_for"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "skills",
+        "name": "skills_user_id_stands_for_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "stands_for",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"stands_for\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

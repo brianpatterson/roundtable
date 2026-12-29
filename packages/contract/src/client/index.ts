@@ -145,7 +145,10 @@ export function makeApiClient(options: ApiClientOptions) {
     getSkillTree: () => run((client) => client.skills.tree()),
     /** Adds a Skill: a subskill of the Skill `parentId`, or top-level without one. */
     createSkill: (payload: CreateSkill) => run((client) => client.skills.create({ payload })),
-    /** Renames, archives (`archived: true`) or restores (`archived: false`) a Skill. */
+    /**
+     * Renames, archives (`archived: true`) or restores (`archived: false`) a Skill, or matches it
+     * to the inherited Skill `standsFor` (null undoes it).
+     */
     updateSkill: (id: string, payload: UpdateSkill) =>
       run((client) => client.skills.update({ params: { id }, payload })),
     /** Every Persona of the user's, archived ones included, by name ignoring case. */

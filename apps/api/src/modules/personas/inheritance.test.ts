@@ -7,6 +7,7 @@ import { Cause, Effect, Exit, Layer } from 'effect';
 import {
   ArchetypeNotFound,
   LosesOwnItems,
+  SkillAlreadyMatched,
   SkillArchived,
   SkillNameTaken,
   SkillNotFound,
@@ -102,6 +103,29 @@ const skill = async (name: string, parentId?: string) => value(await createSkill
 
 const renameSkill = (id: string, name: string) =>
   run(Skills.use((service) => service.update(userId, id, { name })));
+
+const archiveSkill = (id: string) =>
+  run(Skills.use((service) => service.update(userId, id, { archived: true })));
+
+/** Matches the user's Skill `id` to `standsFor` (null undoes it), with `name` when it's given. */
+const match = (id: string, standsFor: string | null, name?: string, owner = userId) =>
+  run(
+    Skills.use((service) =>
+      service.update(owner, id, name === undefined ? { standsFor } : { standsFor, name }),
+    ),
+  );
+
+/** The user's Skills as the list answers them, by id. */
+const skillsById = async (owner = userId) =>
+  new Map(
+    value(await run(Skills.use((service) => service.list(owner)))).map((each) => [each.id, each]),
+  );
+
+/** The tree's node or subskill whose id, or other id, is `id`. */
+const nodeOf = async (id: string, owner = userId) =>
+  (await tree(owner))
+    .flatMap((node) => [node, ...node.subskills])
+    .find((node) => node.id === id || node.otherId === id);
 
 describe('the Archetype ids a Persona stores', () => {
   const check = (sent: readonly string[], already: readonly string[] = []) =>
@@ -396,5 +420,416 @@ describe('the user’s own Skills beside inherited ones', () => {
     await persona('Backend', [IDS.backend]);
 
     expect(failure(await createSkill('System design'))).toMatchObject({ archived: true });
+  });
+});
+
+const addToPersona = (id: string, skillId: string) =>
+  run(Personas.use((service) => service.addSkill(userId, id, skillId)));
+
+const removeFromPersona = (id: string, skillId: string) =>
+  run(Personas.use((service) => service.removeSkill(userId, id, skillId)));
+
+describe('matching a Skill of the user’s to an inherited one', () => {
+  it('answers standsFor on each Skill, null when there’s none, and undoes it with null', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Design');
+    const other = await skill('Other');
+
+    expect(value(await match(mine.id, IDS.design.toUpperCase())).standsFor).toBe(IDS.design);
+    expect((await skillsById()).get(mine.id)?.standsFor).toBe(IDS.design);
+    expect((await skillsById()).get(other.id)?.standsFor).toBeNull();
+    expect(value(await match(mine.id, null)).standsFor).toBeNull();
+    expect((await nodeOf(mine.id))?.id).toBe(mine.id);
+  });
+
+  it('makes one node of the two, the inherited one, available though mine is archived', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Design');
+    const mineUnder = await skill('Zones', mine.id);
+    const theirsUnder = await skill('Backpressure', IDS.design);
+
+    await match(mine.id, IDS.design);
+    await archiveSkill(mine.id);
+
+    const node = (await tree()).find((each) => each.id === IDS.design);
+
+    expect(node).toMatchObject({
+      id: IDS.design,
+      name: 'System design',
+      inherited: true,
+      available: true,
+      archivedAt: null,
+      interviewTypes: ['system_design'],
+      otherId: mine.id,
+    });
+    expect(node?.subskills.map((sub) => sub.id)).toEqual([
+      IDS.queues,
+      IDS.caching,
+      IDS.sharding,
+      theirsUnder.id,
+      mineUnder.id,
+    ]);
+    expect((await tree()).some((each) => each.id === mine.id)).toBe(false);
+  });
+
+  it('makes the node mine once the inherited one isn’t available, its subskills unavailable', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Design');
+
+    await match(mine.id, IDS.design);
+    await hide(backend.id, IDS.design, true);
+
+    expect(await nodeOf(IDS.design)).toMatchObject({
+      id: mine.id,
+      name: 'Design',
+      inherited: false,
+      available: true,
+      archivedAt: null,
+      interviewTypes: ['system_design'],
+      otherId: IDS.design,
+    });
+    expect(await available(IDS.caching)).toBe(false);
+  });
+
+  it('matches a subskill only to an inherited subskill of the same node', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Design');
+    const sub = await skill('My caching', mine.id);
+    const theirs = await skill('My queues', IDS.design);
+
+    // Mine stands for nothing yet: its subskills have no inherited ones to match.
+    expect(failure(await match(sub.id, IDS.caching))).toBeInstanceOf(SkillNotFound);
+
+    await match(mine.id, IDS.design);
+
+    expect(value(await match(sub.id, IDS.caching)).standsFor).toBe(IDS.caching);
+    expect(value(await match(theirs.id, IDS.queues)).standsFor).toBe(IDS.queues);
+
+    for (const [id, target] of [
+      [sub.id, IDS.graphs],
+      [sub.id, IDS.algorithms],
+      [mine.id, IDS.graphs],
+      [mine.id, UNKNOWN],
+      [mine.id, theirs.id],
+    ] as const) {
+      expect(failure(await match(id, target))).toBeInstanceOf(SkillNotFound);
+    }
+  });
+
+  it('refuses an inherited one that isn’t available with SkillArchived', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Mine');
+
+    for (const target of [IDS.accessibility, IDS.retiredSkill]) {
+      expect(failure(await match(mine.id, target))).toBeInstanceOf(SkillArchived);
+    }
+
+    await hide(backend.id, IDS.caching);
+    await match(mine.id, IDS.design);
+
+    const sub = await skill('Sub', mine.id);
+
+    expect(failure(await match(sub.id, IDS.caching))).toBeInstanceOf(SkillArchived);
+    expect((await skillsById()).get(sub.id)?.standsFor).toBeNull();
+  });
+
+  it('refuses one another Skill of mine stands for with SkillAlreadyMatched', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const first = await skill('First');
+    const second = await skill('Second');
+
+    await match(first.id, IDS.design);
+
+    expect(failure(await match(second.id, IDS.design))).toBeInstanceOf(SkillAlreadyMatched);
+    expect((await skillsById()).get(second.id)?.standsFor).toBeNull();
+  });
+
+  it('replaces a match, and undoes the matches of the subskills stored under mine', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Mine');
+    // Stored under the inherited id, before the match.
+    const theirs = await skill('My queues', IDS.design);
+
+    await match(mine.id, IDS.design);
+
+    const sub = await skill('My caching', mine.id);
+
+    await match(sub.id, IDS.caching);
+    await match(theirs.id, IDS.queues);
+
+    expect(value(await match(mine.id, IDS.algorithms)).standsFor).toBe(IDS.algorithms);
+
+    const after = await skillsById();
+
+    expect(after.get(sub.id)?.standsFor).toBeNull();
+    // One stored under the inherited id keeps its own.
+    expect(after.get(theirs.id)?.standsFor).toBe(IDS.queues);
+  });
+
+  it('undoes a match with null, and the subskills’ under mine, never asking', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+
+    const sub = await skill('My caching', mine.id);
+
+    await match(sub.id, IDS.caching);
+    await hide(backend.id, IDS.design, true);
+
+    expect(value(await match(mine.id, null)).standsFor).toBeNull();
+    expect((await skillsById()).get(sub.id)?.standsFor).toBeNull();
+  });
+
+  it('takes the id it stands for already as a no-op, even unavailable, undoing nothing', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+
+    const sub = await skill('My caching', mine.id);
+
+    await match(sub.id, IDS.caching);
+    await hide(backend.id, IDS.design, true);
+
+    expect(value(await match(mine.id, IDS.design.toUpperCase())).standsFor).toBe(IDS.design);
+    expect((await skillsById()).get(sub.id)?.standsFor).toBe(IDS.caching);
+  });
+
+  it('judges a name sent with it against the new match, and saves both or neither', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Mine');
+    const other = await skill('Other');
+
+    // Its own match's name is free to it.
+    expect(value(await match(mine.id, IDS.design, 'System design')).name).toBe('System design');
+
+    // Another available inherited one's isn't, and then the match isn't saved either.
+    expect(failure(await match(other.id, IDS.algorithms, 'System design'))).toBeInstanceOf(
+      SkillNameTaken,
+    );
+    expect((await skillsById()).get(other.id)).toMatchObject({ name: 'Other', standsFor: null });
+  });
+
+  it('refuses a match that puts two of my subskills with one name under one node', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Mine');
+
+    await skill('Zones', mine.id);
+    await skill('ZONES', IDS.design);
+
+    const refused = failure(await match(mine.id, IDS.design));
+
+    expect(refused).toBeInstanceOf(SkillNameTaken);
+    expect(refused).toMatchObject({ archived: false });
+    expect((await skillsById()).get(mine.id)?.standsFor).toBeNull();
+  });
+
+  it('takes a name under the node only when no Skill of mine under either id has it', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Mine');
+    // Stored under the inherited id, before the match.
+    const archived = await skill('Zones', IDS.design);
+
+    await archiveSkill(archived.id);
+    await match(mine.id, IDS.design);
+
+    const sub = await skill('My caching', mine.id);
+
+    for (const parentId of [mine.id, IDS.design]) {
+      expect(failure(await createSkill('zones', parentId))).toMatchObject({ archived: true });
+      expect(failure(await createSkill('Queues', parentId))).toBeInstanceOf(SkillNameTaken);
+    }
+
+    expect(failure(await renameSkill(sub.id, 'zones'))).toMatchObject({ archived: true });
+    expect(failure(await renameSkill(sub.id, 'Queues'))).toBeInstanceOf(SkillNameTaken);
+
+    // A subskill may have the name of the one it stands for.
+    await match(sub.id, IDS.caching);
+
+    expect(value(await renameSkill(sub.id, 'Caching')).name).toBe('Caching');
+  });
+
+  it('stores a subskill added to a matched node under mine, by either id', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+
+    expect((await skill('First', IDS.design)).parentId).toBe(mine.id);
+    expect((await skill('Second', mine.id)).parentId).toBe(mine.id);
+
+    await match(mine.id, null);
+
+    const node = (await tree()).find((each) => each.id === mine.id);
+
+    expect(node?.subskills.map((sub) => sub.name)).toEqual(['First', 'Second']);
+  });
+
+  it('resolves either id to the one node', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+
+    const found = value(
+      await run(Skills.use((service) => service.resolve(userId, [mine.id, IDS.design]))),
+    );
+
+    expect(found.get(mine.id)).toEqual(found.get(IDS.design));
+    expect(found.get(mine.id)).toMatchObject({ id: IDS.design, otherId: mine.id });
+  });
+
+  it('rewrites nothing a Persona names', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Mine');
+
+    await addToPersona(backend.id, mine.id);
+    await hide(backend.id, IDS.caching);
+    await match(mine.id, IDS.design);
+    await match(mine.id, null);
+
+    expect(await reread(backend.id)).toMatchObject({
+      skillIds: [mine.id],
+      hiddenSkillIds: [IDS.caching],
+    });
+  });
+});
+
+describe('a Persona with a matched Skill', () => {
+  it('has it once, by its node’s id', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+
+    const added = value(await addToPersona(backend.id, mine.id));
+
+    expect(added.skillIds).toEqual([mine.id]);
+    expect(added.allSkills.map((each) => [each.id, each.inherited])).toEqual([
+      [IDS.algorithms, true],
+      [IDS.design, true],
+    ]);
+  });
+
+  it('keeps a Skill it inherits and hides hidden though mine was added, and hides mine for a hidden subskill', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+
+    const sub = await skill('My caching', mine.id);
+
+    await match(sub.id, IDS.caching);
+    await hide(backend.id, IDS.caching);
+
+    expect(
+      value(await addToPersona(backend.id, mine.id)).allSkills.find(
+        (each) => each.id === IDS.design,
+      )?.subskillIds,
+    ).toEqual([IDS.queues]);
+
+    const hidden = value(await hide(backend.id, IDS.design, true));
+
+    expect(hidden.hiddenSkillIds).toEqual([IDS.design]);
+    expect(hidden.allSkills.map((each) => each.id)).toEqual([IDS.algorithms]);
+  });
+
+  it('hides only by the inherited id', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+
+    expect(failure(await hide(backend.id, mine.id))).toBeInstanceOf(SkillNotFound);
+  });
+
+  it('takes mine, archived, while its node is available', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const other = await persona('Other');
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+    await archiveSkill(mine.id);
+
+    expect(value(await addToPersona(other.id, mine.id)).allSkills).toEqual([
+      { id: IDS.design, inherited: false, subskillIds: [IDS.queues, IDS.caching] },
+    ]);
+
+    await hide(backend.id, IDS.design);
+    await removeFromPersona(other.id, mine.id);
+
+    expect(failure(await addToPersona(other.id, mine.id))).toBeInstanceOf(SkillArchived);
+  });
+});
+
+describe('losing the user’s own subskills of a matched Skill', () => {
+  it('lists one whose node goes, found by either id, but not one that goes on as its own', async () => {
+    const backend = await persona('Backend', [IDS.backend]);
+    const mine = await skill('Mine');
+
+    await match(mine.id, IDS.design);
+
+    const sub = await skill('My caching', mine.id);
+
+    await match(sub.id, IDS.caching);
+
+    // Hiding the subskill leaves mine as a node of its own, available.
+    expect(Exit.isSuccess(await hide(backend.id, IDS.caching))).toBe(true);
+    expect(await available(sub.id)).toBe(true);
+
+    await show(backend.id, IDS.caching);
+    await archiveSkill(mine.id);
+
+    const refused = failure(await hide(backend.id, IDS.design));
+
+    expect(refused).toBeInstanceOf(LosesOwnItems);
+    expect(refused).toMatchObject({ subskills: [{ id: sub.id, name: 'My caching' }] });
+  });
+});
+
+describe('another user and matching', () => {
+  it('is SkillNotFound for their Skill, or a standsFor of theirs, and stores nothing', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Mine');
+    const other = await signUp(t);
+
+    const theirs = value(
+      await run(Skills.use((service) => service.create(other.user.id, { name: 'Theirs' }))),
+    );
+
+    expect(failure(await match(theirs.id, IDS.design))).toBeInstanceOf(SkillNotFound);
+    expect(failure(await match(mine.id, theirs.id))).toBeInstanceOf(SkillNotFound);
+    expect((await skillsById(other.user.id)).get(theirs.id)?.standsFor).toBeNull();
+    expect((await skillsById()).get(mine.id)?.standsFor).toBeNull();
+  });
+
+  it('lets two users each match a Skill to the same inherited one', async () => {
+    await persona('Backend', [IDS.backend]);
+
+    const mine = await skill('Mine');
+    const other = await signUp(t);
+
+    await createPersona('Backend', [IDS.backend], other.user.id);
+
+    const theirs = value(
+      await run(Skills.use((service) => service.create(other.user.id, { name: 'Theirs' }))),
+    );
+
+    expect(value(await match(mine.id, IDS.design)).standsFor).toBe(IDS.design);
+    expect(value(await match(theirs.id, IDS.design, undefined, other.user.id)).standsFor).toBe(
+      IDS.design,
+    );
   });
 });

@@ -6,6 +6,7 @@ import { Effect, Layer, Schema } from 'effect';
 import {
   MAX_SKILLS,
   Skill,
+  SkillAlreadyMatched,
   SkillArchived,
   SkillNameTaken,
   SkillNode,
@@ -99,6 +100,7 @@ describe('a subskill', () => {
       id: expect.any(String),
       name: 'Caching',
       parentId: parent.id,
+      standsFor: null,
       archivedAt: null,
       createdAt: expect.any(String),
     });
@@ -262,6 +264,101 @@ describe('changing a Skill', () => {
     expect(moved.json<SkillJson>().parentId).toBe(design.id);
     expect(toTop.json<SkillJson>().parentId).toBe(design.id);
     expect(under.json<SkillJson>().parentId).toBeNull();
+  });
+});
+
+describe('matching a Skill through PATCH', () => {
+  /** Two Skills an Archetype holds, made available by a new Persona based on it. */
+  async function inherited() {
+    const archetypes = (await request('GET', '/api/archetypes')).json<
+      { id: string; skillIds: string[]; retired: boolean }[]
+    >();
+
+    const archetype = archetypes.find((each) => !each.retired && each.skillIds.length >= 2);
+    const [first, second] = archetype?.skillIds ?? [];
+
+    if (archetype === undefined || first === undefined || second === undefined) {
+      throw new Error('no Archetype with two Skills');
+    }
+
+    await request('POST', '/api/personas', { name: 'Engineer', archetypeIds: [archetype.id] });
+
+    return [first, second] as const;
+  }
+
+  const decodedMatchError = (res: InjectResponse) =>
+    Schema.decodeUnknownSync(Schema.Union([SkillNotFound, SkillArchived, SkillAlreadyMatched]))(
+      res.json(),
+    );
+
+  it('takes standsFor alone, answers it, and lists it on each Skill', async () => {
+    const [design] = await inherited();
+    const mine = await created('Mine');
+    const other = await created('Other');
+
+    const matched = await patch(mine.id, { standsFor: design });
+
+    expect(matched.statusCode).toBe(200);
+    expect(matched.json<SkillJson>().standsFor).toBe(design);
+    expect(
+      Schema.decodeUnknownSync(Schema.Array(Skill))(await list()).map((each) => [
+        each.id,
+        each.standsFor,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [mine.id, design],
+        [other.id, null],
+      ]),
+    );
+    expect((await tree()).find((node) => node.id === design)?.otherId).toBe(mine.id);
+    expect((await patch(mine.id, { standsFor: null })).json<SkillJson>().standsFor).toBeNull();
+  });
+
+  it('answers a second Skill for the same one with 409 SkillAlreadyMatched', async () => {
+    const [design] = await inherited();
+    const first = await created('First');
+    const second = await created('Second');
+
+    await patch(first.id, { standsFor: design });
+
+    const res = await patch(second.id, { standsFor: design });
+
+    expect(res.statusCode).toBe(409);
+    expect(Schema.is(SkillAlreadyMatched)(decodedMatchError(res))).toBe(true);
+  });
+
+  it('answers an id that isn’t an inherited Skill with 404, and one not available with 409', async () => {
+    const mine = await created('Mine');
+    const other = await created('Other');
+    const [design] = await inherited();
+
+    expect((await patch(mine.id, { standsFor: other.id })).statusCode).toBe(404);
+    expect((await patch(mine.id, { standsFor: MISSING_ID })).statusCode).toBe(404);
+
+    // Another user has no Persona based on it.
+    const them = await signUp(t);
+    const theirs = await created('Theirs', undefined, them.cookie);
+    const res = await patch(theirs.id, { standsFor: design }, them.cookie);
+
+    expect(res.statusCode).toBe(409);
+    expect(Schema.is(SkillArchived)(decodedMatchError(res))).toBe(true);
+  });
+
+  it('answers 400 for an empty body or a malformed standsFor', async () => {
+    const mine = await created('Mine');
+
+    expect((await patch(mine.id, {})).statusCode).toBe(400);
+    expect((await patch(mine.id, { standsFor: 'not-a-uuid' })).statusCode).toBe(400);
+  });
+
+  it('answers another user’s Skill with 404, storing nothing', async () => {
+    const [design] = await inherited();
+    const mine = await created('Mine');
+    const them = await signUp(t);
+
+    expect((await patch(mine.id, { standsFor: design }, them.cookie)).statusCode).toBe(404);
+    expect((await list()).find((each) => each.id === mine.id)?.standsFor).toBeNull();
   });
 });
 

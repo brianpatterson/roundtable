@@ -148,6 +148,7 @@ export const skill = (fields: Partial<Skill> = {}): Skill => ({
   id: crypto.randomUUID(),
   name: 'System design',
   parentId: null,
+  standsFor: null,
   archivedAt: null,
   createdAt: CREATED,
   ...fields,
@@ -1286,8 +1287,9 @@ export function createFakeApi() {
     ),
   );
 
-  // The skill library: stores what it's told. It enforces neither the name rule, the limit nor a
-  // parent's rules (the API does); a test that needs a 409, a 404 or a 400 overrides the endpoint.
+  // The skill library: stores what it's told. It enforces neither the name rule, the limit, a
+  // parent's rules nor a match's (the API does); a test that needs a 409, a 404 or a 400 overrides
+  // the endpoint.
   const SkillsFake = HttpApiBuilder.group(RoundtableApi, 'skills', (handlers) =>
     Effect.succeed(
       handlers.handleAll({
@@ -1337,9 +1339,11 @@ export function createFakeApi() {
                     ? (existing.archivedAt ?? new Date())
                     : null;
 
+              // A match is stored as sent: the tree a test needs from it is seeded.
               const updated: Skill = {
                 ...existing,
                 name: payload.name ?? existing.name,
+                standsFor: payload.standsFor === undefined ? existing.standsFor : payload.standsFor,
                 archivedAt,
               };
 

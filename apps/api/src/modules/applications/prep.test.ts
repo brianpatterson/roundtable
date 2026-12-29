@@ -562,6 +562,58 @@ describe('a prep task’s Skill', () => {
   });
 });
 
+// ADR-0138's Matching: a Skill of the user's that stands for an inherited one is one node with it.
+describe('a prep task’s Skill, matched to an inherited one', () => {
+  /** An inherited Skill made available by a new Persona based on the first Archetype. */
+  async function inheritedSkill() {
+    const [archetype] = (await request('GET', '/api/archetypes')).json<
+      { id: string; skillIds: string[]; retired: boolean }[]
+    >();
+
+    const skillId = archetype?.skillIds[0];
+
+    if (archetype === undefined || skillId === undefined) throw new Error('no Archetype');
+
+    await request('POST', '/api/personas', { name: 'Engineer', archetypeIds: [archetype.id] });
+
+    return skillId;
+  }
+
+  it('keeps the id each task names when the match is made and undone', async () => {
+    const round = await createRound();
+    const inherited = await inheritedSkill();
+    const mine = await createSkill('Mine');
+
+    await addTask(round, { title: 'Theirs', skillId: inherited });
+    await addTask(round, { title: 'Mine', skillId: mine });
+
+    expect(
+      (await request('PATCH', `/api/skills/${mine}`, { standsFor: inherited })).statusCode,
+    ).toBe(200);
+    expect((await listed(round)).prepTasks).toMatchObject([
+      { title: 'Theirs', skillId: inherited },
+      { title: 'Mine', skillId: mine },
+    ]);
+
+    await request('PATCH', `/api/skills/${mine}`, { standsFor: null });
+
+    expect((await listed(round)).prepTasks).toMatchObject([
+      { title: 'Theirs', skillId: inherited },
+      { title: 'Mine', skillId: mine },
+    ]);
+  });
+
+  it('takes the user’s archived Skill while the inherited one it stands for is available', async () => {
+    const round = await createRound();
+    const inherited = await inheritedSkill();
+    const mine = await createSkill('Mine');
+
+    await request('PATCH', `/api/skills/${mine}`, { standsFor: inherited, archived: true });
+
+    expect((await addTask(round, { title: 'Practice', skillId: mine })).skillId).toBe(mine);
+  });
+});
+
 // CLAUDE.md rule 8: another user's rows are a 404, never a 403. Their Round, or a Round of their
 // Application, is RoundNotFound on every Round endpoint: rounds.test.ts pins it for all of them.
 describe('another user’s Prep', () => {

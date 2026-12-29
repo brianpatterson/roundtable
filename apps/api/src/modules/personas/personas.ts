@@ -30,6 +30,7 @@ import {
 import {
   canHide,
   lostSubskills,
+  resolveInTree,
   skillTree,
   skillsOfPersona,
   type PersonaInheritance,
@@ -70,8 +71,9 @@ export class Personas extends Context.Service<
     ) => Effect.Effect<Persona, PersonaNotFound | PersonaNameTaken>;
     /**
      * Adds the user's top-level Skill `skillId` to their Persona `id`. One it has already is a
-     * no-op, even archived; a newly added one must be active. A subskill, or an inherited Skill, is
-     * `SkillNotFound`.
+     * no-op, even archived; a newly added one's node must be available (ADR-0138), so an archived
+     * one that stands for an available inherited Skill may be. A subskill, or an inherited Skill,
+     * is `SkillNotFound`.
      */
     readonly addSkill: (
       userId: string,
@@ -196,15 +198,15 @@ export class Personas extends Context.Service<
       });
 
       /**
-       * The user's Skill `skillId`, whether it's archived and what it's under, or `SkillNotFound`. The row is read
-       * `for share`: archiving a Skill holds only the skills lock, not this one, so it waits for
-       * this transaction to commit (or this read waits for the archive) and no link is added to a
+       * The user's Skill `skillId`, what it's under, or `SkillNotFound`. The row is read
+       * `for share`: archiving or matching a Skill holds only the skills lock, not this one, so it
+       * waits for this transaction to commit (or this read waits for it) and no link is added to a
        * Skill archived in between.
        */
       const ownedSkill = (tx: Transaction, userId: string, skillId: string) =>
         Effect.gen(function* () {
           const [skill] = yield* tx
-            .select({ archivedAt: skills.archivedAt, parentId: skills.parentId })
+            .select({ parentId: skills.parentId })
             .from(skills)
             .where(and(eq(skills.id, skillId), eq(skills.userId, userId)))
             .for('share')
@@ -238,7 +240,7 @@ export class Personas extends Context.Service<
             const current = all.get(key) ?? { id, archetypeIds: [], hiddenIds: [] };
             const after = yield* next(current);
             const others = [...all.values()].filter((persona) => persona.id.toLowerCase() !== key);
-            const lost = lostSubskills(before, skillTree(rows, files, [...others, after]));
+            const lost = lostSubskills(rows, before, skillTree(rows, files, [...others, after]));
 
             if (lost.length > 0 && !confirmed) {
               return yield* new LosesOwnItems({ subskills: lost, exercises: [] });
@@ -288,9 +290,15 @@ export class Personas extends Context.Service<
                 .pipe(Effect.orDie);
 
               // Stryker restore ObjectLiteral
-              // One it has already stays, archived or not: adding it again changes nothing.
+              // One it has already stays, archived or not: adding it again changes nothing. A new
+              // one's node must be available: an archived Skill that stands for an available
+              // inherited one is (ADR-0138).
               if (!linked) {
-                if (skill.archivedAt !== null) return yield* new SkillArchived();
+                const { tree } = yield* readSkillTree(tx, userId, files);
+
+                if (resolveInTree(tree, [skillId]).get(skillId)?.available !== true) {
+                  return yield* new SkillArchived();
+                }
 
                 const [links] = yield* tx
                   .select({ count: count() })

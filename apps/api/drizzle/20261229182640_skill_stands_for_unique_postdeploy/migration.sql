@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "skills_user_id_stands_for_key" ON "skills" ("user_id","stands_for") WHERE "stands_for" is not null;
