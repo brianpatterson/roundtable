@@ -35,6 +35,7 @@ import {
   type UpdatePersona,
   type UpdatePreferences,
   type UpdatePrepTask,
+  type UpdateRound,
   type UpdateSkill,
 } from '../index.js';
 import { toApiError } from './errors.js';
@@ -88,6 +89,10 @@ export function makeApiClient(options: ApiClientOptions) {
       run((client) => client.applications.listRounds({ params: { id: applicationId } })),
     createRound: (applicationId: string, payload: CreateRound) =>
       run((client) => client.applications.createRound({ params: { id: applicationId }, payload })),
+    updateRound: (applicationId: string, roundId: string, payload: UpdateRound) =>
+      run((client) =>
+        client.applications.updateRound({ params: { id: applicationId, roundId }, payload }),
+      ),
     scheduleRound: (applicationId: string, roundId: string, payload: RoundSchedule) =>
       run((client) =>
         client.applications.scheduleRound({ params: { id: applicationId, roundId }, payload }),

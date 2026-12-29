@@ -73,6 +73,7 @@ const round = (fields: Partial<Round> = {}): Round => {
     applicationId: 'a1',
     interviewType: 'coding',
     tags: [],
+    skillIds: [],
     startsAt: null,
     durationMinutes: null,
     dueOn: null,

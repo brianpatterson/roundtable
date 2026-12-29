@@ -120,19 +120,26 @@ export const ApplicationsLive = HttpApiBuilder.group(
         .pipe(Effect.orDie);
 
     /**
-     * What personas' tree holds for the Skill id a request names, none when it names none. Run it
-     * before `changeRound`, not inside its transaction: it's personas' read, and no transaction
-     * spans two modules (ADR-0044). Inside, `skillToStore` compares it with what the task holds.
-     * A Skill archived in between is then saved, which a task may name anyway (ADR-0138).
+     * What personas' tree holds for the Skill ids a request names, none when it names none. Run it
+     * before the Round's transaction (`changeRound`), not inside it: it's personas' read, and no
+     * transaction spans two modules (ADR-0044). Inside, `skillToStore` or `roundSkillsToStore`
+     * compares it with what the task or Round holds. A Skill archived in between is then saved,
+     * which they may name anyway (ADR-0138).
      */
-    const resolveSkill = (skillId: string | null | undefined) =>
+    const resolveSkills = (skillIds: readonly string[] | undefined) =>
       Effect.gen(function* () {
-        if (skillId === undefined || skillId === null) return new Map<string, ResolvedSkill>();
+        if (skillIds === undefined || skillIds.length === 0) {
+          return new Map<string, ResolvedSkill>();
+        }
 
         const user = yield* CurrentUser;
 
-        return yield* skills.resolve(user.id, [skillId]);
+        return yield* skills.resolve(user.id, skillIds);
       });
+
+    /** `resolveSkills` for the one Skill id a prep task's request names, if any. */
+    const resolveSkill = (skillId: string | null | undefined) =>
+      resolveSkills(skillId === undefined || skillId === null ? undefined : [skillId]);
 
     /**
      * The Skill id to store for a task, given what `resolveSkill` found and the id the task names
@@ -149,6 +156,42 @@ export const ApplicationsLive = HttpApiBuilder.group(
         : checkNamedSkills(found, [skillId], already === null ? [] : [already]).pipe(
             Effect.map((ids) => ids[0] ?? null),
           );
+
+    /**
+     * The Skill ids to store for a Round, given what `resolveSkills` found and the ids the Round
+     * holds now (none for a new one), read inside the transaction holding it: `checkNamedSkills`
+     * passes them all, then a subskill of a whole Skill also sent is dropped (this module's rule).
+     * A subskill is under a sent Skill when its `parentId` is that Skill's node id, so it works
+     * whichever of a matched Skill's ids was sent. The rest stay as sent, in that order.
+     */
+    const roundSkillsToStore = (
+      found: ReadonlyMap<string, ResolvedSkill>,
+      skillIds: readonly string[] | undefined,
+      already: readonly string[],
+    ) =>
+      checkNamedSkills(found, skillIds ?? [], already).pipe(
+        Effect.map((kept) => {
+          const wholeSkills = new Set(
+            kept.flatMap((id) => {
+              const resolved = found.get(id);
+
+              return resolved !== undefined && resolved.parentId === null
+                ? [resolved.id.toLowerCase()]
+                : [];
+            }),
+          );
+
+          return kept.filter((id) => {
+            const parentId = found.get(id)?.parentId;
+
+            return (
+              parentId === undefined ||
+              parentId === null ||
+              !wholeSkills.has(parentId.toLowerCase())
+            );
+          });
+        }),
+      );
 
     /**
      * The Persona a request picks for an Application: the signed-in user's (archived or not), or
@@ -508,9 +551,11 @@ export const ApplicationsLive = HttpApiBuilder.group(
           return yield* withPrepTasks(db, listed);
         }),
 
+      // A missing Application is answered before a bad Skill, and a bad Skill before the limit.
       createRound: ({ params, payload }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
+          const found = yield* resolveSkills(payload.skillIds);
 
           // One transaction holding the application's row, so two first Rounds added at once
           // can't both miss each other, two at once can't both pass `MAX_ROUNDS`, and a Round is
@@ -527,6 +572,8 @@ export const ApplicationsLive = HttpApiBuilder.group(
 
                 if (!application) return undefined;
 
+                const skillIds = yield* roundSkillsToStore(found, payload.skillIds, []);
+
                 const earlier = yield* tx
                   .select()
                   .from(rounds)
@@ -541,6 +588,7 @@ export const ApplicationsLive = HttpApiBuilder.group(
                   .values({
                     applicationId: application.id,
                     interviewType: payload.interviewType,
+                    skillIds: [...skillIds],
                     ...scheduleOf(payload),
                   })
                   .returning()
@@ -569,6 +617,29 @@ export const ApplicationsLive = HttpApiBuilder.group(
           return row;
         }),
 
+      // The Round's type, Skills and schedule, as a whole; nothing else of it changes. A missing
+      // Round is answered before a bad Skill; one the Round names already may stay, whatever it
+      // has become, unknown ones included (ADR-0138).
+      updateRound: ({ params, payload }) =>
+        Effect.flatMap(resolveSkills(payload.skillIds), (found) =>
+          changeRound(db, params, (tx, round) =>
+            Effect.gen(function* () {
+              const skillIds = yield* roundSkillsToStore(found, payload.skillIds, round.skillIds);
+
+              yield* tx
+                .update(rounds)
+                .set({
+                  interviewType: payload.interviewType,
+                  skillIds: [...skillIds],
+                  ...scheduleOf(payload),
+                })
+                .where(eq(rounds.id, round.id))
+                .pipe(Effect.orDie);
+            }),
+          ),
+        ),
+
+      // Kept for tabs opened before `updateRound`, which replaces it: roadmap step 12 removes it.
       scheduleRound: ({ params, payload }) => setRound(params, scheduleOf(payload)),
 
       rateRound: ({ params, payload }) => setRound(params, ratingOf(payload)),

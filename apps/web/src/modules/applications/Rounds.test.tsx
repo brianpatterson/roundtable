@@ -237,14 +237,14 @@ describe('Rounds on an application’s page', () => {
     expect((await items()).map((item) => nameShown(item).textContent)).toEqual(await listed());
   });
 
-  it('names a Round of an Interview type not offered yet (ADR-0137)', async () => {
+  it('names a Round of either Interview type added last (ADR-0137)', async () => {
     seed(round(1, 'algorithms'), round(2, 'low_level_design'), round(3, 'algorithms'));
     await renderPage();
 
     expect(await listed()).toEqual(['Algorithms 2', 'Low-level design 1', 'Algorithms 1']);
   });
 
-  it('offers only the Interview types that can be saved, in the fixed order', async () => {
+  it('offers every Interview type, in the fixed order', async () => {
     await renderPage();
 
     const dialog = await openAddDialog();
@@ -257,12 +257,21 @@ describe('Rounds on an application’s page', () => {
       'Recruiter screen',
       'Hiring manager',
       'Coding',
+      'Algorithms',
+      'Low-level design',
       'System design',
       'Behavioral',
       'Take-home',
       'Presentation',
       'Other',
     ]);
+  });
+
+  it('adds a Round of either new Interview type', async () => {
+    await renderPage();
+    await addRound('Low-level design');
+
+    expect(added().map(({ interviewType }) => interviewType)).toEqual(['low_level_design']);
   });
 
   it('adds a Round of the picked type to the list', async () => {

@@ -104,6 +104,7 @@ import {
   type UpdatePersona,
   type UpdatePreferences,
   type UpdatePrepTask,
+  type UpdateRound,
   type UpdateSkill,
   type Version,
 } from '@roundtable/contract';
@@ -134,6 +135,7 @@ export const round = (fields: Partial<Round> = {}): Round => ({
   applicationId: crypto.randomUUID(),
   interviewType: 'coding',
   tags: [],
+  skillIds: [],
   startsAt: null,
   durationMinutes: null,
   dueOn: null,
@@ -261,6 +263,7 @@ export interface Received {
   'applications.dismissSuggestion': SuggestionParams;
   'applications.listRounds': Params;
   'applications.createRound': CreateRound;
+  'applications.updateRound': UpdateRound;
   'applications.scheduleRound': RoundSchedule;
   'applications.rateRound': RoundRating;
   'applications.setRoundOutcome': RoundOutcome;
@@ -1102,6 +1105,8 @@ export function createFakeApi() {
               const created = round({
                 applicationId: params.id,
                 interviewType: payload.interviewType,
+                // Stored as sent: the fake checks no Skill.
+                skillIds: payload.skillIds ?? [],
                 startsAt: payload.startsAt ?? null,
                 durationMinutes: payload.durationMinutes ?? null,
                 dueOn: payload.dueOn ?? null,
@@ -1113,6 +1118,22 @@ export function createFakeApi() {
 
               return Effect.succeed(created);
             }),
+          ),
+
+        // The type, Skills and schedule as a whole: what isn't given is cleared. The Skills are
+        // stored as sent: the fake checks none.
+        updateRound: ({ params, payload }) =>
+          answer(
+            'applications.updateRound',
+            payload,
+            changeRound(params, (existing) => ({
+              ...existing,
+              interviewType: payload.interviewType,
+              skillIds: payload.skillIds ?? [],
+              startsAt: payload.startsAt ?? null,
+              durationMinutes: payload.durationMinutes ?? null,
+              dueOn: payload.dueOn ?? null,
+            })),
           ),
 
         // The whole schedule: what isn't given is cleared.

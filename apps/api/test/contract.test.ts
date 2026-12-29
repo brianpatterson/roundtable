@@ -135,8 +135,22 @@ describe('what the contract accepts', () => {
       { interviewType: 'other' },
     ],
     'unknown type': [{ interviewType: 'onsite' }, false],
-    'algorithms, read but not offered yet': [{ interviewType: 'algorithms' }, false],
-    'low-level design, read but not offered yet': [{ interviewType: 'low_level_design' }, false],
+    algorithms: [{ interviewType: 'algorithms' }, { interviewType: 'algorithms' }],
+    'low-level design': [
+      { interviewType: 'low_level_design' },
+      { interviewType: 'low_level_design' },
+    ],
+    'Skills, kept in order': [
+      {
+        interviewType: 'coding',
+        skillIds: ['00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001'],
+      },
+      {
+        interviewType: 'coding',
+        skillIds: ['00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001'],
+      },
+    ],
+    'null Skills': [{ interviewType: 'coding', skillIds: null }, false],
     'missing type': [{}, false],
     'a start, as a Date': [
       { interviewType: 'coding', startsAt: '2026-11-25T15:30:00Z' },
@@ -785,7 +799,7 @@ describe('what the contract accepts', () => {
     expect(Schema.is(contract.DocumentKind)('portfolio')).toBe(false);
   });
 
-  it('lists every Interview type in display order, and offers all but the two new ones', () => {
+  it('lists every Interview type in display order, every one of them saved by a Round', () => {
     expect(contract.INTERVIEW_TYPES).toEqual([
       'recruiter_screen',
       'hiring_manager',
@@ -798,19 +812,62 @@ describe('what the contract accepts', () => {
       'presentation',
       'other',
     ]);
-    expect(contract.OFFERED_INTERVIEW_TYPES).toEqual([
-      'recruiter_screen',
-      'hiring_manager',
-      'coding',
-      'system_design',
-      'behavioral',
-      'take_home',
-      'presentation',
-      'other',
-    ]);
+    expect('OFFERED_INTERVIEW_TYPES' in contract).toBe(false);
     expect(Schema.is(contract.InterviewType)('algorithms')).toBe(true);
-    expect(Schema.is(contract.OfferedInterviewType)('algorithms')).toBe(false);
-    expect(Schema.is(contract.OfferedInterviewType)('coding')).toBe(true);
+
+    for (const interviewType of contract.INTERVIEW_TYPES) {
+      for (const schema of [contract.CreateRound, contract.UpdateRound]) {
+        expect(Schema.is(schema)({ interviewType }), interviewType).toBe(true);
+      }
+    }
+  });
+
+  it('takes up to MAX_ROUND_SKILLS Skill ids on a Round, optional but never null', () => {
+    const ids = Array.from({ length: contract.MAX_ROUND_SKILLS + 1 }, () => crypto.randomUUID());
+
+    expect(contract.MAX_ROUND_SKILLS).toBe(10);
+
+    for (const schema of [contract.CreateRound, contract.UpdateRound]) {
+      const is = Schema.is(schema);
+
+      expect(is({ interviewType: 'coding', skillIds: ids.slice(0, 10) })).toBe(true);
+      expect(is({ interviewType: 'coding', skillIds: [] })).toBe(true);
+      expect(is({ interviewType: 'coding' })).toBe(true);
+      expect(is({ interviewType: 'coding', skillIds: ids })).toBe(false);
+      expect(is({ interviewType: 'coding', skillIds: null })).toBe(false);
+      expect(is({ interviewType: 'coding', skillIds: ['abc'] })).toBe(false);
+    }
+  });
+
+  it('requires an Interview type to change a Round, and checks its schedule as RoundSchedule’s', () => {
+    const is = Schema.is(contract.UpdateRound);
+
+    expect(is({ dueOn: '2026-12-01' })).toBe(false);
+    expect(is({ interviewType: 'coding', durationMinutes: 30 })).toBe(false);
+    expect(
+      is({
+        interviewType: 'coding',
+        startsAt: new Date('2026-11-25T15:30:00Z'),
+        dueOn: '2026-11-25',
+      }),
+    ).toBe(false);
+    expect(is({ interviewType: 'coding', dueOn: '2026-12-01' })).toBe(true);
+  });
+
+  it('reads a Round from a server before Skills as naming none, and an Agenda Round without them', () => {
+    const fields = {
+      id: 'r',
+      applicationId: 'a',
+      interviewType: 'coding',
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    };
+
+    expect(Schema.decodeUnknownSync(contract.Round)(fields).skillIds).toEqual([]);
+    expect(
+      Schema.decodeUnknownSync(contract.Round)({ ...fields, skillIds: ['s1', 's2'] }).skillIds,
+    ).toEqual(['s1', 's2']);
+    expect('skillIds' in contract.AgendaRound.fields).toBe(false);
   });
 
   it.each(['algorithms', 'low_level_design'])('reads a Round of %s', (interviewType) => {
@@ -1249,6 +1306,7 @@ describe('a Round’s endpoints', () => {
     const expected = { round: true, application: false };
 
     expect(declared).toEqual({
+      updateRound: expected,
       scheduleRound: expected,
       rateRound: expected,
       setRoundOutcome: expected,

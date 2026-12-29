@@ -94,7 +94,7 @@ describe('AgendaPage', () => {
     expect(rowsUnder('Not scheduled yet')).toEqual(['Wayne – EngineerHiring manager']);
   });
 
-  it('names the Interview types not offered yet (ADR-0137)', async () => {
+  it('names both Interview types added last (ADR-0137)', async () => {
     seedRound('Acme', 'algorithms');
     seedRound('Globex', 'low_level_design');
     renderPage();
