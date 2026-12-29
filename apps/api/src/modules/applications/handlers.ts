@@ -120,19 +120,26 @@ export const ApplicationsLive = HttpApiBuilder.group(
         .pipe(Effect.orDie);
 
     /**
-     * What personas' tree holds for the Skill id a request names, none when it names none. Run it
-     * before `changeRound`, not inside its transaction: it's personas' read, and no transaction
-     * spans two modules (ADR-0044). Inside, `skillToStore` compares it with what the task holds.
-     * A Skill archived in between is then saved, which a task may name anyway (ADR-0138).
+     * What personas' tree holds for the Skill ids a request names, none when it names none. Run it
+     * before the Round's transaction (`changeRound`), not inside it: it's personas' read, and no
+     * transaction spans two modules (ADR-0044). Inside, `skillToStore` or `roundSkillsToStore`
+     * compares it with what the task or Round holds. A Skill archived in between is then saved,
+     * which they may name anyway (ADR-0138).
      */
-    const resolveSkill = (skillId: string | null | undefined) =>
+    const resolveSkills = (skillIds: readonly string[] | undefined) =>
       Effect.gen(function* () {
-        if (skillId === undefined || skillId === null) return new Map<string, ResolvedSkill>();
+        if (skillIds === undefined || skillIds.length === 0) {
+          return new Map<string, ResolvedSkill>();
+        }
 
         const user = yield* CurrentUser;
 
-        return yield* skills.resolve(user.id, [skillId]);
+        return yield* skills.resolve(user.id, skillIds);
       });
+
+    /** `resolveSkills` for the one Skill id a prep task's request names, if any. */
+    const resolveSkill = (skillId: string | null | undefined) =>
+      resolveSkills(skillId === undefined || skillId === null ? undefined : [skillId]);
 
     /**
      * The Skill id to store for a task, given what `resolveSkill` found and the id the task names
@@ -149,21 +156,6 @@ export const ApplicationsLive = HttpApiBuilder.group(
         : checkNamedSkills(found, [skillId], already === null ? [] : [already]).pipe(
             Effect.map((ids) => ids[0] ?? null),
           );
-
-    /**
-     * What personas' tree holds for the Skill ids a Round's request names. Run it before the
-     * Round's transaction, as `resolveSkill` is.
-     */
-    const resolveSkills = (skillIds: readonly string[] | undefined) =>
-      Effect.gen(function* () {
-        if (skillIds === undefined || skillIds.length === 0) {
-          return new Map<string, ResolvedSkill>();
-        }
-
-        const user = yield* CurrentUser;
-
-        return yield* skills.resolve(user.id, skillIds);
-      });
 
     /**
      * The Skill ids to store for a Round, given what `resolveSkills` found and the ids the Round

@@ -7,6 +7,7 @@ import { Schema } from 'effect';
 import {
   ApplicationNotFound,
   MAX_ROUND_SKILLS,
+  MAX_ROUNDS,
   Round,
   RoundNotFound,
   SkillArchived,
@@ -181,6 +182,20 @@ describe('a new Round’s Skills', () => {
     expect(Schema.decodeUnknownSync(ApplicationNotFound)(res.json())).toBeInstanceOf(
       ApplicationNotFound,
     );
+  });
+
+  it(`answers a bad Skill before the limit, on an Application with ${MAX_ROUNDS} Rounds`, async () => {
+    const roundsUrl = await createApplication();
+    const applicationId = roundsUrl.split('/')[3] ?? '';
+
+    await t.db.insert(rounds).values(
+      Array.from({ length: MAX_ROUNDS }, () => ({
+        applicationId,
+        interviewType: 'coding' as const,
+      })),
+    );
+
+    expectSkillNotFound(await addRound(roundsUrl, { skillIds: [randomUUID()] }));
   });
 
   it(`refuses more than ${MAX_ROUND_SKILLS} Skills, a malformed id or null with 400`, async () => {
