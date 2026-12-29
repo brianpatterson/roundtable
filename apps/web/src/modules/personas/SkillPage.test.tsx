@@ -83,12 +83,15 @@ const subskillRows = () =>
     .getAllByRole('listitem')
     .map((item) => item.firstElementChild?.textContent);
 
-/** The page's own buttons, outside its subskills' rows, by name. */
-const pageButtons = () =>
-  screen
+/** The page's own buttons, outside its subskills' rows and its Exercises, by name. */
+const pageButtons = () => {
+  const exercises = screen.getByRole('region', { name: 'Exercises' });
+
+  return screen
     .getAllByRole('button')
-    .filter((button) => !button.closest('li'))
+    .filter((button) => !button.closest('li') && !exercises.contains(button))
     .map((button) => button.textContent);
+};
 
 /** Changes the tree the fake answers once `endpoint`'s next request arrives, as the API would. */
 const treeAfterUpdate = (tree: readonly SkillNode[]) =>

@@ -65,11 +65,11 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Documents list**: what an Application will send of each kind of Document while saved, or
   what it sent once sent, as the API lists it (ADR-0092); the page reads it only once it
   describes the Application's current status and Persona.
-- **Exercise** _(planned)_: something to do to practice Skills ("Design a news feed", "read the
+- **Exercise**: something to do to practice Skills ("Design a news feed", "read the
   caching article"): a title, an optional link to where it's done, the Skills it's best for and the
   user's own note. Never the question's text, except that a behavioral question is its own title. It
-  comes from an Archetype or from the user, and can be practiced many times. Not a Prep task, which
-  is done once.
+  comes from an Archetype or from the user, and is listed on a Skill's page. _(planned)_ It can be
+  practiced many times. Not a Prep task, which is done once.
 - **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
   Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never

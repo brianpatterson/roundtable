@@ -151,3 +151,101 @@ test('adds, renames, archives and restores a Skill in the skill library dialog',
   await expect(library).toBeHidden();
   await expect(opener).toBeFocused();
 });
+
+test('adds an Exercise on a Skill’s page, edits it keeping an archived subskill, and archives it', async ({
+  page,
+}, testInfo) => {
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const skillName = `Algorithms ${suffix}`;
+  const title = `Shortest paths ${suffix}`;
+  const renamed = `Shortest paths in a grid ${suffix}`;
+
+  /** Adds a Skill of the user's own through the API, and answers its id. */
+  const addSkill = async (data: { name: string; parentId?: string }) => {
+    const response = await page.request.post('/api/skills', { data });
+
+    expect(response.status(), await response.text()).toBe(201);
+
+    // SAFETY: a 201 from POST /api/skills is the contract's Skill, which has an id.
+    const { id } = (await response.json()) as { id: string };
+
+    return id;
+  };
+
+  const skillId = await addSkill({ name: skillName });
+
+  await addSkill({ name: 'Graphs', parentId: skillId });
+  await addSkill({ name: 'Trees', parentId: skillId });
+
+  await page.goto(`/skills/${skillId}`);
+  await expect(page.getByRole('heading', { name: skillName, level: 2 })).toBeFocused();
+
+  const exercises = page.getByRole('region', { name: 'Exercises' });
+  const addButton = exercises.getByRole('button', { name: 'Add exercise' });
+  const form = page.getByRole('dialog', { name: 'Add exercise' });
+  const titleField = form.getByRole('textbox', { name: 'Title' });
+
+  const openAdd = async () => {
+    await addButton.click();
+    await expect(titleField).toBeFocused();
+  };
+
+  // Add exercise starts with this Skill picked; picking a subskill clears it.
+  await openAdd();
+  await expect(form.getByRole('checkbox', { name: skillName })).toBeChecked();
+  await checkLooks(page, testInfo, 'exercise-dialog', openAdd);
+  await titleField.fill(title);
+  await form.getByRole('textbox', { name: 'Link (optional)' }).fill('https://example.com/paths');
+  await form.getByRole('button', { name: `Subskills of ${skillName}` }).click();
+  await form.getByRole('checkbox', { name: 'Graphs' }).click();
+  await expect(form.getByRole('checkbox', { name: skillName })).not.toBeChecked();
+  await form.getByRole('button', { name: 'Add exercise' }).click();
+  await expect(form).toBeHidden();
+  await expect(addButton).toBeFocused();
+
+  const list = exercises.getByRole('list', { name: 'Exercises' });
+  const row = list.getByRole('listitem').filter({ hasText: 'Shortest paths' }).first();
+
+  await expect(row.getByRole('link', { name: `${title} (opens in a new tab)` })).toHaveAttribute(
+    'target',
+    '_blank',
+  );
+  await expect(row.getByText(`${skillName}: Graphs`)).toBeVisible();
+
+  // Archive Graphs: the Exercise still names it, marked.
+  await page.getByRole('button', { name: 'Archive Graphs' }).click();
+  await expect(row.getByText(`${skillName}: Graphs (archived)`)).toBeVisible();
+
+  // Edit lists it ticked under "No longer available", and saving another change keeps it.
+  const editor = page.getByRole('dialog', { name: `Edit ${title}` });
+  const unavailable = editor.getByRole('group', { name: 'No longer available' });
+
+  const openEdit = async () => {
+    await exercises.getByRole('button', { name: `Edit ${title}` }).click();
+    await expect(
+      unavailable.getByRole('checkbox', { name: `${skillName}: Graphs (archived)` }),
+    ).toBeChecked();
+  };
+
+  await openEdit();
+  await checkLooks(page, testInfo, 'exercise-dialog-unavailable-subskill', openEdit);
+  await editor.getByRole('textbox', { name: 'Title' }).fill(renamed);
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+
+  const renamedRow = list.getByRole('listitem').filter({ hasText: renamed }).first();
+
+  await expect(renamedRow.getByText(`${skillName}: Graphs (archived)`)).toBeVisible();
+  await checkLooks(page, testInfo, 'skill-page-exercises');
+
+  // Archive it, from the keyboard: into the closed section, and focus on Add exercise.
+  await exercises.getByRole('button', { name: `Archive ${renamed}` }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(`Archived ${renamed}.`)).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await expect(exercises.getByRole('button', { name: 'Archived (1)' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(addButton).toBeFocused();
+});

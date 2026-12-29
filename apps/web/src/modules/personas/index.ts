@@ -47,6 +47,9 @@ export { SkillPage } from './SkillPage';
 
 export { SkillsPage } from './SkillsPage';
 
+// The Skills and subskills to tick, up to a limit: an Exercise's, and a Round's.
+export { SkillPicker, type SkillPickerProps } from './SkillPicker';
+
 export { VersionPage } from './VersionPage';
 
 // The Skill tree, read and named the one way: other modules (Exercises, Personas, Prep) use these
