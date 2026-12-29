@@ -364,6 +364,14 @@ describe('what the contract accepts', () => {
     else expect(exit).toEqual(Exit.succeed(decoded));
   });
 
+  // One more different Archetype id than a Persona can be based on, the first FIRST_ID.
+  const FIRST_ID = 'aaaaaaaa-0000-4000-8000-000000000000';
+
+  const ids = Array.from(
+    { length: contract.MAX_PERSONA_ARCHETYPES + 1 },
+    (_, i) => `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`,
+  );
+
   const personaCases = {
     plain: [{ name: 'Backend engineer' }, { name: 'Backend engineer' }],
     trimmed: [{ name: '  Backend engineer \n' }, { name: 'Backend engineer' }],
@@ -373,6 +381,20 @@ describe('what the contract accepts', () => {
     empty: [{ name: '' }, false],
     missing: [{}, false],
     'unknown key is dropped': [{ name: 'Mobile', skillIds: [] }, { name: 'Mobile' }],
+    'with Archetypes': [
+      { name: 'Mobile', archetypeIds: [FIRST_ID] },
+      { name: 'Mobile', archetypeIds: [FIRST_ID] },
+    ],
+    [`${contract.MAX_PERSONA_ARCHETYPES} different Archetypes`]: [
+      { name: 'Mobile', archetypeIds: ids.slice(0, contract.MAX_PERSONA_ARCHETYPES) },
+      { name: 'Mobile', archetypeIds: ids.slice(0, contract.MAX_PERSONA_ARCHETYPES) },
+    ],
+    'one more different Archetype': [{ name: 'Mobile', archetypeIds: ids }, false],
+    'a repeated Archetype counts once, in any case': [
+      { name: 'Mobile', archetypeIds: [...ids.slice(0, 20), FIRST_ID.toUpperCase()] },
+      { name: 'Mobile', archetypeIds: [...ids.slice(0, 20), FIRST_ID.toUpperCase()] },
+    ],
+    'a malformed Archetype id': [{ name: 'Mobile', archetypeIds: ['abc'] }, false],
   } satisfies Record<string, Case>;
 
   it.each(Object.entries(personaCases))('persona: %s', (_name, [input, decoded]) => {
@@ -397,6 +419,47 @@ describe('what the contract accepts', () => {
 
     if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
     else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  const archetypesCases = {
+    some: [{ archetypeIds: [FIRST_ID] }, { archetypeIds: [FIRST_ID] }],
+    none: [{ archetypeIds: [] }, { archetypeIds: [] }],
+    confirmed: [
+      { archetypeIds: [], confirmed: true },
+      { archetypeIds: [], confirmed: true },
+    ],
+    missing: [{}, false],
+    'too many': [{ archetypeIds: ids }, false],
+    'confirmed as text': [{ archetypeIds: [], confirmed: 'yes' }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(archetypesCases))('persona archetypes: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.SetPersonaArchetypes)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  it('takes an optional confirmed to hide a Skill', () => {
+    expect(Schema.decodeUnknownExit(contract.HidePersonaSkill)({})).toEqual(Exit.succeed({}));
+    expect(Schema.decodeUnknownExit(contract.HidePersonaSkill)({ confirmed: true })).toEqual(
+      Exit.succeed({ confirmed: true }),
+    );
+    expect(
+      Exit.isFailure(Schema.decodeUnknownExit(contract.HidePersonaSkill)({ confirmed: 1 })),
+    ).toBe(true);
+  });
+
+  it('reads a Persona from a server without its Archetypes, hides or allSkills as having none', () => {
+    const persona = Schema.decodeUnknownSync(contract.Persona)({
+      id: FIRST_ID,
+      name: 'Backend',
+      archivedAt: null,
+      skillIds: [],
+      createdAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    expect(persona).toMatchObject({ archetypeIds: [], hiddenSkillIds: [], allSkills: [] });
   });
 
   it('takes a Skill id to add to a Persona, and refuses a malformed one', () => {
@@ -1113,12 +1176,14 @@ describe('expected errors stay out of Sentry', () => {
       'ApplicationHasNoPersona',
       'ApplicationNotFound',
       'ApplicationSent',
+      'ArchetypeNotFound',
       'ConnectedAppNotFound',
       'DocumentEmpty',
       'DraftChanged',
       'ForkNotFound',
       'ForkSent',
       'ForkTooLong',
+      'LosesOwnItems',
       'PersonaArchived',
       'PersonaNameTaken',
       'PersonaNotFound',
@@ -1179,6 +1244,13 @@ describe('expected errors stay out of Sentry', () => {
     expect(
       new contract.ForkTooLong({ max: contract.MAX_DOCUMENT_TEXT })[ErrorReporter.ignore],
     ).toBe(true);
+  });
+
+  it('ArchetypeNotFound (404) and LosesOwnItems (409) set ErrorReporter.ignore', () => {
+    expect(new contract.ArchetypeNotFound()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.LosesOwnItems({ subskills: [], exercises: [] })[ErrorReporter.ignore]).toBe(
+      true,
+    );
   });
 
   it('ConnectedAppNotFound (404) sets ErrorReporter.ignore', () => {

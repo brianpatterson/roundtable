@@ -13,17 +13,82 @@ import {
   type UpdateSkill,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
+import { Archetypes } from './archetypes.js';
+import type { ArchetypeFiles } from './archetypes/types.js';
 import { Library, type Reader } from './library.js';
-import { skills } from './schema.js';
-import { resolveInTree, skillTree, type ResolvedSkill } from './skill-tree.js';
+import { personaArchetypes, personaHiddenSkills, personas, skills } from './schema.js';
+import {
+  resolveInTree,
+  skillTree,
+  type PersonaInheritance,
+  type ResolvedSkill,
+} from './skill-tree.js';
+
+/**
+ * The user's Skill tree, read through `reader` with the Archetype `files`, with what it was worked
+ * out from: the user's own Skills, and the Archetypes and hides of each of their Personas that has
+ * any, by Persona id (in lower case). The one read of them: Personas answer from it too.
+ */
+export const readSkillTree = (reader: Reader, userId: string, files: ArchetypeFiles) =>
+  Effect.gen(function* () {
+    const rows = yield* reader
+      .select({
+        id: skills.id,
+        name: skills.name,
+        parentId: skills.parentId,
+        archivedAt: skills.archivedAt,
+      })
+      .from(skills)
+      .where(eq(skills.userId, userId))
+      .pipe(Effect.orDie);
+
+    const archetypeRows = yield* reader
+      .select({ personaId: personaArchetypes.personaId, id: personaArchetypes.archetypeId })
+      .from(personaArchetypes)
+      .innerJoin(personas, eq(personas.id, personaArchetypes.personaId))
+      .where(eq(personas.userId, userId))
+      .pipe(Effect.orDie);
+
+    const hiddenRows = yield* reader
+      .select({ personaId: personaHiddenSkills.personaId, id: personaHiddenSkills.skillId })
+      .from(personaHiddenSkills)
+      .innerJoin(personas, eq(personas.id, personaHiddenSkills.personaId))
+      .where(eq(personas.userId, userId))
+      .pipe(Effect.orDie);
+
+    const inheritance = new Map<
+      string,
+      { id: string; archetypeIds: string[]; hiddenIds: string[] }
+    >();
+
+    /** The Persona `personaId`'s entry, added empty the first time. */
+    const entry = (personaId: string) => {
+      const key = personaId.toLowerCase();
+      const found = inheritance.get(key) ?? { id: personaId, archetypeIds: [], hiddenIds: [] };
+
+      inheritance.set(key, found);
+
+      return found;
+    };
+
+    for (const row of archetypeRows) entry(row.personaId).archetypeIds.push(row.id);
+
+    for (const row of hiddenRows) entry(row.personaId).hiddenIds.push(row.id);
+
+    const byPersona: ReadonlyMap<string, PersonaInheritance> = inheritance;
+
+    return { rows, personas: byPersona, tree: skillTree(rows, files, [...byPersona.values()]) };
+  });
 
 /**
  * The skill library: a user's Skills and their subskills, which they add, rename, archive and
  * restore. A Library (`library.ts`), which holds its rules: another user's Skill is the same
  * `SkillNotFound` as a missing one, so the API never confirms an id exists, and a name is taken
- * only in its place, at the top or under one Skill. What's available is the tree's to decide
- * (`skill-tree.ts`). Another module names Skills only through `resolve`, then `checkNamedSkills`
- * (ADR-0044 rule 1, ADR-0138). Database failures are defects: a 500, reported.
+ * only in its place, at the top or under one Skill, by one of the user's own or an available
+ * inherited one. What's available is the tree's to decide (`skill-tree.ts`), from the Archetype
+ * files (`Archetypes`) and the user's rows. Another module names Skills only through `resolve`,
+ * then `checkNamedSkills` (ADR-0044 rule 1, ADR-0138). Database failures are defects: a 500,
+ * reported.
  */
 export class Skills extends Context.Service<
   Skills,
@@ -33,9 +98,9 @@ export class Skills extends Context.Service<
     /** The user's Skill tree (ADR-0138): every Skill they can name, each once. */
     readonly tree: (userId: string) => Effect.Effect<readonly SkillNode[]>;
     /**
-     * Adds a Skill: a subskill of `parentId` when it's given, which must be one of the user's
-     * available top-level Skills. A parent that isn't available is `SkillArchived`; one that's a
-     * subskill, missing or another user's is `SkillNotFound`.
+     * Adds a Skill: a subskill of `parentId` when it's given, which must be an available
+     * top-level Skill of the user's tree, inherited or their own. A parent that isn't available is
+     * `SkillArchived`; one that's a subskill, missing or another user's is `SkillNotFound`.
      */
     readonly create: (
       userId: string,
@@ -63,6 +128,11 @@ export class Skills extends Context.Service<
     Skills,
     Effect.gen(function* () {
       const db = yield* Database;
+      const { files } = yield* Archetypes;
+
+      /** The user's tree, read through `reader`. */
+      const treeOf = (reader: Reader, userId: string) =>
+        readSkillTree(reader, userId, files).pipe(Effect.map(({ tree }) => tree));
 
       const library = yield* Library.make({
         table: skills,
@@ -77,21 +147,27 @@ export class Skills extends Context.Service<
           tooMany: () => new TooManySkills(),
         },
         // A Skill is its row.
-        answer: (_reader, items) => Effect.succeed(items),
-      });
+        answer: (_reader, _userId, items) => Effect.succeed(items),
+        // An available inherited Skill holds its name at the top, and an available inherited
+        // subskill under its Skill, as one of the user's own would.
+        checkName: (tx, userId, name, parentId) =>
+          Effect.gen(function* () {
+            const tree = yield* treeOf(tx, userId);
+            const key = name.toLowerCase();
 
-      /** The user's tree, from their rows read through `reader`. */
-      const treeOf = (reader: Reader, userId: string) =>
-        reader
-          .select({
-            id: skills.id,
-            name: skills.name,
-            parentId: skills.parentId,
-            archivedAt: skills.archivedAt,
-          })
-          .from(skills)
-          .where(eq(skills.userId, userId))
-          .pipe(Effect.orDie, Effect.map(skillTree));
+            const place =
+              parentId === null
+                ? tree
+                : (tree.find((node) => node.id.toLowerCase() === parentId.toLowerCase())
+                    ?.subskills ?? []);
+
+            const taken = place.some(
+              (node) => node.inherited && node.available && node.name.toLowerCase() === key,
+            );
+
+            if (taken) return yield* new SkillNameTaken({ archived: false });
+          }),
+      });
 
       return Skills.of({
         list: library.list,

@@ -10,7 +10,7 @@ import {
 } from '@roundtable/contract';
 import { appWebHandler } from '../src/server.js';
 import { Database } from '../src/platform/database/effect.js';
-import { Personas, Suggestions } from '../src/modules/personas/index.js';
+import { PersonasServices, Suggestions } from '../src/modules/personas/index.js';
 import { saveJobDescriptionByClaude } from '../src/modules/applications/index.js';
 import { createDb } from '../src/platform/database/promise.js';
 import { runMigrations } from '../src/platform/database/migrate.js';
@@ -355,12 +355,7 @@ export async function seedSuggestions(
     Suggestions.use((suggestions) =>
       suggestions.create(userId, personaId, applicationId, kind, quotable, items),
     ).pipe(
-      Effect.provide(
-        Suggestions.layer.pipe(
-          Layer.provide(Personas.layer),
-          Layer.provideMerge(Database.layer(env.DATABASE_URL)),
-        ),
-      ),
+      Effect.provide(PersonasServices.pipe(Layer.provideMerge(Database.layer(env.DATABASE_URL)))),
     ),
   );
 

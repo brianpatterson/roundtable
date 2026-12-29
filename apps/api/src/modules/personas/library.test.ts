@@ -19,6 +19,8 @@ import {
 import { Database } from '../../platform/database/effect.js';
 import { env, setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
 import { users } from '../identity/index.js';
+import { Archetypes } from './archetypes.js';
+import { ARCHETYPE_FILES } from './archetypes/index.js';
 import { Personas } from './index.js';
 import { Library, type LibraryConfig, type LibraryItem } from './library.js';
 import { personas, skills } from './schema.js';
@@ -40,6 +42,14 @@ beforeEach(async () => {
 afterAll(() => t.close());
 
 const database = Database.layer(env.DATABASE_URL);
+
+/** An entry's own row, as `findOwned` answers it, encoded as on the wire. */
+const OwnRow = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  archivedAt: Schema.NullOr(Schema.DateFromString),
+  createdAt: Schema.DateFromString,
+});
 
 /** A row to seed straight into an instance's table. */
 interface SeedRow {
@@ -117,7 +127,7 @@ const libraries: readonly Instance[] = [
     entry: 'Persona',
     path: '/api/personas',
     max: MAX_PERSONAS,
-    extra: { skillIds: [] },
+    extra: { skillIds: [], archetypeIds: [], hiddenSkillIds: [], allSkills: [] },
     decodeEntry: (res) => {
       Schema.decodeUnknownSync(Persona)(res.json());
     },
@@ -142,8 +152,13 @@ const libraries: readonly Instance[] = [
       find: (owner, id) =>
         Effect.runPromiseExit(
           Personas.use((library) => library.findOwned(owner, id)).pipe(
-            Effect.map(Schema.encodeSync(Persona)),
-            Effect.provide(Personas.layer.pipe(Layer.provide(database))),
+            Effect.map(Schema.encodeSync(OwnRow)),
+            Effect.provide(
+              Personas.layer.pipe(
+                Layer.provide(Archetypes.layer(ARCHETYPE_FILES)),
+                Layer.provide(database),
+              ),
+            ),
           ),
         ),
       failedNotFound: (exit) =>
@@ -461,7 +476,7 @@ describe.each(libraries)('the $entry Library', (library) => {
     const find = (owner: string, id: string) =>
       findOwned?.find(owner, id) ?? Promise.reject(new Error('the instance has no findOwned'));
 
-    it('finds the user’s entry, archived or not', async () => {
+    it('finds the user’s entry, archived or not, as its own row alone', async () => {
       const active = await created('System design');
       const archived = await created('SQL');
 
@@ -470,7 +485,12 @@ describe.each(libraries)('the $entry Library', (library) => {
       const found = await find(userId, active.id);
       const foundArchived = await find(userId, archived.id);
 
-      expect(Exit.isSuccess(found) && found.value).toEqual(active);
+      expect(Exit.isSuccess(found) && found.value).toEqual({
+        id: active.id,
+        name: active.name,
+        archivedAt: active.archivedAt,
+        createdAt: active.createdAt,
+      });
       expect(Exit.isSuccess(foundArchived) && foundArchived.value.archivedAt).toEqual(
         expect.any(String),
       );
@@ -497,7 +517,10 @@ describe('a Library whose database or instance misbehaves', () => {
   type Answer = LibraryConfig<LibraryItem, string, string, string>['answer'];
 
   /** Adds a Skill named `name` for the user through a Library made with `answer`. */
-  const create = (name: string, answer: Answer = (_reader, items) => Effect.succeed(items)) =>
+  const create = (
+    name: string,
+    answer: Answer = (_reader, _userId, items) => Effect.succeed(items),
+  ) =>
     Effect.runPromiseExit(
       Effect.gen(function* () {
         const library = yield* Library.make({

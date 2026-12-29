@@ -15,6 +15,8 @@ import {
 import { Database } from '../../platform/database/effect.js';
 import { env, setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
 import { users } from '../identity/index.js';
+import { FIXTURE, IDS } from './archetype-fixture.js';
+import { Archetypes } from './archetypes.js';
 import { Skills } from './index.js';
 import { skills } from './schema.js';
 
@@ -69,6 +71,9 @@ const tree = async (as = cookie) => {
 
   return res.json<NodeJson[]>();
 };
+
+/** The tree's nodes of the user's own Skills, leaving out the files' (personas.test.ts). */
+const ownTree = async (as = cookie) => (await tree(as)).filter((node) => !node.inherited);
 
 /** An error response, decoded as the typed client decodes it. */
 const decodedError = (res: InjectResponse) =>
@@ -267,7 +272,7 @@ describe('the Skill tree', () => {
     const queues = await created('queues', design.id);
     const caching = await created('Caching', design.id);
 
-    expect(await tree()).toEqual([
+    expect(await ownTree()).toEqual([
       {
         id: algorithms.id,
         name: 'algorithms',
@@ -319,7 +324,7 @@ describe('the Skill tree', () => {
     await archive(design.id);
     await archive(graphs.id);
 
-    const [algorithmsNode, designNode] = await tree();
+    const [algorithmsNode, designNode] = await ownTree();
 
     expect(algorithmsNode).toMatchObject({ available: true, archivedAt: null });
     expect(algorithmsNode?.subskills).toMatchObject([
@@ -339,7 +344,10 @@ describe('the Skill tree', () => {
 
     const other = await signUp(t);
 
-    expect(await tree(other.cookie)).toEqual([]);
+    expect(await ownTree(other.cookie)).toEqual([]);
+    expect(
+      (await tree(other.cookie)).flatMap((node) => node.subskills).every((sub) => sub.inherited),
+    ).toBe(true);
     expect(await list(other.cookie)).toEqual([]);
   });
 
@@ -368,7 +376,12 @@ describe('Skills.resolve', () => {
   const resolve = (owner: string, ids: readonly string[]) =>
     Effect.runPromise(
       Skills.use((service) => service.resolve(owner, ids)).pipe(
-        Effect.provide(Skills.layer.pipe(Layer.provide(Database.layer(env.DATABASE_URL)))),
+        Effect.provide(
+          Skills.layer.pipe(
+            Layer.provide(Archetypes.layer(FIXTURE)),
+            Layer.provide(Database.layer(env.DATABASE_URL)),
+          ),
+        ),
       ),
     );
 
@@ -402,6 +415,15 @@ describe('Skills.resolve', () => {
     const found = await resolve(userId, [MISSING_ID, 'not-a-uuid', theirs.id, orphan[0]?.id ?? '']);
 
     expect(found.size).toBe(0);
+  });
+
+  it('answers an inherited Skill or subskill, unavailable with no Persona based on it', async () => {
+    const found = await resolve(userId, [IDS.design, IDS.caching]);
+
+    expect([...found]).toEqual([
+      [IDS.design, { id: IDS.design, otherId: null, parentId: null, available: false }],
+      [IDS.caching, { id: IDS.caching, otherId: null, parentId: IDS.design, available: false }],
+    ]);
   });
 
   it('reads nothing for no ids', async () => {

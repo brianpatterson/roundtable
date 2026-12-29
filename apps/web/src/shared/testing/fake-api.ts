@@ -65,6 +65,7 @@ import {
   type Application,
   type ApplicationDocument,
   type ApplicationStatus,
+  type Archetype,
   type AuthProvider,
   type ConnectedApp,
   type CreateApplication,
@@ -77,6 +78,7 @@ import {
   type Document,
   type DocumentKind,
   type Fork,
+  type HidePersonaSkill,
   type ImportDocument,
   type PaperSize,
   type Persona,
@@ -88,6 +90,7 @@ import {
   type RoundRating,
   type RoundSchedule,
   type RoundTag,
+  type SetPersonaArchetypes,
   type Skill,
   type SkillNode,
   type Suggestion,
@@ -156,6 +159,9 @@ export const persona = (fields: Partial<Persona> = {}): Persona => ({
   name: 'Backend engineer',
   archivedAt: null,
   skillIds: [],
+  archetypeIds: [],
+  hiddenSkillIds: [],
+  allSkills: [],
   createdAt: CREATED,
   ...fields,
 });
@@ -257,6 +263,10 @@ export interface Received {
   'personas.update': UpdatePersona;
   'personas.addSkill': AddPersonaSkill;
   'personas.removeSkill': PersonaSkillParams;
+  'personas.setArchetypes': SetPersonaArchetypes;
+  'personas.hideSkill': HidePersonaSkill;
+  'personas.showSkill': PersonaSkillParams;
+  'archetypes.list': object;
   'documents.get': DocumentParams;
   'documents.put': PutDocument;
   'documents.importDraft': ImportDocument;
@@ -305,6 +315,8 @@ export function createFakeApi() {
   /** The Skill tree a test seeded (`seedSkillTree`); unseeded, it's the fake's own Skills'. */
   let seededSkillTree: readonly SkillNode[] | undefined;
   let personas: Persona[] = [];
+  /** The Archetypes `GET /api/archetypes` lists: none until a test seeds them. */
+  let archetypes: Archetype[] = [];
   let documents: Document[] = [];
   let versions: Version[] = [];
   let forks: Fork[] = [];
@@ -1385,7 +1397,11 @@ export function createFakeApi() {
             'personas.create',
             payload,
             Effect.sync(() => {
-              const created = persona({ name: payload.name, createdAt: new Date() });
+              const created = persona({
+                name: payload.name,
+                archetypeIds: [...new Set(payload.archetypeIds ?? [])],
+                createdAt: new Date(),
+              });
 
               personas = [...personas, created];
 
@@ -1438,7 +1454,54 @@ export function createFakeApi() {
               ),
             ),
           ),
+
+        // What a Persona is based on and hides: stored as told. Nothing is worked out from it (its
+        // `allSkills` stays as seeded), and there's no LosesOwnItems: a test that needs one
+        // overrides the endpoint.
+        setArchetypes: ({ params, payload }) =>
+          answer(
+            'personas.setArchetypes',
+            payload,
+            changePersona(params.id, (existing) => ({
+              ...existing,
+              archetypeIds: [...new Set(payload.archetypeIds)],
+            })),
+          ),
+
+        hideSkill: ({ params, payload }) =>
+          answer(
+            'personas.hideSkill',
+            payload,
+            changePersona(params.id, (existing) => ({
+              ...existing,
+              hiddenSkillIds: existing.hiddenSkillIds.includes(params.skillId)
+                ? existing.hiddenSkillIds
+                : [...existing.hiddenSkillIds, params.skillId],
+            })),
+          ),
+
+        showSkill: ({ params }) =>
+          answer(
+            'personas.showSkill',
+            params,
+            changePersona(params.id, (existing) => ({
+              ...existing,
+              hiddenSkillIds: existing.hiddenSkillIds.filter((id) => id !== params.skillId),
+            })),
+          ),
       }),
+    ),
+  );
+
+  const ArchetypesFake = HttpApiBuilder.group(RoundtableApi, 'archetypes', (handlers) =>
+    Effect.succeed(
+      handlers.handle('list', () =>
+        answer(
+          'archetypes.list',
+          {},
+          Effect.sync(() => archetypes),
+        ),
+      ),
     ),
   );
 
@@ -1689,6 +1752,7 @@ export function createFakeApi() {
       ApplicationsFake,
       AgendaFake,
       SkillsFake,
+      ArchetypesFake,
       PersonasFake,
       DocumentsFake,
       VersionsFake,
@@ -1794,6 +1858,11 @@ export function createFakeApi() {
      */
     seedSkillTree(nodes: readonly SkillNode[]) {
       seededSkillTree = nodes;
+    },
+
+    /** Sets the Archetypes `GET /api/archetypes` lists, in this order. */
+    seedArchetypes(seeded: readonly Archetype[]) {
+      archetypes = [...seeded];
     },
 
     /** Adds a Persona, every field defaulted, and returns it. */
@@ -2052,6 +2121,7 @@ export function createFakeApi() {
       skills = [];
       seededSkillTree = undefined;
       personas = [];
+      archetypes = [];
       documents = [];
       versions = [];
       forks = [];

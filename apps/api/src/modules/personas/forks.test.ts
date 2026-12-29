@@ -23,9 +23,15 @@ import {
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
 import { env, seedSuggestions, setupTestApp, signUp, type Json } from '#test/helpers';
+import { Archetypes } from './archetypes.js';
+import { ARCHETYPE_FILES } from './archetypes/index.js';
 import { Documents } from './documents.js';
 import { ForkLifecycle, type Ending } from './forks.js';
 import { Personas } from './personas.js';
+
+/** The Personas service, with the Archetype files the app ships. */
+const PersonasLayer = Personas.layer.pipe(Layer.provide(Archetypes.layer(ARCHETYPE_FILES)));
+
 import {
   documentForks,
   documentVersions,
@@ -197,7 +203,7 @@ const forkKinds = (owners: ReadonlyArray<{ personaId: string; applicationId: str
     Documents.use((documents) => documents.forkKinds(userId, owners)).pipe(
       Effect.provide(
         Documents.layer.pipe(
-          Layer.provide(Personas.layer),
+          Layer.provide(PersonasLayer),
           Layer.provideMerge(Database.layer(env.DATABASE_URL)),
         ),
       ),
@@ -210,7 +216,7 @@ const tailorResume = (personaId: string, applicationId: string) =>
     Documents.use((documents) => documents.tailor(userId, personaId, applicationId, 'resume')).pipe(
       Effect.provide(
         Documents.layer.pipe(
-          Layer.provide(Personas.layer),
+          Layer.provide(PersonasLayer),
           Layer.provideMerge(Database.layer(env.DATABASE_URL)),
         ),
       ),
@@ -687,7 +693,7 @@ describe('deleting an Application', () => {
 // Connector call them.
 
 const services = Layer.mergeAll(Documents.layer, Suggestions.layer).pipe(
-  Layer.provide(Personas.layer),
+  Layer.provide(PersonasLayer),
   Layer.provideMerge(Database.layer(env.DATABASE_URL)),
 );
 
@@ -1037,7 +1043,7 @@ const endApplicationsForks = (applicationId: string, ending: Ending) =>
       Effect.orDie,
       Effect.provide(
         ForkLifecycle.layer.pipe(
-          Layer.provide(Personas.layer),
+          Layer.provide(PersonasLayer),
           Layer.provideMerge(Database.layer(env.DATABASE_URL)),
         ),
       ),

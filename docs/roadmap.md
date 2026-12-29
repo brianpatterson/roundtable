@@ -2014,8 +2014,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       subskills or Exercises unavailable, and lists them (`subskills` as id and name, `exercises` as
       id and title, which the fourth ticket fills). Sending it again with `confirmed: true` saves it.
     - **A Persona's response** adds `archetypeIds`; `hiddenSkillIds`, those it would otherwise
-      inherit; and `allSkills`, every Skill it has by name, each `{ id, subskillIds }` with its
-      node's id and the ids of the available subskills this Persona doesn't hide. `skillIds` stays
+      inherit; and `allSkills`, every Skill it has by name, each `{ id, inherited, subskillIds }`
+      with its node's id, whether this Persona inherits it, and the ids of the available subskills
+      this Persona doesn't hide. `skillIds` stays
       the user's own Skills added to it, which are top-level: adding a subskill or an inherited
       Skill is a `SkillNotFound`.
     - Existing Personas start based on none.
