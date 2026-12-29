@@ -94,8 +94,9 @@ export const Skill = Schema.Struct({
 export type Skill = typeof Skill.Type;
 
 /**
- * A subskill in the Skill tree (ADR-0138): `available` while neither it nor its Skill is archived
- * (or hidden, once Skills are inherited); `archivedAt` is its own date, null for an inherited one;
+ * A subskill in the Skill tree (ADR-0138): `available` while neither it nor its Skill is archived,
+ * or for an inherited one, while a Persona has its Skill and doesn't hide it, and it isn't retired;
+ * `archivedAt` is its own date, null for an inherited one;
  * `otherId` is the other id that means the same Skill, null when there's none.
  */
 export const SubskillNode = Schema.Struct({
@@ -213,7 +214,29 @@ export const MAX_PERSONA_SKILLS = 50;
 /** A Persona's name: 1–80 characters once trimmed, ignoring case when compared. */
 export const PersonaName = LibraryName(MAX_PERSONA_NAME);
 
-export const CreatePersona = Schema.Struct({ name: PersonaName });
+/** The most different Archetypes one Persona can be based on. */
+export const MAX_PERSONA_ARCHETYPES = 20;
+
+/** An Archetype's id: a UUID. A malformed one is a 400. */
+const ArchetypeId = Schema.String.check(Schema.isUUID());
+
+/**
+ * The Archetypes a Persona is based on, as sent (ADR-0134): at most `MAX_PERSONA_ARCHETYPES`
+ * different ids, ignoring case, so a repeated one counts once. More is a 400.
+ */
+export const ArchetypeIds = Schema.Array(ArchetypeId).check(
+  Schema.makeFilter((ids: readonly string[]) =>
+    new Set(ids.map((id) => id.toLowerCase())).size > MAX_PERSONA_ARCHETYPES
+      ? `must hold at most ${MAX_PERSONA_ARCHETYPES} different ids`
+      : undefined,
+  ),
+);
+
+/** Adds a Persona, based on `archetypeIds` when they're given, and on none without them. */
+export const CreatePersona = Schema.Struct({
+  name: PersonaName,
+  archetypeIds: Schema.optional(ArchetypeIds),
+});
 
 export type CreatePersona = typeof CreatePersona.Type;
 
@@ -223,9 +246,32 @@ export const UpdatePersona = UpdateLibraryItem(PersonaName);
 export type UpdatePersona = typeof UpdatePersona.Type;
 
 /**
+ * One Skill a Persona has (ADR-0138): the id of its node in the Skill tree, whether this Persona
+ * inherits it (rather than the user adding it), and the ids of its available subskills, except
+ * those this Persona hides.
+ */
+export const PersonaSkill = Schema.Struct({
+  id: Schema.String,
+  inherited: Schema.Boolean,
+  subskillIds: Schema.Array(Schema.String),
+});
+
+export type PersonaSkill = typeof PersonaSkill.Type;
+
+/** A list a server from before it leaves out, which reads as empty. */
+const ListOr = <S extends Schema.Top>(item: S) =>
+  Schema.Array(item).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<S['Encoded']>>([])),
+  );
+
+/**
  * A Persona (GLOSSARY.md) as the API returns it: the kind of candidate the user applies as, with
- * the Skills that kind of job needs. `skillIds` are in Skill name order, ignoring case, archived
- * Skills it has included.
+ * the Skills that kind of job needs. `skillIds` are the user's own Skills added to it, in Skill
+ * name order, ignoring case, archived ones included. `archetypeIds` are the Archetypes it's based
+ * on, retired and unknown ones included, in the files' order and then by id; `hiddenSkillIds` the
+ * Skills and subskills it would inherit if it didn't hide them; and `allSkills` every Skill it has,
+ * inherited and its own, by name (ADR-0138). A server from before them leaves those three out,
+ * which reads as empty.
  */
 export const Persona = Schema.Struct({
   id: Schema.String,
@@ -233,10 +279,84 @@ export const Persona = Schema.Struct({
   /** When it was archived: hidden from pickers, still shown where it's named. Null while active. */
   archivedAt: Schema.NullOr(Schema.DateFromString),
   skillIds: Schema.Array(Schema.String),
+  archetypeIds: ListOr(Schema.String),
+  hiddenSkillIds: ListOr(Schema.String),
+  allSkills: ListOr(PersonaSkill),
   createdAt: Schema.DateFromString,
 });
 
 export type Persona = typeof Persona.Type;
+
+/**
+ * Replaces the whole set of Archetypes a Persona is based on; `[]` clears it. `confirmed` saves it
+ * even when it makes some of the user's own subskills unavailable (`LosesOwnItems`).
+ */
+export const SetPersonaArchetypes = Schema.Struct({
+  archetypeIds: ArchetypeIds,
+  confirmed: Schema.optional(Schema.Boolean),
+});
+
+export type SetPersonaArchetypes = typeof SetPersonaArchetypes.Type;
+
+/**
+ * Hides an inherited Skill or subskill from a Persona. `confirmed` saves it even when it makes some
+ * of the user's own subskills unavailable (`LosesOwnItems`).
+ */
+export const HidePersonaSkill = Schema.Struct({ confirmed: Schema.optional(Schema.Boolean) });
+
+export type HidePersonaSkill = typeof HidePersonaSkill.Type;
+
+/**
+ * An Archetype (GLOSSARY.md) as the API lists it: a kind of candidate, with the ids of the Skills
+ * it holds. A `retired` one can't be newly chosen; a Persona based on it already keeps it.
+ */
+export const Archetype = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  skillIds: Schema.Array(Schema.String),
+  retired: Schema.Boolean,
+});
+
+export type Archetype = typeof Archetype.Type;
+
+/**
+ * The id isn't an Archetype, or is a retired one the Persona isn't based on already: a 404, and
+ * nothing changes.
+ */
+export class ArchetypeNotFound extends Schema.TaggedError<
+  ArchetypeNotFound,
+  { readonly brand: unique symbol }
+>()('ArchetypeNotFound', {}, { httpApiStatus: 404 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/** One of the user's own subskills that a change would make unavailable. */
+export const LostSubskill = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+/** One of the user's own Exercises that a change would make unavailable. */
+export const LostExercise = Schema.Struct({ id: Schema.String, title: Schema.String });
+
+/**
+ * Hiding a Skill, or changing a Persona's Archetypes, would make some of the user's own subskills
+ * or Exercises unavailable (ADR-0138), which it lists: a 409, and nothing changes. Sending it again
+ * with `confirmed: true` saves it.
+ */
+export class LosesOwnItems extends Schema.TaggedError<
+  LosesOwnItems,
+  { readonly brand: unique symbol }
+>()(
+  'LosesOwnItems',
+  { subskills: Schema.Array(LostSubskill), exercises: Schema.Array(LostExercise) },
+  { httpApiStatus: 409 },
+) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/** The Archetypes, in the files' order, retired ones included. */
+export class ArchetypesApi extends HttpApiGroup.make('archetypes')
+  .add(HttpApiEndpoint.get('list', '/', { success: Schema.Array(Archetype) }))
+  .middleware(Authorization)
+  .prefix('/api/archetypes') {}
 
 /** A Persona's id: a UUID. A malformed one fails the params schema: 400. */
 const PersonaId = Schema.String.check(Schema.isUUID());
@@ -301,10 +421,11 @@ export class PersonasApi extends HttpApiGroup.make('personas')
   .add(
     // Every Persona of the user's, archived ones included, by name ignoring case.
     HttpApiEndpoint.get('list', '/', { success: Schema.Array(Persona) }),
+    // An Archetype id is checked before the name, and the name before the limit.
     HttpApiEndpoint.post('create', '/', {
       payload: CreatePersona.check(isFreeOfNul),
       success: Persona.pipe(HttpApiSchema.status(201)),
-      error: [PersonaNameTaken, TooManyPersonas],
+      error: [ArchetypeNotFound, PersonaNameTaken, TooManyPersonas],
     }),
     // Renames, archives or restores a Persona. There's no delete: Applications refer to Personas.
     HttpApiEndpoint.patch('update', '/:id', {
@@ -326,6 +447,30 @@ export class PersonasApi extends HttpApiGroup.make('personas')
       params: { id: PersonaId, skillId: SkillId },
       success: Persona,
       error: [PersonaNotFound, SkillNotFound],
+    }),
+    // Replaces the Archetypes it's based on. An unknown id, or a retired one it isn't based on
+    // already, is ArchetypeNotFound; one that would make the user's own subskills unavailable is
+    // LosesOwnItems until it's sent as confirmed.
+    HttpApiEndpoint.put('setArchetypes', '/:id/archetypes', {
+      params: { id: PersonaId },
+      payload: SetPersonaArchetypes.check(isFreeOfNul),
+      success: Persona,
+      error: [PersonaNotFound, ArchetypeNotFound, LosesOwnItems],
+    }),
+    // Hides an inherited Skill or subskill it inherits (one it hides already is a no-op); any other
+    // id is SkillNotFound.
+    HttpApiEndpoint.put('hideSkill', '/:id/hidden-skills/:skillId', {
+      params: { id: PersonaId, skillId: SkillId },
+      payload: HidePersonaSkill.check(isFreeOfNul),
+      success: Persona,
+      error: [PersonaNotFound, SkillNotFound, LosesOwnItems],
+    }),
+    // Shows what it hid; an id it doesn't hide is a no-op, whoever's it is, so it never says
+    // whether a Skill exists.
+    HttpApiEndpoint.delete('showSkill', '/:id/hidden-skills/:skillId', {
+      params: { id: PersonaId, skillId: SkillId },
+      success: Persona,
+      error: [PersonaNotFound],
     }),
   )
   .middleware(Authorization)

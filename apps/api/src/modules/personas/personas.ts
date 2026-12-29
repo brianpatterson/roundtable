@@ -1,6 +1,8 @@
 import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import { Context, Effect, Layer } from 'effect';
 import {
+  ArchetypeNotFound,
+  LosesOwnItems,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
   PersonaNameTaken,
@@ -12,26 +14,54 @@ import {
   isPersonaId,
   type CreatePersona,
   type Persona,
+  type SetPersonaArchetypes,
   type UpdatePersona,
 } from '@roundtable/contract';
-import { Library, type LibraryItem, type Reader, type Transaction } from './library.js';
-import { nameKey, personaSkills, personas, skills } from './schema.js';
+import { Archetypes, checkArchetypes, inFileOrder } from './archetypes.js';
+import { Library, lockFor, type LibraryItem, type Reader, type Transaction } from './library.js';
+import {
+  nameKey,
+  personaArchetypes,
+  personaHiddenSkills,
+  personaSkills,
+  personas,
+  skills,
+} from './schema.js';
+import {
+  canHide,
+  lostSubskills,
+  skillTree,
+  skillsOfPersona,
+  type PersonaInheritance,
+} from './skill-tree.js';
+import { readSkillTree } from './skills.js';
+
+/** A Persona's own row, as `findOwned` answers it: what an ownership check needs, and no more. */
+export interface OwnedPersona {
+  readonly id: string;
+  readonly name: string;
+  readonly archivedAt: Date | null;
+  readonly createdAt: Date;
+}
 
 /**
  * Personas: the kinds of candidate a user applies as, each with the Skills it needs. A Library
  * (`library.ts`), which holds its rules: another user's Persona is the same `PersonaNotFound` as a
- * missing one. What's its own is its Skills. Another module checks a Persona id only through
- * `findOwned` (ADR-0044 rule 1). Database failures are defects: a 500, reported.
+ * missing one. What's its own is its Skills: those the user adds, and those it inherits from the
+ * Archetypes it's based on (`Archetypes`), less those it hides, as the Skill tree decides
+ * (`skill-tree.ts`, ADR-0138). Another module checks a Persona id only through `findOwned`
+ * (ADR-0044 rule 1). Database failures are defects: a 500, reported.
  */
 export class Personas extends Context.Service<
   Personas,
   {
     /** The user's Personas, archived ones included, by name ignoring case. */
     readonly list: (userId: string) => Effect.Effect<readonly Persona[]>;
+    /** Adds a Persona, based on the Archetypes it's sent, which must be ones not retired. */
     readonly create: (
       userId: string,
       persona: CreatePersona,
-    ) => Effect.Effect<Persona, PersonaNameTaken | TooManyPersonas>;
+    ) => Effect.Effect<Persona, ArchetypeNotFound | PersonaNameTaken | TooManyPersonas>;
     /** Renames, archives or restores the user's Persona `id`. */
     readonly update: (
       userId: string,
@@ -40,7 +70,8 @@ export class Personas extends Context.Service<
     ) => Effect.Effect<Persona, PersonaNotFound | PersonaNameTaken>;
     /**
      * Adds the user's top-level Skill `skillId` to their Persona `id`. One it has already is a
-     * no-op, even archived; a newly added one must be active. A subskill is `SkillNotFound`.
+     * no-op, even archived; a newly added one must be active. A subskill, or an inherited Skill, is
+     * `SkillNotFound`.
      */
     readonly addSkill: (
       userId: string,
@@ -57,42 +88,95 @@ export class Personas extends Context.Service<
       skillId: string,
     ) => Effect.Effect<Persona, PersonaNotFound | SkillNotFound>;
     /**
-     * The user's Persona `id`, archived or not: for another module that takes a Persona id, before
-     * it stores it. Any id that isn't one of the user's Personas, a malformed one included, fails
-     * with `PersonaNotFound`.
+     * Replaces the Archetypes the user's Persona `id` is based on. An id the files don't have, or
+     * a retired one, is `ArchetypeNotFound` unless the Persona has it already. One that would make
+     * any of the user's own subskills unavailable is `LosesOwnItems` unless `confirmed`.
      */
-    readonly findOwned: (userId: string, id: string) => Effect.Effect<Persona, PersonaNotFound>;
+    readonly setArchetypes: (
+      userId: string,
+      id: string,
+      change: SetPersonaArchetypes,
+    ) => Effect.Effect<Persona, PersonaNotFound | ArchetypeNotFound | LosesOwnItems>;
+    /**
+     * Hides the inherited Skill or subskill `skillId` from the user's Persona `id`: one it inherits,
+     * or would if it didn't hide that very item (then a no-op). Any other is `SkillNotFound`. One
+     * that would make any of the user's own subskills unavailable is `LosesOwnItems` unless
+     * `confirmed`.
+     */
+    readonly hideSkill: (
+      userId: string,
+      id: string,
+      skillId: string,
+      confirmed: boolean,
+    ) => Effect.Effect<Persona, PersonaNotFound | SkillNotFound | LosesOwnItems>;
+    /**
+     * Shows what the user's Persona `id` hid as `skillId`, a kept hide included. An id it doesn't
+     * hide, whoever's or nobody's, is a no-op, so it never says whether a Skill exists.
+     */
+    readonly showSkill: (
+      userId: string,
+      id: string,
+      skillId: string,
+    ) => Effect.Effect<Persona, PersonaNotFound>;
+    /**
+     * The user's Persona `id`'s own row, archived or not: for another module that takes a Persona
+     * id, before it stores it, so the check never works out its Skills. Any id that isn't one of
+     * the user's Personas, a malformed one included, fails with `PersonaNotFound`.
+     */
+    readonly findOwned: (
+      userId: string,
+      id: string,
+    ) => Effect.Effect<OwnedPersona, PersonaNotFound>;
   }
 >()('roundtable/Personas') {
   static readonly layer = Layer.effect(
     Personas,
     Effect.gen(function* () {
+      const { files } = yield* Archetypes;
+
       /**
-       * The `skillIds` of each of `rows`, in Skill name order ignoring case: the one place that
-       * order is decided.
+       * Each of `rows`, the user's, with its Skills: its `skillIds` in Skill name order ignoring
+       * case (the one place that order is decided), its Archetypes in the files' order, and what it
+       * hides and has, from the user's tree.
        */
-      const withSkills = (reader: Reader, rows: readonly LibraryItem[]) =>
+      const withSkills = (reader: Reader, userId: string, rows: readonly LibraryItem[]) =>
         Effect.gen(function* () {
-          const ids = rows.map((row) => row.id);
+          if (rows.length === 0) return [];
 
-          // Stryker disable ArrayDeclaration: with no rows there's nothing to match a link to, so the answer is empty whatever links holds
-          const links =
-            ids.length === 0
-              ? []
-              : yield* reader
-                  .select({ personaId: personaSkills.personaId, skillId: personaSkills.skillId })
-                  .from(personaSkills)
-                  .innerJoin(skills, eq(skills.id, personaSkills.skillId))
-                  .where(inArray(personaSkills.personaId, ids))
-                  .orderBy(asc(nameKey(skills.name)), asc(skills.id))
-                  .pipe(Effect.orDie);
+          const links = yield* reader
+            .select({ personaId: personaSkills.personaId, skillId: personaSkills.skillId })
+            .from(personaSkills)
+            .innerJoin(skills, eq(skills.id, personaSkills.skillId))
+            .where(
+              inArray(
+                personaSkills.personaId,
+                rows.map((row) => row.id),
+              ),
+            )
+            .orderBy(asc(nameKey(skills.name)), asc(skills.id))
+            .pipe(Effect.orDie);
 
-          // Stryker restore ArrayDeclaration
+          const { tree, personas: inheritance } = yield* readSkillTree(reader, userId, files);
+
           // A Persona is never under another: the Library's `parentId` is always null here.
-          return rows.map(({ parentId: _parentId, ...row }): Persona => ({
-            ...row,
-            skillIds: links.filter((link) => link.personaId === row.id).map((link) => link.skillId),
-          }));
+          return rows.map(({ parentId: _parentId, ...row }): Persona => {
+            const skillIds = links
+              .filter((link) => link.personaId === row.id)
+              .map((link) => link.skillId);
+
+            const own = inheritance.get(row.id.toLowerCase()) ?? {
+              id: row.id,
+              archetypeIds: [],
+              hiddenIds: [],
+            };
+
+            return {
+              ...row,
+              skillIds,
+              archetypeIds: inFileOrder(files, own.archetypeIds),
+              ...skillsOfPersona(tree, files, own, skillIds),
+            };
+          });
         });
 
       // A Persona is a Library entry with its Skills: the Library holds the rules, and answers
@@ -131,9 +215,57 @@ export class Personas extends Context.Service<
           return skill;
         });
 
+      /**
+       * Changes what the user's Persona `id` inherits, under the personas lock and then the skills
+       * lock, so no Skill is added or archived in between. `next` answers what it would inherit
+       * after, from what it does now, or fails. When the tree after makes any of the user's own
+       * subskills unavailable that are available before, it's `LosesOwnItems`, and nothing
+       * changes, unless `confirmed`; otherwise `save` stores it.
+       */
+      const changingInheritance = <E>(
+        userId: string,
+        id: string,
+        confirmed: boolean,
+        next: (current: PersonaInheritance) => Effect.Effect<PersonaInheritance, E>,
+        save: (tx: Transaction, after: PersonaInheritance) => Effect.Effect<void>,
+      ) =>
+        library.changing(userId, id, (tx) =>
+          Effect.gen(function* () {
+            yield* lockFor(tx, 'skills', userId);
+
+            const key = id.toLowerCase();
+            const { rows, personas: all, tree: before } = yield* readSkillTree(tx, userId, files);
+            const current = all.get(key) ?? { id, archetypeIds: [], hiddenIds: [] };
+            const after = yield* next(current);
+            const others = [...all.values()].filter((persona) => persona.id.toLowerCase() !== key);
+            const lost = lostSubskills(before, skillTree(rows, files, [...others, after]));
+
+            if (lost.length > 0 && !confirmed) {
+              return yield* new LosesOwnItems({ subskills: lost, exercises: [] });
+            }
+
+            yield* save(tx, after);
+          }),
+        );
+
       return Personas.of({
         list: library.list,
-        create: (userId, persona) => library.create(userId, persona.name),
+
+        create: Effect.fn('Personas.create')(function* (userId: string, persona: CreatePersona) {
+          // A new Persona is based on nothing yet, so only Archetypes not retired are taken.
+          const archetypeIds = yield* checkArchetypes(files, persona.archetypeIds ?? [], []);
+
+          return yield* library.create(userId, persona.name, {
+            afterInsert: (tx, id) =>
+              archetypeIds.length === 0
+                ? Effect.void
+                : tx
+                    .insert(personaArchetypes)
+                    .values(archetypeIds.map((archetypeId) => ({ personaId: id, archetypeId })))
+                    .pipe(Effect.orDie, Effect.asVoid),
+          });
+        }),
+
         update: library.update,
 
         addSkill: Effect.fn('Personas.addSkill')(function* (
@@ -197,7 +329,84 @@ export class Personas extends Context.Service<
           );
         }),
 
-        findOwned: library.findOwned,
+        setArchetypes: Effect.fn('Personas.setArchetypes')(function* (
+          userId: string,
+          id: string,
+          change: SetPersonaArchetypes,
+        ) {
+          return yield* changingInheritance(
+            userId,
+            id,
+            change.confirmed === true,
+            (current) =>
+              checkArchetypes(files, change.archetypeIds, current.archetypeIds).pipe(
+                Effect.map((archetypeIds) => ({ ...current, archetypeIds })),
+              ),
+            (tx, after) =>
+              Effect.gen(function* () {
+                yield* tx
+                  .delete(personaArchetypes)
+                  .where(eq(personaArchetypes.personaId, id))
+                  .pipe(Effect.orDie);
+
+                if (after.archetypeIds.length > 0) {
+                  yield* tx
+                    .insert(personaArchetypes)
+                    .values(
+                      after.archetypeIds.map((archetypeId) => ({ personaId: id, archetypeId })),
+                    )
+                    .pipe(Effect.orDie);
+                }
+              }),
+          );
+        }),
+
+        hideSkill: Effect.fn('Personas.hideSkill')(function* (
+          userId: string,
+          id: string,
+          skillId: string,
+          confirmed: boolean,
+        ) {
+          return yield* changingInheritance(
+            userId,
+            id,
+            confirmed,
+            (current) =>
+              canHide(files, current, skillId)
+                ? Effect.succeed({ ...current, hiddenIds: [...current.hiddenIds, skillId] })
+                : Effect.fail(new SkillNotFound()),
+            (tx) =>
+              tx
+                .insert(personaHiddenSkills)
+                .values({ personaId: id, skillId })
+                .onConflictDoNothing()
+                .pipe(Effect.orDie, Effect.asVoid),
+          );
+        }),
+
+        showSkill: Effect.fn('Personas.showSkill')(function* (
+          userId: string,
+          id: string,
+          skillId: string,
+        ) {
+          return yield* library.changing(userId, id, (tx) =>
+            tx
+              .delete(personaHiddenSkills)
+              .where(
+                and(
+                  eq(personaHiddenSkills.personaId, id),
+                  eq(personaHiddenSkills.skillId, skillId),
+                ),
+              )
+              .pipe(Effect.orDie, Effect.asVoid),
+          );
+        }),
+
+        findOwned: Effect.fn('Personas.findOwned')(function* (userId: string, id: string) {
+          const { id: ownedId, name, archivedAt, createdAt } = yield* library.findOwned(userId, id);
+
+          return { id: ownedId, name, archivedAt, createdAt };
+        }),
       });
     }),
   );

@@ -5,6 +5,7 @@ import { Schema } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ApplicationNotFound,
+  LosesOwnItems,
   MAX_DOCUMENT_TEXT,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
@@ -280,7 +281,7 @@ describe('the web client', () => {
 
     const tree = await api.getSkillTree();
 
-    expect(tree).toEqual([
+    expect(tree.filter((node) => !node.inherited)).toEqual([
       {
         id: design.id,
         name: 'System design',
@@ -341,6 +342,7 @@ describe('the web client', () => {
     expect(await api.addPersonaSkill(persona.id, skill.id)).toEqual({
       ...persona,
       skillIds: [skill.id],
+      allSkills: [{ id: skill.id, inherited: false, subskillIds: [] }],
     });
 
     const archived = await api.updatePersona(persona.id, { name: 'Backend', archived: true });
@@ -350,7 +352,64 @@ describe('the web client', () => {
     expect(await api.removePersonaSkill(persona.id, skill.id)).toEqual({
       ...archived,
       skillIds: [],
+      allSkills: [],
     });
+  });
+
+  it('lists Archetypes, bases a Persona on them and hides and shows what it inherits', async () => {
+    const archetypes = await api.listArchetypes();
+    const [first, second] = archetypes;
+
+    expect(first).toEqual({
+      id: expect.any(String),
+      name: expect.any(String),
+      skillIds: expect.any(Array),
+      retired: false,
+    });
+
+    const skillId = first?.skillIds[0] ?? '';
+    const persona = await api.createPersona({ name: 'Engineer', archetypeIds: [first?.id ?? ''] });
+
+    expect(persona.archetypeIds).toEqual([first?.id]);
+    expect(persona.hiddenSkillIds).toEqual([]);
+    expect(persona.allSkills).toContainEqual({
+      id: skillId,
+      inherited: true,
+      subskillIds: expect.any(Array),
+    });
+
+    const node = (await api.getSkillTree()).find((each) => each.id === skillId);
+
+    expect(node).toMatchObject({ inherited: true, available: true, archivedAt: null });
+
+    expect((await api.hidePersonaSkill(persona.id, skillId)).hiddenSkillIds).toEqual([skillId]);
+    expect((await api.showPersonaSkill(persona.id, skillId)).hiddenSkillIds).toEqual([]);
+    expect(
+      (await api.setPersonaArchetypes(persona.id, { archetypeIds: [second?.id ?? ''] }))
+        .archetypeIds,
+    ).toEqual([second?.id]);
+    await expect(
+      api.setPersonaArchetypes(persona.id, { archetypeIds: [crypto.randomUUID()] }),
+    ).rejects.toThrow('That archetype no longer exists.');
+  });
+
+  it('says what hiding a Skill would leave unavailable, and hides it once confirmed', async () => {
+    const [first] = await api.listArchetypes();
+    const skillId = first?.skillIds[0] ?? '';
+    const persona = await api.createPersona({ name: 'Engineer', archetypeIds: [first?.id ?? ''] });
+    const mine = await api.createSkill({ name: 'Mine', parentId: skillId });
+
+    const refused = api.hidePersonaSkill(persona.id, skillId);
+
+    await expect(refused).rejects.toBeInstanceOf(ApiError);
+    await expect(refused).rejects.toMatchObject({
+      key: 'losesOwnItems',
+      message: 'That would leave some of your own subskills or exercises unavailable.',
+      cause: new LosesOwnItems({ subskills: [{ id: mine.id, name: 'Mine' }], exercises: [] }),
+    });
+    expect(
+      (await api.hidePersonaSkill(persona.id, skillId, { confirmed: true })).hiddenSkillIds,
+    ).toEqual([skillId]);
   });
 
   it('says when a Persona’s name is taken, and to restore an archived one instead', async () => {

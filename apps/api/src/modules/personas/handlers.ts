@@ -1,6 +1,7 @@
 import { Effect } from 'effect';
 import { HttpApiBuilder } from 'effect/http-api';
 import { CurrentUser, RoundtableApi } from '@roundtable/contract';
+import { Archetypes } from './archetypes.js';
 import { Documents } from './documents.js';
 import { Personas } from './personas.js';
 import { Skills } from './skills.js';
@@ -89,7 +90,44 @@ export const PersonasApiLive = HttpApiBuilder.group(
 
           return yield* service.removeSkill(user.id, params.id, params.skillId);
         }),
+
+      setArchetypes: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.setArchetypes(user.id, params.id, payload);
+        }),
+
+      hideSkill: ({ params, payload }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.hideSkill(
+            user.id,
+            params.id,
+            params.skillId,
+            payload.confirmed === true,
+          );
+        }),
+
+      showSkill: ({ params }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+
+          return yield* service.showSkill(user.id, params.id, params.skillId);
+        }),
     });
+  }),
+);
+
+/** The Archetypes, for the signed-in user to choose from: the same for everyone. */
+export const ArchetypesApiLive = HttpApiBuilder.group(
+  RoundtableApi,
+  'archetypes',
+  Effect.fn(function* (handlers) {
+    const archetypes = yield* Archetypes;
+
+    return handlers.handleAll({ list: () => archetypes.list() });
   }),
 );
 

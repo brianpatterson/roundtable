@@ -20,12 +20,14 @@ import {
   type CreateSkill,
   type CreateVersion,
   type DocumentKind,
+  type HidePersonaSkill,
   type ImportDocument,
   type PutDocument,
   type PutJobDescription,
   type RoundOutcome,
   type RoundRating,
   type RoundSchedule,
+  type SetPersonaArchetypes,
   type ThemeChoice,
   type UpdateApplication,
   type UpdatePersona,
@@ -156,6 +158,20 @@ export function makeApiClient(options: ApiClientOptions) {
       run((client) => client.personas.addSkill({ params: { id }, payload: { skillId } })),
     removePersonaSkill: (id: string, skillId: string) =>
       run((client) => client.personas.removeSkill({ params: { id, skillId } })),
+    /** The Archetypes, in the files' order, retired ones included. */
+    listArchetypes: () => run((client) => client.archetypes.list()),
+    /**
+     * Replaces the Archetypes a Persona is based on; one that would make the user's own subskills
+     * unavailable is `LosesOwnItems` until it's sent with `confirmed: true`.
+     */
+    setPersonaArchetypes: (id: string, payload: SetPersonaArchetypes) =>
+      run((client) => client.personas.setArchetypes({ params: { id }, payload })),
+    /** Hides an inherited Skill or subskill from a Persona, as `setPersonaArchetypes` confirms. */
+    hidePersonaSkill: (id: string, skillId: string, payload: HidePersonaSkill = {}) =>
+      run((client) => client.personas.hideSkill({ params: { id, skillId }, payload })),
+    /** Shows an inherited Skill or subskill a Persona hid; one it doesn't hide is a no-op. */
+    showPersonaSkill: (id: string, skillId: string) =>
+      run((client) => client.personas.showSkill({ params: { id, skillId } })),
     /** A Persona's Document of `kind`: the empty draft at revision 0 if never saved. */
     getDocument: (personaId: string, kind: DocumentKind) =>
       run((client) => client.documents.get({ params: { id: personaId, kind } })),

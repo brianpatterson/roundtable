@@ -1,0 +1,247 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "24cddbdd-c85d-4561-bc33-2600bb2e874d",
+  "prevIds": [
+    "cfeb5a06-7783-4104-9827-9607bd6fcb01"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "persona_archetypes"
+      ],
+      "writes": [
+        "s|tbl|public.persona_archetypes",
+        "n|tbl|public.persona_archetypes",
+        "e|tbl|public.persona_archetypes",
+        "n|rel|public.persona_archetypes",
+        "n|type|public.persona_archetypes",
+        "n|rel|public.persona_archetypes_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "persona_hidden_skills"
+      ],
+      "writes": [
+        "s|tbl|public.persona_hidden_skills",
+        "n|tbl|public.persona_hidden_skills",
+        "e|tbl|public.persona_hidden_skills",
+        "n|rel|public.persona_hidden_skills",
+        "n|type|public.persona_hidden_skills",
+        "n|rel|public.persona_hidden_skills_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "persona_archetypes"
+      ],
+      "writes": [
+        "s|fk|public.persona_archetypes.persona_archetypes_persona_id_personas_id_fkey",
+        "n|fk|public.persona_archetypes.persona_archetypes_persona_id_personas_id_fkey",
+        "e|fk|public.persona_archetypes.persona_archetypes_persona_id_personas_id_fkey",
+        "n|con|public.persona_archetypes.persona_archetypes_persona_id_personas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.persona_archetypes",
+        "n|sch|public",
+        "n|tbl|public.personas",
+        "n|sch|public",
+        "n|col|public.persona_archetypes.persona_id",
+        "n|col|public.personas.id",
+        "e|uniqueness|public.personas.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "persona_hidden_skills"
+      ],
+      "writes": [
+        "s|fk|public.persona_hidden_skills.persona_hidden_skills_persona_id_personas_id_fkey",
+        "n|fk|public.persona_hidden_skills.persona_hidden_skills_persona_id_personas_id_fkey",
+        "e|fk|public.persona_hidden_skills.persona_hidden_skills_persona_id_personas_id_fkey",
+        "n|con|public.persona_hidden_skills.persona_hidden_skills_persona_id_personas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.persona_hidden_skills",
+        "n|sch|public",
+        "n|tbl|public.personas",
+        "n|sch|public",
+        "n|col|public.persona_hidden_skills.persona_id",
+        "n|col|public.personas.id",
+        "e|uniqueness|public.personas.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "persona_archetypes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "persona_hidden_skills",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_archetypes",
+        "name": "persona_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_archetypes",
+        "name": "archetype_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_hidden_skills",
+        "name": "persona_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_hidden_skills",
+        "name": "skill_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_archetypes",
+        "name": "persona_archetypes_persona_id_personas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "persona_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "personas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_hidden_skills",
+        "name": "persona_hidden_skills_persona_id_personas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "persona_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "personas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_archetypes",
+        "name": "persona_archetypes_pkey",
+        "columns": [
+          "persona_id",
+          "archetype_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persona_hidden_skills",
+        "name": "persona_hidden_skills_pkey",
+        "columns": [
+          "persona_id",
+          "skill_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

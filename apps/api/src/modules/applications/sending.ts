@@ -14,10 +14,9 @@ import {
   type ApplicationDocument,
   type ApplicationStatus,
   type DocumentKind,
-  type Persona,
 } from '@roundtable/contract';
 import type { Database } from '../../platform/database/effect.js';
-import type { Documents } from '../personas/index.js';
+import type { Documents, OwnedPersona as Persona } from '../personas/index.js';
 import { ownedBy } from './owned-by.js';
 import { applications } from './schema.js';
 

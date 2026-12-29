@@ -20,11 +20,13 @@ import {
   TooManyTags,
 } from '../applications.js';
 import {
+  ArchetypeNotFound,
   DocumentEmpty,
   DraftChanged,
   ForkNotFound,
   ForkSent,
   ForkTooLong,
+  LosesOwnItems,
   MAX_DOCUMENT_TEXT,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
@@ -206,6 +208,16 @@ const errors = {
     'tooManyPersonaSkills',
     `A persona can have at most ${MAX_PERSONA_SKILLS} skills.`,
     { max: MAX_PERSONA_SKILLS },
+  ),
+  ArchetypeNotFound: single(
+    Schema.is(ArchetypeNotFound),
+    'archetypeNotFound',
+    'That archetype no longer exists.',
+  ),
+  LosesOwnItems: single(
+    Schema.is(LosesOwnItems),
+    'losesOwnItems',
+    'That would leave some of your own subskills or exercises unavailable.',
   ),
   DraftChanged: single(
     Schema.is(DraftChanged),

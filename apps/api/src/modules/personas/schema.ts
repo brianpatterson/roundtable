@@ -115,6 +115,34 @@ export const personaSkills = pgTable(
   ],
 );
 
+// The Archetypes each Persona is based on (ADR-0134). `archetype_id` names an item of the Archetype
+// files, so it's a plain id: one the files no longer have is kept, and does nothing (ADR-0138). A
+// Persona's go with it, and so with the account.
+export const personaArchetypes = pgTable(
+  'persona_archetypes',
+  {
+    personaId: uuid('persona_id')
+      .notNull()
+      .references(() => personas.id, { onDelete: 'cascade' }),
+    archetypeId: uuid('archetype_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.personaId, t.archetypeId] })],
+);
+
+// The inherited Skills and subskills each Persona hides (ADR-0138). `skill_id` names an item of the
+// Archetype files, so it's a plain id. A hide is kept when the Persona stops using the Archetype
+// that holds it, and does nothing until it's based on it again. They go with their Persona.
+export const personaHiddenSkills = pgTable(
+  'persona_hidden_skills',
+  {
+    personaId: uuid('persona_id')
+      .notNull()
+      .references(() => personas.id, { onDelete: 'cascade' }),
+    skillId: uuid('skill_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.personaId, t.skillId] })],
+);
+
 export const documentKind = pgEnum('document_kind', DOCUMENT_KINDS);
 
 // A Persona's Documents (GLOSSARY.md): one draft of each kind. A row exists only once the draft is

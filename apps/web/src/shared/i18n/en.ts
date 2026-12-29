@@ -32,6 +32,8 @@ export const en = {
   },
   tooManyPersonas: 'You can have at most {{max}} personas, archived ones included.',
   tooManyPersonaSkills: 'A persona can have at most {{max}} skills.',
+  archetypeNotFound: 'That archetype no longer exists.',
+  losesOwnItems: 'That would leave some of your own subskills or exercises unavailable.',
   draftChanged: 'This document changed in another tab or device. Reload to see the latest.',
   documentEmpty: "There's nothing to save yet: this document is empty.",
   versionNotFound: 'Version not found.',
