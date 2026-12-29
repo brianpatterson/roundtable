@@ -12,11 +12,12 @@ import { useNewSkillDialog } from './NewSkillDialog';
 import { useRefreshSkills, useSkills, useSkillTree } from './queries';
 import { RenameSkill, type SkillToRename } from './RenameSkillDialog';
 import { SameAs, type SameAsSubject } from './SameAsDialog';
+import { SkillExercises } from './SkillExercises';
 import styles from './Skills.module.css';
 import { findSkill, useSkillLabel } from './skillTree';
 
 /**
- * A Skill's page: its name, its subskills, and what the user can do with it (ADR-0138). The shell
+ * A Skill's page: its name, its subskills, its Exercises, and what the user can do with it (ADR-0138). The shell
  * passes the id from the URL, which may be either id of a Skill's node, or of one of its subskills:
  * the page then shows that Skill, at the URL as it was. A malformed id, a missing one and another
  * user's all show "not found", as a Persona's page does.
@@ -288,6 +289,7 @@ function SkillDetails({
           </Disclosure>
         )}
       </section>
+      <SkillExercises skill={skill} tree={tree} pageHeading={headingRef} />
       {renamer.dialog}
       {sameAs.dialog}
       {newSubskill.dialog}

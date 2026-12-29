@@ -63,6 +63,49 @@
   gap: var(--ds-space-2);
 }
 
+/* The subskills an Exercise names, as chips in a row that wraps. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* An Exercise's note keeps the lines it was written with, and a long word wraps. */
+.note {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--ds-color-on-surface-variant);
+}
+
+/* The menu of subskills, no wider than it needs. */
+.filter {
+  max-width: 20rem;
+}
+
+/* The credits under the Exercises, in smaller type. */
+.credits {
+  font: var(--ds-type-body-small);
+  color: var(--ds-color-on-surface-variant);
+
+  & > h4 {
+    margin: var(--ds-space-2) 0 var(--ds-space-1);
+    font: var(--ds-type-title-medium);
+    color: var(--ds-color-on-surface);
+  }
+}
+
+.creditList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  margin: 0;
+  padding-inline-start: var(--ds-space-4);
+  overflow-wrap: anywhere;
+}
+
 .sectionHeader {
   display: flex;
   flex-wrap: wrap;

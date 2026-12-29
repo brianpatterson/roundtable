@@ -17,6 +17,10 @@ export const skillsQueryKey = [...personasQueryKey, 'skills'] as const;
 /** The Skill tree (ADR-0138): every Skill the user can name, each once, with its subskills. */
 export const skillTreeQueryKey = [...skillsQueryKey, 'tree'] as const;
 
+/** A Skill's Exercises and credits, by the id of its node in the tree. */
+export const skillExercisesQueryKey = (skillId: string) =>
+  [...skillsQueryKey, 'exercises', skillId] as const;
+
 /** Every Persona of the user's, archived ones included, in the API's order (by name). */
 export const personaListQueryKey = [...personasQueryKey, 'list'] as const;
 
@@ -54,6 +58,17 @@ export function useSkills() {
  */
 export function useSkillTree() {
   return useQuery({ queryKey: skillTreeQueryKey, queryFn: api.getSkillTree });
+}
+
+/**
+ * Skill `skillId`'s Exercises, the files' first and then the user's own, archived ones included,
+ * with the credits its page shows. A change to an Exercise asks again through `useRefreshSkills`.
+ */
+export function useSkillExercises(skillId: string) {
+  return useQuery({
+    queryKey: skillExercisesQueryKey(skillId),
+    queryFn: () => api.listSkillExercises(skillId),
+  });
 }
 
 /**

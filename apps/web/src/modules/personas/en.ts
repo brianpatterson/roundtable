@@ -158,6 +158,49 @@ export const en = {
     noSubskills: 'No subskills yet.',
     addSubskill: 'Add subskill',
   },
+  // A Skill's Exercises on its page (`SkillExercises.tsx`), with the credits for the ready-made ones.
+  skillExercises: {
+    title: 'Exercises',
+    add: 'Add exercise',
+    loading: 'Loading exercises…',
+    show: 'Show exercises for',
+    allSubskills: 'All subskills',
+    none: 'No exercises yet.',
+    noneForSubskill: 'No exercises name this subskill.',
+    list: 'Exercises',
+    // The title, as a link that opens the Exercise in a new tab.
+    openInNewTab: '{{title}} (opens in a new tab)',
+    subskillsOf: 'Subskills of {{title}}',
+    editName: 'Edit {{title}}',
+    edit: 'Edit',
+    credits: 'Credits',
+    credit: '<work>{{name}}</work>, under <license>{{license}}</license>. {{changes}}',
+  },
+  // Add exercise and Edit (`ExerciseDialog.tsx`).
+  exerciseDialog: {
+    addTitle: 'Add exercise',
+    editTitle: 'Edit {{title}}',
+    add: 'Add exercise',
+    added: 'Added {{title}}.',
+    title: 'Title',
+    link: 'Link (optional)',
+    note: 'Note (optional)',
+    skills: 'Skills',
+    otherSkills: 'Other skills',
+    enterTitle: 'Enter a title.',
+    titleTooLong: 'Use at most {{max, number}} characters.',
+    invalidLink: 'Enter a web address that starts with http:// or https://.',
+    pickSkill: 'Pick at least one skill or subskill.',
+    full_one: 'You can pick at most {{count}}. Untick one to pick another.',
+    full_other: 'You can pick at most {{count}}. Untick one to pick another.',
+  },
+  // The Skills and subskills to pick (`SkillPicker.tsx`).
+  skillPicker: {
+    loading: 'Loading skills…',
+    subskills: 'Subskills',
+    subskillsOf: 'Subskills of {{name}}',
+    unavailable: 'No longer available',
+  },
   // "Same as…" (`SameAsDialog.tsx`): which ready-made Skill one of the user's own stands for.
   sameAsDialog: {
     skillDescription:
