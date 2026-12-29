@@ -36,7 +36,7 @@ export interface FileSkill {
   readonly interviewTypes: readonly InterviewType[];
   /** In display order. */
   readonly subskills: readonly FileSubskill[];
-  /** From easiest to hardest. */
+  /** From easiest to hardest; Algorithms goes by topic first, in the order of its subskills. */
   readonly exercises: readonly FileExercise[];
   readonly credits: readonly FileCredit[];
   readonly retired?: true;
