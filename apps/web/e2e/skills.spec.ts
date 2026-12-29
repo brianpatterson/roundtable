@@ -225,6 +225,8 @@ test('adds an Exercise on a Skill’s page, edits it keeping an archived subskil
     await expect(
       unavailable.getByRole('checkbox', { name: `${skillName}: Graphs (archived)` }),
     ).toBeChecked();
+    // The Archetype files' Skills push the group below the dialog's fold: bring it into the shot.
+    await unavailable.scrollIntoViewIfNeeded();
   };
 
   await openEdit();
