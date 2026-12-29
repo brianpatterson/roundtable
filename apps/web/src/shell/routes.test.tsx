@@ -226,17 +226,6 @@ describe('App: the Agenda and the Applications table', () => {
     expect(document.documentElement.dataset.theme).toBe('corporate');
   });
 
-  it('shows Page not found at /skills', async () => {
-    fake.seedSkill({ name: 'System design' });
-    await openApp('/skills');
-
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeDefined();
-    expect(window.location.pathname).toBe('/skills');
-    expect(screen.queryByText('System design')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Page not found' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Back to the agenda' }).getAttribute('href')).toBe('/');
-  });
-
   it('shows the Personas page at /personas, marked as the current page', async () => {
     fake.seedPersona({ name: 'Backend engineer' });
     await openApp('/');
@@ -426,6 +415,48 @@ describe('App: a Persona’s page', () => {
     await openApp(`/personas/${PERSONA_ID}/documents/portfolio`);
 
     expect(await screen.findByRole('heading', { name: 'Document not found' })).toBeDefined();
+  });
+});
+
+describe('App: the Skills pages', () => {
+  const SKILL_ID = '00000000-0000-4000-8000-000000000004';
+
+  it('opens the Skills page from a Persona’s page, unmarked in the header, in the armory', async () => {
+    const persona = fake.seedPersona({ name: 'Backend engineer' });
+
+    fake.seedSkill({ id: SKILL_ID, name: 'System design' });
+    await openApp(`/personas/${persona.id}`);
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Skills' }));
+
+    expect(await screen.findByRole('heading', { name: 'Skills' })).toBeDefined();
+    expect(window.location.pathname).toBe('/skills');
+    expect(currentPages()).toEqual([]);
+    expect(screen.getByRole('region', { name: 'Skills' })).toBeDefined();
+
+    await userEvent.click(await screen.findByRole('link', { name: 'System design' }));
+
+    expect(await screen.findByRole('heading', { name: 'System design' })).toBeDefined();
+    expect(window.location.pathname).toBe(`/skills/${SKILL_ID}`);
+
+    await userEvent.click(screen.getByRole('link', { name: 'Back to my skills' }));
+    expect(await screen.findByRole('heading', { name: 'Skills' })).toBeDefined();
+  });
+
+  it('shows a Skill’s page when its URL is opened directly', async () => {
+    fake.seedSkill({ id: SKILL_ID, name: 'System design' });
+    await openApp(`/skills/${SKILL_ID}`);
+
+    expect(await screen.findByRole('heading', { name: 'System design' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Account, Ada' })).toBeDefined();
+  });
+
+  it('says a Skill that isn’t the user’s is not found, with a way back', async () => {
+    await openApp(`/skills/${MISSING_ID}`);
+
+    expect(await screen.findByRole('heading', { name: 'Skill not found' })).toBeDefined();
+    await userEvent.click(screen.getByRole('link', { name: 'Back to my skills' }));
+    expect(await screen.findByRole('heading', { name: 'Skills' })).toBeDefined();
   });
 });
 

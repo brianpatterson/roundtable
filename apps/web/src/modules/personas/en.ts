@@ -32,14 +32,21 @@ export const en = {
     restoredName: 'Restored {{name}}.',
     rename: 'Rename',
     renameName: 'Rename {{name}}',
+    renameSkillDescription: 'The new name shows wherever this skill is named.',
     archive: 'Archive',
+    archiveName: 'Archive {{name}}',
     restore: 'Restore',
+    restoreName: 'Restore {{name}}',
+    // "Same as…" for one Skill or subskill: its button's name and its dialog's title.
+    sameAsName: '{{name}}: same as…',
     cancel: 'Cancel',
     close: 'Close',
     save: 'Save',
-    // The button that opens the skill library (`PersonasPage.tsx`, `PersonaPage.tsx`).
-    skillLibrary: 'Skill library',
+    // The link to the Skills page (`PersonasPage.tsx`, `PersonaPage.tsx`).
+    skills: 'Skills',
+    backToSkills: 'Back to my skills',
     name: 'Name',
+    skillName: 'Skill name',
     enterPersonaName: 'Enter a persona name.',
     enterSkillName: 'Enter a skill name.',
     // A converter's chunk wouldn't load (a tab open across a deploy): Import and Export.
@@ -100,13 +107,65 @@ export const en = {
     empty:
       'No skills yet. A skill is something you practice for interviews, such as system design or telling a story about a conflict. Add the ones you work on, and your prep tasks can name them.',
     list: 'Skills',
-    archiveName: 'Archive {{name}}',
-    restoreName: 'Restore {{name}}',
-    renameDescription: 'The new name shows wherever this skill is named.',
-    name: 'Skill name',
     full_one: 'Your library is full: it holds at most {{count}} skill, archived ones included.',
     full_other: 'Your library is full: it holds at most {{count}} skills, archived ones included.',
     add: 'Add skill',
+  },
+  // A Skill or subskill named wherever it shows (`skillTree.ts`'s `useSkillLabel`).
+  skillLabel: {
+    skill: '{{name}}',
+    subskill: '{{skill}}: {{subskill}}',
+    archived: '{{name}} (archived)',
+    unavailable: '{{name}} (not available)',
+  },
+  skillsPage: {
+    title: 'Skills',
+    newSkill: 'New skill',
+    empty:
+      'No skills yet. A skill is something you practice for interviews, such as system design or telling a story about a conflict. Add the ones you work on, and your prep tasks can name them.',
+    list: 'Skills',
+    subskill_one: '{{count}} subskill',
+    subskill_other: '{{count}} subskills',
+  },
+  newSkillDialog: {
+    title: 'New skill',
+    subskillTitle: 'New subskill of {{name}}',
+    subskillName: 'Subskill name',
+    full_one:
+      "You've reached the limit: at most {{count}} skill and subskill together, archived ones included.",
+    full_other:
+      "You've reached the limit: at most {{count}} skills and subskills together, archived ones included.",
+    add: 'Add skill',
+    addSubskill: 'Add subskill',
+    added: 'Added {{name}}.',
+  },
+  skillPage: {
+    kind: 'Skill',
+    notFound: 'Skill not found',
+    elsewhere: 'The link may be wrong, or the skill may belong to another account.',
+    archivedNotice: "You archived this skill, so nothing new can name it. Restore it to use it.",
+    unavailableNotice: 'None of your personas has this skill now.',
+    // A Skill of the user's that stands for the inherited one this page shows (ADR-0138).
+    sameAsSkill: 'Same as your skill “{{name}}”',
+    sameAsSubskill: 'Same as your subskill “{{name}}”',
+    matchedUnavailable:
+      'You matched this to a ready-made skill that none of your personas has now.',
+    undo: 'Undo',
+    undoName: 'Undo the match of {{name}}',
+    undone: 'Undid the match of {{name}}.',
+    sameAs: 'Same as…',
+    subskills: 'Subskills',
+    noSubskills: 'No subskills yet.',
+    addSubskill: 'Add subskill',
+  },
+  // "Same as…" (`SameAsDialog.tsx`): which ready-made Skill one of the user's own stands for.
+  sameAsDialog: {
+    skillDescription:
+      'Pick the ready-made skill that “{{name}}” is the same as. Your personas then have it once, under the ready-made name.',
+    subskillDescription:
+      'Pick the ready-made subskill that “{{name}}” is the same as. Your personas then have it once, under the ready-made name.',
+    skill: 'Ready-made skill',
+    subskill: 'Ready-made subskill',
   },
   documentPage: {
     kind: 'Document',

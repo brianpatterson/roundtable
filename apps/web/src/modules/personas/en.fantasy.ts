@@ -16,4 +16,8 @@ export const enFantasy = {
     empty:
       'No skills yet. A skill is something you practice for interviews, such as system design or telling a story about a conflict. Add the ones you work on, and your training tasks can name them.',
   },
+  skillsPage: {
+    empty:
+      'No skills yet. A skill is something you practice for interviews, such as system design or telling a story about a conflict. Add the ones you work on, and your training tasks can name them.',
+  },
 } satisfies CatalogVariant<typeof en>;

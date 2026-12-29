@@ -12,14 +12,15 @@ const within = (pathname: string, section: string) =>
 
 /**
  * Fantasy's Scene for each route (the step 5 looks): the map room for the Applications and, closer
- * in, for everything under one; the armory for the Personas and their Versions; the round table
- * for the Agenda and any route not listed. The signed-out pages take the round table directly.
+ * in, for everything under one; the armory for the Personas, their Versions and the Skills; the
+ * round table for the Agenda and any route not listed. The signed-out pages take the round table
+ * directly.
  */
 export function sceneFor(pathname: string): SceneAt {
   if (within(pathname, '/applications'))
     return { name: 'map-room', zoom: pathname !== '/applications' };
 
-  if (within(pathname, '/personas') || within(pathname, '/versions'))
+  if (['/personas', '/versions', '/skills'].some((section) => within(pathname, section)))
     return { name: 'armory', zoom: false };
 
   return { name: 'round-table', zoom: false };

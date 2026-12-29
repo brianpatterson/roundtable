@@ -1,5 +1,5 @@
-/* A Persona's Skills heading and its Skill library button share one row, the button wrapping
-   under it on a phone. */
+/* A Persona's Skills heading and its Skills link share one row, the link wrapping under it on a
+   phone. */
 .skillsHeader {
   display: flex;
   flex-wrap: wrap;

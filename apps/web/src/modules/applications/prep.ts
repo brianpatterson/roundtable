@@ -23,8 +23,8 @@ const skillOption = (skill: Skill, t: TFunction<'applications'>): SelectOption<s
 
 /**
  * The Skill picker's options, for the add and the edit form alike: "No skill", then the active
- * Skills. `keep` is the Skill a task already names, which stays selectable if archived; null for a
- * new task.
+ * top-level Skills (subskills aren't offered yet). `keep` is the Skill a task already names, which
+ * stays selectable if archived or a subskill; null for a new task.
  *
  * When the Application's Persona has active Skills (archived or not, the Application still uses
  * it), they come first in a group named after it, in the Persona's order, and the rest follow in
@@ -39,7 +39,9 @@ export function skillGroups(
 ): readonly SelectGroup<string>[] {
   const none = { options: [{ value: NO_SKILL, label: t('prep.noSkill') }] };
   const optionOf = (skill: Skill) => skillOption(skill, t);
-  const listed = skills.filter((skill) => skill.archivedAt === null || skill.id === keep);
+  const listed = skills.filter(
+    (skill) => (skill.archivedAt === null && skill.parentId === null) || skill.id === keep,
+  );
   const ownIds = new Set(persona?.skillIds);
 
   // Stryker disable next-line ArrayDeclaration: the fallback is used only without a Persona, which returns the flat list before `own` is read

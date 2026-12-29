@@ -97,6 +97,7 @@ import {
   type Skill,
   type SkillExercises,
   type SkillNode,
+  type SubskillNode,
   type Suggestion,
   type ThemeChoice,
   type UpdateApplication,
@@ -158,6 +159,31 @@ export const skill = (fields: Partial<Skill> = {}): Skill => ({
   standsFor: null,
   archivedAt: null,
   createdAt: CREATED,
+  ...fields,
+});
+
+/**
+ * A subskill in the Skill tree, every field defaulted (one of the user's own, available, unmatched):
+ * for `seedSkillTree`, a test names only what it cares about.
+ */
+export const subskillNode = (fields: Partial<SubskillNode> = {}): SubskillNode => ({
+  id: crypto.randomUUID(),
+  name: 'Caching',
+  inherited: false,
+  available: true,
+  archivedAt: null,
+  otherId: null,
+  ...fields,
+});
+
+/**
+ * A top-level Skill in the Skill tree, every field defaulted (one of the user's own, available,
+ * unmatched, with no subskills): for `seedSkillTree`, a test names only what it cares about.
+ */
+export const treeNode = (fields: Partial<SkillNode> = {}): SkillNode => ({
+  ...subskillNode({ name: 'System design' }),
+  interviewTypes: [],
+  subskills: [],
   ...fields,
 });
 

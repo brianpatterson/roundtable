@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DocumentKind } from '@roundtable/contract';
 import { api } from '../../shared/api';
 import { isVersionNotFound } from './errors';
@@ -7,8 +7,15 @@ import { isVersionNotFound } from './errors';
 // cache entries collide with them.
 export const personasQueryKey = ['personas'] as const;
 
-/** Every Skill of the user's, archived ones included, in the API's order (by name). */
+/**
+ * Every Skill of the user's, archived ones included, in the API's order (by name). It's also the
+ * prefix of everything else read about Skills (the tree, and each Skill's Exercises), which
+ * `useRefreshSkills` asks for again in one go.
+ */
 export const skillsQueryKey = [...personasQueryKey, 'skills'] as const;
+
+/** The Skill tree (ADR-0138): every Skill the user can name, each once, with its subskills. */
+export const skillTreeQueryKey = [...skillsQueryKey, 'tree'] as const;
 
 /** Every Persona of the user's, archived ones included, in the API's order (by name). */
 export const personaListQueryKey = [...personasQueryKey, 'list'] as const;
@@ -38,6 +45,31 @@ export const versionQueryKey = (id: string) => [...personasQueryKey, 'versions',
  */
 export function useSkills() {
   return useQuery({ queryKey: skillsQueryKey, queryFn: api.listSkills });
+}
+
+/**
+ * The Skill tree (ADR-0138): every Skill the user can name, inherited and their own, each once and
+ * by name, with its subskills, unavailable ones included so whatever names them can show them. The
+ * one place the browser reads it; `findSkill` finds an id in it and `useSkillLabel` names it.
+ */
+export function useSkillTree() {
+  return useQuery({ queryKey: skillTreeQueryKey, queryFn: api.getSkillTree });
+}
+
+/**
+ * Asks again for everything a change to a Skill can show in: the Skills, the tree and every
+ * Skill's Exercises (all under `skillsQueryKey`), and the Personas, whose Skills come from the
+ * tree. Every change to a Skill, an Exercise, or a Persona's Archetypes, hides or Skills calls it;
+ * the Promise settles once they've answered.
+ */
+export function useRefreshSkills() {
+  const queryClient = useQueryClient();
+
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: skillsQueryKey }),
+      queryClient.invalidateQueries({ queryKey: personaListQueryKey }),
+    ]);
 }
 
 /**

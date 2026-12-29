@@ -49,16 +49,6 @@ const boxes = () =>
     .getAllByRole('checkbox')
     .map((box) => [box.closest('label')?.textContent, box.getAttribute('aria-checked')]);
 
-/**
- * The same, while a modal dialog hides the page from screen readers. Hidden queries also find each
- * Checkbox's native input, which is always hidden, so only the boxes with the role are kept.
- */
-const boxesBehindDialog = () =>
-  within(screen.getByRole('group', { name: 'Skills', hidden: true }))
-    .getAllByRole('checkbox', { hidden: true })
-    .filter((box) => box.getAttribute('role') === 'checkbox')
-    .map((box) => [box.closest('label')?.textContent, box.getAttribute('aria-checked')]);
-
 const box = (name: string) => within(skillsGroup()).getByRole('checkbox', { name });
 
 /** The polite snackbar's text: a confirmation, not an error. */
@@ -646,14 +636,14 @@ describe('PersonaPage: Skills', () => {
     expect(screen.queryByText(/Your skill library has no skills/)).toBeNull();
   });
 
-  it('keeps its heading and Skill library while the Skills load, with Loading… under them', async () => {
+  it('keeps its heading and Skills link while the Skills load, with Loading… under them', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
     const release = fake.hold('skills.list');
     renderPage(persona.id);
 
     const heading = await screen.findByRole('heading', { name: 'Skills' });
 
-    expect(screen.getByRole('button', { name: 'Skill library' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Skills' })).toBeDefined();
     expect(screen.getByText('Loading…')).toBeDefined();
     expect(heading.compareDocumentPosition(screen.getByText('Loading…'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -666,7 +656,7 @@ describe('PersonaPage: Skills', () => {
     await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
   });
 
-  it('keeps its heading and Skill library when the Skills couldn’t load', async () => {
+  it('keeps its heading and Skills link when the Skills couldn’t load', async () => {
     const persona = fake.seedPersona({ name: 'Backend engineer' });
 
     fake.on('skills.list', serverError);
@@ -674,62 +664,53 @@ describe('PersonaPage: Skills', () => {
 
     expect(await screen.findByRole('alert')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Skills' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Skill library' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Skills' })).toBeDefined();
   });
 
-  it('opens the library beside its heading, and lists a Skill added there at once', async () => {
+  it('links to the Skills page beside its heading, in place of the skill library', async () => {
     fake.seedSkill({ name: 'Coding' });
     const persona = fake.seedPersona();
 
-    renderPage(persona.id);
+    const router = renderPage(persona.id);
+
     expect(await screen.findByRole('checkbox', { name: 'Coding' })).toBeDefined();
 
-    const button = screen.getByRole('button', { name: 'Skill library' });
+    const link = screen.getByRole('link', { name: 'Skills' });
 
-    expect(button.parentElement?.contains(screen.getByRole('heading', { name: 'Skills' }))).toBe(
+    expect(screen.queryByRole('button', { name: 'Skill library' })).toBeNull();
+    expect(link.getAttribute('href')).toBe('/skills');
+    expect(link.parentElement?.contains(screen.getByRole('heading', { name: 'Skills' }))).toBe(
       true,
     );
 
-    await userEvent.click(button);
+    await userEvent.click(link);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Skill library' });
-
-    await userEvent.type(
-      await within(dialog).findByRole('textbox', { name: 'Skill name' }),
-      'Leadership',
-    );
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add skill' }));
-
-    // Listed on the page as soon as it's added, while the library is still open.
-    await waitFor(() =>
-      expect(boxesBehindDialog()).toEqual([
-        ['Coding', 'false'],
-        ['Leadership', 'false'],
-      ]),
-    );
-
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Skill library' })).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(button));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/skills'));
   });
 
-  it('replaces the empty-library text with the Skill added in the library', async () => {
+  it('leaves out subskills, active or archived, and keeps their Skills', async () => {
+    const coding = fake.seedSkill({ name: 'Coding' });
+
+    fake.seedSkill({ name: 'Graphs', parentId: coding.id });
+    fake.seedSkill({ name: 'Trees', parentId: coding.id, archivedAt: new Date() });
     const persona = fake.seedPersona();
 
     renderPage(persona.id);
-    await screen.findByText('Your skill library has no skills to pick from yet.');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Skill library' }));
+    await waitFor(() => expect(boxes()).toEqual([['Coding', 'false']]));
+  });
 
-    const dialog = await screen.findByRole('dialog', { name: 'Skill library' });
+  it('says the library is empty when it holds only subskills of archived Skills', async () => {
+    const coding = fake.seedSkill({ name: 'Coding', archivedAt: new Date() });
 
-    await userEvent.type(
-      await within(dialog).findByRole('textbox', { name: 'Skill name' }),
-      'Coding{Enter}',
-    );
+    fake.seedSkill({ name: 'Graphs', parentId: coding.id });
+    const persona = fake.seedPersona();
 
-    await waitFor(() => expect(boxesBehindDialog()).toEqual([['Coding', 'false']]));
-    expect(screen.queryByText(/Your skill library has no skills/)).toBeNull();
+    renderPage(persona.id);
+
+    expect(
+      await screen.findByText('Your skill library has no skills to pick from yet.'),
+    ).toBeDefined();
   });
 
   it('keeps every Skill enabled, without the note, below the limit', async () => {

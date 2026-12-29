@@ -438,6 +438,20 @@ describe('adding a prep task', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it('leaves subskills out of the picker, active or not', async () => {
+    fake.seedSkill({ name: 'Caching', parentId: SYSTEM_DESIGN });
+    fake.seedSkill({ name: 'Trees', parentId: ALGORITHMS, archivedAt: new Date() });
+    seedRound();
+    await renderPage();
+    await waitFor(() =>
+      expect(within(addForm()).getByRole('combobox', { name: 'Skill' }).textContent).toBe(
+        'No skill',
+      ),
+    );
+
+    expect(await skillOptionsShown(addForm())).toEqual(['No skill', 'Algorithms', 'System design']);
+  });
+
   it('offers a Skill added in the skill library, without submitting the prep task form', async () => {
     seedRound();
     await renderPage();

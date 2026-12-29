@@ -25,4 +25,10 @@ describe('sceneFor', () => {
     expect(sceneFor('/versions/3')).toEqual({ name: 'armory', zoom: false });
     expect(sceneFor('/versions/3/compare/4')).toEqual({ name: 'armory', zoom: false });
   });
+
+  it('gives the armory to the Skills page and each Skill’s page, as the Personas’', () => {
+    expect(sceneFor('/skills')).toEqual({ name: 'armory', zoom: false });
+    expect(sceneFor('/skills/5')).toEqual({ name: 'armory', zoom: false });
+    expect(sceneFor('/skills-old')).toEqual({ name: 'round-table', zoom: false });
+  });
 });
