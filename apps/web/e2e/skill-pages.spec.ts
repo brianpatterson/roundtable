@@ -34,7 +34,7 @@ const Tree = Schema.Array(
 );
 
 /** An answer's JSON, read as `schema`, once its status is `status`. */
-async function body<S extends Schema.Top>(
+async function body<S extends Schema.Top & { readonly DecodingServices: never }>(
   response: APIResponse,
   status: number,
   schema: S,

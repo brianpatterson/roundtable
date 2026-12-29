@@ -425,9 +425,14 @@ describe('SkillPage: inherited Skills', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Scaling: same as…' });
 
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'Ready-made skill' }));
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'System design',
-    ]);
+
+    const listbox = await screen.findByRole('listbox');
+
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['System design']);
   });
 
   it('matches it with "Same as…", then shows it as the inherited one, with focus on the heading', async () => {
@@ -562,8 +567,15 @@ describe('SkillPage: matching a subskill', () => {
     const picker = within(dialog).getByRole('combobox', { name: 'Ready-made subskill' });
 
     await userEvent.click(picker);
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Caching']);
-    await userEvent.click(screen.getByRole('option', { name: 'Caching' }));
+
+    const listbox = await screen.findByRole('listbox');
+
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Caching']);
+    await userEvent.click(within(listbox).getByRole('option', { name: 'Caching' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
