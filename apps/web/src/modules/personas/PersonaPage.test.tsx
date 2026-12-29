@@ -466,6 +466,18 @@ describe('PersonaPage: Skills', () => {
     await waitFor(() => expect(box('Coding').getAttribute('aria-checked')).toBe('false'));
   });
 
+  it('asks the server again for the Skills and the Personas once a ticked Skill is saved', async () => {
+    fake.seedSkill({ name: 'Coding' });
+    const persona = fake.seedPersona();
+
+    renderPage(persona.id);
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Coding' }));
+
+    await waitFor(() => expect(fake.received('skills.list')).toHaveLength(2));
+    expect(fake.received('personas.list')).toHaveLength(2);
+  });
+
   it('unticks a Skill again when adding it fails, and shows the error', async () => {
     fake.seedSkill({ name: 'Coding' });
     const persona = fake.seedPersona();

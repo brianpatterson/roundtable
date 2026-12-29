@@ -27,7 +27,7 @@ import { BackToPersonas } from './backLinks';
 import { useDocumentNames } from './documents';
 import { personaNameProblem } from './names';
 import styles from './Personas.module.css';
-import { personaListQueryKey, usePersonas, useSkills } from './queries';
+import { personaListQueryKey, usePersonas, useRefreshSkills, useSkills } from './queries';
 
 /**
  * A Persona's own page: its name, Rename and Archive (or Restore), and its Skills as checkboxes.
@@ -221,7 +221,7 @@ function PersonaDocuments({ persona }: { readonly persona: Persona }) {
 function PersonaSkills({ persona }: { readonly persona: Persona }) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
-  const queryClient = useQueryClient();
+  const refreshSkills = useRefreshSkills();
   const skills = useSkills();
   const headingId = useId();
   // The changes sent and not yet answered: each Skill's id, and whether it's being ticked.
@@ -236,8 +236,9 @@ function PersonaSkills({ persona }: { readonly persona: Persona }) {
         ? api.addPersonaSkill(persona.id, skill.id)
         : api.removePersonaSkill(persona.id, skill.id),
     onSuccess: async (_updated, { skill }) => {
-      // The box keeps its new state until the list it's read from has it too.
-      await queryClient.invalidateQueries({ queryKey: personaListQueryKey });
+      // The box keeps its new state until the list it's read from has it too. A Persona's Skills
+      // are a change to Skills, so everything read about them is asked for again.
+      await refreshSkills();
       settle(skill.id);
     },
     onError: (_error, { skill }) => settle(skill.id),
