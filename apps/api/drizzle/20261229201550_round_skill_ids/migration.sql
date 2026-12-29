@@ -1,0 +1,1 @@
+ALTER TABLE "rounds" ADD COLUMN "skill_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;

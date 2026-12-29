@@ -12,8 +12,11 @@ import { Database } from '../../platform/database/effect.js';
 import { withPrepTasks } from './rounds.js';
 import { applications, rounds } from './schema.js';
 
-/** A Round's columns on the Agenda: all but its Prep notes, which only the Round's page shows. */
-const { prepNotes: _prepNotes, ...agendaColumns } = getTableColumns(rounds);
+/**
+ * A Round's columns on the Agenda: all but its Prep notes and its Skills, which only the Round's
+ * page shows.
+ */
+const { prepNotes: _prepNotes, skillIds: _skillIds, ...agendaColumns } = getTableColumns(rounds);
 
 /**
  * The Agenda (ADR-0070): the signed-in user's Rounds on their open Applications, in one query, in

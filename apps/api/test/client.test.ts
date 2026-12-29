@@ -82,19 +82,39 @@ describe('the web client', () => {
     );
   });
 
-  it('decodes Rounds of the Interview types not offered yet, in a list and on the Agenda', async () => {
+  it('creates a Round with Skills and changes its type to low-level design, decoding both', async () => {
     const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
-    const types = ['algorithms', 'low_level_design'];
+    const design = await api.createSkill({ name: 'System design' });
+    const caching = await api.createSkill({ name: 'Caching', parentId: design.id });
+    const patterns = await api.createSkill({ name: 'Design patterns' });
 
-    // Inserted through the database: the API can't save either type yet (ADR-0137).
-    for (const interviewType of types) {
-      await t.db.execute(
-        sql`insert into rounds (application_id, interview_type) values (${application.id}, ${interviewType})`,
-      );
-    }
+    const round = await api.createRound(application.id, {
+      interviewType: 'coding',
+      skillIds: [caching.id, design.id],
+    });
 
-    expect((await api.listRounds(application.id)).map((r) => r.interviewType)).toEqual(types);
-    expect((await api.agenda()).map((r) => r.interviewType)).toEqual(types);
+    expect(round).toMatchObject({ interviewType: 'coding', skillIds: [design.id] });
+
+    const changed = await api.updateRound(application.id, round.id, {
+      interviewType: 'low_level_design',
+      skillIds: [patterns.id],
+      dueOn: '2099-12-01',
+    });
+
+    expect(changed).toMatchObject({
+      id: round.id,
+      interviewType: 'low_level_design',
+      skillIds: [patterns.id],
+      dueOn: '2099-12-01',
+    });
+    expect(await api.listRounds(application.id)).toEqual([changed]);
+    expect((await api.agenda()).map((r) => r.interviewType)).toEqual(['low_level_design']);
+    await expect(
+      api.updateRound(application.id, round.id, {
+        interviewType: 'coding',
+        skillIds: [crypto.randomUUID()],
+      }),
+    ).rejects.toMatchObject({ key: 'skillNotFound' });
   });
 
   it('adds and removes a Round’s Tags, and says when it has too many', async () => {
@@ -144,8 +164,12 @@ describe('the web client', () => {
   it('reads the Agenda in a time zone, and refuses an invalid one before it is sent', async () => {
     const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
 
-    // The Agenda carries a Round's prep tasks but not its Prep notes.
-    const { prepNotes: _prepNotes, ...round } = await api.createRound(application.id, {
+    // The Agenda carries a Round's prep tasks but not its Prep notes or its Skills.
+    const {
+      prepNotes: _prepNotes,
+      skillIds: _skillIds,
+      ...round
+    } = await api.createRound(application.id, {
       interviewType: 'coding',
     });
 

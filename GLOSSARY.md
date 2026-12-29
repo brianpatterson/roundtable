@@ -93,11 +93,10 @@ English ones; the term itself never changes, in the code or in an error message.
   for another Version, nothing changes.
   Never into a Fork.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
-  coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
-  compare like with like; finer detail goes in Tags.
-  _(planned)_ Algorithms and low-level design (which a frontend interview calls component design)
-  join the list; coding stays for one whose kind the user doesn't know yet. A Round's can be
-  changed at any time, and nothing else about the Round changes with it.
+  coding, algorithms, low-level design (which a frontend interview calls component design), system
+  design, behavioral, take-home, presentation, other). Fixed so analytics can compare like with
+  like; finer detail goes in Tags. Coding is for one whose kind the user doesn't know yet. A
+  Round's can be changed at any time, and nothing else about the Round changes with it.
 - **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
   never fetches it from the job's link. The user's Claude may save what it read there

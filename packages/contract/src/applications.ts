@@ -3,7 +3,7 @@
 import { Effect, ErrorReporter, Schema, SchemaGetter, SchemaTransformation } from 'effect';
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Authorization } from './identity.js';
-import { InterviewType, OfferedInterviewType } from './interview-types.js';
+import { InterviewType } from './interview-types.js';
 import {
   DocumentEmpty,
   DocumentKind,
@@ -463,15 +463,40 @@ const isConsistentSchedule = Schema.makeFilter((value: ScheduleFields) => {
   return hasDuration && !starts ? 'A duration needs a start time' : undefined;
 });
 
+/** The most Skills one Round can name. The contract alone keeps it, as it does `MAX_TAGS`. */
+export const MAX_ROUND_SKILLS = 10;
+
+/**
+ * The Skills a Round tests, as a request names them: at most `MAX_ROUND_SKILLS` UUIDs, each a Skill
+ * in the user's tree (Skills, subskills, inherited ones). A malformed id or one too many is a 400.
+ * A key that's left out, never null: absent is none, and a null is refused as malformed.
+ */
+const RoundSkillIds = Schema.optionalKey(
+  Schema.Array(Schema.String.check(Schema.isUUID())).check(Schema.isMaxLength(MAX_ROUND_SKILLS)),
+);
+
 export const CreateRound = Schema.Struct({
-  /** Only an offered type: a type the previous release can't read isn't saved yet (ADR-0137). */
-  interviewType: OfferedInterviewType,
+  interviewType: InterviewType,
+  skillIds: RoundSkillIds,
   ...scheduleFields,
   /** The user's time zone: it puts a take-home's due day among the other Rounds. */
   timeZone: Schema.optional(TimeZone),
 }).check(isConsistentSchedule);
 
 export type CreateRound = typeof CreateRound.Type;
+
+/**
+ * A Round's Interview type, Skills and schedule, replacing what it had: the type is required, and
+ * what else isn't given is cleared, so no `skillIds` names none and no schedule makes it not
+ * scheduled yet. Its schedule is checked as `RoundSchedule`'s is.
+ */
+export const UpdateRound = Schema.Struct({
+  interviewType: InterviewType,
+  skillIds: RoundSkillIds,
+  ...scheduleFields,
+}).check(isConsistentSchedule);
+
+export type UpdateRound = typeof UpdateRound.Type;
 
 /** The most Rounds one Application can have. */
 export const MAX_ROUNDS = 50;
@@ -619,6 +644,12 @@ const roundFields = {
 /** A Round as the API returns it: one interview within an Application. */
 export const Round = Schema.Struct({
   ...roundFields,
+  /**
+   * The Skills it tests, as sent, in that order: ids of Skills, subskills or inherited ones,
+   * available or not (ADR-0138). A later match can make two of them one Skill, so whoever reads
+   * them shows a node once. A server from before the field leaves it out, which reads as none.
+   */
+  skillIds: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   /** The notes the user wrote before it (Prep), if any. */
   prepNotes: ResponseField(Schema.String),
 });
@@ -1075,14 +1106,26 @@ export class ApplicationsApi extends HttpApiGroup.make('applications')
     }),
     // Adding the first Round of an applied application moves it to interviewing, and passes the
     // pending Rounds before it whose Outcome the user hasn't set. An Application with `MAX_ROUNDS`
-    // can't have another (TooManyRounds).
+    // can't have another (TooManyRounds). A Skill that isn't the user's is a 404, and one that
+    // isn't available (ADR-0138) a 409 SkillArchived; a whole Skill sent with some of its
+    // subskills drops the subskills.
     HttpApiEndpoint.post('createRound', '/:id/rounds', {
       params: IdParams,
       payload: CreateRound.check(isFreeOfNul),
       success: Round.pipe(HttpApiSchema.status(201)),
-      error: [ApplicationNotFound, TooManyRounds],
+      error: [ApplicationNotFound, TooManyRounds, SkillNotFound, SkillArchived],
     }),
-    // Sets, changes or clears a Round's schedule, as a whole.
+    // Replaces a Round's Interview type, Skills and schedule, as a whole: its Outcome,
+    // Self-rating, Tags and Prep stay. Skills are checked as on create, except that one the Round
+    // names already may stay, whatever it has become.
+    HttpApiEndpoint.put('updateRound', '/:id/rounds/:roundId', {
+      params: RoundParams,
+      payload: UpdateRound.check(isFreeOfNul),
+      success: Round,
+      error: [RoundNotFound, SkillNotFound, SkillArchived],
+    }),
+    // Sets, changes or clears a Round's schedule, as a whole. Kept for tabs opened before
+    // `updateRound`: roadmap step 12 removes it.
     HttpApiEndpoint.put('scheduleRound', '/:id/rounds/:roundId/schedule', {
       params: RoundParams,
       payload: RoundSchedule.check(isFreeOfNul),
