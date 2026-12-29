@@ -1956,8 +1956,9 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
       | Databases              | Backend    | none                         |
 
     - **An Exercise** has a title, an optional link and one to three subskills, all of the Skill
-      whose file it's in. A file lists its Exercises from easiest to hardest, and the app keeps that
-      order. There's no difficulty field.
+      whose file it's in. A file lists its Exercises from easiest to hardest (Algorithms by topic
+      first, then from easiest to hardest within each), and the app keeps that order. There's no
+      difficulty field.
     - **Lists:** Algorithms takes NeetCode's 18 topics as its subskills and 143 problems, linked to
       LeetCode. Every other Skill has 15 to 20 Exercises, from the sources ADR-0134 names or written
       by us, drafted for the owner to edit.
