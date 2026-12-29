@@ -33,8 +33,10 @@ export const ALGORITHMS: FileSkill = {
   name: 'Algorithms',
   interviewTypes: ['algorithms', 'coding'],
   subskills: Object.values(subskills),
-  // From easiest to hardest: the app keeps this order.
+  // By topic in the order of the subskills above, then from easiest to hardest (NeetCode's Easy,
+  // Medium and Hard) within each topic: the app keeps this order.
   exercises: [
+    // Arrays & Hashing
     {
       id: 'd30fc5d3-87bd-4d8c-b0da-40e7cd5ffc2b',
       title: 'Contains Duplicate',
@@ -52,150 +54,6 @@ export const ALGORITHMS: FileSkill = {
       title: 'Two Sum',
       link: 'https://leetcode.com/problems/two-sum/',
       subskillIds: [subskills.arraysHashing.id],
-    },
-    {
-      id: '815e7dcb-d923-44d1-b5c5-18d5a129bce1',
-      title: 'Valid Palindrome',
-      link: 'https://leetcode.com/problems/valid-palindrome/',
-      subskillIds: [subskills.twoPointers.id],
-    },
-    {
-      id: '0895a8ec-99a0-4737-b51b-7a2c431e4b1e',
-      title: 'Best Time to Buy and Sell Stock',
-      link: 'https://leetcode.com/problems/best-time-to-buy-and-sell-stock/',
-      subskillIds: [subskills.slidingWindow.id],
-    },
-    {
-      id: 'eb378939-5466-45b8-b27b-82b2fafb6111',
-      title: 'Valid Parentheses',
-      link: 'https://leetcode.com/problems/valid-parentheses/',
-      subskillIds: [subskills.stack.id],
-    },
-    {
-      id: '3d39f807-bfeb-4f6f-9d58-47bc12d24561',
-      title: 'Binary Search',
-      link: 'https://leetcode.com/problems/binary-search/',
-      subskillIds: [subskills.binarySearch.id],
-    },
-    {
-      id: 'd037abc7-8ad0-4878-86d6-7fd8995f7b79',
-      title: 'Reverse Linked List',
-      link: 'https://leetcode.com/problems/reverse-linked-list/',
-      subskillIds: [subskills.linkedList.id],
-    },
-    {
-      id: '81b5ce93-8b1d-43df-9462-5f53e56c0712',
-      title: 'Merge Two Sorted Lists',
-      link: 'https://leetcode.com/problems/merge-two-sorted-lists/',
-      subskillIds: [subskills.linkedList.id],
-    },
-    {
-      id: '5110fd32-946b-4899-853f-aa5151b1b686',
-      title: 'Linked List Cycle',
-      link: 'https://leetcode.com/problems/linked-list-cycle/',
-      subskillIds: [subskills.linkedList.id],
-    },
-    {
-      id: '750915c1-4e14-4917-9711-8cdd5868018c',
-      title: 'Invert Binary Tree',
-      link: 'https://leetcode.com/problems/invert-binary-tree/',
-      subskillIds: [subskills.trees.id],
-    },
-    {
-      id: '3f823405-ca57-4f60-b454-7fd06412d670',
-      title: 'Maximum Depth of Binary Tree',
-      link: 'https://leetcode.com/problems/maximum-depth-of-binary-tree/',
-      subskillIds: [subskills.trees.id],
-    },
-    {
-      id: '525cf36d-0871-413a-a9b2-193bb671a2da',
-      title: 'Diameter of Binary Tree',
-      link: 'https://leetcode.com/problems/diameter-of-binary-tree/',
-      subskillIds: [subskills.trees.id],
-    },
-    {
-      id: '29bc98c9-6373-4f17-a47e-d5447796fcf9',
-      title: 'Balanced Binary Tree',
-      link: 'https://leetcode.com/problems/balanced-binary-tree/',
-      subskillIds: [subskills.trees.id],
-    },
-    {
-      id: 'e824862f-ee7b-498e-a93a-169c2744c978',
-      title: 'Same Tree',
-      link: 'https://leetcode.com/problems/same-tree/',
-      subskillIds: [subskills.trees.id],
-    },
-    {
-      id: 'eb513e30-edf2-4168-8943-1d996f72e22d',
-      title: 'Subtree of Another Tree',
-      link: 'https://leetcode.com/problems/subtree-of-another-tree/',
-      subskillIds: [subskills.trees.id],
-    },
-    {
-      id: 'fdbb08d5-6fd9-4391-a2eb-1b1c010c6584',
-      title: 'Kth Largest Element in a Stream',
-      link: 'https://leetcode.com/problems/kth-largest-element-in-a-stream/',
-      subskillIds: [subskills.heapPriorityQueue.id],
-    },
-    {
-      id: '24002dc5-719c-4a0d-8072-c69166121d60',
-      title: 'Last Stone Weight',
-      link: 'https://leetcode.com/problems/last-stone-weight/',
-      subskillIds: [subskills.heapPriorityQueue.id],
-    },
-    {
-      id: '153cd022-6e9e-4d50-b7f4-eab0416504f8',
-      title: 'Climbing Stairs',
-      link: 'https://leetcode.com/problems/climbing-stairs/',
-      subskillIds: [subskills.dynamicProgramming1D.id],
-    },
-    {
-      id: 'dcd3e914-dc64-492a-8487-7942ba707326',
-      title: 'Min Cost Climbing Stairs',
-      link: 'https://leetcode.com/problems/min-cost-climbing-stairs/',
-      subskillIds: [subskills.dynamicProgramming1D.id],
-    },
-    {
-      id: 'da5a4a64-868a-4721-9c1f-b577d286b053',
-      title: 'Happy Number',
-      link: 'https://leetcode.com/problems/happy-number/',
-      subskillIds: [subskills.mathGeometry.id],
-    },
-    {
-      id: 'de6993aa-c73d-4241-81c0-02e970f9dc2c',
-      title: 'Plus One',
-      link: 'https://leetcode.com/problems/plus-one/',
-      subskillIds: [subskills.mathGeometry.id],
-    },
-    {
-      id: 'c11185a4-adf9-4b17-a6eb-6b6b93fbd707',
-      title: 'Single Number',
-      link: 'https://leetcode.com/problems/single-number/',
-      subskillIds: [subskills.bitManipulation.id],
-    },
-    {
-      id: '3148337c-381a-41a0-ac5f-6a19a9bda30d',
-      title: 'Number of 1 Bits',
-      link: 'https://leetcode.com/problems/number-of-1-bits/',
-      subskillIds: [subskills.bitManipulation.id],
-    },
-    {
-      id: 'c7749b92-0293-43bc-9404-d8bc6d2edc09',
-      title: 'Counting Bits',
-      link: 'https://leetcode.com/problems/counting-bits/',
-      subskillIds: [subskills.bitManipulation.id],
-    },
-    {
-      id: 'ac431b8a-78e6-4905-8141-2df1f477f5c5',
-      title: 'Reverse Bits',
-      link: 'https://leetcode.com/problems/reverse-bits/',
-      subskillIds: [subskills.bitManipulation.id],
-    },
-    {
-      id: '2fa25474-b06d-429b-a7c0-f6f25e2610aa',
-      title: 'Missing Number',
-      link: 'https://leetcode.com/problems/missing-number/',
-      subskillIds: [subskills.bitManipulation.id],
     },
     {
       id: 'c07bbe8d-1c92-4507-8012-7b519b350b6e',
@@ -227,6 +85,13 @@ export const ALGORITHMS: FileSkill = {
       link: 'https://leetcode.com/problems/longest-consecutive-sequence/',
       subskillIds: [subskills.arraysHashing.id],
     },
+    // Two Pointers
+    {
+      id: '815e7dcb-d923-44d1-b5c5-18d5a129bce1',
+      title: 'Valid Palindrome',
+      link: 'https://leetcode.com/problems/valid-palindrome/',
+      subskillIds: [subskills.twoPointers.id],
+    },
     {
       id: '73d58835-0f2e-4f0e-97c2-dfc3f5590270',
       title: 'Two Sum II Input Array Is Sorted',
@@ -246,6 +111,19 @@ export const ALGORITHMS: FileSkill = {
       subskillIds: [subskills.twoPointers.id],
     },
     {
+      id: '0a7bdedb-33c1-48ae-bfb8-36baa3ace26f',
+      title: 'Trapping Rain Water',
+      link: 'https://leetcode.com/problems/trapping-rain-water/',
+      subskillIds: [subskills.twoPointers.id],
+    },
+    // Sliding Window
+    {
+      id: '0895a8ec-99a0-4737-b51b-7a2c431e4b1e',
+      title: 'Best Time to Buy and Sell Stock',
+      link: 'https://leetcode.com/problems/best-time-to-buy-and-sell-stock/',
+      subskillIds: [subskills.slidingWindow.id],
+    },
+    {
       id: '772ea990-0ec5-48b3-abbc-1364710a71d4',
       title: 'Longest Substring Without Repeating Characters',
       link: 'https://leetcode.com/problems/longest-substring-without-repeating-characters/',
@@ -262,6 +140,25 @@ export const ALGORITHMS: FileSkill = {
       title: 'Permutation in String',
       link: 'https://leetcode.com/problems/permutation-in-string/',
       subskillIds: [subskills.slidingWindow.id],
+    },
+    {
+      id: 'dd626bca-d867-4f93-919d-687de0dece39',
+      title: 'Minimum Window Substring',
+      link: 'https://leetcode.com/problems/minimum-window-substring/',
+      subskillIds: [subskills.slidingWindow.id],
+    },
+    {
+      id: 'c6d4fc37-d514-4486-9967-1c62c57ebbb5',
+      title: 'Sliding Window Maximum',
+      link: 'https://leetcode.com/problems/sliding-window-maximum/',
+      subskillIds: [subskills.slidingWindow.id],
+    },
+    // Stack
+    {
+      id: 'eb378939-5466-45b8-b27b-82b2fafb6111',
+      title: 'Valid Parentheses',
+      link: 'https://leetcode.com/problems/valid-parentheses/',
+      subskillIds: [subskills.stack.id],
     },
     {
       id: '778ee803-5ed8-409a-9ef4-e83e5bf65178',
@@ -294,6 +191,19 @@ export const ALGORITHMS: FileSkill = {
       subskillIds: [subskills.stack.id],
     },
     {
+      id: '273669fa-a10c-427e-961b-0c7568b1848c',
+      title: 'Largest Rectangle in Histogram',
+      link: 'https://leetcode.com/problems/largest-rectangle-in-histogram/',
+      subskillIds: [subskills.stack.id],
+    },
+    // Binary Search
+    {
+      id: '3d39f807-bfeb-4f6f-9d58-47bc12d24561',
+      title: 'Binary Search',
+      link: 'https://leetcode.com/problems/binary-search/',
+      subskillIds: [subskills.binarySearch.id],
+    },
+    {
       id: 'e1b1f573-08f7-48e5-8efc-41d3ed4771a9',
       title: 'Search a 2D Matrix',
       link: 'https://leetcode.com/problems/search-a-2d-matrix/',
@@ -322,6 +232,31 @@ export const ALGORITHMS: FileSkill = {
       title: 'Time Based Key Value Store',
       link: 'https://leetcode.com/problems/time-based-key-value-store/',
       subskillIds: [subskills.binarySearch.id],
+    },
+    {
+      id: '719b0b61-df0d-4106-bbda-5231778563bb',
+      title: 'Median of Two Sorted Arrays',
+      link: 'https://leetcode.com/problems/median-of-two-sorted-arrays/',
+      subskillIds: [subskills.binarySearch.id],
+    },
+    // Linked List
+    {
+      id: 'd037abc7-8ad0-4878-86d6-7fd8995f7b79',
+      title: 'Reverse Linked List',
+      link: 'https://leetcode.com/problems/reverse-linked-list/',
+      subskillIds: [subskills.linkedList.id],
+    },
+    {
+      id: '81b5ce93-8b1d-43df-9462-5f53e56c0712',
+      title: 'Merge Two Sorted Lists',
+      link: 'https://leetcode.com/problems/merge-two-sorted-lists/',
+      subskillIds: [subskills.linkedList.id],
+    },
+    {
+      id: '5110fd32-946b-4899-853f-aa5151b1b686',
+      title: 'Linked List Cycle',
+      link: 'https://leetcode.com/problems/linked-list-cycle/',
+      subskillIds: [subskills.linkedList.id],
     },
     {
       id: '2b11e724-01b6-4b79-ac9e-8ef162d49c05',
@@ -358,6 +293,55 @@ export const ALGORITHMS: FileSkill = {
       title: 'LRU Cache',
       link: 'https://leetcode.com/problems/lru-cache/',
       subskillIds: [subskills.linkedList.id],
+    },
+    {
+      id: '3af012c9-14bf-4836-98fa-e08bb09936b7',
+      title: 'Merge K Sorted Lists',
+      link: 'https://leetcode.com/problems/merge-k-sorted-lists/',
+      subskillIds: [subskills.linkedList.id],
+    },
+    {
+      id: 'cd5d37d1-3002-4c22-a9c3-9bbaf9786dae',
+      title: 'Reverse Nodes in K Group',
+      link: 'https://leetcode.com/problems/reverse-nodes-in-k-group/',
+      subskillIds: [subskills.linkedList.id],
+    },
+    // Trees
+    {
+      id: '750915c1-4e14-4917-9711-8cdd5868018c',
+      title: 'Invert Binary Tree',
+      link: 'https://leetcode.com/problems/invert-binary-tree/',
+      subskillIds: [subskills.trees.id],
+    },
+    {
+      id: '3f823405-ca57-4f60-b454-7fd06412d670',
+      title: 'Maximum Depth of Binary Tree',
+      link: 'https://leetcode.com/problems/maximum-depth-of-binary-tree/',
+      subskillIds: [subskills.trees.id],
+    },
+    {
+      id: '525cf36d-0871-413a-a9b2-193bb671a2da',
+      title: 'Diameter of Binary Tree',
+      link: 'https://leetcode.com/problems/diameter-of-binary-tree/',
+      subskillIds: [subskills.trees.id],
+    },
+    {
+      id: '29bc98c9-6373-4f17-a47e-d5447796fcf9',
+      title: 'Balanced Binary Tree',
+      link: 'https://leetcode.com/problems/balanced-binary-tree/',
+      subskillIds: [subskills.trees.id],
+    },
+    {
+      id: 'e824862f-ee7b-498e-a93a-169c2744c978',
+      title: 'Same Tree',
+      link: 'https://leetcode.com/problems/same-tree/',
+      subskillIds: [subskills.trees.id],
+    },
+    {
+      id: 'eb513e30-edf2-4168-8943-1d996f72e22d',
+      title: 'Subtree of Another Tree',
+      link: 'https://leetcode.com/problems/subtree-of-another-tree/',
+      subskillIds: [subskills.trees.id],
     },
     {
       id: 'de51f2a0-9a3b-4c69-897d-4ca7e3237c03',
@@ -402,6 +386,19 @@ export const ALGORITHMS: FileSkill = {
       subskillIds: [subskills.trees.id],
     },
     {
+      id: '060fea79-a991-40d0-9d0d-1eff5e85ad5f',
+      title: 'Binary Tree Maximum Path Sum',
+      link: 'https://leetcode.com/problems/binary-tree-maximum-path-sum/',
+      subskillIds: [subskills.trees.id],
+    },
+    {
+      id: 'b1b17938-c88b-4f1e-9b82-9ef9b26d2394',
+      title: 'Serialize and Deserialize Binary Tree',
+      link: 'https://leetcode.com/problems/serialize-and-deserialize-binary-tree/',
+      subskillIds: [subskills.trees.id],
+    },
+    // Tries
+    {
       id: 'e3436679-0828-4458-9483-8b85559574a4',
       title: 'Implement Trie Prefix Tree',
       link: 'https://leetcode.com/problems/implement-trie-prefix-tree/',
@@ -412,6 +409,25 @@ export const ALGORITHMS: FileSkill = {
       title: 'Design Add and Search Words Data Structure',
       link: 'https://leetcode.com/problems/design-add-and-search-words-data-structure/',
       subskillIds: [subskills.tries.id],
+    },
+    {
+      id: '6051daf2-9ad0-4fac-bab1-72eb39a26d06',
+      title: 'Word Search II',
+      link: 'https://leetcode.com/problems/word-search-ii/',
+      subskillIds: [subskills.tries.id],
+    },
+    // Heap / Priority Queue
+    {
+      id: 'fdbb08d5-6fd9-4391-a2eb-1b1c010c6584',
+      title: 'Kth Largest Element in a Stream',
+      link: 'https://leetcode.com/problems/kth-largest-element-in-a-stream/',
+      subskillIds: [subskills.heapPriorityQueue.id],
+    },
+    {
+      id: '24002dc5-719c-4a0d-8072-c69166121d60',
+      title: 'Last Stone Weight',
+      link: 'https://leetcode.com/problems/last-stone-weight/',
+      subskillIds: [subskills.heapPriorityQueue.id],
     },
     {
       id: '8addde40-c6ee-48fb-b04c-64b2f779f168',
@@ -437,6 +453,13 @@ export const ALGORITHMS: FileSkill = {
       link: 'https://leetcode.com/problems/design-twitter/',
       subskillIds: [subskills.heapPriorityQueue.id],
     },
+    {
+      id: 'da8ae65c-f41d-482d-b0dc-026119ffd77c',
+      title: 'Find Median From Data Stream',
+      link: 'https://leetcode.com/problems/find-median-from-data-stream/',
+      subskillIds: [subskills.heapPriorityQueue.id],
+    },
+    // Backtracking
     {
       id: '95bd4226-5651-466c-ab15-c2ca9e268d76',
       title: 'Subsets',
@@ -485,6 +508,13 @@ export const ALGORITHMS: FileSkill = {
       link: 'https://leetcode.com/problems/letter-combinations-of-a-phone-number/',
       subskillIds: [subskills.backtracking.id],
     },
+    {
+      id: '14c66e4f-3efd-4d8c-85b8-6533e11585ff',
+      title: 'N Queens',
+      link: 'https://leetcode.com/problems/n-queens/',
+      subskillIds: [subskills.backtracking.id],
+    },
+    // Graphs
     {
       id: '75052dae-93fc-47fc-a983-95b7f6e2d6ed',
       title: 'Number of Islands',
@@ -540,6 +570,13 @@ export const ALGORITHMS: FileSkill = {
       subskillIds: [subskills.graphs.id],
     },
     {
+      id: 'bb6b98c9-abfb-4bb5-8a8b-3d7e7fca15ec',
+      title: 'Word Ladder',
+      link: 'https://leetcode.com/problems/word-ladder/',
+      subskillIds: [subskills.graphs.id],
+    },
+    // Advanced Graphs
+    {
       id: '0b784a04-ef92-4c1f-9677-5603c1ee2144',
       title: 'Min Cost to Connect All Points',
       link: 'https://leetcode.com/problems/min-cost-to-connect-all-points/',
@@ -556,6 +593,31 @@ export const ALGORITHMS: FileSkill = {
       title: 'Cheapest Flights Within K Stops',
       link: 'https://leetcode.com/problems/cheapest-flights-within-k-stops/',
       subskillIds: [subskills.advancedGraphs.id],
+    },
+    {
+      id: 'd3b5e0d8-2cf3-465a-8ba1-f39d97d7bebe',
+      title: 'Reconstruct Itinerary',
+      link: 'https://leetcode.com/problems/reconstruct-itinerary/',
+      subskillIds: [subskills.advancedGraphs.id],
+    },
+    {
+      id: '30643431-3146-4468-8d4a-17146963b204',
+      title: 'Swim in Rising Water',
+      link: 'https://leetcode.com/problems/swim-in-rising-water/',
+      subskillIds: [subskills.advancedGraphs.id],
+    },
+    // 1-D Dynamic Programming
+    {
+      id: '153cd022-6e9e-4d50-b7f4-eab0416504f8',
+      title: 'Climbing Stairs',
+      link: 'https://leetcode.com/problems/climbing-stairs/',
+      subskillIds: [subskills.dynamicProgramming1D.id],
+    },
+    {
+      id: 'dcd3e914-dc64-492a-8487-7942ba707326',
+      title: 'Min Cost Climbing Stairs',
+      link: 'https://leetcode.com/problems/min-cost-climbing-stairs/',
+      subskillIds: [subskills.dynamicProgramming1D.id],
     },
     {
       id: '68c588f2-f88b-4bff-81b9-de017bf8998c',
@@ -617,6 +679,7 @@ export const ALGORITHMS: FileSkill = {
       link: 'https://leetcode.com/problems/partition-equal-subset-sum/',
       subskillIds: [subskills.dynamicProgramming1D.id],
     },
+    // 2-D Dynamic Programming
     {
       id: '105e88fe-0701-432e-aa5f-e36cfecd13d5',
       title: 'Unique Paths',
@@ -659,6 +722,31 @@ export const ALGORITHMS: FileSkill = {
       link: 'https://leetcode.com/problems/edit-distance/',
       subskillIds: [subskills.dynamicProgramming2D.id],
     },
+    {
+      id: '1080c8ad-9b78-4798-84f5-4bf587976f65',
+      title: 'Longest Increasing Path in a Matrix',
+      link: 'https://leetcode.com/problems/longest-increasing-path-in-a-matrix/',
+      subskillIds: [subskills.dynamicProgramming2D.id],
+    },
+    {
+      id: 'acd6ead2-c69c-4aed-87ed-243ed6ded248',
+      title: 'Distinct Subsequences',
+      link: 'https://leetcode.com/problems/distinct-subsequences/',
+      subskillIds: [subskills.dynamicProgramming2D.id],
+    },
+    {
+      id: '59939261-2906-4d48-9839-2a18d5c57ebb',
+      title: 'Burst Balloons',
+      link: 'https://leetcode.com/problems/burst-balloons/',
+      subskillIds: [subskills.dynamicProgramming2D.id],
+    },
+    {
+      id: '26928d96-d23e-42c4-80f7-ff021f777dfd',
+      title: 'Regular Expression Matching',
+      link: 'https://leetcode.com/problems/regular-expression-matching/',
+      subskillIds: [subskills.dynamicProgramming2D.id],
+    },
+    // Greedy
     {
       id: '6e48753b-9558-4c11-ad3c-ce2ea3eb8818',
       title: 'Maximum Subarray',
@@ -707,6 +795,7 @@ export const ALGORITHMS: FileSkill = {
       link: 'https://leetcode.com/problems/valid-parenthesis-string/',
       subskillIds: [subskills.greedy.id],
     },
+    // Intervals
     {
       id: 'bcb85eea-a01c-4cc1-9af1-f8ab4b903bdf',
       title: 'Insert Interval',
@@ -724,6 +813,25 @@ export const ALGORITHMS: FileSkill = {
       title: 'Non Overlapping Intervals',
       link: 'https://leetcode.com/problems/non-overlapping-intervals/',
       subskillIds: [subskills.intervals.id],
+    },
+    {
+      id: '8b035041-08bc-460d-bf2c-410b0db5e8ba',
+      title: 'Minimum Interval to Include Each Query',
+      link: 'https://leetcode.com/problems/minimum-interval-to-include-each-query/',
+      subskillIds: [subskills.intervals.id],
+    },
+    // Math & Geometry
+    {
+      id: 'da5a4a64-868a-4721-9c1f-b577d286b053',
+      title: 'Happy Number',
+      link: 'https://leetcode.com/problems/happy-number/',
+      subskillIds: [subskills.mathGeometry.id],
+    },
+    {
+      id: 'de6993aa-c73d-4241-81c0-02e970f9dc2c',
+      title: 'Plus One',
+      link: 'https://leetcode.com/problems/plus-one/',
+      subskillIds: [subskills.mathGeometry.id],
     },
     {
       id: 'f9e31b12-9245-49ab-a9c0-e19794e9bb34',
@@ -761,6 +869,37 @@ export const ALGORITHMS: FileSkill = {
       link: 'https://leetcode.com/problems/detect-squares/',
       subskillIds: [subskills.mathGeometry.id],
     },
+    // Bit Manipulation
+    {
+      id: 'c11185a4-adf9-4b17-a6eb-6b6b93fbd707',
+      title: 'Single Number',
+      link: 'https://leetcode.com/problems/single-number/',
+      subskillIds: [subskills.bitManipulation.id],
+    },
+    {
+      id: '3148337c-381a-41a0-ac5f-6a19a9bda30d',
+      title: 'Number of 1 Bits',
+      link: 'https://leetcode.com/problems/number-of-1-bits/',
+      subskillIds: [subskills.bitManipulation.id],
+    },
+    {
+      id: 'c7749b92-0293-43bc-9404-d8bc6d2edc09',
+      title: 'Counting Bits',
+      link: 'https://leetcode.com/problems/counting-bits/',
+      subskillIds: [subskills.bitManipulation.id],
+    },
+    {
+      id: 'ac431b8a-78e6-4905-8141-2df1f477f5c5',
+      title: 'Reverse Bits',
+      link: 'https://leetcode.com/problems/reverse-bits/',
+      subskillIds: [subskills.bitManipulation.id],
+    },
+    {
+      id: '2fa25474-b06d-429b-a7c0-f6f25e2610aa',
+      title: 'Missing Number',
+      link: 'https://leetcode.com/problems/missing-number/',
+      subskillIds: [subskills.bitManipulation.id],
+    },
     {
       id: '7a270071-79f1-4f47-9880-91471239de0b',
       title: 'Sum of Two Integers',
@@ -773,126 +912,6 @@ export const ALGORITHMS: FileSkill = {
       link: 'https://leetcode.com/problems/reverse-integer/',
       subskillIds: [subskills.bitManipulation.id],
     },
-    {
-      id: '0a7bdedb-33c1-48ae-bfb8-36baa3ace26f',
-      title: 'Trapping Rain Water',
-      link: 'https://leetcode.com/problems/trapping-rain-water/',
-      subskillIds: [subskills.twoPointers.id],
-    },
-    {
-      id: 'dd626bca-d867-4f93-919d-687de0dece39',
-      title: 'Minimum Window Substring',
-      link: 'https://leetcode.com/problems/minimum-window-substring/',
-      subskillIds: [subskills.slidingWindow.id],
-    },
-    {
-      id: 'c6d4fc37-d514-4486-9967-1c62c57ebbb5',
-      title: 'Sliding Window Maximum',
-      link: 'https://leetcode.com/problems/sliding-window-maximum/',
-      subskillIds: [subskills.slidingWindow.id],
-    },
-    {
-      id: '273669fa-a10c-427e-961b-0c7568b1848c',
-      title: 'Largest Rectangle in Histogram',
-      link: 'https://leetcode.com/problems/largest-rectangle-in-histogram/',
-      subskillIds: [subskills.stack.id],
-    },
-    {
-      id: '719b0b61-df0d-4106-bbda-5231778563bb',
-      title: 'Median of Two Sorted Arrays',
-      link: 'https://leetcode.com/problems/median-of-two-sorted-arrays/',
-      subskillIds: [subskills.binarySearch.id],
-    },
-    {
-      id: '3af012c9-14bf-4836-98fa-e08bb09936b7',
-      title: 'Merge K Sorted Lists',
-      link: 'https://leetcode.com/problems/merge-k-sorted-lists/',
-      subskillIds: [subskills.linkedList.id],
-    },
-    {
-      id: 'cd5d37d1-3002-4c22-a9c3-9bbaf9786dae',
-      title: 'Reverse Nodes in K Group',
-      link: 'https://leetcode.com/problems/reverse-nodes-in-k-group/',
-      subskillIds: [subskills.linkedList.id],
-    },
-    {
-      id: '060fea79-a991-40d0-9d0d-1eff5e85ad5f',
-      title: 'Binary Tree Maximum Path Sum',
-      link: 'https://leetcode.com/problems/binary-tree-maximum-path-sum/',
-      subskillIds: [subskills.trees.id],
-    },
-    {
-      id: 'b1b17938-c88b-4f1e-9b82-9ef9b26d2394',
-      title: 'Serialize and Deserialize Binary Tree',
-      link: 'https://leetcode.com/problems/serialize-and-deserialize-binary-tree/',
-      subskillIds: [subskills.trees.id],
-    },
-    {
-      id: '6051daf2-9ad0-4fac-bab1-72eb39a26d06',
-      title: 'Word Search II',
-      link: 'https://leetcode.com/problems/word-search-ii/',
-      subskillIds: [subskills.tries.id],
-    },
-    {
-      id: 'da8ae65c-f41d-482d-b0dc-026119ffd77c',
-      title: 'Find Median From Data Stream',
-      link: 'https://leetcode.com/problems/find-median-from-data-stream/',
-      subskillIds: [subskills.heapPriorityQueue.id],
-    },
-    {
-      id: '14c66e4f-3efd-4d8c-85b8-6533e11585ff',
-      title: 'N Queens',
-      link: 'https://leetcode.com/problems/n-queens/',
-      subskillIds: [subskills.backtracking.id],
-    },
-    {
-      id: 'bb6b98c9-abfb-4bb5-8a8b-3d7e7fca15ec',
-      title: 'Word Ladder',
-      link: 'https://leetcode.com/problems/word-ladder/',
-      subskillIds: [subskills.graphs.id],
-    },
-    {
-      id: 'd3b5e0d8-2cf3-465a-8ba1-f39d97d7bebe',
-      title: 'Reconstruct Itinerary',
-      link: 'https://leetcode.com/problems/reconstruct-itinerary/',
-      subskillIds: [subskills.advancedGraphs.id],
-    },
-    {
-      id: '30643431-3146-4468-8d4a-17146963b204',
-      title: 'Swim in Rising Water',
-      link: 'https://leetcode.com/problems/swim-in-rising-water/',
-      subskillIds: [subskills.advancedGraphs.id],
-    },
-    {
-      id: '1080c8ad-9b78-4798-84f5-4bf587976f65',
-      title: 'Longest Increasing Path in a Matrix',
-      link: 'https://leetcode.com/problems/longest-increasing-path-in-a-matrix/',
-      subskillIds: [subskills.dynamicProgramming2D.id],
-    },
-    {
-      id: 'acd6ead2-c69c-4aed-87ed-243ed6ded248',
-      title: 'Distinct Subsequences',
-      link: 'https://leetcode.com/problems/distinct-subsequences/',
-      subskillIds: [subskills.dynamicProgramming2D.id],
-    },
-    {
-      id: '59939261-2906-4d48-9839-2a18d5c57ebb',
-      title: 'Burst Balloons',
-      link: 'https://leetcode.com/problems/burst-balloons/',
-      subskillIds: [subskills.dynamicProgramming2D.id],
-    },
-    {
-      id: '26928d96-d23e-42c4-80f7-ff021f777dfd',
-      title: 'Regular Expression Matching',
-      link: 'https://leetcode.com/problems/regular-expression-matching/',
-      subskillIds: [subskills.dynamicProgramming2D.id],
-    },
-    {
-      id: '8b035041-08bc-460d-bf2c-410b0db5e8ba',
-      title: 'Minimum Interval to Include Each Query',
-      link: 'https://leetcode.com/problems/minimum-interval-to-include-each-query/',
-      subskillIds: [subskills.intervals.id],
-    },
   ],
   credits: [
     {
@@ -901,7 +920,7 @@ export const ALGORITHMS: FileSkill = {
       license: 'MIT',
       licenseUrl: 'https://github.com/neetcode-gh/leetcode/blob/main/LICENSE',
       changes:
-        'We use the topics, titles and links of its core 150 problems, without the 7 that need a paid LeetCode account, and list them by difficulty.',
+        'We use the topics, titles and links of its core 150 problems, without the 7 that need a paid LeetCode account, and list them by topic, then by difficulty.',
     },
   ],
 };

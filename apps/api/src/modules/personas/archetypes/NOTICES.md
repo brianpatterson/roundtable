@@ -10,7 +10,7 @@ source, update its credit and this file.
 - **Source:** <https://github.com/neetcode-gh/leetcode>, `.problemSiteData.json` as of commit `6b3bfce2e2`
 - **License:** MIT, below
 - **What we use and changed:** in `algorithms.ts`, the 18 topics and the titles and LeetCode links of
-  its core 150 problems, without the 7 that need a paid LeetCode account, listed by difficulty.
+  its core 150 problems, without the 7 that need a paid LeetCode account, listed by topic, then by difficulty.
 
 ```text
 MIT License
