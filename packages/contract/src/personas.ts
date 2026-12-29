@@ -72,20 +72,36 @@ export const CreateSkill = Schema.Struct({
 
 export type CreateSkill = typeof CreateSkill.Type;
 
-/** Renames, archives or restores a Skill. A `parentId` sent with it is ignored: a Skill never moves. */
-export const UpdateSkill = UpdateLibraryItem(SkillName);
+/**
+ * Renames, archives or restores a Skill, or says which inherited Skill it stands for (ADR-0138's
+ * Matching): `standsFor` is an inherited id, or null to undo. At least one of the three is
+ * required. A `parentId` sent with it is ignored: a Skill never moves.
+ */
+export const UpdateSkill = Schema.Struct({
+  name: Schema.optional(SkillName),
+  archived: Schema.optional(Schema.Boolean),
+  standsFor: Schema.optional(Schema.NullOr(SkillId)),
+}).check(
+  Schema.makeFilter((value) =>
+    value.name === undefined && value.archived === undefined && value.standsFor === undefined
+      ? 'At least one field is required'
+      : undefined,
+  ),
+);
 
 export type UpdateSkill = typeof UpdateSkill.Type;
 
 /**
  * A Skill as the API returns it: `Date`s in code, ISO 8601 strings on the wire. `parentId` is the
  * Skill it's a subskill of, null at the top; a server from before subskills leaves it out, which
- * reads as null.
+ * reads as null. `standsFor` is the inherited Skill it stands for (ADR-0138), null when there's
+ * none; a server from before it leaves it out, which reads as null too.
  */
 export const Skill = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   parentId: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  standsFor: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** When it was archived: hidden from pickers, still shown where it's named. Null while active. */
   archivedAt: Schema.NullOr(Schema.DateFromString),
   createdAt: Schema.DateFromString,
@@ -159,6 +175,17 @@ export class SkillNameTaken extends Schema.TaggedError<
 }
 
 /**
+ * Another of the user's Skills already stands for that inherited one (ADR-0138): at most one may.
+ * A 409, and nothing changes.
+ */
+export class SkillAlreadyMatched extends Schema.TaggedError<
+  SkillAlreadyMatched,
+  { readonly brand: unique symbol }
+>()('SkillAlreadyMatched', {}, { httpApiStatus: 409 }) {
+  readonly [ErrorReporter.ignore] = true;
+}
+
+/**
  * The user already has `MAX_SKILLS` Skills and subskills together, archived ones included: a 400,
  * like a bad body.
  */
@@ -182,12 +209,16 @@ export class SkillsApi extends HttpApiGroup.make('skills')
       success: Skill.pipe(HttpApiSchema.status(201)),
       error: [SkillNotFound, SkillArchived, SkillNameTaken, TooManySkills],
     }),
-    // Renames, archives or restores a Skill. There's no delete: other modules refer to Skills.
+    // Renames, archives or restores a Skill, or matches it to an inherited one (`standsFor`) or
+    // undoes that. There's no delete: other modules refer to Skills. A `standsFor` that isn't an
+    // inherited Skill this one can match is SkillNotFound; one that isn't available, SkillArchived;
+    // one another of the user's Skills stands for, SkillAlreadyMatched. The match is checked
+    // before the name, and both are saved or neither.
     HttpApiEndpoint.patch('update', '/:id', {
       params: { id: SkillId },
       payload: UpdateSkill.check(isFreeOfNul),
       success: Skill,
-      error: [SkillNotFound, SkillNameTaken],
+      error: [SkillNotFound, SkillArchived, SkillNameTaken, SkillAlreadyMatched],
     }),
   )
   .middleware(Authorization)

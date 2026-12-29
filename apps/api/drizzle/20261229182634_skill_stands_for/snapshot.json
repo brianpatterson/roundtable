@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2640808b-d179-4efa-894e-3ce850cffb96",
+  "prevIds": [
+    "24cddbdd-c85d-4561-bc33-2600bb2e874d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "skills",
+        "stands_for"
+      ],
+      "writes": [
+        "s|col|public.skills.stands_for",
+        "n|col|public.skills.stands_for",
+        "e|col|public.skills.stands_for"
+      ],
+      "reads": [
+        "n|tbl|public.skills",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "skills",
+        "name": "stands_for",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

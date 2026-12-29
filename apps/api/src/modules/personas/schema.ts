@@ -48,6 +48,10 @@ export const skills = pgTable(
     // The Skill this one is a subskill of; null for a top-level Skill. A plain id with no foreign
     // key, since it may name an item of the Archetype files (ADR-0138). Never changes.
     parentId: uuid('parent_id'),
+    // The inherited Skill or subskill this one stands for, when the user said they're the same
+    // (ADR-0138's Matching); null for none. A plain id of an item of the Archetype files, so no
+    // foreign key: one the files don't have does nothing.
+    standsFor: uuid('stands_for'),
     // When it was archived; null while active. Restoring clears it.
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     ...timestamps,
@@ -63,6 +67,11 @@ export const skills = pgTable(
     uniqueIndex('skills_user_id_parent_id_name_key')
       .on(t.userId, t.parentId, nameKey(t.name))
       .where(sql`${t.parentId} is not null`),
+    // At most one of a user's Skills stands for each inherited one. Per user, since inherited ids
+    // are the same for everyone.
+    uniqueIndex('skills_user_id_stands_for_key')
+      .on(t.userId, t.standsFor)
+      .where(sql`${t.standsFor} is not null`),
     check(
       'skills_name_check',
       sql`char_length(${t.name}) between 1 and ${sql.raw(String(MAX_SKILL_NAME))}`,

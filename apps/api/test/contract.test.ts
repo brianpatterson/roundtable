@@ -355,6 +355,16 @@ describe('what the contract accepts', () => {
       { name: 'SQL', parentId: '00000000-0000-4000-8000-000000000001' },
       { name: 'SQL' },
     ],
+    'a match alone': [
+      { standsFor: '00000000-0000-4000-8000-000000000001' },
+      { standsFor: '00000000-0000-4000-8000-000000000001' },
+    ],
+    'undoing a match': [{ standsFor: null }, { standsFor: null }],
+    'a match with a name': [
+      { name: ' SQL ', standsFor: '00000000-0000-4000-8000-000000000001' },
+      { name: 'SQL', standsFor: '00000000-0000-4000-8000-000000000001' },
+    ],
+    'a malformed match': [{ standsFor: 'not-a-uuid' }, false],
   } satisfies Record<string, Case>;
 
   it.each(Object.entries(skillUpdateCases))('skill update: %s', (_name, [input, decoded]) => {
@@ -1191,6 +1201,7 @@ describe('expected errors stay out of Sentry', () => {
       'ReportNotFound',
       'ReportRateLimited',
       'RoundNotFound',
+      'SkillAlreadyMatched',
       'SkillArchived',
       'SkillNameTaken',
       'SkillNotFound',
@@ -1244,6 +1255,10 @@ describe('expected errors stay out of Sentry', () => {
     expect(
       new contract.ForkTooLong({ max: contract.MAX_DOCUMENT_TEXT })[ErrorReporter.ignore],
     ).toBe(true);
+  });
+
+  it('SkillAlreadyMatched (409) sets ErrorReporter.ignore', () => {
+    expect(new contract.SkillAlreadyMatched()[ErrorReporter.ignore]).toBe(true);
   });
 
   it('ArchetypeNotFound (404) and LosesOwnItems (409) set ErrorReporter.ignore', () => {
