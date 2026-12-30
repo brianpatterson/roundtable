@@ -1,6 +1,5 @@
 // The rules the Archetype files keep (roadmap step 11). They're edited by hand, and users' rows name
 // their ids, so a slip here would reach someone's library.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   INTERVIEW_TYPES,
@@ -54,12 +53,15 @@ const blank = (values: readonly string[]) =>
 /** The Interview types no Skill is for: a Round of one has nothing in the files to practice. */
 const untested = new Set(['recruiter_screen', 'take_home', 'presentation', 'other']);
 
-/** The sources `NOTICES.md` gives full notices for, by their repository's address. */
+/** The sources `NOTICES.md` gives full notices for, by their repository's address. Keep the two in step. */
 const noticed = [
-  ...readFileSync(new URL('NOTICES.md', import.meta.url), 'utf8').matchAll(
-    /^- \*\*Source:\*\* <([^>]+)>/gmu,
-  ),
-].flatMap(([, url]) => url ?? []);
+  'https://github.com/design-gurus/amazon-leadership-principles',
+  'https://github.com/design-gurus/frontend-system-design-interview',
+  'https://github.com/design-gurus/grokking-system-design',
+  'https://github.com/donnemartin/system-design-primer',
+  'https://github.com/neetcode-gh/leetcode',
+  'https://github.com/sumitsingh4411/frontend-interview-questions',
+];
 
 describe('the Archetype files', () => {
   it('give every item a UUID of its own', () => {
@@ -173,10 +175,6 @@ describe('the Archetype files', () => {
   it('credit every source NOTICES.md gives a notice for, and only those', () => {
     const credited = new Set(skills.flatMap(({ credits }) => credits.map(({ url }) => url)));
 
-    expect(noticed).not.toEqual([]);
-
-    expect(noticed.filter((url) => !credited.has(url))).toEqual([]);
-
-    expect([...credited].filter((url) => !noticed.includes(url))).toEqual([]);
+    expect([...credited].toSorted()).toEqual(noticed);
   });
 });
