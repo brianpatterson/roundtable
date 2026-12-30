@@ -56,7 +56,27 @@ const creditedSources = [
 ];
 
 /** Whether `link` is a page of the source at `url`. */
-const isPageOf = (link: string, url: string) => link === url || link.startsWith(`${url}/`);
+const isPageOf = (link: string, url: string) =>
+  link === url || link.startsWith(`${url}/`) || link.startsWith(`${url}#`);
+
+/**
+ * The sources the files only link to, copying nothing from them, so they need no credit (ADR-0134:
+ * Awesome Low Level Design's GPL terms don't reach our files that way). A new source is either
+ * credited by the Skills that draw on it or added here.
+ */
+const linkedOnly = [
+  'https://leetcode.com',
+  'https://github.com/ashishps1/awesome-low-level-design',
+  'https://www.w3.org',
+  'https://developer.mozilla.org',
+  'https://cheatsheetseries.owasp.org',
+  'https://www.postgresql.org',
+  'https://use-the-index-luke.com',
+  'https://pgexercises.com',
+];
+
+/** The Interview types about no one subject, which no Skill is tested by (roadmap step 11). */
+const testsNoSkill = new Set<string>(['recruiter_screen', 'take_home', 'presentation', 'other']);
 
 describe('the Archetype files', () => {
   it('give every item a UUID of its own', () => {
@@ -143,6 +163,17 @@ describe('the Archetype files', () => {
     expect(repeated(skill.interviewTypes)).toEqual([]);
   });
 
+  // A Round about a subject (behavioral, system design …) is one some Skill prepares for.
+  it('test a Skill in every Interview type about a subject', () => {
+    const tested = new Set<string>(skills.flatMap(({ interviewTypes }) => interviewTypes));
+
+    expect(INTERVIEW_TYPES.filter((type) => !testsNoSkill.has(type) && !tested.has(type))).toEqual(
+      [],
+    );
+
+    expect([...tested].filter((type) => testsNoSkill.has(type))).toEqual([]);
+  });
+
   // A Round of any type that tests a Skill is one every Archetype can prepare for.
   it.each(archetypes)('$name: has a Skill for each Interview type that tests one', (archetype) => {
     const tested = new Set(skills.flatMap(({ interviewTypes }) => interviewTypes));
@@ -165,6 +196,14 @@ describe('the Archetype files', () => {
     const drawnOn = creditedSources.filter((url) => links.some((link) => isPageOf(link, url)));
 
     expect(drawnOn.filter((url) => !own.has(url))).toEqual([]);
+  });
+
+  // A Skill's content is drawn from the sources its Exercises link into, unless we only link there.
+  it.each(skills)('$name: credits the source of every Exercise link', (skill) => {
+    const sources = [...skill.credits.map(({ url }) => url), ...linkedOnly];
+    const links = skill.exercises.flatMap(({ link }) => link ?? []);
+
+    expect(links.filter((link) => !sources.some((url) => isPageOf(link, url)))).toEqual([]);
   });
 
   it.each(skills)('$name: each credit names its source, license and changes', (skill) => {
