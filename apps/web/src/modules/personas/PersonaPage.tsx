@@ -1,36 +1,28 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  DOCUMENT_KINDS,
-  MAX_PERSONA_NAME,
-  MAX_PERSONA_SKILLS,
-  isPersonaId,
-  type Persona,
-  type Skill,
-} from '@roundtable/contract';
-import {
-  Alert,
-  Button,
-  ButtonLink,
-  Checkbox,
-  Dialog,
-  Link,
-  Page,
-  TextField,
-  useSnackbar,
-} from '../../design-system';
+import { DOCUMENT_KINDS, MAX_PERSONA_NAME, isPersonaId, type Persona } from '@roundtable/contract';
+import { Alert, Button, Dialog, Link, Page, TextField, useSnackbar } from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
+import { useLocation, useNavigate } from '../../shared/navigate';
+import { asksAboutNames } from './askAboutNames';
 import { BackToPersonas } from './backLinks';
 import { useDocumentNames } from './documents';
+import { controlAfter, useFocusThatStays } from './focus';
+import { LosesOwnItemsDialog, type LosesOwnItemsSubject } from './LosesOwnItemsDialog';
+import { MatchNamesDialog } from './MatchNamesDialog';
+import { namesToSettle, type NameToSettle } from './namesToSettle';
 import { personaNameProblem } from './names';
+import { PersonaArchetypes } from './PersonaArchetypes';
 import styles from './Personas.module.css';
-import { personaListQueryKey, usePersonas, useRefreshSkills, useSkills } from './queries';
+import { PersonaSkills } from './PersonaSkills';
+import { personaListQueryKey, usePersonas, useSkills, useSkillTree } from './queries';
 
 /**
- * A Persona's own page: its name, Rename and Archive (or Restore), and its Skills as checkboxes.
+ * A Persona's own page: its name, Rename and Archive (or Restore), its Documents, the Archetypes
+ * it's based on, and its Skills (`PersonaSkills`), with a notice while names are left to settle.
  * The shell passes the id from the URL. The Persona is found in `usePersonas()`: there's no
  * `GET /api/personas/:id`. A malformed id, a missing one and another user's all show "not found".
  */
@@ -96,32 +88,165 @@ function PersonaDetails({ persona }: { readonly persona: Persona }) {
 
   const renamer = useDialog<Persona>((dialog) => <RenamePersona dialog={dialog} />);
 
+  const loss = useDialog<LosesOwnItemsSubject>((dialog) => <LosesOwnItemsDialog dialog={dialog} />);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const focus = useFocusThatStays(contentRef, headingRef);
+
   // The heading takes focus whenever another Persona shows, so a user who arrives (from the New
   // persona dialog, whose opener is gone, or a link) starts here. Archive, Restore, Rename and a
   // ticked Skill refetch the same Persona, so they leave focus where the user put it.
   return (
-    <Page title={persona.name} back={<BackToPersonas />} focusKey={persona.id}>
-      {archived && <p>{t('personaPage.archivedNotice')}</p>}
-      <div className={styles.actions}>
-        <Button variant="outlined" onClick={() => renamer.open(persona)}>
-          {t('common.rename')}
-        </Button>
-        {/* Not disabled while the request runs: a disabled button loses focus, and the browser
-            would drop it before it could move to Restore (or Archive). A second press waits. */}
-        <Button
-          ref={archiveButtonRef}
-          variant="outlined"
-          onClick={() => {
-            if (!setArchived.isPending) setArchived.mutate(!archived);
-          }}
-        >
-          {archived ? t('common.restore') : t('common.archive')}
-        </Button>
+    <Page
+      title={persona.name}
+      back={<BackToPersonas />}
+      focusKey={persona.id}
+      headingRef={headingRef}
+    >
+      <div ref={contentRef} className={styles.content}>
+        {archived && <p>{t('personaPage.archivedNotice')}</p>}
+        <NamesToSettle persona={persona} heading={headingRef} content={contentRef}>
+          {(onBased) => (
+            <>
+              <div className={styles.actions}>
+                <Button variant="outlined" onClick={() => renamer.open(persona)}>
+                  {t('common.rename')}
+                </Button>
+                {/* Not disabled while the request runs: a disabled button loses focus, and the
+                    browser would drop it before it could move to Restore (or Archive). A second
+                    press waits. */}
+                <Button
+                  ref={archiveButtonRef}
+                  variant="outlined"
+                  onClick={() => {
+                    if (!setArchived.isPending) setArchived.mutate(!archived);
+                  }}
+                >
+                  {archived ? t('common.restore') : t('common.archive')}
+                </Button>
+              </div>
+              <PersonaDocuments persona={persona} />
+              <PersonaArchetypes
+                persona={persona}
+                confirmLoss={loss.open}
+                focus={focus}
+                onBased={onBased}
+              />
+              <PersonaSkills persona={persona} confirmLoss={loss.open} focus={focus} />
+            </>
+          )}
+        </NamesToSettle>
       </div>
-      <PersonaDocuments persona={persona} />
-      <PersonaSkills persona={persona} />
       {renamer.dialog}
+      {loss.dialog}
     </Page>
+  );
+}
+
+/**
+ * The names left to settle on the Persona (`namesToSettle`): a notice that says how many, with a
+ * button that asks about them, and the dialog that asks, one at a time. It asks by itself after a
+ * save that bases the Persona on an Archetype (`children` gets the function to call then), and
+ * once when the page opens with `askAboutNames` in its history state, which it then clears.
+ */
+function NamesToSettle({
+  persona,
+  heading,
+  content,
+  children,
+}: {
+  readonly persona: Persona;
+  readonly heading: RefObject<HTMLHeadingElement | null>;
+  readonly content: RefObject<HTMLDivElement | null>;
+  readonly children: (onBased: () => void) => ReactNode;
+}) {
+  const { t } = useTranslation('personas');
+  const navigate = useNavigate();
+  const signalled = useLocation({ select: (location) => asksAboutNames(location.state) });
+  const tree = useSkillTree();
+  const skills = useSkills();
+  const loaded = tree.data !== undefined && skills.data !== undefined;
+  const pairs = tree.data && skills.data ? namesToSettle(tree.data, skills.data, persona) : [];
+  const first = pairs.at(0);
+  const [asking, setAsking] = useState(false);
+  // The pair the dialog last asked about, which it keeps showing while it closes.
+  const [shown, setShown] = useState(first);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  // Where focus goes when the dialog opened from the notice closes with nothing left to settle.
+  const afterNotice = useRef<HTMLElement | null>(null);
+  const [fromNotice, setFromNotice] = useState(false);
+
+  const pairKey = (pair: NameToSettle | undefined) =>
+    pair && `${pair.mine.id} ${pair.mine.name} ${pair.inherited.id}`;
+
+  // Another pair comes first: it's the one shown from now on (set while rendering, as React
+  // advises for state that follows a prop).
+  if (first && pairKey(first) !== pairKey(shown)) setShown(first);
+
+  /** Asks about the names left, by itself: the dialog then gives focus back to what had it. */
+  const ask = () => {
+    setFromNotice(false);
+    setAsking(true);
+  };
+
+  // Asked once per signal (set while rendering, as React advises): the signal is cleared as it's
+  // used, so Back or a reload shows only the notice.
+  const [usedSignal, setUsedSignal] = useState(false);
+
+  if (signalled !== usedSignal) {
+    setUsedSignal(signalled);
+
+    if (signalled) ask();
+  }
+
+  // Nothing (more) to ask about: it stops asking, so a name that comes up later shows only the notice.
+  if (asking && loaded && pairs.length === 0) setAsking(false);
+
+  useEffect(() => {
+    if (!signalled) return;
+
+    void navigate({
+      to: '/personas/$personaId',
+      params: { personaId: persona.id },
+      replace: true,
+      resetScroll: false,
+      state: {},
+    });
+  }, [signalled, navigate, persona.id]);
+
+  const openFromNotice = () => {
+    const notice = noticeRef.current;
+    const within = content.current;
+
+    afterNotice.current = (notice && within && controlAfter(notice, within)) ?? heading.current;
+    setFromNotice(true);
+    setAsking(true);
+  };
+
+  // `fromNotice` stays as it was: the dialog reads where to return focus as it closes.
+  const close = () => setAsking(false);
+
+  return (
+    <>
+      {pairs.length > 0 && (
+        <div ref={noticeRef} className={styles.notice}>
+          <p>{t('personaPage.namesToSettle', { count: pairs.length })}</p>
+          <Button variant="outlined" onClick={openFromNotice}>
+            {t('personaPage.settleNames')}
+          </Button>
+        </div>
+      )}
+      {children(ask)}
+      {shown && (
+        <MatchNamesDialog
+          open={asking && first !== undefined}
+          pair={first ?? shown}
+          onClose={close}
+          returnFocusTo={fromNotice && pairs.length === 0 ? afterNotice : undefined}
+        />
+      )}
+    </>
   );
 }
 
@@ -207,98 +332,6 @@ function PersonaDocuments({ persona }: { readonly persona: Persona }) {
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-/**
- * The Persona's Skills: every active top-level Skill of the user's, by name, ticked when the
- * Persona has it, and any archived Skill it has, marked so. Subskills aren't listed: a Persona has
- * whole Skills. Ticking adds a Skill and unticking removes it; the box shows the change at once,
- * and a failure puts it back and shows why in a snackbar. The Skills link beside the heading goes
- * to the Skills page.
- */
-function PersonaSkills({ persona }: { readonly persona: Persona }) {
-  const { t } = useTranslation('personas');
-  const errorText = useErrorText();
-  const refreshSkills = useRefreshSkills();
-  const skills = useSkills();
-  const headingId = useId();
-  // The changes sent and not yet answered: each Skill's id, and whether it's being ticked.
-  const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
-
-  const settle = (skillId: string) =>
-    setPending((changes) => new Map([...changes].filter(([id]) => id !== skillId)));
-
-  const toggle = useMutation({
-    mutationFn: ({ skill, checked }: { skill: Skill; checked: boolean }) =>
-      checked
-        ? api.addPersonaSkill(persona.id, skill.id)
-        : api.removePersonaSkill(persona.id, skill.id),
-    onSuccess: async (_updated, { skill }) => {
-      // The box keeps its new state until the list it's read from has it too. A Persona's Skills
-      // are a change to Skills, so everything read about them is asked for again.
-      await refreshSkills();
-      settle(skill.id);
-    },
-    onError: (_error, { skill }) => settle(skill.id),
-    meta: { errorSnackbar: true },
-  });
-
-  const has = (skillId: string) => pending.get(skillId) ?? persona.skillIds.includes(skillId);
-
-  const onCheckedChange = (skill: Skill, checked: boolean) => {
-    // One change at a time per Skill: a second would race the first's answer.
-    if (pending.has(skill.id)) return;
-
-    setPending((changes) => new Map([...changes, [skill.id, checked]]));
-    toggle.mutate({ skill, checked });
-  };
-
-  // Every active top-level Skill, and the archived ones the Persona has, in the library's order.
-  const topLevel = skills.data?.filter((skill) => skill.parentId === null);
-
-  const listed =
-    topLevel?.filter((skill) => skill.archivedAt === null || persona.skillIds.includes(skill.id)) ??
-    [];
-
-  // Stryker disable next-line BooleanLiteral: anyActive is read only once skills.data is set, so the fallback never shows
-  const anyActive = topLevel?.some((skill) => skill.archivedAt === null) ?? false;
-  const full = listed.filter((skill) => has(skill.id)).length >= MAX_PERSONA_SKILLS;
-
-  return (
-    <section className={styles.skills} aria-labelledby={headingId}>
-      <div className={styles.skillsHeader}>
-        <h3 id={headingId}>{t('personaPage.skills')}</h3>
-        <ButtonLink variant="text" to="/skills">
-          {t('common.skills')}
-        </ButtonLink>
-      </div>
-      {skills.isPending && <p>{t('common.loading')}</p>}
-      {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
-      {skills.data && !anyActive && <p>{t('personaPage.noSkills')}</p>}
-      {full && <p>{t('personaPage.full', { count: MAX_PERSONA_SKILLS })}</p>}
-      {listed.length > 0 && (
-        <div role="group" aria-labelledby={headingId} className={styles.checkboxes}>
-          {listed.map((skill) => {
-            const checked = has(skill.id);
-
-            return (
-              <Checkbox
-                key={skill.id}
-                label={
-                  skill.archivedAt === null
-                    ? skill.name
-                    : t('personaPage.archivedSkill', { name: skill.name })
-                }
-                checked={checked}
-                disabled={full && !checked}
-                onCheckedChange={(next) => onCheckedChange(skill, next)}
-              />
-            );
-          })}
-        </div>
-      )}
     </section>
   );
 }

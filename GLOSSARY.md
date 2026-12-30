@@ -26,7 +26,7 @@ English ones; the term itself never changes, in the code or in an error message.
   interviewing, offer, accepted, rejected or withdrawn; Rounds carry the detail within
   interviewing. Adding the first Round moves an applied Application to interviewing.
   _Fantasy: Quest._
-- **Archetype** _(planned)_: a kind of candidate Roundtable describes ("Frontend engineer"), with
+- **Archetype**: a kind of candidate Roundtable describes ("Frontend engineer"), with
   the Skills, subskills and Exercises that kind of job calls for. A Persona can be based on one or
   more, and inherits what they hold, later changes included: it's a link, never a copy. The user
   can hide an inherited Skill or subskill on a Persona and add their own beside or under it, but not
@@ -37,7 +37,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
-- **Available** _(planned)_ (of a Skill or subskill): it can be newly named, by a Round or a Prep
+- **Available** (of a Skill or subskill): it can be newly named, by a Round or a Prep
   task for example. One of the user's own is until it's archived, and also while it stands for an
   available inherited one. An inherited Skill is while some Persona inherits it and doesn't hide it,
   and an inherited subskill while some Persona has its Skill that way and hides neither. A subskill
@@ -134,8 +134,11 @@ English ones; the term itself never changes, in the code or in an error message.
   that persona, and its resume and cover letter, which are Documents. Not to be confused with the user's account. A name is
   up to 80 characters, and two that differ only in case or surrounding spaces are the same
   Persona. Renamed, archived and restored, never deleted; an archived Persona can't be picked for
-  an Application but still shows on the ones that use it. Its **Skills** are picked from the skill
-  library (an archived Skill can't be added, but stays where it was) and listed by name. An
+  an Application but still shows on the ones that use it. It can be based on Archetypes, and its
+  **Skills** are the ones it inherits from them and doesn't hide, and the user's own picked from
+  the skill library (an archived Skill can't be added, but stays where it was), listed by name.
+  When one of the user's own has the name of one it inherits, its page asks whether they're the
+  same. An
   Application's Persona can be set, changed or cleared at any time, and its Skills come first
   when picking a prep task's Skill for that Application's Rounds.
 - **Practice plan** _(planned)_: what the user should practice on each day, as part of the Agenda: a

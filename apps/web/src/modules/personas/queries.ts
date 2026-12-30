@@ -24,6 +24,9 @@ export const skillExercisesQueryKey = (skillId: string) =>
 /** Every Persona of the user's, archived ones included, in the API's order (by name). */
 export const personaListQueryKey = [...personasQueryKey, 'list'] as const;
 
+/** The Archetypes, in the files' order, retired ones included. They change only with a deploy. */
+export const archetypesQueryKey = [...personasQueryKey, 'archetypes'] as const;
+
 /**
  * A Persona's Document of `kind`: its draft. Only `draft.ts` writes it: every save, Reload and
  * Copy to draft set it to the draft the API answers with, so an editor opens from the latest text
@@ -94,6 +97,18 @@ export function useRefreshSkills() {
  */
 export function usePersonas() {
   return useQuery({ queryKey: personaListQueryKey, queryFn: api.listPersonas });
+}
+
+/**
+ * The Archetypes (GLOSSARY.md) a Persona can be based on, in the files' order, retired ones
+ * included. They come from files that change only with a deploy, so they're read once.
+ */
+export function useArchetypes() {
+  return useQuery({
+    queryKey: archetypesQueryKey,
+    queryFn: api.listArchetypes,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
 }
 
 /**
