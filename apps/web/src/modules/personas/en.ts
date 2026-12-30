@@ -106,6 +106,9 @@ export const en = {
     full_other:
       'This persona has {{count}} skills, the most it can have. Untick one to pick another.',
     archivedSkill: '{{name}} (archived)',
+    // What it hides and the user's own Skills are worked out from its Archetypes.
+    skillsNeedArchetypes:
+      'Your skills and what this persona hides show once the archetypes load. Reload the page to try again.',
     // The Skills it inherits from its Archetypes (`PersonaSkills.tsx`), and what it hides.
     inherited: 'From its archetypes',
     subskillsOf: 'Subskills of {{name}}',

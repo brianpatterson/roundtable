@@ -300,7 +300,7 @@ describe('PersonaPage: inherited Skills', () => {
     expect(screen.queryByRole('list', { name: 'From its archetypes' })).toBeNull();
   });
 
-  it('hides a Skill at once, and moves focus to the next control', async () => {
+  it('hides a Skill at once', async () => {
     seedArchetypes();
     seedTree();
     const persona = seedBased();
@@ -407,13 +407,36 @@ describe('PersonaPage: inherited Skills', () => {
 
 describe('PersonaPage: what it hides', () => {
   it('lists them in a closed section, a subskill with its Skill, with Show on each', async () => {
-    seedArchetypes();
-    seedTree();
+    const UNIT = '10000000-0000-4000-8000-000000000005';
+    const SQL = '10000000-0000-4000-8000-000000000006';
 
-    // Graphs is hidden under Algorithms; Testing is hidden, and so is a subskill under it, which
-    // isn't listed again; DATA_SKILL is a hide kept from an Archetype it's no longer based on.
+    fake.seedArchetypes([
+      { id: FRONTEND, name: 'Frontend engineer', skillIds: [ALGORITHMS, TESTING], retired: false },
+      { id: DATA, name: 'Data engineer', skillIds: [SQL], retired: false },
+    ]);
+    fake.seedSkillTree([
+      treeNode({
+        id: ALGORITHMS,
+        name: 'Algorithms',
+        inherited: true,
+        subskills: [
+          subskillNode({ id: GRAPHS, name: 'Graphs', inherited: true }),
+          subskillNode({ id: SORTING, name: 'Sorting', inherited: true }),
+        ],
+      }),
+      treeNode({
+        id: TESTING,
+        name: 'Testing',
+        inherited: true,
+        subskills: [subskillNode({ id: UNIT, name: 'Unit tests', inherited: true })],
+      }),
+      treeNode({ id: SQL, name: 'SQL', inherited: true }),
+    ]);
+
+    // Graphs is hidden under Algorithms; Testing is hidden, and so is Unit tests under it, which
+    // isn't listed again; SQL is a hide kept from Data engineer, which it's no longer based on.
     const persona = seedBased({
-      hiddenSkillIds: [GRAPHS, TESTING, '10000000-0000-4000-8000-000000000008'],
+      hiddenSkillIds: [GRAPHS, TESTING, UNIT, SQL],
       allSkills: [{ id: ALGORITHMS, inherited: true, subskillIds: [SORTING] }],
     });
 
@@ -437,6 +460,49 @@ describe('PersonaPage: what it hides', () => {
       ['Algorithms: Graphs', 'Show Algorithms: Graphs'],
       ['Testing', 'Show Testing'],
     ]);
+  });
+
+  it('waits for the Archetypes before listing them, or my own Skills', async () => {
+    seedArchetypes();
+    seedTree();
+    fake.seedSkill({ name: 'Tests', standsFor: TESTING });
+    const persona = seedBased({ hiddenSkillIds: [TESTING] });
+    const release = fake.hold('archetypes.list');
+
+    renderPage(persona.id);
+
+    const skills = await screen.findByRole('region', { name: 'Skills' });
+
+    expect(await within(skills).findByText('Loading…')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Hidden/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Skills' })).toBeNull();
+
+    release();
+
+    expect(await screen.findByRole('button', { name: 'Hidden (1)' })).toBeDefined();
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('group', { name: 'Skills' }))
+          .getAllByRole('checkbox')
+          .map((box) => box.closest('label')?.textContent),
+      ).toEqual(['Coding']),
+    );
+  });
+
+  it('says why they aren’t listed when the Archetypes fail to load', async () => {
+    seedTree();
+    const persona = seedBased({ hiddenSkillIds: [TESTING] });
+
+    fake.on('archetypes.list', serverError);
+    renderPage(persona.id);
+
+    expect(
+      await screen.findByText(
+        'Your skills and what this persona hides show once the archetypes load. Reload the page to try again.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Hidden/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Skills' })).toBeNull();
   });
 
   it('shows one again at once', async () => {

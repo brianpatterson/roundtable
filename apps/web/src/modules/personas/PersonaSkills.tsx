@@ -72,6 +72,7 @@ export function PersonaSkills({ persona, confirmLoss, focus }: PersonaSkillsProp
 
   // The Skills the Archetypes it's based on hold: a hidden Skill shows only when one of them does,
   // since a hide that's kept after the Persona stopped using its Archetype does nothing (ADR-0138).
+  // Until the Archetypes load, what it hides and which of my own Skills to list aren't shown.
   const held = (archetypes.data ?? [])
     .filter((archetype) => holds(persona.archetypeIds, archetype.id))
     .flatMap((archetype) => archetype.skillIds);
@@ -192,7 +193,9 @@ export function PersonaSkills({ persona, confirmLoss, focus }: PersonaSkillsProp
           </ul>
         </>
       )}
-      {hidden.length > 0 && (
+      {archetypes.isPending && <p>{t('common.loading')}</p>}
+      {archetypes.isError && <p>{t('personaPage.skillsNeedArchetypes')}</p>}
+      {archetypes.data && hidden.length > 0 && (
         <Disclosure
           title={t('personaPage.hiddenCount', { count: hidden.length })}
           level={4}
@@ -215,13 +218,15 @@ export function PersonaSkills({ persona, confirmLoss, focus }: PersonaSkillsProp
           </ul>
         </Disclosure>
       )}
-      <OwnSkills
-        persona={persona}
-        skills={skills}
-        tree={tree.data}
-        inheritedIds={inheritedIds}
-        labelledBy={headingId}
-      />
+      {archetypes.data && (
+        <OwnSkills
+          persona={persona}
+          skills={skills}
+          tree={tree.data}
+          inheritedIds={inheritedIds}
+          labelledBy={headingId}
+        />
+      )}
     </section>
   );
 }
