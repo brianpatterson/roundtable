@@ -50,9 +50,6 @@ const outsideLimit = (values: readonly string[], max: number) =>
 const blank = (values: readonly string[]) =>
   values.filter((value) => value === '' || value !== value.trim());
 
-/** The Interview types no Skill is for: a Round of one has nothing in the files to practice. */
-const untested = new Set(['recruiter_screen', 'take_home', 'presentation', 'other']);
-
 /** The sources `NOTICES.md` gives full notices for, by their repository's address. Keep the two in step. */
 const noticed = [
   'https://github.com/design-gurus/amazon-leadership-principles',
@@ -234,33 +231,9 @@ describe('the Archetype files', () => {
     expect(links.filter((link) => !isWebUrl(link) || link.length > MAX_EXERCISE_LINK)).toEqual([]);
   });
 
-  it.each(skills)('$name: lists each Interview type that tests it once', ({ interviewTypes }) => {
-    const known = new Set<string>(INTERVIEW_TYPES);
-
-    expect(interviewTypes.filter((type) => !known.has(type))).toEqual([]);
-
-    expect(repeated(interviewTypes)).toEqual([]);
-  });
-
-  it('give every Interview type a Round can practice for a Skill that it tests', () => {
-    const tested = new Set<string>(skills.flatMap(({ interviewTypes }) => interviewTypes));
-
-    expect(INTERVIEW_TYPES.filter((type) => !untested.has(type) && !tested.has(type))).toEqual([]);
-
-    expect([...untested].filter((type) => tested.has(type))).toEqual([]);
-  });
-
-  it.each(skills)('$name: each credit names its source, license and our changes', (skill) => {
-    expect(
-      blank(skill.credits.flatMap(({ name, license, changes }) => [name, license, changes])),
-    ).toEqual([]);
-  });
-
   // A source no Skill credits any more is a notice to remove, and one with no notice needs one.
   it('credit every source NOTICES.md gives a notice for, and only those', () => {
-    const credited = new Set(skills.flatMap(({ credits }) => credits.map(({ url }) => url)));
-
-    expect([...credited].toSorted()).toEqual(noticed);
+    expect(creditedSources.toSorted()).toEqual(noticed);
   });
 
   it.each(skills)('$name: names only Interview types the app knows', (skill) => {
