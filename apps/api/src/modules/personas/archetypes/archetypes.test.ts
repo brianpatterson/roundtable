@@ -50,6 +50,16 @@ const outsideLimit = (values: readonly string[], max: number) =>
 const blank = (values: readonly string[]) =>
   values.filter((value) => value === '' || value !== value.trim());
 
+/** The sources `NOTICES.md` gives full notices for, by their repository's address. Keep the two in step. */
+const noticed = [
+  'https://github.com/design-gurus/amazon-leadership-principles',
+  'https://github.com/design-gurus/frontend-system-design-interview',
+  'https://github.com/design-gurus/grokking-system-design',
+  'https://github.com/donnemartin/system-design-primer',
+  'https://github.com/neetcode-gh/leetcode',
+  'https://github.com/sumitsingh4411/frontend-interview-questions',
+];
+
 /** Every source some file credits, by its URL. */
 const creditedSources = [
   ...new Set(skills.flatMap(({ credits }) => credits.map(({ url }) => url))),
@@ -219,6 +229,11 @@ describe('the Archetype files', () => {
     ];
 
     expect(links.filter((link) => !isWebUrl(link) || link.length > MAX_EXERCISE_LINK)).toEqual([]);
+  });
+
+  // A source no Skill credits any more is a notice to remove, and one with no notice needs one.
+  it('credit every source NOTICES.md gives a notice for, and only those', () => {
+    expect(creditedSources.toSorted()).toEqual(noticed);
   });
 
   it.each(skills)('$name: names only Interview types the app knows', (skill) => {
