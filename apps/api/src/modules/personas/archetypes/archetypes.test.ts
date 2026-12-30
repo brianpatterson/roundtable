@@ -63,6 +63,14 @@ const noticed = [
   'https://github.com/sumitsingh4411/frontend-interview-questions',
 ];
 
+/** Every source some file credits, by its URL. */
+const creditedSources = [
+  ...new Set(skills.flatMap(({ credits }) => credits.map(({ url }) => url))),
+];
+
+/** Whether `link` is a page of the source at `url`. */
+const isPageOf = (link: string, url: string) => link === url || link.startsWith(`${url}/`);
+
 describe('the Archetype files', () => {
   it('give every item a UUID of its own', () => {
     expect(items.filter(({ id }) => !isSkillId(id))).toEqual([]);
@@ -138,6 +146,44 @@ describe('the Archetype files', () => {
         title,
       ).toEqual([]);
     }
+  });
+
+  it.each(skills)('$name: lists each Interview type that tests it once', (skill) => {
+    const known = new Set<string>(INTERVIEW_TYPES);
+
+    expect(skill.interviewTypes.filter((type) => !known.has(type))).toEqual([]);
+
+    expect(repeated(skill.interviewTypes)).toEqual([]);
+  });
+
+  // A Round of any type that tests a Skill is one every Archetype can prepare for.
+  it.each(archetypes)('$name: has a Skill for each Interview type that tests one', (archetype) => {
+    const tested = new Set(skills.flatMap(({ interviewTypes }) => interviewTypes));
+
+    const own = new Set(
+      skills
+        .filter(({ id }) => archetype.skillIds.includes(id))
+        .flatMap(({ interviewTypes }) => interviewTypes),
+    );
+
+    expect([...tested].filter((type) => !own.has(type))).toEqual([]);
+  });
+
+  // A source one file credits is one its content is drawn from, so every Skill whose Exercises link
+  // into it credits it too, for the app to show (ADR-0134).
+  it.each(skills)('$name: credits every credited source its Exercises link into', (skill) => {
+    const own = new Set(skill.credits.map(({ url }) => url));
+    const links = skill.exercises.flatMap(({ link }) => link ?? []);
+
+    const drawnOn = creditedSources.filter((url) => links.some((link) => isPageOf(link, url)));
+
+    expect(drawnOn.filter((url) => !own.has(url))).toEqual([]);
+  });
+
+  it.each(skills)('$name: each credit names its source, license and changes', (skill) => {
+    expect(
+      blank(skill.credits.flatMap(({ name, license, changes }) => [name, license, changes])),
+    ).toEqual([]);
   });
 
   it.each(skills)('$name: every link is a web address within the limit', (skill) => {
