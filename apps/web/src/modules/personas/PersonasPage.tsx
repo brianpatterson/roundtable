@@ -19,8 +19,8 @@ function PersonaItem({ persona }: { readonly persona: Persona }) {
           {persona.name}
         </Link>
       </span>
-      {/* Archived Skills included. */}
-      <span>{t('personasPage.skill', { count: persona.skillIds.length })}</span>
+      {/* Every Skill it has, inherited and its own (ADR-0138). */}
+      <span>{t('personasPage.skill', { count: persona.allSkills.length })}</span>
     </li>
   );
 }

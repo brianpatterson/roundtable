@@ -63,8 +63,8 @@ test('lists Skills, and a Skill’s page shows inherited, own, matched and unava
     email: `skills-${testInfo.project.name}-${testInfo.retry}-${Date.now()}@example.com`,
   });
 
-  // A Persona based on an Archetype, so it inherits Skills: through the API, since its page can't
-  // choose one yet.
+  // A Persona based on an Archetype, so it inherits Skills: through the API, to get here quickly
+  // (persona-archetypes.spec.ts chooses one on the page).
   const archetypes = await body(await page.request.get('/api/archetypes'), 200, Archetypes);
   const archetype = archetypes.find((each) => !each.retired && each.skillIds.length >= 3);
 

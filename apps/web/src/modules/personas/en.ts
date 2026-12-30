@@ -23,6 +23,9 @@ export const en = {
   } satisfies Record<SaveStatus, string>,
   common: {
     loading: 'Loading…',
+    loadingArchetypes: 'Loading archetypes…',
+    // The Archetypes a Persona is based on: its page's section and the New persona dialog's group.
+    basedOn: 'Based on',
     backToPersonas: 'Back to my personas',
     backTo: 'Back to {{name}}',
     personaElsewhere: 'The link may be wrong, or the persona may belong to another account.',
@@ -86,6 +89,8 @@ export const en = {
     full_one: "You've reached the limit: at most {{count}} persona, archived ones included.",
     full_other: "You've reached the limit: at most {{count}} personas, archived ones included.",
     add: 'Add persona',
+    archetypesFailed:
+      "Couldn't load the archetypes. You can still add the persona, and base it on some on its page.",
   },
   personaPage: {
     kind: 'Persona',
@@ -101,6 +106,43 @@ export const en = {
     full_other:
       'This persona has {{count}} skills, the most it can have. Untick one to pick another.',
     archivedSkill: '{{name}} (archived)',
+    // The Skills it inherits from its Archetypes (`PersonaSkills.tsx`), and what it hides.
+    inherited: 'From its archetypes',
+    subskillsOf: 'Subskills of {{name}}',
+    hide: 'Hide',
+    hideName: 'Hide {{name}}',
+    hidden: 'Hidden',
+    hiddenCount: 'Hidden ({{count}})',
+    hiddenSubskill: '{{skill}}: {{subskill}}',
+    show: 'Show',
+    showName: 'Show {{name}}',
+    // The notice while names are left to settle, and its button, which opens the matching dialog.
+    namesToSettle_one:
+      'You have {{count}} skill with the same name as one this persona has. Say whether they’re the same.',
+    namesToSettle_other:
+      'You have {{count}} skills with the same names as ones this persona has. Say whether they’re the same.',
+    settleNames: 'Settle names',
+  },
+  // Asks whether one of the user's Skills is the same as an inherited one (`MatchNamesDialog.tsx`).
+  matchNamesDialog: {
+    skillTitle: 'Is your “{{mine}}” the same as “{{inherited}}”?',
+    subskillTitle: 'Is your “{{mine}}” under {{skill}} the same as “{{inherited}}”?',
+    skillDescription:
+      'This persona has the ready-made skill “{{inherited}}”, and you have one by that name. If they’re the same, the persona has it once. If not, give yours a new name.',
+    subskillDescription:
+      'This persona has the ready-made subskill “{{inherited}}”, and you have one by that name. If they’re the same, the persona has it once. If not, give yours a new name.',
+    newName: 'New name for yours',
+    rename: 'Rename mine',
+    same: 'Same skill',
+  },
+  // Asks before a change that would make some of the user's own things unavailable.
+  losesOwnItemsDialog: {
+    title: 'Leave some of your own skills unavailable?',
+    description:
+      'This change leaves these of your own subskills and exercises unavailable. They’re kept, and come back if you undo it.',
+    subskills: 'Subskills',
+    exercises: 'Exercises',
+    confirm: 'Continue',
   },
   skillLibraryDialog: {
     title: 'Skill library',
