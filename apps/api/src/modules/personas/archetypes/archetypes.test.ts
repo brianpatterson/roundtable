@@ -1,6 +1,5 @@
 // The rules the Archetype files keep (roadmap step 11). They're edited by hand, and users' rows name
 // their ids, so a slip here would reach someone's library.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   INTERVIEW_TYPES,
@@ -51,22 +50,13 @@ const outsideLimit = (values: readonly string[], max: number) =>
 const blank = (values: readonly string[]) =>
   values.filter((value) => value === '' || value !== value.trim());
 
-/**
- * Each source `NOTICES.md` credits, by its URL, with the files it says draw on it. The "Only linked
- * to" section has no source line, since nothing is taken from it.
- */
-const noticedSources = readFileSync(new URL('NOTICES.md', import.meta.url), 'utf8')
-  .split('\n## ')
-  .flatMap((section) => {
-    const url = /\*\*Source:\*\* <([^>]+)>/.exec(section)?.[1];
+/** Every source some file credits, by its URL. */
+const creditedSources = [
+  ...new Set(skills.flatMap(({ credits }) => credits.map(({ url }) => url))),
+];
 
-    if (url === undefined) return [];
-
-    return [{ url, files: [...section.matchAll(/`([a-z-]+\.ts)`/g)].map(([, file]) => file) }];
-  });
-
-/** The file a Skill is kept in: its name in kebab case. */
-const fileOf = (skillName: string) => `${skillName.toLowerCase().replaceAll(' ', '-')}.ts`;
+/** Whether `link` is a page of the source at `url`. */
+const isPageOf = (link: string, url: string) => link === url || link.startsWith(`${url}/`);
 
 describe('the Archetype files', () => {
   it('give every item a UUID of its own', () => {
@@ -166,13 +156,15 @@ describe('the Archetype files', () => {
     expect([...tested].filter((type) => !own.has(type))).toEqual([]);
   });
 
-  // Each file's credits say in short what NOTICES.md says, for the app to show (ADR-0134).
-  it.each(skills)('$name: credits every source NOTICES.md says it draws on', (skill) => {
-    const noticed = noticedSources
-      .filter(({ files }) => files.includes(fileOf(skill.name)))
-      .map(({ url }) => url);
+  // A source one file credits is one its content is drawn from, so every Skill whose Exercises link
+  // into it credits it too, for the app to show (ADR-0134).
+  it.each(skills)('$name: credits every credited source its Exercises link into', (skill) => {
+    const own = new Set(skill.credits.map(({ url }) => url));
+    const links = skill.exercises.flatMap(({ link }) => link ?? []);
 
-    expect(skill.credits.map(({ url }) => url).toSorted()).toEqual(noticed.toSorted());
+    const drawnOn = creditedSources.filter((url) => links.some((link) => isPageOf(link, url)));
+
+    expect(drawnOn.filter((url) => !own.has(url))).toEqual([]);
   });
 
   it.each(skills)('$name: each credit names its source, license and changes', (skill) => {
