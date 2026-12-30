@@ -1,7 +1,9 @@
 // The rules the Archetype files keep (roadmap step 11). They're edited by hand, and users' rows name
 // their ids, so a slip here would reach someone's library.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  INTERVIEW_TYPES,
   isSkillId,
   isWebUrl,
   MAX_EXERCISE_LINK,
@@ -44,6 +46,27 @@ const repeated = (values: readonly string[]) => {
 /** The values that are blank, padded with spaces, or longer than `max`. */
 const outsideLimit = (values: readonly string[], max: number) =>
   values.filter((value) => value === '' || value !== value.trim() || value.length > max);
+
+/** The values that are blank or padded with spaces. */
+const blank = (values: readonly string[]) =>
+  values.filter((value) => value === '' || value !== value.trim());
+
+/**
+ * Each source `NOTICES.md` credits, by its URL, with the files it says draw on it. The "Only linked
+ * to" section has no source line, since nothing is taken from it.
+ */
+const noticedSources = readFileSync(new URL('NOTICES.md', import.meta.url), 'utf8')
+  .split('\n## ')
+  .flatMap((section) => {
+    const url = /\*\*Source:\*\* <([^>]+)>/.exec(section)?.[1];
+
+    if (url === undefined) return [];
+
+    return [{ url, files: [...section.matchAll(/`([a-z-]+\.ts)`/g)].map(([, file]) => file) }];
+  });
+
+/** The file a Skill is kept in: its name in kebab case. */
+const fileOf = (skillName: string) => `${skillName.toLowerCase().replaceAll(' ', '-')}.ts`;
 
 describe('the Archetype files', () => {
   it('give every item a UUID of its own', () => {
@@ -120,6 +143,42 @@ describe('the Archetype files', () => {
         title,
       ).toEqual([]);
     }
+  });
+
+  it.each(skills)('$name: lists each Interview type that tests it once', (skill) => {
+    const known = new Set<string>(INTERVIEW_TYPES);
+
+    expect(skill.interviewTypes.filter((type) => !known.has(type))).toEqual([]);
+
+    expect(repeated(skill.interviewTypes)).toEqual([]);
+  });
+
+  // A Round of any type that tests a Skill is one every Archetype can prepare for.
+  it.each(archetypes)('$name: has a Skill for each Interview type that tests one', (archetype) => {
+    const tested = new Set(skills.flatMap(({ interviewTypes }) => interviewTypes));
+
+    const own = new Set(
+      skills
+        .filter(({ id }) => archetype.skillIds.includes(id))
+        .flatMap(({ interviewTypes }) => interviewTypes),
+    );
+
+    expect([...tested].filter((type) => !own.has(type))).toEqual([]);
+  });
+
+  // Each file's credits say in short what NOTICES.md says, for the app to show (ADR-0134).
+  it.each(skills)('$name: credits every source NOTICES.md says it draws on', (skill) => {
+    const noticed = noticedSources
+      .filter(({ files }) => files.includes(fileOf(skill.name)))
+      .map(({ url }) => url);
+
+    expect(skill.credits.map(({ url }) => url).toSorted()).toEqual(noticed.toSorted());
+  });
+
+  it.each(skills)('$name: each credit names its source, license and changes', (skill) => {
+    expect(
+      blank(skill.credits.flatMap(({ name, license, changes }) => [name, license, changes])),
+    ).toEqual([]);
   });
 
   it.each(skills)('$name: every link is a web address within the limit', (skill) => {
