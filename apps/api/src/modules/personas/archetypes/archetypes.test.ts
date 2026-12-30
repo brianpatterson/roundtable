@@ -1,7 +1,9 @@
 // The rules the Archetype files keep (roadmap step 11). They're edited by hand, and users' rows name
 // their ids, so a slip here would reach someone's library.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  INTERVIEW_TYPES,
   isSkillId,
   isWebUrl,
   MAX_EXERCISE_LINK,
@@ -9,9 +11,32 @@ import {
   MAX_EXERCISE_TITLE,
   MAX_SKILL_NAME,
 } from '@roundtable/contract';
+import { ACCESSIBILITY } from './accessibility.js';
+import { ALGORITHMS } from './algorithms.js';
+import { BACKEND_SYSTEM_DESIGN } from './backend-system-design.js';
+import { BEHAVIORAL } from './behavioral.js';
+import { COMPONENT_DESIGN } from './component-design.js';
+import { DATABASES } from './databases.js';
+import { FRONTEND_SYSTEM_DESIGN } from './frontend-system-design.js';
 import { ARCHETYPE_FILES } from './index.js';
+import { LOW_LEVEL_DESIGN } from './low-level-design.js';
+import { SECURITY } from './security.js';
+import type { FileSkill } from './types.js';
 
 const { archetypes, skills } = ARCHETYPE_FILES;
+
+/** Each Skill by the name of its file, as NOTICES.md names it. */
+const SKILL_FILES = new Map<string, FileSkill>([
+  ['accessibility.ts', ACCESSIBILITY],
+  ['algorithms.ts', ALGORITHMS],
+  ['backend-system-design.ts', BACKEND_SYSTEM_DESIGN],
+  ['behavioral.ts', BEHAVIORAL],
+  ['component-design.ts', COMPONENT_DESIGN],
+  ['databases.ts', DATABASES],
+  ['frontend-system-design.ts', FRONTEND_SYSTEM_DESIGN],
+  ['low-level-design.ts', LOW_LEVEL_DESIGN],
+  ['security.ts', SECURITY],
+]);
 
 /** Everything with an id, and the name the snapshot shows for it. */
 const items = [
@@ -130,4 +155,56 @@ describe('the Archetype files', () => {
 
     expect(links.filter((link) => !isWebUrl(link) || link.length > MAX_EXERCISE_LINK)).toEqual([]);
   });
+
+  it.each(skills)('$name: names only Interview types the app knows', (skill) => {
+    const known = new Set<string>(INTERVIEW_TYPES);
+
+    expect(skill.interviewTypes.filter((type) => !known.has(type))).toEqual([]);
+
+    expect(repeated(skill.interviewTypes)).toEqual([]);
+  });
+
+  it.each(skills)('$name: each credit names its source, license and changes', (skill) => {
+    const texts = skill.credits.flatMap(({ name, license, changes }) => [name, license, changes]);
+
+    expect(texts.filter((text) => text === '' || text !== text.trim())).toEqual([]);
+  });
+
+  it.each(skills)('$name: each credit has its full notice in NOTICES.md', (skill) => {
+    const noticed = new Set(noticedFiles().map(({ source }) => source));
+
+    expect(skill.credits.filter(({ url }) => !noticed.has(url))).toEqual([]);
+  });
+
+  // NOTICES.md names, for each source, the files that draw on it; the app shows only the files' own
+  // credits, so a file NOTICES.md names has to credit that source itself.
+  it.each(noticedFiles())(
+    '$file credits $source, as NOTICES.md says it draws on it',
+    ({ file, source }) => {
+      const skill = SKILL_FILES.get(file);
+
+      expect(skill, `${file} is missing from SKILL_FILES`).toBeDefined();
+
+      expect(skill?.credits.map(({ url }) => url)).toContain(source);
+    },
+  );
 });
+
+/** Each source in NOTICES.md with each Archetype file its "What we use and changed" names. */
+function noticedFiles() {
+  const notices = readFileSync(new URL('NOTICES.md', import.meta.url), 'utf8');
+
+  return notices
+    .split(/^## /m)
+    .slice(1)
+    .flatMap((section) => {
+      const source = /\*\*Source:\*\* <([^>]+)>/.exec(section)?.[1];
+      const uses = /\*\*What we use and changed:\*\*([\s\S]*?)(?:\n\n|$)/.exec(section)?.[1];
+
+      if (source === undefined || uses === undefined) return [];
+
+      return [...uses.matchAll(/`([a-z-]+\.ts)`/g)].flatMap(([, file]) =>
+        file === undefined ? [] : [{ file, source }],
+      );
+    });
+}
