@@ -223,4 +223,37 @@ describe('the Archetype files', () => {
 
     expect([...credited].toSorted()).toEqual(noticed);
   });
+
+  it.each(skills)('$name: names only Interview types the app knows', (skill) => {
+    const known = new Set<string>(INTERVIEW_TYPES);
+
+    expect(skill.interviewTypes.filter((type) => !known.has(type))).toEqual([]);
+
+    expect(repeated(skill.interviewTypes)).toEqual([]);
+  });
+
+  it.each(skills)('$name: each credit names its source, license and changes', (skill) => {
+    const texts = skill.credits.flatMap(({ name, license, changes }) => [name, license, changes]);
+
+    expect(texts.filter((text) => text === '' || text !== text.trim())).toEqual([]);
+  });
+
+  // The app shows a Skill's own credits beside its Exercises, so a Skill that links into a credited
+  // source's pages has to credit that source itself.
+  it.each(skills)('$name: credits each source its Exercises link into', (skill) => {
+    const own = new Set(skill.credits.map(({ url }) => url));
+
+    const uncredited = skill.exercises.flatMap(({ link }) =>
+      creditedSources.flatMap((url) =>
+        link !== undefined && isWithin(link, url) && !own.has(url) ? [{ link, url }] : [],
+      ),
+    );
+
+    expect(uncredited).toEqual([]);
+  });
 });
+
+/** Whether `link` is the page at `url` or one beneath it. */
+function isWithin(link: string, url: string) {
+  return link === url || link.startsWith(`${url}/`) || link.startsWith(`${url}#`);
+}
