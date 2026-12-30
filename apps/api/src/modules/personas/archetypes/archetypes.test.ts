@@ -14,11 +14,6 @@ import { ARCHETYPE_FILES } from './index.js';
 
 const { archetypes, skills } = ARCHETYPE_FILES;
 
-/** Every source any Archetype file credits. */
-const creditedSources = [
-  ...new Set(skills.flatMap(({ credits }) => credits.map(({ url }) => url))),
-];
-
 /** Everything with an id, and the name the snapshot shows for it. */
 const items = [
   ...archetypes.map(({ id, name }) => ({ id, label: `Archetype: ${name}` })),
