@@ -83,6 +83,23 @@
   column-gap: var(--ds-space-4);
 }
 
+/* The Skills an open Round tests, wrapping between them; each link a 24px touch target at least. */
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--ds-space-6);
+    min-inline-size: var(--ds-space-6);
+  }
+}
+
 .tasks {
   display: flex;
   flex-direction: column;

@@ -82,3 +82,14 @@ export const isFreeOfNul = Schema.makeFilter((value: RequestValue) => {
 /** Whether `value` is a web address the API takes as a link: http(s) only. */
 export const isWebUrl = (value: string) =>
   URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol);
+
+/**
+ * A link a user saves: an http(s) address of at most `max` characters. http(s) only, because the
+ * web app renders it as a link, so `javascript:` or `data:` URLs would be a stored-XSS path if
+ * React or the CSP ever stopped blocking them.
+ */
+export const WebUrl = (max: number) =>
+  Schema.String.check(
+    Schema.isMaxLength(max),
+    Schema.makeFilter((value: string) => (isWebUrl(value) ? undefined : 'must be an http(s) URL')),
+  );

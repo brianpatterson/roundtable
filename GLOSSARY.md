@@ -26,7 +26,7 @@ English ones; the term itself never changes, in the code or in an error message.
   interviewing, offer, accepted, rejected or withdrawn; Rounds carry the detail within
   interviewing. Adding the first Round moves an applied Application to interviewing.
   _Fantasy: Quest._
-- **Archetype** _(planned)_: a kind of candidate Roundtable describes ("Frontend engineer"), with
+- **Archetype**: a kind of candidate Roundtable describes ("Frontend engineer"), with
   the Skills, subskills and Exercises that kind of job calls for. A Persona can be based on one or
   more, and inherits what they hold, later changes included: it's a link, never a copy. The user
   can hide an inherited Skill or subskill on a Persona and add their own beside or under it, but not
@@ -37,7 +37,7 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Autosave**: saving a Document's draft a moment after the user stops typing, one save at a
   time, each from the revision the last one returned; it stops when the draft changed elsewhere
   (DraftChanged) until the user reloads.
-- **Available** _(planned)_ (of a Skill or subskill): it can be newly named, by a Round or a Prep
+- **Available** (of a Skill or subskill): it can be newly named, by a Round or a Prep
   task for example. One of the user's own is until it's archived, and also while it stands for an
   available inherited one. An inherited Skill is while some Persona inherits it and doesn't hide it,
   and an inherited subskill while some Persona has its Skill that way and hides neither. A subskill
@@ -65,11 +65,11 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Documents list**: what an Application will send of each kind of Document while saved, or
   what it sent once sent, as the API lists it (ADR-0092); the page reads it only once it
   describes the Application's current status and Persona.
-- **Exercise** _(planned)_: something to do to practice Skills ("Design a news feed", "read the
+- **Exercise**: something to do to practice Skills ("Design a news feed", "read the
   caching article"): a title, an optional link to where it's done, the Skills it's best for and the
   user's own note. Never the question's text, except that a behavioral question is its own title. It
-  comes from an Archetype or from the user, and can be practiced many times. Not a Prep task, which
-  is done once.
+  comes from an Archetype or from the user, and is listed on a Skill's page. _(planned)_ It can be
+  practiced many times. Not a Prep task, which is done once.
 - **Export**: downloading a Document's draft, a Version or a Fork as a file, as a
   Word file or its Markdown, from every page that shows one. The file is named
   for the user, the kind of Document and, when the page knows the Application, the company; never
@@ -93,11 +93,10 @@ English ones; the term itself never changes, in the code or in an error message.
   for another Version, nothing changes.
   Never into a Fork.
 - **Interview type**: what a Round tests, from a fixed list (recruiter screen, hiring manager,
-  coding, system design, behavioral, take-home, presentation, other). Fixed so analytics can
-  compare like with like; finer detail goes in Tags.
-  _(planned)_ Algorithms and low-level design (which a frontend interview calls component design)
-  join the list; coding stays for one whose kind the user doesn't know yet. A Round's can be
-  changed at any time, and nothing else about the Round changes with it.
+  coding, algorithms, low-level design (which a frontend interview calls component design), system
+  design, behavioral, take-home, presentation, other). Fixed so analytics can compare like with
+  like; finer detail goes in Tags. Coding is for one whose kind the user doesn't know yet. A
+  Round's can be changed at any time, and nothing else about the Round changes with it.
 - **Job description**: the posting's text, pasted by the user onto an Application, up
   to 20,000 characters. Kept after the posting disappears, and editable at any status. Roundtable
   never fetches it from the job's link. The user's Claude may save what it read there
@@ -105,8 +104,8 @@ English ones; the term itself never changes, in the code or in an error message.
   saved by Claude, which may have shortened or reworded it, until the user saves or clears it
   themselves.
 - **Library**: a user's named, archivable list (the skill library, their Personas). A name is
-  unique per user ignoring case and surrounding spaces (_(planned)_ a subskill's only within its
-  Skill); it has a limit that counts archived
+  unique per user ignoring case and surrounding spaces (a subskill's only within its Skill, and a
+  top-level Skill's only among the top-level ones); it has a limit that counts archived
   entries; entries are renamed, archived and restored, never deleted. Skills and Personas are each
   a Library.
 - **Mode**: how bright the app is: light, dark, or following the device's system
@@ -135,8 +134,11 @@ English ones; the term itself never changes, in the code or in an error message.
   that persona, and its resume and cover letter, which are Documents. Not to be confused with the user's account. A name is
   up to 80 characters, and two that differ only in case or surrounding spaces are the same
   Persona. Renamed, archived and restored, never deleted; an archived Persona can't be picked for
-  an Application but still shows on the ones that use it. Its **Skills** are picked from the skill
-  library (an archived Skill can't be added, but stays where it was) and listed by name. An
+  an Application but still shows on the ones that use it. It can be based on Archetypes, and its
+  **Skills** are the ones it inherits from them and doesn't hide, and the user's own picked from
+  the skill library (an archived Skill can't be added, but stays where it was), listed by name.
+  When one of the user's own has the name of one it inherits, its page asks whether they're the
+  same. An
   Application's Persona can be set, changed or cleared at any time, and its Skills come first
   when picking a prep task's Skill for that Application's Rounds.
 - **Practice plan** _(planned)_: what the user should practice on each day, as part of the Agenda: a
@@ -174,7 +176,10 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
-  company named the step but hasn't booked it). Listed in reverse Round order. _Fantasy: Trial._
+  company named the step but hasn't booked it). It names up to 10 Skills it tests, picked when it's
+  added (starting with the Persona's one Skill for its Interview type, when there's exactly one)
+  and changed with its type and schedule later; an open Round lists them. Listed in reverse Round
+  order. _Fantasy: Trial._
 - **Round order**: the order an Application's Rounds happen in: dated Rounds first, a
   scheduled Round by its start and a take-home by the start of its due day in the user's time
   zone, then the rest in the order they were added. Outcome inference, the Next step and Round names
@@ -194,16 +199,25 @@ English ones; the term itself never changes, in the code or in an error message.
   margins the browser prints it with, so the preview's pages are the printed ones. A preview too narrow for
   sheets reflows the text instead and shows only the page count.
 - **Skill**: something the user practices ("system design", "behavioral stories"). Each user has
-  one skill library, where they add, rename, archive and restore Skills; a name is up to 80
+  one skill library, the Skills page, where they add, rename, archive and restore Skills, and each
+  Skill has a page of its own; a name is up to 80
   characters, and two that differ only in case or surrounding spaces are the same Skill. An
   archived Skill can't be picked for a new prep task but still shows on the ones that name it.
   A Persona picks the Skills it needs, so practice counts for every Persona that shares a Skill.
-  _(planned)_ A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
-  level deep; names are then unique within their parent, so "caching" can sit under two Skills as
-  two subskills. A Skill under no other is **top-level**. A Persona has whole Skills, each with all its subskills
-  but the ones hidden on that Persona. A Round names the Skills
+  A Skill can be a **subskill** of one other Skill ("graphs" under "algorithms"), one
+  level deep, and never moves to another; a subskill's name is unique within its Skill, so
+  "caching" can sit under two Skills as two subskills, and beside a top-level "caching" too. A
+  Skill under no other is **top-level**. A subskill is available only while its Skill is too. A
+  Skill of the user's and the inherited one it stands for count as one Skill
+  ([ADR-0138](docs/adr/0138-how-inherited-skills-resolve-match-and-hide.md)). A Persona has whole
+  Skills, each with all its subskills but the ones hidden on that Persona. A Round names the Skills
   it tests: naming one that has subskills means any of them may come up, and naming subskills
   narrows it.
+- **Skill tree**: every Skill a user can name, each once: the Archetype files' Skills and the
+  user's own, with a Skill of theirs and the inherited one it stands for as one node, found by
+  either id, and whether each is available
+  ([ADR-0138](docs/adr/0138-how-inherited-skills-resolve-match-and-hide.md)). Worked out for each
+  request by personas; other modules and the web app ask it rather than deciding again.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.

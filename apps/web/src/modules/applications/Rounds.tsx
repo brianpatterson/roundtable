@@ -3,14 +3,16 @@ import type { TFunction } from 'i18next';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  INTERVIEW_TYPES,
   isFinished,
-  OFFERED_INTERVIEW_TYPES,
   prepProgress,
   RoundNotFound,
   type ApplicationStatus,
-  type OfferedInterviewType,
+  type CreateRound,
+  type InterviewType,
   type Round,
   type RoundSchedule,
+  type UpdateRound,
 } from '@roundtable/contract';
 import { ApiError } from '@roundtable/contract/client';
 import {
@@ -47,6 +49,8 @@ import { agendaQueryKey, applicationsQueryKey, roundsQueryKey, useRounds } from 
 import { RoundOutcome, outcomeLabel } from './RoundOutcome';
 import { RoundPrep, focusPrep } from './RoundPrep';
 import { RoundRating, ratingLabel } from './RoundRating';
+import { startingSkillIds } from './round-skills';
+import { RoundSkillList, RoundSkillsField, useRoundSkillSources } from './RoundSkills';
 import { RoundTags } from './RoundTags';
 
 /** A Round with the name the list gives it (`Coding 2`), for a dialog about it. */
@@ -72,10 +76,11 @@ async function deleteRound({ applicationId, id }: Round) {
 /**
  * An application's Rounds in reverse Round order (GLOSSARY.md), so the ones still to come are above
  * the finished ones, each named by its place in Round order (the later Coding is `Coding 2`), with
- * a dialog to add one and one to change one's schedule. `personaId` is the application's Persona,
- * whose Skills each Round's Prep offers first. A saved Application shows them only once it has
- * some: while they load they're hidden, and a failure shows. `prepAsked` is the Round whose Prep
- * the Next step asked for: it's opened and focused, then `onPrepShown` is called.
+ * a dialog to add one and one to edit one's type, Skills and schedule. `personaId` is the
+ * application's Persona, whose Skills those dialogs and each Round's Prep offer first. A saved
+ * Application shows them only once it has some: while they load they're hidden, and a failure
+ * shows. `prepAsked` is the Round whose Prep the Next step asked for: it's opened and focused, then
+ * `onPrepShown` is called.
  */
 export function Rounds({
   applicationId,
@@ -99,10 +104,18 @@ export function Rounds({
   const addButton = useRef<HTMLButtonElement>(null);
 
   const adder = useDialog((dialog) => (
-    <AddRound dialog={dialog} applicationId={applicationId} returnFocusTo={addButton} />
+    <AddRound
+      dialog={dialog}
+      applicationId={applicationId}
+      personaId={personaId}
+      returnFocusTo={addButton}
+    />
   ));
 
-  const editor = useDialog<NamedRound>((dialog) => <EditSchedule dialog={dialog} />);
+  const editor = useDialog<NamedRound>((dialog) => (
+    <EditRound dialog={dialog} personaId={personaId} />
+  ));
+
   const deleter = useDialog<NamedRound>((dialog) => <DeleteRound dialog={dialog} />);
 
   // Stryker disable next-line ArrayDeclaration: names are read only while rounds.data is set
@@ -138,7 +151,7 @@ export function Rounds({
                   finished={isFinished(round, now, userTimeZone())}
                   prepAsked={prepAsked === round.id}
                   onPrepShown={onPrepShown}
-                  onEditSchedule={() => editor.open({ round, name })}
+                  onEdit={() => editor.open({ round, name })}
                   onDelete={() => deleter.open({ round, name })}
                 />
               );
@@ -197,7 +210,7 @@ function RoundItem({
   finished,
   prepAsked,
   onPrepShown,
-  onEditSchedule,
+  onEdit,
   onDelete,
 }: NamedRound & {
   readonly personaId: string | null;
@@ -205,7 +218,7 @@ function RoundItem({
   readonly finished: boolean;
   readonly prepAsked: boolean;
   readonly onPrepShown: () => void;
-  readonly onEditSchedule: () => void;
+  readonly onEdit: () => void;
   readonly onDelete: () => void;
 }) {
   const { t } = useTranslation('applications');
@@ -252,10 +265,10 @@ function RoundItem({
             <>
               <Button
                 variant="text"
-                aria-label={t('rounds.editScheduleOf', { name })}
-                onClick={onEditSchedule}
+                aria-label={t('rounds.editRoundOf', { name })}
+                onClick={onEdit}
               >
-                {t('rounds.editSchedule')}
+                {t('rounds.editRound')}
               </Button>
               <Button
                 variant="text"
@@ -270,6 +283,7 @@ function RoundItem({
         open={open}
         onOpenChange={setOpen}
       >
+        <RoundSkillList skillIds={round.skillIds} />
         <RoundPrep
           round={round}
           name={name}
@@ -306,40 +320,56 @@ function useRefreshRounds() {
     ]);
 }
 
+/** The Interview type menu's options, in the fixed order. */
+const typeOptions = (t: TFunction<'applications'>) =>
+  INTERVIEW_TYPES.map((type) => ({ value: type, label: interviewTypeLabel(type, t) }));
+
 /**
- * Add round: its type and schedule, and why it couldn't be added. From the list, or from the Next
- * step, each saying where focus goes when it closes.
+ * Add round: its type, Skills and schedule, and why it couldn't be added. From the list, or from
+ * the Next step, each saying where focus goes when it closes. `personaId` is the Application's
+ * Persona: while the user hasn't changed the Skills, they're its one Skill the type tests, or none
+ * (`startingSkillIds`), so changing the type picks again.
  */
 export function AddRound({
   dialog,
   applicationId,
+  personaId,
   returnFocusTo,
 }: {
   readonly dialog: DialogState<void>;
   readonly applicationId: string;
+  readonly personaId: string | null;
   readonly returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const showSnackbar = useSnackbar();
+  const sources = useRoundSkillSources(personaId);
 
-  const [interviewType, setInterviewType] = useState<OfferedInterviewType>(
-    OFFERED_INTERVIEW_TYPES[0],
-  );
+  const [interviewType, setInterviewType] = useState<InterviewType>(INTERVIEW_TYPES[0]);
 
+  // The Skills the user picked; null until they change them, while the type picks them.
+  const [picked, setPicked] = useState<readonly string[] | null>(null);
   const [schedule, setSchedule] = useState<ScheduleDraft>(EMPTY_SCHEDULE);
   const [problem, setProblem] = useState<string>();
 
-  // Only the types a Round can be saved with: the rest are read, not offered yet (ADR-0137).
-  const typeOptions = OFFERED_INTERVIEW_TYPES.map((type) => ({
-    value: type,
-    label: interviewTypeLabel(type, t),
-  }));
+  const skillIds =
+    picked ??
+    (sources.ready && sources.tree
+      ? startingSkillIds(sources.persona, sources.tree, interviewType)
+      : []);
 
   const add = useDialogMutation(dialog, {
-    mutationFn: ({ type, when }: { type: OfferedInterviewType; when: RoundSchedule }) =>
-      api.createRound(applicationId, { interviewType: type, ...when, ...inUserTimeZone() }),
+    mutationFn: ({ type, skills, when }: AddedRound) => {
+      const round: CreateRound = { interviewType: type, ...when, ...inUserTimeZone() };
+
+      // No Skills are left out rather than sent empty.
+      return api.createRound(
+        applicationId,
+        skills.length > 0 ? { ...round, skillIds: skills } : round,
+      );
+    },
     onSuccess: async () => {
       // Adding the first Round can move the application to interviewing, so the application and
       // the list of applications are asked again along with the Rounds, whose Outcomes it can
@@ -354,7 +384,7 @@ export function AddRound({
 
     setProblem(result.ok ? undefined : result.error);
 
-    if (result.ok) add.mutate({ type: interviewType, when: result.schedule });
+    if (result.ok) add.mutate({ type: interviewType, skills: skillIds, when: result.schedule });
   };
 
   const message = problem ?? (add.error && errorText(add.error));
@@ -380,9 +410,16 @@ export function AddRound({
     >
       <Select
         label={t('rounds.interviewType')}
-        options={typeOptions}
+        options={typeOptions(t)}
         value={interviewType}
         onValueChange={setInterviewType}
+      />
+      <RoundSkillsField
+        personaId={personaId}
+        type={interviewType}
+        value={skillIds}
+        onChange={setPicked}
+        disabled={add.isPending}
       />
       <ScheduleFields draft={schedule} onChange={setSchedule} />
       {message && <Alert tone="error">{message}</Alert>}
@@ -390,51 +427,91 @@ export function AddRound({
   );
 }
 
-/** Edit schedule: the Round's date and time, opened on what it has. */
-function EditSchedule({ dialog }: { readonly dialog: DialogState<NamedRound> }) {
+/** What Add round sends: the type, the Skills picked (none is left out), and the schedule. */
+interface AddedRound {
+  readonly type: InterviewType;
+  readonly skills: readonly string[];
+  readonly when: RoundSchedule;
+}
+
+/**
+ * Edit round: the Round's Interview type, Skills and schedule, opened on what it has and saved
+ * together through `updateRound`. Changing the type leaves the Skills alone. While the tree or the
+ * Personas haven't loaded, or failed, the picker isn't shown and the Round's Skills are sent back as
+ * they are.
+ */
+function EditRound({
+  dialog,
+  personaId,
+}: {
+  readonly dialog: DialogState<NamedRound>;
+  readonly personaId: string | null;
+}) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
   const refreshRounds = useRefreshRounds();
+  const sources = useRoundSkillSources(personaId);
   const { round, name } = dialog.subject;
+  const [interviewType, setInterviewType] = useState<InterviewType>(round.interviewType);
+  const [skillIds, setSkillIds] = useState<readonly string[]>(round.skillIds);
   const [draft, setDraft] = useState<ScheduleDraft>(() => draftOf(round));
   const [problem, setProblem] = useState<string>();
 
-  const reschedule = useDialogMutation(dialog, {
-    mutationFn: (when: RoundSchedule) => api.scheduleRound(round.applicationId, round.id, when),
+  const save = useDialogMutation(dialog, {
+    mutationFn: (fields: UpdateRound) => api.updateRound(round.applicationId, round.id, fields),
     onSuccess: () => refreshRounds(round.applicationId),
   });
 
-  const save = () => {
+  const submit = () => {
     const result = scheduleOf(draft, t);
 
     setProblem(result.ok ? undefined : result.error);
 
-    if (result.ok) reschedule.mutate(result.schedule);
+    if (!result.ok) return;
+
+    save.mutate({
+      interviewType,
+      skillIds: sources.ready && !sources.error ? skillIds : round.skillIds,
+      ...result.schedule,
+    });
   };
 
-  const message = problem ?? (reschedule.error && errorText(reschedule.error));
+  const message = problem ?? (save.error && errorText(save.error));
 
   return (
-    <Dialog
+    <FormDialog
       open={dialog.open}
       onOpenChange={dialog.onOpenChange}
-      title={t('rounds.scheduleTitle', { name })}
-      description={t('rounds.scheduleDescription')}
-      pending={reschedule.isPending}
+      title={t('rounds.editTitle', { name })}
+      onSubmit={submit}
+      pending={save.isPending}
       actions={
         <>
-          <Button variant="text" disabled={reschedule.isPending} onClick={dialog.close}>
+          <Button variant="text" disabled={save.isPending} onClick={dialog.close}>
             {t('common.cancel')}
           </Button>
-          <Button disabled={reschedule.isPending} onClick={save}>
+          <Button type="submit" disabled={save.isPending}>
             {t('common.save')}
           </Button>
         </>
       }
     >
+      <Select
+        label={t('rounds.interviewType')}
+        options={typeOptions(t)}
+        value={interviewType}
+        onValueChange={setInterviewType}
+      />
+      <RoundSkillsField
+        personaId={personaId}
+        type={interviewType}
+        value={skillIds}
+        onChange={setSkillIds}
+        disabled={save.isPending}
+      />
       <ScheduleFields draft={draft} onChange={setDraft} />
       {message && <Alert tone="error">{message}</Alert>}
-    </Dialog>
+    </FormDialog>
   );
 }
 

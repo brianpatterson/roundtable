@@ -5,6 +5,7 @@ import { Schema } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ApplicationNotFound,
+  LosesOwnItems,
   MAX_DOCUMENT_TEXT,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
@@ -81,19 +82,39 @@ describe('the web client', () => {
     );
   });
 
-  it('decodes Rounds of the Interview types not offered yet, in a list and on the Agenda', async () => {
+  it('creates a Round with Skills and changes its type to low-level design, decoding both', async () => {
     const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
-    const types = ['algorithms', 'low_level_design'];
+    const design = await api.createSkill({ name: 'System design' });
+    const caching = await api.createSkill({ name: 'Caching', parentId: design.id });
+    const patterns = await api.createSkill({ name: 'Design patterns' });
 
-    // Inserted through the database: the API can't save either type yet (ADR-0137).
-    for (const interviewType of types) {
-      await t.db.execute(
-        sql`insert into rounds (application_id, interview_type) values (${application.id}, ${interviewType})`,
-      );
-    }
+    const round = await api.createRound(application.id, {
+      interviewType: 'coding',
+      skillIds: [caching.id, design.id],
+    });
 
-    expect((await api.listRounds(application.id)).map((r) => r.interviewType)).toEqual(types);
-    expect((await api.agenda()).map((r) => r.interviewType)).toEqual(types);
+    expect(round).toMatchObject({ interviewType: 'coding', skillIds: [design.id] });
+
+    const changed = await api.updateRound(application.id, round.id, {
+      interviewType: 'low_level_design',
+      skillIds: [patterns.id],
+      dueOn: '2099-12-01',
+    });
+
+    expect(changed).toMatchObject({
+      id: round.id,
+      interviewType: 'low_level_design',
+      skillIds: [patterns.id],
+      dueOn: '2099-12-01',
+    });
+    expect(await api.listRounds(application.id)).toEqual([changed]);
+    expect((await api.agenda()).map((r) => r.interviewType)).toEqual(['low_level_design']);
+    await expect(
+      api.updateRound(application.id, round.id, {
+        interviewType: 'coding',
+        skillIds: [crypto.randomUUID()],
+      }),
+    ).rejects.toMatchObject({ key: 'skillNotFound' });
   });
 
   it('adds and removes a Round’s Tags, and says when it has too many', async () => {
@@ -143,8 +164,12 @@ describe('the web client', () => {
   it('reads the Agenda in a time zone, and refuses an invalid one before it is sent', async () => {
     const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
 
-    // The Agenda carries a Round's prep tasks but not its Prep notes.
-    const { prepNotes: _prepNotes, ...round } = await api.createRound(application.id, {
+    // The Agenda carries a Round's prep tasks but not its Prep notes or its Skills.
+    const {
+      prepNotes: _prepNotes,
+      skillIds: _skillIds,
+      ...round
+    } = await api.createRound(application.id, {
       interviewType: 'coding',
     });
 
@@ -268,10 +293,93 @@ describe('the web client', () => {
     });
   });
 
-  it('says when the user has too many Skills', async () => {
-    for (let i = 0; i < MAX_SKILLS; i++) await api.createSkill({ name: `Skill ${i}` });
+  it('adds a subskill, lists it with its parentId, and decodes the Skill tree', async () => {
+    const design = await api.createSkill({ name: 'System design' });
+    const caching = await api.createSkill({ name: 'Caching', parentId: design.id });
 
-    await expect(api.createSkill({ name: 'One more' })).rejects.toThrow(
+    expect(caching).toMatchObject({ name: 'Caching', parentId: design.id });
+    expect(design.parentId).toBeNull();
+    expect(await api.listSkills()).toEqual([caching, design]);
+
+    await api.updateSkill(caching.id, { archived: true });
+
+    const tree = await api.getSkillTree();
+
+    expect(tree.filter((node) => !node.inherited)).toEqual([
+      {
+        id: design.id,
+        name: 'System design',
+        inherited: false,
+        available: true,
+        archivedAt: null,
+        interviewTypes: [],
+        otherId: null,
+        subskills: [
+          {
+            id: caching.id,
+            name: 'Caching',
+            inherited: false,
+            available: false,
+            archivedAt: expect.any(Date),
+            otherId: null,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('matches a Skill to an inherited one, decodes the node and standsFor, and says when it’s taken', async () => {
+    const [archetype] = await api.listArchetypes();
+    const inheritedId = archetype?.skillIds[0];
+
+    if (archetype === undefined || inheritedId === undefined) throw new Error('no Archetype');
+
+    await api.createPersona({ name: 'Engineer', archetypeIds: [archetype.id] });
+
+    const mine = await api.createSkill({ name: 'Mine' });
+    const other = await api.createSkill({ name: 'Other' });
+    const matched = await api.updateSkill(mine.id, { standsFor: inheritedId });
+
+    expect(matched).toMatchObject({ id: mine.id, standsFor: inheritedId });
+    expect(await api.listSkills()).toEqual([matched, { ...other, standsFor: null }]);
+
+    const node = (await api.getSkillTree()).find((each) => each.id === inheritedId);
+
+    expect(node).toMatchObject({ inherited: true, available: true, otherId: mine.id });
+    expect(node?.archivedAt).toBeNull();
+
+    await expect(api.updateSkill(other.id, { standsFor: inheritedId })).rejects.toMatchObject({
+      key: 'skillAlreadyMatched',
+      message: 'Another of your skills already stands for that one.',
+    });
+    expect((await api.updateSkill(mine.id, { standsFor: null })).standsFor).toBeNull();
+  });
+
+  it('says a Skill isn’t available when a Prep task newly names an archived one', async () => {
+    const application = await api.createApplication({ company: 'Acme', jobTitle: 'SWE' });
+    const round = await api.createRound(application.id, { interviewType: 'coding' });
+    const skill = await api.createSkill({ name: 'Old skill' });
+
+    await api.updateSkill(skill.id, { archived: true });
+
+    await expect(
+      api.addPrepTask(application.id, round.id, { title: 'Practice', skillId: skill.id }),
+    ).rejects.toMatchObject({
+      key: 'skillArchived',
+      message: "That skill isn't available any more. Pick another.",
+    });
+  });
+
+  it('says when the user has too many Skills', async () => {
+    const { cookie, user } = await signUp(t);
+    const client = clientFor(cookie);
+
+    // Through the database: 500 creates one by one would take longer than a test may.
+    await t.db.execute(
+      sql`insert into skills (user_id, name) select ${user.id}, 'Skill ' || n from generate_series(1, ${MAX_SKILLS}) n`,
+    );
+
+    await expect(client.createSkill({ name: 'One more' })).rejects.toThrow(
       `You can have at most ${MAX_SKILLS} skills, archived ones included.`,
     );
   });
@@ -285,6 +393,7 @@ describe('the web client', () => {
     expect(await api.addPersonaSkill(persona.id, skill.id)).toEqual({
       ...persona,
       skillIds: [skill.id],
+      allSkills: [{ id: skill.id, inherited: false, subskillIds: [] }],
     });
 
     const archived = await api.updatePersona(persona.id, { name: 'Backend', archived: true });
@@ -294,6 +403,139 @@ describe('the web client', () => {
     expect(await api.removePersonaSkill(persona.id, skill.id)).toEqual({
       ...archived,
       skillIds: [],
+      allSkills: [],
+    });
+  });
+
+  it('lists Archetypes, bases a Persona on them and hides and shows what it inherits', async () => {
+    const archetypes = await api.listArchetypes();
+    const [first, second] = archetypes;
+
+    expect(first).toEqual({
+      id: expect.any(String),
+      name: expect.any(String),
+      skillIds: expect.any(Array),
+      retired: false,
+    });
+
+    const skillId = first?.skillIds[0] ?? '';
+    const persona = await api.createPersona({ name: 'Engineer', archetypeIds: [first?.id ?? ''] });
+
+    expect(persona.archetypeIds).toEqual([first?.id]);
+    expect(persona.hiddenSkillIds).toEqual([]);
+    expect(persona.allSkills).toContainEqual({
+      id: skillId,
+      inherited: true,
+      subskillIds: expect.any(Array),
+    });
+
+    const node = (await api.getSkillTree()).find((each) => each.id === skillId);
+
+    expect(node).toMatchObject({ inherited: true, available: true, archivedAt: null });
+
+    expect((await api.hidePersonaSkill(persona.id, skillId)).hiddenSkillIds).toEqual([skillId]);
+    expect((await api.showPersonaSkill(persona.id, skillId)).hiddenSkillIds).toEqual([]);
+    expect(
+      (await api.setPersonaArchetypes(persona.id, { archetypeIds: [second?.id ?? ''] }))
+        .archetypeIds,
+    ).toEqual([second?.id]);
+    await expect(
+      api.setPersonaArchetypes(persona.id, { archetypeIds: [crypto.randomUUID()] }),
+    ).rejects.toThrow('That archetype no longer exists.');
+  });
+
+  it('says what hiding a Skill would leave unavailable, and hides it once confirmed', async () => {
+    const [first] = await api.listArchetypes();
+    const skillId = first?.skillIds[0] ?? '';
+    const persona = await api.createPersona({ name: 'Engineer', archetypeIds: [first?.id ?? ''] });
+    const mine = await api.createSkill({ name: 'Mine', parentId: skillId });
+
+    const refused = api.hidePersonaSkill(persona.id, skillId);
+
+    await expect(refused).rejects.toBeInstanceOf(ApiError);
+    await expect(refused).rejects.toMatchObject({
+      key: 'losesOwnItems',
+      message: 'That would leave some of your own subskills or exercises unavailable.',
+      cause: new LosesOwnItems({ subskills: [{ id: mine.id, name: 'Mine' }], exercises: [] }),
+    });
+    expect(
+      (await api.hidePersonaSkill(persona.id, skillId, { confirmed: true })).hiddenSkillIds,
+    ).toEqual([skillId]);
+  });
+
+  it('lists a Skill’s Exercises and credits, adds and changes one, and says what a hide would leave', async () => {
+    const archetypes = await api.listArchetypes();
+
+    await api.createPersona({ name: 'Engineer', archetypeIds: archetypes.map((each) => each.id) });
+
+    // A Skill the files credit, with an inherited Exercise that has a link.
+    const listed = await Promise.all(
+      (await api.getSkillTree())
+        .filter((each) => each.inherited && each.available)
+        .map(async (each) => ({ node: each, listed: await api.listSkillExercises(each.id) })),
+    );
+
+    const withCredit = listed.find(
+      (each) =>
+        each.listed.credits.length > 0 &&
+        each.listed.exercises.some((exercise) => exercise.link !== null),
+    );
+
+    const inherited = withCredit?.listed.exercises.find((exercise) => exercise.link !== null);
+
+    if (withCredit === undefined || inherited === undefined) {
+      throw new Error('no credited Skill with a linked Exercise in the files');
+    }
+
+    expect(inherited).toEqual({
+      id: expect.any(String),
+      title: expect.any(String),
+      link: expect.stringMatching(/^https?:\/\//),
+      note: null,
+      skillIds: expect.any(Array),
+      inherited: true,
+      archivedAt: null,
+    });
+    expect(withCredit.listed.credits[0]).toEqual({
+      name: expect.any(String),
+      url: expect.any(String),
+      license: expect.any(String),
+      licenseUrl: expect.any(String),
+      changes: expect.any(String),
+    });
+
+    const subskillId = inherited.skillIds[0] ?? '';
+    const mine = await api.createExercise({ title: ' Mine ', skillIds: [subskillId] });
+
+    expect(mine).toEqual({
+      id: expect.any(String),
+      title: 'Mine',
+      link: null,
+      note: null,
+      skillIds: [subskillId],
+      inherited: false,
+      archivedAt: null,
+    });
+
+    const archived = await api.updateExercise(mine.id, {
+      link: 'https://example.com/mine',
+      archived: true,
+    });
+
+    expect(archived.archivedAt).toBeInstanceOf(Date);
+    expect((await api.listSkillExercises(subskillId)).exercises.at(-1)).toEqual(archived);
+
+    const restored = await api.updateExercise(mine.id, { archived: false, link: null });
+    const [persona] = await api.listPersonas();
+    const refused = api.hidePersonaSkill(persona?.id ?? '', withCredit.node.id);
+
+    await expect(refused).rejects.toMatchObject({
+      key: 'losesOwnItems',
+      cause: new LosesOwnItems({ subskills: [], exercises: [{ id: restored.id, title: 'Mine' }] }),
+    });
+    await expect(api.updateExercise(crypto.randomUUID(), { title: 'X' })).rejects.toMatchObject({
+      key: 'exerciseNotFound',
+      message: 'That exercise no longer exists.',
     });
   });
 
@@ -662,7 +904,7 @@ describe('the web client', () => {
     await api.updateSkill(archived.id, { archived: true });
 
     await expect(api.addPersonaSkill(persona.id, archived.id)).rejects.toThrow(
-      'That skill is archived. Restore it to add it.',
+      "That skill isn't available any more. Pick another.",
     );
 
     for (let i = 0; i < MAX_PERSONA_SKILLS; i++) {

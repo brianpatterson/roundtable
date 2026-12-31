@@ -14,6 +14,8 @@ import { Database } from '../../platform/database/effect.js';
 import { env, setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
 import { users } from '../identity/index.js';
 import { Documents, freezeDraft } from './documents.js';
+import { Archetypes } from './archetypes.js';
+import { ARCHETYPE_FILES } from './archetypes/index.js';
 import { Personas } from './personas.js';
 import { documentVersions } from './schema.js';
 
@@ -336,7 +338,10 @@ describe('freezeForSend', () => {
       documents.freezeForSend(owner, personaId, '00000000-0000-4000-8000-000000000001'),
     ).pipe(
       Effect.provide(
-        Documents.layer.pipe(Layer.provide(Personas.layer), Layer.provideMerge(database)),
+        Documents.layer.pipe(
+          Layer.provide(Personas.layer.pipe(Layer.provide(Archetypes.layer(ARCHETYPE_FILES)))),
+          Layer.provideMerge(database),
+        ),
       ),
     );
 

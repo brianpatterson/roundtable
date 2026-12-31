@@ -16,6 +16,9 @@ import {
 import {
   DOCUMENT_KINDS,
   MAX_DOCUMENT_TEXT,
+  MAX_EXERCISE_LINK,
+  MAX_EXERCISE_NOTE,
+  MAX_EXERCISE_TITLE,
   MAX_PERSONA_NAME,
   MAX_SKILL_NAME,
   MAX_SUGGESTION_JOB_QUOTE,
@@ -45,14 +48,33 @@ export const skills = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     name: text().notNull(),
+    // The Skill this one is a subskill of; null for a top-level Skill. A plain id with no foreign
+    // key, since it may name an item of the Archetype files (ADR-0138). Never changes.
+    parentId: uuid('parent_id'),
+    // The inherited Skill or subskill this one stands for, when the user said they're the same
+    // (ADR-0138's Matching); null for none. A plain id of an item of the Archetype files, so no
+    // foreign key: one the files don't have does nothing.
+    standsFor: uuid('stands_for'),
     // When it was archived; null while active. Restoring clears it.
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
-    // One Skill per name per user, ignoring case. Every query filters by user, so it serves the
-    // list and the count too.
-    uniqueIndex('skills_user_id_name_key').on(t.userId, nameKey(t.name)),
+    // Every query filters by user: it serves the list, the tree and the count.
+    index('skills_user_id_idx').on(t.userId),
+    // One name per place per user, ignoring case: once at the top, and once under each Skill. A
+    // subskill can have a top-level Skill's name, or another Skill's subskill's.
+    uniqueIndex('skills_user_id_top_name_key')
+      .on(t.userId, nameKey(t.name))
+      .where(sql`${t.parentId} is null`),
+    uniqueIndex('skills_user_id_parent_id_name_key')
+      .on(t.userId, t.parentId, nameKey(t.name))
+      .where(sql`${t.parentId} is not null`),
+    // At most one of a user's Skills stands for each inherited one. Per user, since inherited ids
+    // are the same for everyone.
+    uniqueIndex('skills_user_id_stands_for_key')
+      .on(t.userId, t.standsFor)
+      .where(sql`${t.standsFor} is not null`),
     check(
       'skills_name_check',
       sql`char_length(${t.name}) between 1 and ${sql.raw(String(MAX_SKILL_NAME))}`,
@@ -102,6 +124,74 @@ export const personaSkills = pgTable(
     primaryKey({ columns: [t.personaId, t.skillId] }),
     // For the foreign key from skills: Postgres doesn't index the referencing side itself.
     index('persona_skills_skill_id_idx').on(t.skillId),
+  ],
+);
+
+// The Archetypes each Persona is based on (ADR-0134). `archetype_id` names an item of the Archetype
+// files, so it's a plain id: one the files no longer have is kept, and does nothing (ADR-0138). A
+// Persona's go with it, and so with the account.
+export const personaArchetypes = pgTable(
+  'persona_archetypes',
+  {
+    personaId: uuid('persona_id')
+      .notNull()
+      .references(() => personas.id, { onDelete: 'cascade' }),
+    archetypeId: uuid('archetype_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.personaId, t.archetypeId] })],
+);
+
+// The inherited Skills and subskills each Persona hides (ADR-0138). `skill_id` names an item of the
+// Archetype files, so it's a plain id. A hide is kept when the Persona stops using the Archetype
+// that holds it, and does nothing until it's based on it again. They go with their Persona.
+export const personaHiddenSkills = pgTable(
+  'persona_hidden_skills',
+  {
+    personaId: uuid('persona_id')
+      .notNull()
+      .references(() => personas.id, { onDelete: 'cascade' }),
+    skillId: uuid('skill_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.personaId, t.skillId] })],
+);
+
+// The user's own Exercises (GLOSSARY.md): things to do to practice Skills. Archived, never
+// deleted, and gone with the account through the foreign key to users (ADR-0044 rule 2). The
+// Archetype files' Exercises aren't stored: they're read from the files. `skill_ids` are plain ids
+// of Skills and subskills, the user's own or the files', so no foreign key (ADR-0138); how many
+// there are is kept by the contract alone, as a Round's Tags are.
+export const exercises = pgTable(
+  'exercises',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    // Null when it has none.
+    link: text(),
+    // Null when it has none; kept as sent, and a blank one is none.
+    note: text(),
+    skillIds: uuid('skill_ids').array().notNull(),
+    // When it was archived; null while active. Restoring clears it.
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    // Every query filters by user, and lists in the order they were added; it serves the count too.
+    index('exercises_user_id_created_at_idx').on(t.userId, t.createdAt),
+    check(
+      'exercises_title_check',
+      sql`char_length(${t.title}) between 1 and ${sql.raw(String(MAX_EXERCISE_TITLE))}`,
+    ),
+    check(
+      'exercises_link_check',
+      sql`char_length(${t.link}) between 1 and ${sql.raw(String(MAX_EXERCISE_LINK))}`,
+    ),
+    check(
+      'exercises_note_check',
+      sql`char_length(${t.note}) between 1 and ${sql.raw(String(MAX_EXERCISE_NOTE))}`,
+    ),
   ],
 );
 

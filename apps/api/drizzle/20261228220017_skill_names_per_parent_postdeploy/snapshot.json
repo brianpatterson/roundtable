@@ -1,0 +1,146 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cfeb5a06-7783-4104-9827-9607bd6fcb01",
+  "prevIds": [
+    "6b416445-b86a-48ec-8cae-e2c6d7c990ae"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "skills",
+        "skills_user_id_name_key"
+      ],
+      "writes": [
+        "s|idx|public.skills_user_id_name_key",
+        "n|idx|public.skills_user_id_name_key",
+        "e|idx|public.skills_user_id_name_key",
+        "n|rel|public.skills_user_id_name_key"
+      ],
+      "reads": [
+        "e|tbl|public.skills",
+        "n|sch|public",
+        "e|col|public.skills.user_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "skills",
+        "skills_user_id_top_name_key"
+      ],
+      "writes": [
+        "s|idx|public.skills_user_id_top_name_key",
+        "n|idx|public.skills_user_id_top_name_key",
+        "e|idx|public.skills_user_id_top_name_key",
+        "n|rel|public.skills_user_id_top_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.skills",
+        "n|sch|public",
+        "n|col|public.skills.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "skills",
+        "skills_user_id_parent_id_name_key"
+      ],
+      "writes": [
+        "s|idx|public.skills_user_id_parent_id_name_key",
+        "n|idx|public.skills_user_id_parent_id_name_key",
+        "e|idx|public.skills_user_id_parent_id_name_key",
+        "n|rel|public.skills_user_id_parent_id_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.skills",
+        "n|sch|public",
+        "n|col|public.skills.user_id",
+        "n|col|public.skills.parent_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "skills",
+        "name": "skills_user_id_top_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lower(\"name\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"parent_id\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "skills",
+        "name": "skills_user_id_parent_id_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lower(\"name\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"parent_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"skills_user_id_name_key\"]"
+    }
+  ]
+}

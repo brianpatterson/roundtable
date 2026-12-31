@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { MAX_PREP_TASK_TITLE, type Persona, type Skill } from '@roundtable/contract';
+import { MAX_PREP_TASK_TITLE, type Persona, type SkillNode } from '@roundtable/contract';
 import type { SelectGroup, SelectOption } from '../../design-system';
+import { findSkill, type FoundSkill } from '../personas';
 import { agendaQueryKey, roundsQueryKey } from './queries';
 
 // What a Round's Prep (GLOSSARY.md) and each of its prep tasks share: the Skill picker's options,
@@ -12,50 +13,97 @@ import { agendaQueryKey, roundsQueryKey } from './queries';
 // Stryker disable next-line StringLiteral: any string that isn't a UUID works, and "" isn't one either
 export const NO_SKILL = 'none';
 
-/** A Skill's name as a prep task shows it, marked when it's archived. */
-export const skillLabel = (skill: Skill, t: TFunction<'applications'>) =>
-  skill.archivedAt === null ? skill.name : t('prep.archived', { name: skill.name });
+/** The node `found` names: the subskill, or the whole Skill. */
+const nodeOf = (found: FoundSkill) => found.subskill ?? found.skill;
 
-const skillOption = (skill: Skill, t: TFunction<'applications'>): SelectOption<string> => ({
-  value: skill.id,
-  label: skillLabel(skill, t),
-});
+/** Every available Skill of the tree, each followed by its available subskills, in the tree's order. */
+const availableIn = (tree: readonly SkillNode[]): FoundSkill[] =>
+  tree.flatMap((skill) =>
+    skill.available
+      ? [
+          { skill, subskill: null },
+          ...skill.subskills.flatMap((subskill) =>
+            subskill.available ? [{ skill, subskill }] : [],
+          ),
+        ]
+      : [],
+  );
 
 /**
- * The Skill picker's options, for the add and the edit form alike: "No skill", then the active
- * Skills. `keep` is the Skill a task already names, which stays selectable if archived; null for a
- * new task.
+ * The Persona's available Skills (`allSkills`, by name), each followed by the subskills in its
+ * `subskillIds` that are available.
+ */
+const personaEntries = (persona: Persona, tree: readonly SkillNode[]): FoundSkill[] =>
+  persona.allSkills.flatMap(({ id, subskillIds }) => {
+    const found = findSkill(tree, id);
+
+    if (!found || found.subskill !== null || !found.skill.available) return [];
+
+    const subskills = subskillIds.flatMap((subskillId) => {
+      const sub = findSkill(tree, subskillId);
+
+      return sub?.subskill && sub.skill.id === found.skill.id && sub.subskill.available
+        ? [sub]
+        : [];
+    });
+
+    return [found, ...subskills];
+  });
+
+/**
+ * The Skill picker's options, for the add and the edit form alike, from the Skill tree (ADR-0138),
+ * undefined while it loads or when it failed: "No skill", then the Persona's available Skills under
+ * its name, each followed by its subskills, then every other available Skill and subskill under
+ * "Other skills". With no Persona, or one with no available Skills, they're one list. `label` names
+ * a node as personas does (`useSkillLabel`): "Algorithms: Graphs" for a subskill.
  *
- * When the Application's Persona has active Skills (archived or not, the Application still uses
- * it), they come first in a group named after it, in the Persona's order, and the rest follow in
- * "Other skills" by name (the order `useSkills()` gives them). Otherwise the Skills are one flat
- * list by name. Each Skill is listed once; the Select hides an empty "Other skills".
+ * `keep` is the id a task already names (null for a new task), which stays its option's value so
+ * saving sends it back as it was. One that isn't available is listed too, marked, in a last group
+ * with no heading; one the tree doesn't have, or any while there's no tree, is "Unknown skill".
  */
 export function skillGroups(
-  skills: readonly Skill[],
+  tree: readonly SkillNode[] | undefined,
   persona: Persona | undefined,
   keep: string | null,
+  label: (found: FoundSkill) => string,
   t: TFunction<'applications'>,
 ): readonly SelectGroup<string>[] {
   const none = { options: [{ value: NO_SKILL, label: t('prep.noSkill') }] };
-  const optionOf = (skill: Skill) => skillOption(skill, t);
-  const listed = skills.filter((skill) => skill.archivedAt === null || skill.id === keep);
-  const ownIds = new Set(persona?.skillIds);
+  const kept = keep === null || tree === undefined ? undefined : findSkill(tree, keep);
+  const keptNode = kept && nodeOf(kept);
 
-  // Stryker disable next-line ArrayDeclaration: the fallback is used only without a Persona, which returns the flat list before `own` is read
-  const own = (persona?.skillIds ?? []).flatMap((id) => listed.filter((skill) => skill.id === id));
+  const optionOf = (found: FoundSkill): SelectOption<string> => {
+    const node = nodeOf(found);
 
-  if (!persona || !own.some((skill) => skill.archivedAt === null)) {
-    return [none, { options: listed.map(optionOf) }];
-  }
+    return { value: keep !== null && node === keptNode ? keep : node.id, label: label(found) };
+  };
+
+  const last =
+    keep === null
+      ? []
+      : kept === undefined
+        ? [{ options: [{ value: keep, label: t('prep.unknownSkill') }] }]
+        : nodeOf(kept).available
+          ? []
+          : [{ options: [optionOf(kept)] }];
+
+  if (tree === undefined) return [none, ...last];
+
+  const available = availableIn(tree);
+  const own = persona ? personaEntries(persona, tree) : [];
+
+  if (!persona || own.length === 0) return [none, { options: available.map(optionOf) }, ...last];
+
+  const ownIds = new Set(own.map((found) => nodeOf(found).id));
 
   return [
     none,
     { label: persona.name, options: own.map(optionOf) },
     {
       label: t('prep.otherSkills'),
-      options: listed.flatMap((skill) => (ownIds.has(skill.id) ? [] : [optionOf(skill)])),
+      options: available.filter((found) => !ownIds.has(nodeOf(found).id)).map(optionOf),
     },
+    ...last,
   ];
 }
 

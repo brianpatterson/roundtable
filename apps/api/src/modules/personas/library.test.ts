@@ -19,7 +19,9 @@ import {
 import { Database } from '../../platform/database/effect.js';
 import { env, setupTestApp, signUp, type InjectResponse, type Json } from '#test/helpers';
 import { users } from '../identity/index.js';
-import { Personas, Skills } from './index.js';
+import { Archetypes } from './archetypes.js';
+import { ARCHETYPE_FILES } from './archetypes/index.js';
+import { Personas } from './index.js';
 import { Library, type LibraryConfig, type LibraryItem } from './library.js';
 import { personas, skills } from './schema.js';
 
@@ -40,6 +42,14 @@ beforeEach(async () => {
 afterAll(() => t.close());
 
 const database = Database.layer(env.DATABASE_URL);
+
+/** An entry's own row, as `findOwned` answers it, encoded as on the wire. */
+const OwnRow = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  archivedAt: Schema.NullOr(Schema.DateFromString),
+  createdAt: Schema.DateFromString,
+});
 
 /** A row to seed straight into an instance's table. */
 interface SeedRow {
@@ -75,10 +85,15 @@ interface Instance {
   readonly seed: (rows: readonly SeedRow[]) => Promise<void>;
   /** How many rows the user has in the instance's table. */
   readonly rowCount: (owner: string) => Promise<number>;
-  /** `findOwned` of the instance's service, its success encoded as on the wire. */
-  readonly findOwned: (owner: string, id: string) => Promise<Exit.Exit<EntryJson, unknown>>;
-  /** Whether `exit` failed with the instance's NotFound. */
-  readonly failedNotFound: (exit: Exit.Exit<EntryJson, unknown>) => boolean;
+  /**
+   * `findOwned` of the instance's service, its success encoded as on the wire, and whether an exit
+   * failed with the instance's NotFound. Skills have none: other modules resolve them through the
+   * tree (skills.test.ts).
+   */
+  readonly findOwned?: {
+    readonly find: (owner: string, id: string) => Promise<Exit.Exit<EntryJson, unknown>>;
+    readonly failedNotFound: (exit: Exit.Exit<EntryJson, unknown>) => boolean;
+  };
 }
 
 const libraries: readonly Instance[] = [
@@ -86,7 +101,7 @@ const libraries: readonly Instance[] = [
     entry: 'Skill',
     path: '/api/skills',
     max: MAX_SKILLS,
-    extra: {},
+    extra: { parentId: null, standsFor: null },
     decodeEntry: (res) => {
       Schema.decodeUnknownSync(Skill)(res.json());
     },
@@ -107,21 +122,12 @@ const libraries: readonly Instance[] = [
     },
     rowCount: async (owner) =>
       (await t.db.select().from(skills).where(eq(skills.userId, owner))).length,
-    findOwned: (owner, id) =>
-      Effect.runPromiseExit(
-        Skills.use((library) => library.findOwned(owner, id)).pipe(
-          Effect.map(Schema.encodeSync(Skill)),
-          Effect.provide(Skills.layer.pipe(Layer.provide(database))),
-        ),
-      ),
-    failedNotFound: (exit) =>
-      Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof SkillNotFound,
   },
   {
     entry: 'Persona',
     path: '/api/personas',
     max: MAX_PERSONAS,
-    extra: { skillIds: [] },
+    extra: { skillIds: [], archetypeIds: [], hiddenSkillIds: [], allSkills: [] },
     decodeEntry: (res) => {
       Schema.decodeUnknownSync(Persona)(res.json());
     },
@@ -142,15 +148,22 @@ const libraries: readonly Instance[] = [
     },
     rowCount: async (owner) =>
       (await t.db.select().from(personas).where(eq(personas.userId, owner))).length,
-    findOwned: (owner, id) =>
-      Effect.runPromiseExit(
-        Personas.use((library) => library.findOwned(owner, id)).pipe(
-          Effect.map(Schema.encodeSync(Persona)),
-          Effect.provide(Personas.layer.pipe(Layer.provide(database))),
+    findOwned: {
+      find: (owner, id) =>
+        Effect.runPromiseExit(
+          Personas.use((library) => library.findOwned(owner, id)).pipe(
+            Effect.map(Schema.encodeSync(OwnRow)),
+            Effect.provide(
+              Personas.layer.pipe(
+                Layer.provide(Archetypes.layer(ARCHETYPE_FILES)),
+                Layer.provide(database),
+              ),
+            ),
+          ),
         ),
-      ),
-    failedNotFound: (exit) =>
-      Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof PersonaNotFound,
+      failedNotFound: (exit) =>
+        Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof PersonaNotFound,
+    },
   },
 ];
 
@@ -457,17 +470,27 @@ describe.each(libraries)('the $entry Library', (library) => {
   });
 
   // What another module uses to check an id before storing it (ADR-0044 rule 1).
-  describe('findOwned', () => {
-    it('finds the user’s entry, archived or not', async () => {
+  const { findOwned } = library;
+
+  describe.runIf(findOwned !== undefined)('findOwned', () => {
+    const find = (owner: string, id: string) =>
+      findOwned?.find(owner, id) ?? Promise.reject(new Error('the instance has no findOwned'));
+
+    it('finds the user’s entry, archived or not, as its own row alone', async () => {
       const active = await created('System design');
       const archived = await created('SQL');
 
       await patch(archived.id, { archived: true });
 
-      const found = await library.findOwned(userId, active.id);
-      const foundArchived = await library.findOwned(userId, archived.id);
+      const found = await find(userId, active.id);
+      const foundArchived = await find(userId, archived.id);
 
-      expect(Exit.isSuccess(found) && found.value).toEqual(active);
+      expect(Exit.isSuccess(found) && found.value).toEqual({
+        id: active.id,
+        name: active.name,
+        archivedAt: active.archivedAt,
+        createdAt: active.createdAt,
+      });
       expect(Exit.isSuccess(foundArchived) && foundArchived.value.archivedAt).toEqual(
         expect.any(String),
       );
@@ -481,9 +504,9 @@ describe.each(libraries)('the $entry Library', (library) => {
       const id = await makeId();
       const owner = asOther ? (await signUp(t)).user.id : userId;
 
-      const exit = await library.findOwned(owner, id);
+      const exit = await find(owner, id);
 
-      expect(library.failedNotFound(exit)).toBe(true);
+      expect(findOwned?.failedNotFound(exit)).toBe(true);
     });
   });
 });
@@ -494,7 +517,10 @@ describe('a Library whose database or instance misbehaves', () => {
   type Answer = LibraryConfig<LibraryItem, string, string, string>['answer'];
 
   /** Adds a Skill named `name` for the user through a Library made with `answer`. */
-  const create = (name: string, answer: Answer = (_reader, items) => Effect.succeed(items)) =>
+  const create = (
+    name: string,
+    answer: Answer = (_reader, _userId, items) => Effect.succeed(items),
+  ) =>
     Effect.runPromiseExit(
       Effect.gen(function* () {
         const library = yield* Library.make({

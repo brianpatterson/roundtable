@@ -5,7 +5,14 @@
 import { HttpApi, HttpApiMiddleware } from 'effect/http-api';
 import { AgendaApi, ApplicationsApi } from './applications.js';
 import { IdentityApi, MeApi } from './identity.js';
-import { DocumentsApi, PersonasApi, SkillsApi, VersionsApi } from './personas.js';
+import {
+  ArchetypesApi,
+  DocumentsApi,
+  ExercisesApi,
+  PersonasApi,
+  SkillsApi,
+  VersionsApi,
+} from './personas.js';
 import { FactoryReportsApi, SupportApi } from './support.js';
 import { SystemApi } from './system.js';
 
@@ -34,6 +41,8 @@ export class RoundtableApi extends HttpApi.make('roundtable')
   .add(ApplicationsApi)
   .add(AgendaApi)
   .add(SkillsApi)
+  .add(ExercisesApi)
+  .add(ArchetypesApi)
   .add(PersonasApi)
   .add(DocumentsApi)
   .add(VersionsApi)

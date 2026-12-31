@@ -201,13 +201,22 @@ describe('PersonasPage: loading', () => {
 });
 
 describe('PersonasPage: the list', () => {
-  it('lists the active Personas by name with their Skill counts, each linking to its page', async () => {
+  it('lists the active Personas by name with every Skill they have, each linking to its page', async () => {
+    const coding = fake.seedSkill({ name: 'Coding' });
+    const inherited = { id: crypto.randomUUID(), inherited: true, subskillIds: [] };
+
+    // The count is `allSkills`, inherited ones included: not the user's own `skillIds`.
     const backend = fake.seedPersona({
       name: 'Backend engineer',
-      skillIds: [fake.seedSkill({ name: 'Coding' }).id, fake.seedSkill({ name: 'SQL' }).id],
+      skillIds: [coding.id],
+      allSkills: [inherited, { id: coding.id, inherited: false, subskillIds: [] }],
     });
 
-    fake.seedPersona({ name: 'Architect', skillIds: [fake.seedSkill({ name: 'Design' }).id] });
+    fake.seedPersona({
+      name: 'Architect',
+      skillIds: [fake.seedSkill({ name: 'Design' }).id, coding.id],
+      allSkills: [inherited],
+    });
     fake.seedPersona({ name: 'Manager' });
     const router = await renderPage();
 
@@ -335,7 +344,7 @@ describe('PersonasPage: adding', () => {
     expect(activeRows()).toEqual([['Manager', '0 skills']]);
   });
 
-  it('asks again for the Personas only, not for the rest of what the app shows', async () => {
+  it('asks again for the Personas and the Skills, so the new page has what it inherits', async () => {
     fake.seedSkill({ name: 'Coding' });
 
     // The skill library is on screen too, as a Round's prep shows it.
@@ -354,7 +363,7 @@ describe('PersonasPage: adding', () => {
     await dialogGone();
 
     expect(fake.received('personas.list')).toHaveLength(2);
-    expect(fake.received('skills.list')).toHaveLength(1);
+    expect(fake.received('skills.list')).toHaveLength(2);
   });
 
   it('closes before the new Persona’s page opens, so focus stays on that page', async () => {
@@ -579,39 +588,112 @@ describe('PersonasPage: adding', () => {
   });
 });
 
-describe('PersonasPage: the skill library', () => {
-  const libraryButton = () => screen.getByRole('button', { name: 'Skill library' });
+describe('PersonasPage: adding, based on Archetypes', () => {
+  const FRONTEND = '30000000-0000-4000-8000-000000000001';
+  const DATA = '30000000-0000-4000-8000-000000000002';
+  const RETIRED = '30000000-0000-4000-8000-000000000003';
 
-  it('opens the library from its button beside the heading, with no link to a Skills page', async () => {
-    fake.seedSkill({ name: 'System design' });
+  const seedArchetypes = () =>
+    fake.seedArchetypes([
+      { id: FRONTEND, name: 'Frontend engineer', skillIds: [], retired: false },
+      { id: RETIRED, name: 'Webmaster', skillIds: [], retired: true },
+      { id: DATA, name: 'Data engineer', skillIds: [], retired: false },
+    ]);
+
+  const basedOn = () => screen.getByRole('group', { name: 'Based on' });
+
+  it('offers a box for each Archetype, none ticked, and no retired one', async () => {
+    seedArchetypes();
     await renderPage();
+    await openDialog();
 
-    expect(screen.queryByRole('link', { name: 'Skill library' })).toBeNull();
-    expect(libraryButton().parentElement?.contains(newPersonaButton())).toBe(true);
-
-    await userEvent.click(libraryButton());
-
-    const dialog = await screen.findByRole('dialog', { name: 'Skill library' });
-
-    expect(await within(dialog).findByText('System design')).toBeDefined();
-
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Skill name' }), 'Coding');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add skill' }));
-
-    expect(await within(dialog).findByText('Coding')).toBeDefined();
-    expect(fake.received('skills.create')).toEqual([{ name: 'Coding' }]);
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    await dialogGone();
-    await waitFor(() => expect(document.activeElement).toBe(libraryButton()));
+    await waitFor(() =>
+      expect(
+        within(basedOn())
+          .getAllByRole('checkbox')
+          .map((box) => [box.closest('label')?.textContent, box.getAttribute('aria-checked')]),
+      ).toEqual([
+        ['Frontend engineer', 'false'],
+        ['Data engineer', 'false'],
+      ]),
+    );
   });
 
-  it('shows Skill library while the Personas load and when they fail', async () => {
+  it('adds the Persona based on those ticked, and opens its page asking about names', async () => {
+    seedArchetypes();
+    const router = await renderPage();
+
+    await openDialog();
+    await userEvent.type(nameField(), 'Web');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Data engineer' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Frontend engineer' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Data engineer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add persona' }));
+
+    await newPersonaPath(router);
+    expect(fake.received('personas.create')).toEqual([{ name: 'Web', archetypeIds: [FRONTEND] }]);
+    expect(router.state.location.state).toMatchObject({ askAboutNames: true });
+  });
+
+  it('opens the page without asking when it’s based on none', async () => {
+    seedArchetypes();
+    const router = await renderPage();
+
+    await addPersona('Web');
+
+    await newPersonaPath(router);
+    expect(fake.received('personas.create')).toEqual([{ name: 'Web' }]);
+    expect(router.state.location.state).not.toHaveProperty('askAboutNames');
+  });
+
+  it('says the Archetypes are loading, and still adds a Persona', async () => {
+    seedArchetypes();
+    fake.hold('archetypes.list');
+    const router = await renderPage();
+
+    await openDialog();
+
+    expect(await screen.findByText('Loading archetypes…')).toBeDefined();
+    await userEvent.type(nameField(), 'Web{Enter}');
+    await newPersonaPath(router);
+    expect(fake.received('personas.create')).toEqual([{ name: 'Web' }]);
+  });
+
+  it('says the Archetypes couldn’t load, and still adds a Persona', async () => {
+    fake.on('archetypes.list', serverError);
+    const router = await renderPage();
+
+    await openDialog();
+
+    expect(await screen.findByText(/Couldn't load the archetypes/)).toBeDefined();
+    expect(screen.queryByRole('group', { name: 'Based on' })).toBeNull();
+    await userEvent.type(nameField(), 'Web{Enter}');
+    await newPersonaPath(router);
+    expect(fake.received('personas.create')).toEqual([{ name: 'Web' }]);
+  });
+});
+
+describe('PersonasPage: the Skills link', () => {
+  const skillsLink = () => screen.getByRole('link', { name: 'Skills' });
+
+  it('links to the Skills page beside New persona, in place of the skill library', async () => {
+    const router = await renderPage();
+
+    expect(screen.queryByRole('button', { name: 'Skill library' })).toBeNull();
+    expect(skillsLink().getAttribute('href')).toBe('/skills');
+    expect(skillsLink().parentElement?.contains(newPersonaButton())).toBe(true);
+
+    await userEvent.click(skillsLink());
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/skills'));
+  });
+
+  it('shows Skills while the Personas load and when they fail', async () => {
     fake.on('personas.list', serverError);
     renderLoading();
 
     expect(await screen.findByRole('alert')).toBeDefined();
-    expect(libraryButton()).toBeDefined();
+    expect(skillsLink()).toBeDefined();
   });
 });
 

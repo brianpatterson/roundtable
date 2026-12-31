@@ -20,12 +20,16 @@ import {
   TooManyTags,
 } from '../applications.js';
 import {
+  ArchetypeNotFound,
   DocumentEmpty,
   DraftChanged,
   ForkNotFound,
   ForkSent,
   ForkTooLong,
+  ExerciseNotFound,
+  LosesOwnItems,
   MAX_DOCUMENT_TEXT,
+  MAX_EXERCISES,
   MAX_PERSONAS,
   MAX_PERSONA_SKILLS,
   MAX_SKILLS,
@@ -33,11 +37,13 @@ import {
   PersonaArchived,
   PersonaNameTaken,
   PersonaNotFound,
+  SkillAlreadyMatched,
   SkillArchived,
   SkillNameTaken,
   SkillNotFound,
   SuggestionNoLongerFits,
   SuggestionNotFound,
+  TooManyExercises,
   TooManyPersonaSkills,
   TooManyPersonas,
   TooManySkills,
@@ -170,7 +176,23 @@ const errors = {
   SkillArchived: single(
     Schema.is(SkillArchived),
     'skillArchived',
-    'That skill is archived. Restore it to add it.',
+    "That skill isn't available any more. Pick another.",
+  ),
+  SkillAlreadyMatched: single(
+    Schema.is(SkillAlreadyMatched),
+    'skillAlreadyMatched',
+    'Another of your skills already stands for that one.',
+  ),
+  ExerciseNotFound: single(
+    Schema.is(ExerciseNotFound),
+    'exerciseNotFound',
+    'That exercise no longer exists.',
+  ),
+  TooManyExercises: single(
+    Schema.is(TooManyExercises),
+    'tooManyExercises',
+    `You can have at most ${MAX_EXERCISES} exercises, archived ones included.`,
+    { max: MAX_EXERCISES },
   ),
   PersonaNotFound: single(
     Schema.is(PersonaNotFound),
@@ -206,6 +228,16 @@ const errors = {
     'tooManyPersonaSkills',
     `A persona can have at most ${MAX_PERSONA_SKILLS} skills.`,
     { max: MAX_PERSONA_SKILLS },
+  ),
+  ArchetypeNotFound: single(
+    Schema.is(ArchetypeNotFound),
+    'archetypeNotFound',
+    'That archetype no longer exists.',
+  ),
+  LosesOwnItems: single(
+    Schema.is(LosesOwnItems),
+    'losesOwnItems',
+    'That would leave some of your own subskills or exercises unavailable.',
   ),
   DraftChanged: single(
     Schema.is(DraftChanged),

@@ -21,6 +21,8 @@ import {
   suggestionRecords as suggestionRecordsOf,
   type Json,
 } from '#test/helpers';
+import { Archetypes } from './archetypes.js';
+import { ARCHETYPE_FILES } from './archetypes/index.js';
 import { Personas } from './personas.js';
 import { documentForks, suggestionRecords, suggestions } from './schema.js';
 import {
@@ -121,7 +123,7 @@ const item = (passage: string, changes: Partial<NewSuggestion> = {}): NewSuggest
 });
 
 const layer = Suggestions.layer.pipe(
-  Layer.provide(Personas.layer),
+  Layer.provide(Personas.layer.pipe(Layer.provide(Archetypes.layer(ARCHETYPE_FILES)))),
   Layer.provideMerge(Database.layer(env.DATABASE_URL)),
 );
 

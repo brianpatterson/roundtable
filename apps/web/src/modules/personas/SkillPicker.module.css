@@ -1,0 +1,59 @@
+/* The Skill picker: its label, each group of Skills, and the note or error under them. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  min-width: 0;
+
+  & > p {
+    margin: 0;
+  }
+}
+
+.label {
+  font: var(--ds-type-body-small);
+  color: var(--ds-color-on-surface-variant);
+}
+
+.picker:has(.error) .label,
+.error {
+  color: var(--ds-color-error);
+}
+
+.error,
+.note {
+  font: var(--ds-type-body-small);
+}
+
+.note {
+  color: var(--ds-color-on-surface-variant);
+}
+
+/* A group's Skills, one per line, under its heading. */
+.skills {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+}
+
+.groupLabel {
+  margin: var(--ds-space-2) 0 0;
+  font: var(--ds-type-title-medium);
+}
+
+/* A Skill: its box with the Subskills toggle beside it, and its subskills under them. */
+.skill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ds-space-2);
+}
+
+/* Indented under their Skill, on a line of their own. */
+.subskills {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  gap: var(--ds-space-1);
+  padding-inline-start: var(--ds-space-6);
+}

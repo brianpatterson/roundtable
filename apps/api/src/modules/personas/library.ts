@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { Database } from '../../platform/database/effect.js';
 import { nameKey, personas, skills } from './schema.js';
@@ -16,6 +16,8 @@ type LibraryTable = typeof skills | typeof personas;
 export interface LibraryItem {
   readonly id: string;
   readonly name: string;
+  /** The entry it's under (a Skill's subskill), null at the top: always null without `parent`. */
+  readonly parentId: string | null;
   readonly archivedAt: Date | null;
   readonly createdAt: Date;
 }
@@ -29,6 +31,12 @@ export interface LibraryChanges {
 /** What makes a table a Library: everything that differs between Skills and Personas. */
 export interface LibraryConfig<A, NotFound, NameTaken, TooMany> {
   readonly table: LibraryTable;
+  /**
+   * The column naming the entry another is under, when entries can be (a Skill's subskills): a name
+   * is then taken only in its place, at the top or under one entry. Without it, every entry is at
+   * the top.
+   */
+  readonly parent?: typeof skills.parentId;
   /** The advisory lock every change takes for the user, so two at once can't both pass a rule. */
   readonly lock: 'skills' | 'personas';
   /** The most entries one user can have, archived ones included. */
@@ -41,12 +49,37 @@ export interface LibraryConfig<A, NotFound, NameTaken, TooMany> {
     readonly tooMany: () => TooMany;
   };
   /**
-   * What the Library answers with for `items`, read through `reader` (inside the change's
-   * transaction, under its lock, when there is one), in the same order: the entries themselves,
-   * or more (a Persona's Skills).
+   * What the Library answers with for `items`, the user's, read through `reader` (inside the
+   * change's transaction, under its lock, when there is one), in the same order: the entries
+   * themselves, or more (a Persona's Skills).
    */
-  readonly answer: (reader: Reader, items: readonly LibraryItem[]) => Effect.Effect<readonly A[]>;
+  readonly answer: (
+    reader: Reader,
+    userId: string,
+    items: readonly LibraryItem[],
+  ) => Effect.Effect<readonly A[]>;
+  /**
+   * Whether a new name, already free among the user's own entries in the place `parentId` names,
+   * may be taken there: for names the user's entries aren't alone in holding (an available
+   * inherited Skill's, or one of the user's own under another id of the same Skill). `id` is the
+   * entry being renamed, undefined for a new one. Runs under the lock, after the user's own are
+   * checked, and only for a name that's new: one that only changes case, or is sent unchanged,
+   * isn't.
+   */
+  readonly checkName?: (
+    tx: Transaction,
+    userId: string,
+    name: string,
+    parentId: string | null,
+    id: string | undefined,
+  ) => Effect.Effect<void, NameTaken>;
 }
+
+/** Takes the user's advisory lock `key` for the rest of the transaction `tx`. */
+export const lockFor = (tx: Transaction, key: 'skills' | 'personas', userId: string) =>
+  tx
+    .execute(sql`select pg_advisory_xact_lock(hashtext(${key}), hashtext(${userId}))`)
+    .pipe(Effect.orDie, Effect.asVoid);
 
 /**
  * A Library (GLOSSARY.md): a user's named, archivable list. Every method is scoped to the user it's
@@ -70,24 +103,32 @@ const make = <A, NotFound, NameTaken, TooMany>(
     const columns = {
       id: table.id,
       name: table.name,
+      parentId: config.parent ?? sql<string | null>`null::uuid`,
       archivedAt: table.archivedAt,
       createdAt: table.createdAt,
     };
 
+    /** The entries in the place `parentId` names: under that entry, or at the top when null. */
+    const inPlace = (parentId: string | null) => {
+      if (config.parent === undefined) return undefined;
+
+      return parentId === null ? isNull(config.parent) : eq(config.parent, parentId);
+    };
+
     const ownedBy = (userId: string, id: string) => and(eq(table.id, id), eq(table.userId, userId));
 
-    /** The answer for one entry: `config.answer` keeps one for each it's given. */
-    const answerOne = (reader: Reader, item: LibraryItem) =>
+    /** The answer for one of the user's entries: `config.answer` keeps one for each it's given. */
+    const answerOne = (reader: Reader, userId: string, item: LibraryItem) =>
       Effect.gen(function* () {
-        const [answered] = yield* config.answer(reader, [item]);
+        const [answered] = yield* config.answer(reader, userId, [item]);
 
         if (answered === undefined) return yield* Effect.die(new Error('an entry lost its answer'));
 
         return answered;
       });
 
-    /** The user's entry `id`, answered, or `notFound`. */
-    const read = (reader: Reader, userId: string, id: string) =>
+    /** The user's entry `id` as its row holds it, or `notFound`. */
+    const readRow = (reader: Reader, userId: string, id: string) =>
       Effect.gen(function* () {
         const [item] = yield* reader
           .select(columns)
@@ -97,7 +138,13 @@ const make = <A, NotFound, NameTaken, TooMany>(
 
         if (!item) return yield* Effect.fail(errors.notFound());
 
-        return yield* answerOne(reader, item);
+        return item;
+      });
+
+    /** The user's entry `id`, answered, or `notFound`. */
+    const read = (reader: Reader, userId: string, id: string) =>
+      Effect.gen(function* () {
+        return yield* answerOne(reader, userId, yield* readRow(reader, userId, id));
       });
 
     /** A transaction that changes the user's entries, holding their lock. */
@@ -105,22 +152,36 @@ const make = <A, NotFound, NameTaken, TooMany>(
       db
         .transaction((tx) =>
           Effect.gen(function* () {
-            yield* tx
-              .execute(
-                sql`select pg_advisory_xact_lock(hashtext(${config.lock}), hashtext(${userId}))`,
-              )
-              .pipe(Effect.orDie);
+            yield* lockFor(tx, config.lock, userId);
 
             return yield* change(tx);
           }),
         )
         .pipe(Effect.catchTag('SqlError', Effect.die));
 
+    /** `config.checkName`, or nothing to check without one. */
+    const checkName = (
+      tx: Transaction,
+      userId: string,
+      name: string,
+      parentId: string | null,
+      id?: string,
+    ) =>
+      config.checkName === undefined
+        ? Effect.void
+        : config.checkName(tx, userId, name, parentId, id);
+
     /**
-     * Fails with `nameTaken` if the user has another entry (not `exceptId`) by `name`, compared the
-     * way the unique index compares them.
+     * Fails with `nameTaken` if the user has another entry (not `exceptId`) by `name` in the place
+     * `parentId` names, compared the way the unique indexes compare them.
      */
-    const checkNameFree = (tx: Transaction, userId: string, name: string, exceptId?: string) =>
+    const checkNameFree = (
+      tx: Transaction,
+      userId: string,
+      name: string,
+      parentId: string | null,
+      exceptId?: string,
+    ) =>
       Effect.gen(function* () {
         const [taken] = yield* tx
           .select({ archivedAt: table.archivedAt })
@@ -128,6 +189,7 @@ const make = <A, NotFound, NameTaken, TooMany>(
           .where(
             and(
               eq(table.userId, userId),
+              inPlace(parentId),
               sql`${nameKey(table.name)} = ${nameKey(sql`${name}`)}`,
               exceptId === undefined ? undefined : ne(table.id, exceptId),
             ),
@@ -138,27 +200,29 @@ const make = <A, NotFound, NameTaken, TooMany>(
       });
 
     /**
-     * Runs `change` on the user's entry `id` under their lock, then answers with the entry as it
-     * is after it. Another user's entry is `notFound`, before `change` runs.
+     * Runs `change` on the user's entry `id` under their lock, given the entry it's under, then
+     * answers with the entry as it is after it. Another user's entry is `notFound`, before `change`
+     * runs.
      */
     const changing = <E>(
       userId: string,
       id: string,
-      change: (tx: Transaction) => Effect.Effect<void, E>,
+      change: (
+        tx: Transaction,
+        owned: { readonly name: string; readonly parentId: string | null },
+      ) => Effect.Effect<void, E>,
     ) =>
       locked(userId, (tx) =>
         Effect.gen(function* () {
-          // Stryker disable ObjectLiteral: only whether a row comes back is read, and selecting no columns still returns the row
           const [owned] = yield* tx
-            .select({ id: table.id })
+            .select({ name: columns.name, parentId: columns.parentId })
             .from(table)
             .where(ownedBy(userId, id))
             .pipe(Effect.orDie);
 
-          // Stryker restore ObjectLiteral
           if (!owned) return yield* Effect.fail(errors.notFound());
 
-          yield* change(tx);
+          yield* change(tx, owned);
 
           return yield* read(tx, userId, id);
         }),
@@ -174,14 +238,31 @@ const make = <A, NotFound, NameTaken, TooMany>(
           .orderBy(asc(nameKey(table.name)), asc(table.id))
           .pipe(Effect.orDie);
 
-        return yield* config.answer(db, items);
+        return yield* config.answer(db, userId, items);
       }),
 
-      /** Adds an entry named `name` (already trimmed by the contract). */
-      create: Effect.fn('Library.create')(function* (userId: string, name: string) {
-        return yield* locked(userId, (tx) =>
+      /**
+       * Adds an entry named `name` (already trimmed by the contract), under the entry `parentOf`
+       * answers when it's given and the Library has a `parent`, else at the top. `parentOf` runs
+       * first, under the lock: it decides whether the entry can go there, and which id it's stored
+       * under. Then the name is checked, then the limit. Then `afterInsert` adds what hangs off the
+       * new entry, before it's answered.
+       */
+      create: <E = never>(
+        userId: string,
+        name: string,
+        place: {
+          readonly parentOf?: (tx: Transaction) => Effect.Effect<string | null, E>;
+          readonly afterInsert?: (tx: Transaction, id: string) => Effect.Effect<void>;
+        } = {},
+      ) =>
+        locked(userId, (tx) =>
           Effect.gen(function* () {
-            yield* checkNameFree(tx, userId, name);
+            const parent = place.parentOf === undefined ? null : yield* place.parentOf(tx);
+            const parentId = config.parent === undefined ? null : parent;
+
+            yield* checkNameFree(tx, userId, name, parentId);
+            yield* checkName(tx, userId, name, parentId);
 
             const [owned] = yield* tx
               .select({ count: count() })
@@ -195,27 +276,44 @@ const make = <A, NotFound, NameTaken, TooMany>(
 
             const [created] = yield* tx
               .insert(table)
-              .values({ userId, name })
+              .values({ userId, name, ...(parentId !== null && { parentId }) })
               .returning(columns)
               .pipe(Effect.orDie);
 
             if (!created) return yield* Effect.die(new Error('insert returned no row'));
 
-            return yield* answerOne(tx, created);
-          }),
-        );
-      }),
+            if (place.afterInsert !== undefined) yield* place.afterInsert(tx, created.id);
 
-      /** Renames, archives or restores the user's entry `id`. */
-      update: Effect.fn('Library.update')(function* (
+            return yield* answerOne(tx, userId, created);
+          }),
+        ).pipe(Effect.withSpan('Library.create')),
+
+      /**
+       * Renames, archives or restores the user's entry `id`. `before` runs first, under the lock,
+       * for what else the instance changes in the same transaction (a Skill's match), so the name
+       * is judged after it. A new name is checked in the entry's own place; restoring is never
+       * refused for its name.
+       */
+      update: <E = never>(
         userId: string,
         id: string,
         changes: LibraryChanges,
-      ) {
-        return yield* changing(userId, id, (tx) =>
+        before?: (tx: Transaction) => Effect.Effect<void, E>,
+      ) =>
+        changing(userId, id, (tx, owned) =>
           Effect.gen(function* () {
+            if (before !== undefined) yield* before(tx);
+
             // Its own name in another case isn't taken: that's a rename to the same entry.
-            if (changes.name !== undefined) yield* checkNameFree(tx, userId, changes.name, id);
+            if (changes.name !== undefined) {
+              yield* checkNameFree(tx, userId, changes.name, owned.parentId, id);
+
+              if (changes.name.toLowerCase() !== owned.name.toLowerCase()) {
+                yield* checkName(tx, userId, changes.name, owned.parentId, id);
+              }
+            }
+
+            if (changes.name === undefined && changes.archived === undefined) return;
 
             yield* tx
               .update(table)
@@ -229,17 +327,17 @@ const make = <A, NotFound, NameTaken, TooMany>(
               .where(ownedBy(userId, id))
               .pipe(Effect.orDie);
           }),
-        );
-      }),
+        ).pipe(Effect.withSpan('Library.update')),
 
       /**
-       * The user's entry `id`, archived or not: for another module that takes its id, before it
-       * stores it. Any id that isn't one of the user's, a malformed one included, is `notFound`.
+       * The user's entry `id` as its row holds it, archived or not, and nothing more: for another
+       * module that takes its id, before it stores it, so an ownership check reads one row. Any id
+       * that isn't one of the user's, a malformed one included, is `notFound`.
        */
       findOwned: Effect.fn('Library.findOwned')(function* (userId: string, id: string) {
         if (!config.isId(id)) return yield* Effect.fail(errors.notFound());
 
-        return yield* read(db, userId, id);
+        return yield* readRow(db, userId, id);
       }),
 
       /**

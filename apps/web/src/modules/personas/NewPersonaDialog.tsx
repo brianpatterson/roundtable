@@ -1,14 +1,15 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_PERSONA_NAME, MAX_PERSONAS } from '@roundtable/contract';
-import { Button, FormDialog, TextField } from '../../design-system';
+import { Button, Checkbox, FormDialog, TextField } from '../../design-system';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
 import { useNavigate } from '../../shared/navigate';
+import { askAboutNames } from './askAboutNames';
 import { personaNameProblem } from './names';
-import { personaListQueryKey } from './queries';
+import styles from './Personas.module.css';
+import { useArchetypes, useRefreshSkills } from './queries';
 
 export interface NewPersonaDialog {
   /** Opens it with an empty field and no error from an earlier try. */
@@ -18,10 +19,13 @@ export interface NewPersonaDialog {
 }
 
 /**
- * New persona (UX rework step 2): a form in a dialog, opened from the Personas page. Once added,
- * the Personas list is asked again, then the dialog closes and the new Persona's page opens,
- * whose heading takes focus. When the user has `MAX_PERSONAS` Personas (`full`, archived ones
- * included), it says so in place of the field, with only Close.
+ * New persona (UX rework step 2): a form in a dialog, opened from the Personas page, with its name
+ * and the Archetypes to base it on (none ticked, no retired ones). Once added, the Personas and
+ * Skills are asked again, then the dialog closes and the new Persona's page opens, whose heading
+ * takes focus, and which asks about the names left to settle when it's based on any. While the
+ * Archetypes load, or if they fail, it says so and still adds a Persona. When the user has
+ * `MAX_PERSONAS` Personas (`full`, archived ones included), it says so in place of the field, with
+ * only Close.
  */
 export function useNewPersonaDialog(full: boolean): NewPersonaDialog {
   return useDialog((dialog) => <NewPersonaForm dialog={dialog} full={full} />);
@@ -36,22 +40,38 @@ function NewPersonaForm({
 }) {
   const { t } = useTranslation('personas');
   const errorText = useErrorText();
-  const queryClient = useQueryClient();
+  const refresh = useRefreshSkills();
   const navigate = useNavigate();
+  const archetypes = useArchetypes();
+  const groupId = useId();
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string>();
+  const [picked, setPicked] = useState<readonly string[]>([]);
 
   const create = useDialogMutation(dialog, {
     mutationFn: api.createPersona,
-    onSuccess: async (persona) => {
-      // Awaited, so the list the user goes back to already has the new Persona.
-      await queryClient.invalidateQueries({ queryKey: personaListQueryKey });
+    onSuccess: async (persona, { archetypeIds }) => {
+      // Awaited, so the list the user goes back to already has the new Persona, and the tree has
+      // what it inherits.
+      await refresh();
       // Closed before the page opens, so focus can go to the new page's heading.
       dialog.close();
 
-      return navigate({ to: '/personas/$personaId', params: { personaId: persona.id } });
+      // Based on Archetypes, the page asks about the names left to settle, once.
+      return navigate({
+        to: '/personas/$personaId',
+        params: { personaId: persona.id },
+        state: (state) =>
+          archetypeIds && archetypeIds.length > 0 ? { ...state, ...askAboutNames } : state,
+      });
     },
   });
+
+  // The Archetypes a new Persona can be based on: retired ones can't be newly chosen.
+  const choices = archetypes.data?.filter((archetype) => !archetype.retired) ?? [];
+
+  const pick = (id: string, checked: boolean) =>
+    setPicked((ids) => (checked ? [...ids, id] : ids.filter((each) => each !== id)));
 
   function onSubmit(event: FormEvent) {
     // Stryker disable next-line CallExpression: FormDialog prevents the default before it calls onSubmit
@@ -66,7 +86,13 @@ function NewPersonaForm({
 
     // The client sends the name trimmed (the contract's PersonaName), so it's trimmed here first.
     // Stryker disable next-line MethodExpression: the client's PersonaName trims what it sends too
-    if (!why) create.mutate({ name: name.trim() });
+    if (!why) {
+      create.mutate(
+        picked.length > 0
+          ? { name: name.trim(), archetypeIds: [...picked] }
+          : { name: name.trim() },
+      );
+    }
   }
 
   const pending = create.isPending;
@@ -98,18 +124,38 @@ function NewPersonaForm({
       {full ? (
         <p>{t('newPersonaDialog.full', { count: MAX_PERSONAS })}</p>
       ) : (
-        <TextField
-          label={t('newPersonaDialog.name')}
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setProblem(undefined);
-            create.reset();
-          }}
-          maxLength={MAX_PERSONA_NAME}
-          required
-          error={problem ?? (create.error ? errorText(create.error) : undefined)}
-        />
+        <>
+          <TextField
+            label={t('newPersonaDialog.name')}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setProblem(undefined);
+              create.reset();
+            }}
+            maxLength={MAX_PERSONA_NAME}
+            required
+            error={problem ?? (create.error ? errorText(create.error) : undefined)}
+          />
+          {archetypes.isPending && <p>{t('common.loadingArchetypes')}</p>}
+          {archetypes.isError && <p>{t('newPersonaDialog.archetypesFailed')}</p>}
+          {choices.length > 0 && (
+            <div role="group" aria-labelledby={groupId} className={styles.checkboxes}>
+              <span id={groupId} className={styles.groupLabel}>
+                {t('common.basedOn')}
+              </span>
+              {choices.map((archetype) => (
+                <Checkbox
+                  key={archetype.id}
+                  label={archetype.name}
+                  checked={picked.includes(archetype.id)}
+                  disabled={pending}
+                  onCheckedChange={(checked) => pick(archetype.id, checked)}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </FormDialog>
   );

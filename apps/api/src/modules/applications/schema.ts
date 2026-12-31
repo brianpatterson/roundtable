@@ -109,6 +109,15 @@ export const rounds = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    // The Skills it tests, as sent, in that order: at most 10 (the contract's `MAX_ROUND_SKILLS`,
+    // kept by the contract alone, as Tags' limit is). Ids of the personas module's Skills, plain
+    // ids with no foreign key (ADR-0044 rule 1), checked through personas' `Skills.resolve` and
+    // `checkNamedSkills` before they're stored. Defaulted, so existing Rounds and the release
+    // before it read and insert none.
+    skillIds: uuid('skill_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     // Its schedule (GLOSSARY.md): a start, with a duration when the company gave one; a due date
     // (a take-home); or neither yet. The contract checks the same rules before a handler runs.
     startsAt: timestamp('starts_at', { withTimezone: true }),
@@ -149,7 +158,8 @@ export const rounds = pgTable(
 // A Round's prep tasks (GLOSSARY.md, Prep): they go when it does, and with it its application.
 // Whose they are is the application's user_id, reached through the Round. `skill_id` names one of
 // the personas module's Skills: a plain id, no foreign key (ADR-0044 rule 1), checked through
-// personas' `Skills.findOwned` before it's stored. Skills are archived, never deleted.
+// personas' `Skills.resolve` and `checkNamedSkills` before it's stored. Skills are archived, never
+// deleted.
 export const prepTasks = pgTable(
   'prep_tasks',
   {

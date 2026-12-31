@@ -135,8 +135,22 @@ describe('what the contract accepts', () => {
       { interviewType: 'other' },
     ],
     'unknown type': [{ interviewType: 'onsite' }, false],
-    'algorithms, read but not offered yet': [{ interviewType: 'algorithms' }, false],
-    'low-level design, read but not offered yet': [{ interviewType: 'low_level_design' }, false],
+    algorithms: [{ interviewType: 'algorithms' }, { interviewType: 'algorithms' }],
+    'low-level design': [
+      { interviewType: 'low_level_design' },
+      { interviewType: 'low_level_design' },
+    ],
+    'Skills, kept in order': [
+      {
+        interviewType: 'coding',
+        skillIds: ['00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001'],
+      },
+      {
+        interviewType: 'coding',
+        skillIds: ['00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001'],
+      },
+    ],
+    'null Skills': [{ interviewType: 'coding', skillIds: null }, false],
     'missing type': [{}, false],
     'a start, as a Date': [
       { interviewType: 'coding', startsAt: '2026-11-25T15:30:00Z' },
@@ -321,6 +335,15 @@ describe('what the contract accepts', () => {
     empty: [{ name: '' }, false],
     missing: [{}, false],
     'unknown key is dropped': [{ name: 'SQL', archivedAt: null }, { name: 'SQL' }],
+    'a parent': [
+      { name: 'Caching', parentId: '00000000-0000-4000-8000-000000000001' },
+      { name: 'Caching', parentId: '00000000-0000-4000-8000-000000000001' },
+    ],
+    'a null parent': [
+      { name: 'SQL', parentId: null },
+      { name: 'SQL', parentId: null },
+    ],
+    'a malformed parent': [{ name: 'Caching', parentId: 'not-a-uuid' }, false],
   } satisfies Record<string, Case>;
 
   it.each(Object.entries(skillCases))('skill: %s', (_name, [input, decoded]) => {
@@ -342,6 +365,20 @@ describe('what the contract accepts', () => {
     'only unknown keys': [{ archivedAt: null }, false],
     'blank name': [{ name: ' ' }, false],
     'archived as text': [{ archived: 'true' }, false],
+    'a parent is dropped': [
+      { name: 'SQL', parentId: '00000000-0000-4000-8000-000000000001' },
+      { name: 'SQL' },
+    ],
+    'a match alone': [
+      { standsFor: '00000000-0000-4000-8000-000000000001' },
+      { standsFor: '00000000-0000-4000-8000-000000000001' },
+    ],
+    'undoing a match': [{ standsFor: null }, { standsFor: null }],
+    'a match with a name': [
+      { name: ' SQL ', standsFor: '00000000-0000-4000-8000-000000000001' },
+      { name: 'SQL', standsFor: '00000000-0000-4000-8000-000000000001' },
+    ],
+    'a malformed match': [{ standsFor: 'not-a-uuid' }, false],
   } satisfies Record<string, Case>;
 
   it.each(Object.entries(skillUpdateCases))('skill update: %s', (_name, [input, decoded]) => {
@@ -350,6 +387,104 @@ describe('what the contract accepts', () => {
     if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
     else expect(exit).toEqual(Exit.succeed(decoded));
   });
+
+  const SKILL_A = '00000000-0000-4000-8000-000000000001';
+  const SKILL_B = '00000000-0000-4000-8000-000000000002';
+  const SKILL_C = '00000000-0000-4000-8000-000000000003';
+  const SKILL_D = '00000000-0000-4000-8000-000000000004';
+  const exercise = { title: 'Design a cache', skillIds: [SKILL_A] };
+
+  const exerciseCases = {
+    minimal: [exercise, exercise],
+    'trims the title': [{ ...exercise, title: '  Design a cache ' }, exercise],
+    'title at the limit, once trimmed': [
+      { ...exercise, title: ` ${long(contract.MAX_EXERCISE_TITLE)} ` },
+      { ...exercise, title: long(contract.MAX_EXERCISE_TITLE) },
+    ],
+    'title too long': [{ ...exercise, title: long(contract.MAX_EXERCISE_TITLE + 1) }, false],
+    'blank title': [{ ...exercise, title: '   ' }, false],
+    'missing title': [{ skillIds: [SKILL_A] }, false],
+    'an https link': [
+      { ...exercise, link: 'https://example.com/a' },
+      { ...exercise, link: 'https://example.com/a' },
+    ],
+    'a null link': [
+      { ...exercise, link: null },
+      { ...exercise, link: null },
+    ],
+    'link at the limit': [
+      { ...exercise, link: `https://e.com/${long(contract.MAX_EXERCISE_LINK - 14)}` },
+      { ...exercise, link: `https://e.com/${long(contract.MAX_EXERCISE_LINK - 14)}` },
+    ],
+    'link too long': [
+      { ...exercise, link: `https://e.com/${long(contract.MAX_EXERCISE_LINK - 13)}` },
+      false,
+    ],
+    'a javascript: link': [{ ...exercise, link: 'javascript:alert(1)' }, false],
+    'a link that is no URL': [{ ...exercise, link: 'example.com' }, false],
+    'a note kept as sent': [
+      { ...exercise, note: '  Use LRU.\n' },
+      { ...exercise, note: '  Use LRU.\n' },
+    ],
+    'a blank note': [
+      { ...exercise, note: '   ' },
+      { ...exercise, note: '   ' },
+    ],
+    'note at the limit, as sent': [
+      { ...exercise, note: long(contract.MAX_EXERCISE_NOTE) },
+      { ...exercise, note: long(contract.MAX_EXERCISE_NOTE) },
+    ],
+    'note too long, as sent': [
+      { ...exercise, note: ` ${long(contract.MAX_EXERCISE_NOTE)}` },
+      false,
+    ],
+    'three Skills': [
+      { ...exercise, skillIds: [SKILL_A, SKILL_B, SKILL_C] },
+      { ...exercise, skillIds: [SKILL_A, SKILL_B, SKILL_C] },
+    ],
+    'four Skills': [{ ...exercise, skillIds: [SKILL_A, SKILL_B, SKILL_C, SKILL_D] }, false],
+    'no Skills': [{ ...exercise, skillIds: [] }, false],
+    'missing Skills': [{ title: 'Design a cache' }, false],
+    'a malformed Skill id': [{ ...exercise, skillIds: ['not-a-uuid'] }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(exerciseCases))('exercise: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.CreateExercise)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  const exerciseUpdateCases = {
+    'a title': [{ title: ' Design a cache ' }, { title: 'Design a cache' }],
+    'clearing the link and note': [
+      { link: null, note: null },
+      { link: null, note: null },
+    ],
+    'new Skills': [{ skillIds: [SKILL_B] }, { skillIds: [SKILL_B] }],
+    archive: [{ archived: true }, { archived: true }],
+    restore: [{ archived: false }, { archived: false }],
+    empty: [{}, false],
+    'only unknown keys': [{ inherited: true }, false],
+    'no Skills': [{ skillIds: [] }, false],
+    'an ftp link': [{ link: 'ftp://example.com' }, false],
+    'blank title': [{ title: ' ' }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(exerciseUpdateCases))('exercise update: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.UpdateExercise)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  // One more different Archetype id than a Persona can be based on, the first FIRST_ID.
+  const FIRST_ID = 'aaaaaaaa-0000-4000-8000-000000000000';
+
+  const ids = Array.from(
+    { length: contract.MAX_PERSONA_ARCHETYPES + 1 },
+    (_, i) => `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`,
+  );
 
   const personaCases = {
     plain: [{ name: 'Backend engineer' }, { name: 'Backend engineer' }],
@@ -360,6 +495,20 @@ describe('what the contract accepts', () => {
     empty: [{ name: '' }, false],
     missing: [{}, false],
     'unknown key is dropped': [{ name: 'Mobile', skillIds: [] }, { name: 'Mobile' }],
+    'with Archetypes': [
+      { name: 'Mobile', archetypeIds: [FIRST_ID] },
+      { name: 'Mobile', archetypeIds: [FIRST_ID] },
+    ],
+    [`${contract.MAX_PERSONA_ARCHETYPES} different Archetypes`]: [
+      { name: 'Mobile', archetypeIds: ids.slice(0, contract.MAX_PERSONA_ARCHETYPES) },
+      { name: 'Mobile', archetypeIds: ids.slice(0, contract.MAX_PERSONA_ARCHETYPES) },
+    ],
+    'one more different Archetype': [{ name: 'Mobile', archetypeIds: ids }, false],
+    'a repeated Archetype counts once, in any case': [
+      { name: 'Mobile', archetypeIds: [...ids.slice(0, 20), FIRST_ID.toUpperCase()] },
+      { name: 'Mobile', archetypeIds: [...ids.slice(0, 20), FIRST_ID.toUpperCase()] },
+    ],
+    'a malformed Archetype id': [{ name: 'Mobile', archetypeIds: ['abc'] }, false],
   } satisfies Record<string, Case>;
 
   it.each(Object.entries(personaCases))('persona: %s', (_name, [input, decoded]) => {
@@ -384,6 +533,47 @@ describe('what the contract accepts', () => {
 
     if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
     else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  const archetypesCases = {
+    some: [{ archetypeIds: [FIRST_ID] }, { archetypeIds: [FIRST_ID] }],
+    none: [{ archetypeIds: [] }, { archetypeIds: [] }],
+    confirmed: [
+      { archetypeIds: [], confirmed: true },
+      { archetypeIds: [], confirmed: true },
+    ],
+    missing: [{}, false],
+    'too many': [{ archetypeIds: ids }, false],
+    'confirmed as text': [{ archetypeIds: [], confirmed: 'yes' }, false],
+  } satisfies Record<string, Case>;
+
+  it.each(Object.entries(archetypesCases))('persona archetypes: %s', (_name, [input, decoded]) => {
+    const exit = Schema.decodeUnknownExit(contract.SetPersonaArchetypes)(input);
+
+    if (decoded === false) expect(Exit.isFailure(exit)).toBe(true);
+    else expect(exit).toEqual(Exit.succeed(decoded));
+  });
+
+  it('takes an optional confirmed to hide a Skill', () => {
+    expect(Schema.decodeUnknownExit(contract.HidePersonaSkill)({})).toEqual(Exit.succeed({}));
+    expect(Schema.decodeUnknownExit(contract.HidePersonaSkill)({ confirmed: true })).toEqual(
+      Exit.succeed({ confirmed: true }),
+    );
+    expect(
+      Exit.isFailure(Schema.decodeUnknownExit(contract.HidePersonaSkill)({ confirmed: 1 })),
+    ).toBe(true);
+  });
+
+  it('reads a Persona from a server without its Archetypes, hides or allSkills as having none', () => {
+    const persona = Schema.decodeUnknownSync(contract.Persona)({
+      id: FIRST_ID,
+      name: 'Backend',
+      archivedAt: null,
+      skillIds: [],
+      createdAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    expect(persona).toMatchObject({ archetypeIds: [], hiddenSkillIds: [], allSkills: [] });
   });
 
   it('takes a Skill id to add to a Persona, and refuses a malformed one', () => {
@@ -609,7 +799,7 @@ describe('what the contract accepts', () => {
     expect(Schema.is(contract.DocumentKind)('portfolio')).toBe(false);
   });
 
-  it('lists every Interview type in display order, and offers all but the two new ones', () => {
+  it('lists every Interview type in display order, every one of them saved by a Round', () => {
     expect(contract.INTERVIEW_TYPES).toEqual([
       'recruiter_screen',
       'hiring_manager',
@@ -622,19 +812,62 @@ describe('what the contract accepts', () => {
       'presentation',
       'other',
     ]);
-    expect(contract.OFFERED_INTERVIEW_TYPES).toEqual([
-      'recruiter_screen',
-      'hiring_manager',
-      'coding',
-      'system_design',
-      'behavioral',
-      'take_home',
-      'presentation',
-      'other',
-    ]);
+    expect('OFFERED_INTERVIEW_TYPES' in contract).toBe(false);
     expect(Schema.is(contract.InterviewType)('algorithms')).toBe(true);
-    expect(Schema.is(contract.OfferedInterviewType)('algorithms')).toBe(false);
-    expect(Schema.is(contract.OfferedInterviewType)('coding')).toBe(true);
+
+    for (const interviewType of contract.INTERVIEW_TYPES) {
+      for (const schema of [contract.CreateRound, contract.UpdateRound]) {
+        expect(Schema.is(schema)({ interviewType }), interviewType).toBe(true);
+      }
+    }
+  });
+
+  it('takes up to MAX_ROUND_SKILLS Skill ids on a Round, optional but never null', () => {
+    const ids = Array.from({ length: contract.MAX_ROUND_SKILLS + 1 }, () => crypto.randomUUID());
+
+    expect(contract.MAX_ROUND_SKILLS).toBe(10);
+
+    for (const schema of [contract.CreateRound, contract.UpdateRound]) {
+      const is = Schema.is(schema);
+
+      expect(is({ interviewType: 'coding', skillIds: ids.slice(0, 10) })).toBe(true);
+      expect(is({ interviewType: 'coding', skillIds: [] })).toBe(true);
+      expect(is({ interviewType: 'coding' })).toBe(true);
+      expect(is({ interviewType: 'coding', skillIds: ids })).toBe(false);
+      expect(is({ interviewType: 'coding', skillIds: null })).toBe(false);
+      expect(is({ interviewType: 'coding', skillIds: ['abc'] })).toBe(false);
+    }
+  });
+
+  it('requires an Interview type to change a Round, and checks its schedule as RoundSchedule’s', () => {
+    const is = Schema.is(contract.UpdateRound);
+
+    expect(is({ dueOn: '2026-12-01' })).toBe(false);
+    expect(is({ interviewType: 'coding', durationMinutes: 30 })).toBe(false);
+    expect(
+      is({
+        interviewType: 'coding',
+        startsAt: new Date('2026-11-25T15:30:00Z'),
+        dueOn: '2026-11-25',
+      }),
+    ).toBe(false);
+    expect(is({ interviewType: 'coding', dueOn: '2026-12-01' })).toBe(true);
+  });
+
+  it('reads a Round from a server before Skills as naming none, and an Agenda Round without them', () => {
+    const fields = {
+      id: 'r',
+      applicationId: 'a',
+      interviewType: 'coding',
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    };
+
+    expect(Schema.decodeUnknownSync(contract.Round)(fields).skillIds).toEqual([]);
+    expect(
+      Schema.decodeUnknownSync(contract.Round)({ ...fields, skillIds: ['s1', 's2'] }).skillIds,
+    ).toEqual(['s1', 's2']);
+    expect('skillIds' in contract.AgendaRound.fields).toBe(false);
   });
 
   it.each(['algorithms', 'low_level_design'])('reads a Round of %s', (interviewType) => {
@@ -916,6 +1149,17 @@ describe('responses from the release before the status rework still decode', () 
 
     expect(suggestion.replaced).toBeNull();
   });
+
+  it('reads a Skill from before subskills as top-level', () => {
+    const skill = Schema.decodeSync(contract.Skill)({
+      id: '00000000-0000-4000-8000-000000000006',
+      name: 'System design',
+      archivedAt: null,
+      createdAt: before.createdAt,
+    });
+
+    expect(skill.parentId).toBeNull();
+  });
 });
 
 describe('real responses from the current API decode with the contract', () => {
@@ -1062,6 +1306,7 @@ describe('a Round’s endpoints', () => {
     const expected = { round: true, application: false };
 
     expect(declared).toEqual({
+      updateRound: expected,
       scheduleRound: expected,
       rateRound: expected,
       setRoundOutcome: expected,
@@ -1089,12 +1334,15 @@ describe('expected errors stay out of Sentry', () => {
       'ApplicationHasNoPersona',
       'ApplicationNotFound',
       'ApplicationSent',
+      'ArchetypeNotFound',
       'ConnectedAppNotFound',
       'DocumentEmpty',
       'DraftChanged',
+      'ExerciseNotFound',
       'ForkNotFound',
       'ForkSent',
       'ForkTooLong',
+      'LosesOwnItems',
       'PersonaArchived',
       'PersonaNameTaken',
       'PersonaNotFound',
@@ -1102,12 +1350,14 @@ describe('expected errors stay out of Sentry', () => {
       'ReportNotFound',
       'ReportRateLimited',
       'RoundNotFound',
+      'SkillAlreadyMatched',
       'SkillArchived',
       'SkillNameTaken',
       'SkillNotFound',
       'SuggestionNoLongerFits',
       'SuggestionNotFound',
       'TooManyApplications',
+      'TooManyExercises',
       'TooManyPersonaSkills',
       'TooManyPersonas',
       'TooManyPrepTasks',
@@ -1155,6 +1405,22 @@ describe('expected errors stay out of Sentry', () => {
     expect(
       new contract.ForkTooLong({ max: contract.MAX_DOCUMENT_TEXT })[ErrorReporter.ignore],
     ).toBe(true);
+  });
+
+  it('SkillAlreadyMatched (409) sets ErrorReporter.ignore', () => {
+    expect(new contract.SkillAlreadyMatched()[ErrorReporter.ignore]).toBe(true);
+  });
+
+  it('ArchetypeNotFound (404) and LosesOwnItems (409) set ErrorReporter.ignore', () => {
+    expect(new contract.ArchetypeNotFound()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.LosesOwnItems({ subskills: [], exercises: [] })[ErrorReporter.ignore]).toBe(
+      true,
+    );
+  });
+
+  it('ExerciseNotFound (404) and TooManyExercises (400) set ErrorReporter.ignore', () => {
+    expect(new contract.ExerciseNotFound()[ErrorReporter.ignore]).toBe(true);
+    expect(new contract.TooManyExercises()[ErrorReporter.ignore]).toBe(true);
   });
 
   it('ConnectedAppNotFound (404) sets ErrorReporter.ignore', () => {

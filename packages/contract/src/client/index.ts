@@ -13,6 +13,7 @@ import {
   type AcceptAllSuggestions,
   type AcceptSuggestion,
   type CreateApplication,
+  type CreateExercise,
   type CreatePersona,
   type CreatePrepTask,
   type CreateReport,
@@ -20,17 +21,21 @@ import {
   type CreateSkill,
   type CreateVersion,
   type DocumentKind,
+  type HidePersonaSkill,
   type ImportDocument,
   type PutDocument,
   type PutJobDescription,
   type RoundOutcome,
   type RoundRating,
   type RoundSchedule,
+  type SetPersonaArchetypes,
   type ThemeChoice,
   type UpdateApplication,
+  type UpdateExercise,
   type UpdatePersona,
   type UpdatePreferences,
   type UpdatePrepTask,
+  type UpdateRound,
   type UpdateSkill,
 } from '../index.js';
 import { toApiError } from './errors.js';
@@ -84,6 +89,10 @@ export function makeApiClient(options: ApiClientOptions) {
       run((client) => client.applications.listRounds({ params: { id: applicationId } })),
     createRound: (applicationId: string, payload: CreateRound) =>
       run((client) => client.applications.createRound({ params: { id: applicationId }, payload })),
+    updateRound: (applicationId: string, roundId: string, payload: UpdateRound) =>
+      run((client) =>
+        client.applications.updateRound({ params: { id: applicationId, roundId }, payload }),
+      ),
     scheduleRound: (applicationId: string, roundId: string, payload: RoundSchedule) =>
       run((client) =>
         client.applications.scheduleRound({ params: { id: applicationId, roundId }, payload }),
@@ -137,12 +146,34 @@ export function makeApiClient(options: ApiClientOptions) {
     /** The upcoming Rounds across open Applications, with today in `timeZone` (UTC without). */
     agenda: (timeZone?: string) =>
       run((client) => client.agenda.list({ query: timeZone === undefined ? {} : { timeZone } })),
-    /** Every Skill of the user's, archived ones included, by name ignoring case. */
+    /** Every Skill of the user's, subskills and archived ones included, by name ignoring case. */
     listSkills: () => run((client) => client.skills.list()),
+    /** The Skill tree (ADR-0138): every Skill the user can name, each with its subskills. */
+    getSkillTree: () => run((client) => client.skills.tree()),
+    /** Adds a Skill: a subskill of the Skill `parentId`, or top-level without one. */
     createSkill: (payload: CreateSkill) => run((client) => client.skills.create({ payload })),
-    /** Renames, archives (`archived: true`) or restores (`archived: false`) a Skill. */
+    /**
+     * Renames, archives (`archived: true`) or restores (`archived: false`) a Skill, or matches it
+     * to the inherited Skill `standsFor` (null undoes it).
+     */
     updateSkill: (id: string, payload: UpdateSkill) =>
       run((client) => client.skills.update({ params: { id }, payload })),
+    /**
+     * The Exercises of a Skill, by either id of its node, and its subskills', or of a subskill
+     * alone: the inherited ones first, then the user's own, archived ones included, with the
+     * credits its page shows.
+     */
+    listSkillExercises: (skillId: string) =>
+      run((client) => client.exercises.listForSkill({ params: { id: skillId } })),
+    /** Adds an Exercise of the user's own, for 1 to 3 Skills or subskills. */
+    createExercise: (payload: CreateExercise) =>
+      run((client) => client.exercises.create({ payload })),
+    /**
+     * Changes one of the user's own Exercises, archives (`archived: true`) or restores
+     * (`archived: false`) it; a null link or note clears it.
+     */
+    updateExercise: (id: string, payload: UpdateExercise) =>
+      run((client) => client.exercises.update({ params: { id }, payload })),
     /** Every Persona of the user's, archived ones included, by name ignoring case. */
     listPersonas: () => run((client) => client.personas.list()),
     createPersona: (payload: CreatePersona) => run((client) => client.personas.create({ payload })),
@@ -153,6 +184,20 @@ export function makeApiClient(options: ApiClientOptions) {
       run((client) => client.personas.addSkill({ params: { id }, payload: { skillId } })),
     removePersonaSkill: (id: string, skillId: string) =>
       run((client) => client.personas.removeSkill({ params: { id, skillId } })),
+    /** The Archetypes, in the files' order, retired ones included. */
+    listArchetypes: () => run((client) => client.archetypes.list()),
+    /**
+     * Replaces the Archetypes a Persona is based on; one that would make the user's own subskills
+     * unavailable is `LosesOwnItems` until it's sent with `confirmed: true`.
+     */
+    setPersonaArchetypes: (id: string, payload: SetPersonaArchetypes) =>
+      run((client) => client.personas.setArchetypes({ params: { id }, payload })),
+    /** Hides an inherited Skill or subskill from a Persona, as `setPersonaArchetypes` confirms. */
+    hidePersonaSkill: (id: string, skillId: string, payload: HidePersonaSkill = {}) =>
+      run((client) => client.personas.hideSkill({ params: { id, skillId }, payload })),
+    /** Shows an inherited Skill or subskill a Persona hid; one it doesn't hide is a no-op. */
+    showPersonaSkill: (id: string, skillId: string) =>
+      run((client) => client.personas.showSkill({ params: { id, skillId } })),
     /** A Persona's Document of `kind`: the empty draft at revision 0 if never saved. */
     getDocument: (personaId: string, kind: DocumentKind) =>
       run((client) => client.documents.get({ params: { id: personaId, kind } })),
