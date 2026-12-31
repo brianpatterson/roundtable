@@ -7,6 +7,12 @@ import { interviewTypeLabel } from './format';
 // (ADR-0138) and the Application's Persona, both from personas' hooks. Each function that builds
 // text takes applications' `t` last: its words are in `en.ts`.
 
+/** The Persona's available Skills, by name: those an Interview type tests, and the rest. */
+interface PersonaSkillsForType {
+  readonly forType: readonly SkillNode[];
+  readonly others: readonly SkillNode[];
+}
+
 /**
  * The Persona's available Skills (`allSkills`, by name), as nodes of the tree, split by whether
  * Interview type `type` tests them. The one rule for which of the Persona's Skills a type means:
@@ -16,7 +22,7 @@ export function personaSkillsFor(
   persona: Persona,
   tree: readonly SkillNode[],
   type: InterviewType,
-): { readonly forType: readonly SkillNode[]; readonly others: readonly SkillNode[] } {
+): PersonaSkillsForType {
   const nodes = persona.allSkills.flatMap(({ id }) => {
     const found = findSkill(tree, id);
 

@@ -3,12 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { InterviewType, Round } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  serverError,
-  setUpFakeApi,
-  subskillNode,
-  treeNode,
-} from '../../shared/testing/fake-api';
+import { serverError, setUpFakeApi, subskillNode, treeNode } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { statusShown } from './testing';
 import { signedInPages } from './testing-pages';
@@ -1916,7 +1911,11 @@ describe('the Skills a Round tests', () => {
       await pickType(dialog, 'System design');
 
       const skills = await picker(dialog);
-      const forType = within(skills).getByRole('group', { name: 'Backend engineer: System design' });
+
+      const forType = within(skills).getByRole('group', {
+        name: 'Backend engineer: System design',
+      });
+
       const others = within(skills).getByRole('group', { name: 'Backend engineer: other skills' });
       const rest = within(skills).getByRole('group', { name: 'Other skills' });
 
@@ -1926,7 +1925,9 @@ describe('the Skills a Round tests', () => {
       expect(boxes(rest)).toEqual(['API design', 'SQL']);
 
       // Each with all its available subskills.
-      await userEvent.click(within(forType).getByRole('button', { name: 'Subskills of System design' }));
+      await userEvent.click(
+        within(forType).getByRole('button', { name: 'Subskills of System design' }),
+      );
       expect(boxes(forType)).toEqual(['System design', 'Caching']);
     });
 

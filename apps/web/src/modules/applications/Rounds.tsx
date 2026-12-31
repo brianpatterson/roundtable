@@ -8,6 +8,7 @@ import {
   prepProgress,
   RoundNotFound,
   type ApplicationStatus,
+  type CreateRound,
   type InterviewType,
   type Round,
   type RoundSchedule,
@@ -113,6 +114,7 @@ export function Rounds({
   const editor = useDialog<NamedRound>((dialog) => (
     <EditRound dialog={dialog} personaId={personaId} />
   ));
+
   const deleter = useDialog<NamedRound>((dialog) => <DeleteRound dialog={dialog} />);
 
   // Stryker disable next-line ArrayDeclaration: names are read only while rounds.data is set
@@ -260,7 +262,11 @@ function RoundItem({
         actions={
           open ? (
             <>
-              <Button variant="text" aria-label={t('rounds.editRoundOf', { name })} onClick={onEdit}>
+              <Button
+                variant="text"
+                aria-label={t('rounds.editRoundOf', { name })}
+                onClick={onEdit}
+              >
                 {t('rounds.editRound')}
               </Button>
               <Button
@@ -354,13 +360,15 @@ export function AddRound({
       : []);
 
   const add = useDialogMutation(dialog, {
-    mutationFn: ({ type, skills, when }: AddedRound) =>
-      api.createRound(applicationId, {
-        interviewType: type,
-        ...(skills.length > 0 ? { skillIds: skills } : {}),
-        ...when,
-        ...inUserTimeZone(),
-      }),
+    mutationFn: ({ type, skills, when }: AddedRound) => {
+      const round: CreateRound = { interviewType: type, ...when, ...inUserTimeZone() };
+
+      // No Skills are left out rather than sent empty.
+      return api.createRound(
+        applicationId,
+        skills.length > 0 ? { ...round, skillIds: skills } : round,
+      );
+    },
     onSuccess: async () => {
       // Adding the first Round can move the application to interviewing, so the application and
       // the list of applications are asked again along with the Rounds, whose Outcomes it can

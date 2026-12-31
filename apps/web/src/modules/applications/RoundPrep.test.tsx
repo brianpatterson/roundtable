@@ -1101,6 +1101,7 @@ describe('the Skill picker, with the application’s Persona', () => {
   it('lists the Persona’s subskills after each of its Skills, and the rest under Other skills', async () => {
     const caching = fake.seedSkill({ name: 'Caching', parentId: SYSTEM_DESIGN });
     const sharding = fake.seedSkill({ name: 'Sharding', parentId: SYSTEM_DESIGN });
+
     const persona = fake.seedPersona({
       name: 'Backend engineer',
       skillIds: [SYSTEM_DESIGN],

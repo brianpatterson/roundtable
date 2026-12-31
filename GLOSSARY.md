@@ -176,7 +176,10 @@ English ones; the term itself never changes, in the code or in an error message.
 - **Round**: one interview within an Application, of one Interview type. An onsite of four
   back-to-back interviews is four Rounds on the same day, not one. It has a scheduled time (a
   start, and a duration when the company gave one), a due date (a take-home), or neither yet (the
-  company named the step but hasn't booked it). Listed in reverse Round order. _Fantasy: Trial._
+  company named the step but hasn't booked it). It names up to 10 Skills it tests, picked when it's
+  added (starting with the Persona's one Skill for its Interview type, when there's exactly one)
+  and changed with its type and schedule later; an open Round lists them. Listed in reverse Round
+  order. _Fantasy: Trial._
 - **Round order**: the order an Application's Rounds happen in: dated Rounds first, a
   scheduled Round by its start and a take-home by the start of its due day in the user's time
   zone, then the rest in the order they were added. Outcome inference, the Next step and Round names

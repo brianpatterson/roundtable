@@ -188,6 +188,63 @@ test('adds a Skill in the skill library beside the picker, then picks it', async
   await expect(prep.getByText(skillName)).toBeVisible();
 });
 
+test('picks a subskill for a prep task', async ({ page }, testInfo) => {
+  const suffix = `${testInfo.project.name} ${testInfo.retry}`;
+  const skillName = `Algorithms ${suffix}`;
+  const subskillName = `Graphs ${suffix}`;
+  const label = `${skillName}: ${subskillName}`;
+
+  // Added through the API with the signed-in user's cookies, as the pages would.
+  const skill = await page.request.post('/api/skills', { data: { name: skillName } });
+
+  expect(skill.status()).toBe(201);
+
+  // SAFETY: a 201 from POST /api/skills is the contract's Skill, which has an id.
+  const { id: parentId } = (await skill.json()) as { id: string };
+
+  const subskill = await page.request.post('/api/skills', {
+    data: { name: subskillName, parentId },
+  });
+
+  expect(subskill.status()).toBe(201);
+
+  const created = await page.request.post('/api/applications', {
+    data: { company: `Pied Piper ${suffix}`, jobTitle: 'Engineer', status: 'interviewing' },
+  });
+
+  expect(created.status()).toBe(201);
+
+  // SAFETY: a 201 from POST /api/applications is the contract's Application, which has an id.
+  const { id } = (await created.json()) as { id: string };
+
+  const round = await page.request.post(`/api/applications/${id}/rounds`, {
+    data: { interviewType: 'algorithms' },
+  });
+
+  expect(round.status()).toBe(201);
+
+  await page.goto(`/applications/${id}`);
+
+  const prep = page.getByRole('region', { name: /^Algorithms 1 prep/ });
+  const form = page.getByRole('form', { name: 'Add a prep task to Algorithms 1' });
+
+  await form.getByRole('textbox', { name: 'Task' }).fill('Practise breadth-first search');
+  await form.getByRole('combobox', { name: 'Skill' }).click();
+
+  // The Skill, then its subskill under it, named with it.
+  const skillOption = page.getByRole('option', { name: skillName, exact: true });
+  const subskillOption = page.getByRole('option', { name: label, exact: true });
+
+  await expect(skillOption).toBeVisible();
+  await expect(subskillOption).toBeVisible();
+  await subskillOption.click();
+  await expect(form.getByRole('combobox', { name: 'Skill' })).toHaveText(label);
+  await form.getByRole('button', { name: 'Add task' }).click();
+
+  await expect(prep.getByRole('checkbox', { name: 'Practise breadth-first search' })).toBeVisible();
+  await expect(prep.getByText(label, { exact: true })).toBeVisible();
+});
+
 test('lists the Persona’s Skills first in the prep task’s Skill picker', async ({
   page,
 }, testInfo) => {
