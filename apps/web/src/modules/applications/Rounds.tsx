@@ -77,9 +77,10 @@ async function deleteRound({ applicationId, id }: Round) {
  * An application's Rounds in reverse Round order (GLOSSARY.md), so the ones still to come are above
  * the finished ones, each named by its place in Round order (the later Coding is `Coding 2`), with
  * a dialog to add one and one to edit one's type, Skills and schedule. `personaId` is the
- * application's Persona, whose Skills those dialogs and each Round's Prep offer first. A saved Application shows them only once it has
- * some: while they load they're hidden, and a failure shows. `prepAsked` is the Round whose Prep
- * the Next step asked for: it's opened and focused, then `onPrepShown` is called.
+ * application's Persona, whose Skills those dialogs and each Round's Prep offer first. A saved
+ * Application shows them only once it has some: while they load they're hidden, and a failure
+ * shows. `prepAsked` is the Round whose Prep the Next step asked for: it's opened and focused, then
+ * `onPrepShown` is called.
  */
 export function Rounds({
   applicationId,
