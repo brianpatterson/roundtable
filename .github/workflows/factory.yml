@@ -587,7 +587,8 @@ jobs:
           START: ${{ steps.base.outputs.start }}
           # Guarded by uncommitted-work.sh; empty when everything was committed.
           UNCOMMITTED: ${{ steps.uncommitted.outputs.note }}
-          # Which build of the ticket this is, from the Conductor: empty on the first.
+          # Which build of the ticket this is: `1` on the Conductor's first, empty when something else
+          # dispatched it.
           ATTEMPT: ${{ inputs.attempt }}
         run: |
           outcome=$(jq -r '.outcome // "failed"' <<<"${RESULT:-{\}}")
