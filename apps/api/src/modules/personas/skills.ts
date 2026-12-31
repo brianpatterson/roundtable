@@ -19,18 +19,12 @@ import { Archetypes } from './archetypes.js';
 import type { ArchetypeFiles } from './archetypes/types.js';
 import { Library, type Reader, type Transaction } from './library.js';
 import { personaArchetypes, personaHiddenSkills, personas, skills } from './schema.js';
-import {
-  checkMatch,
-  resolveInTree,
-  skillTree,
-  type PersonaInheritance,
-  type ResolvedSkill,
-} from './skill-tree.js';
+import { SkillTree, type PersonaInheritance, type ResolvedSkill } from './skill-tree.js';
 
 /**
- * The user's Skill tree, read through `reader` with the Archetype `files`, with what it was worked
- * out from: the user's own Skills, and the Archetypes and hides of each of their Personas that has
- * any, by Persona id (in lower case). The one read of them: Personas answer from it too.
+ * The user's Skill tree, read through `reader` with the Archetype `files`: worked out from the
+ * user's own Skills, and the Archetypes and hides of each of their Personas that has any. The one
+ * read of them: Personas and Exercises answer from it too.
  */
 export const readSkillTree = (reader: Reader, userId: string, files: ArchetypeFiles) =>
   Effect.gen(function* () {
@@ -79,9 +73,9 @@ export const readSkillTree = (reader: Reader, userId: string, files: ArchetypeFi
 
     for (const row of hiddenRows) entry(row.personaId).hiddenIds.push(row.id);
 
-    const byPersona: ReadonlyMap<string, PersonaInheritance> = inheritance;
+    const personaList: readonly PersonaInheritance[] = [...inheritance.values()];
 
-    return { rows, personas: byPersona, tree: skillTree(rows, files, [...byPersona.values()]) };
+    return SkillTree.of(rows, files, personaList);
   });
 
 /**
@@ -144,8 +138,7 @@ export class Skills extends Context.Service<
       const { files } = yield* Archetypes;
 
       /** The user's tree, read through `reader`. */
-      const treeOf = (reader: Reader, userId: string) =>
-        readSkillTree(reader, userId, files).pipe(Effect.map(({ tree }) => tree));
+      const treeOf = (reader: Reader, userId: string) => readSkillTree(reader, userId, files);
 
       const library = yield* Library.make({
         table: skills,
@@ -177,7 +170,7 @@ export class Skills extends Context.Service<
         // Skill being renamed stands for: it may have that one's name.
         checkName: (tx, userId, name, parentId, id) =>
           Effect.gen(function* () {
-            const { rows, tree } = yield* readSkillTree(tx, userId, files);
+            const tree = yield* treeOf(tx, userId);
             const key = name.toLowerCase();
             const self = id?.toLowerCase();
 
@@ -191,29 +184,22 @@ export class Skills extends Context.Service<
               );
 
             if (parentId === null) {
-              if (takenByInherited(tree)) return yield* new SkillNameTaken({ archived: false });
+              if (takenByInherited(tree.nodes)) {
+                return yield* new SkillNameTaken({ archived: false });
+              }
 
               return;
             }
 
-            const parent = resolveInTree(tree, [parentId]).get(parentId);
-            const node = tree.find((each) => each.id === parent?.id);
+            const parent = tree.find(parentId);
 
-            if (node === undefined) return;
+            if (parent === undefined || parent.subskill !== null) return;
 
-            const ids = new Set(
-              [node.id, node.otherId].flatMap((each) =>
-                each === null ? [] : [each.toLowerCase()],
-              ),
-            );
+            const node = parent.skill;
 
-            const own = rows.find(
-              (row) =>
-                row.parentId !== null &&
-                ids.has(row.parentId.toLowerCase()) &&
-                row.id.toLowerCase() !== self &&
-                row.name.toLowerCase() === key,
-            );
+            const own = tree
+              .ownSubskillsOf(node)
+              .find((row) => row.id.toLowerCase() !== self && row.name.toLowerCase() === key);
 
             if (own !== undefined) {
               return yield* new SkillNameTaken({ archived: own.archivedAt !== null });
@@ -231,14 +217,14 @@ export class Skills extends Context.Service<
        */
       const match = (tx: Transaction, userId: string, id: string, target: string | null) =>
         Effect.gen(function* () {
-          const { rows, tree } = yield* readSkillTree(tx, userId, files);
-          const skill = rows.find((row) => row.id.toLowerCase() === id.toLowerCase());
+          const tree = yield* treeOf(tx, userId);
+          const skill = tree.ownRow(id);
 
           if (skill === undefined) return yield* new SkillNotFound();
 
           if (skill.standsFor?.toLowerCase() === target?.toLowerCase()) return;
 
-          if (target !== null) yield* checkMatch(files, tree, rows, skill, target);
+          if (target !== null) yield* tree.checkMatch(skill.id, target);
 
           yield* tx
             .update(skills)
@@ -260,7 +246,7 @@ export class Skills extends Context.Service<
         list: library.list,
 
         tree: Effect.fn('Skills.tree')(function* (userId: string) {
-          return yield* treeOf(db, userId);
+          return (yield* treeOf(db, userId)).nodes;
         }),
 
         create: (userId, skill) =>
@@ -272,15 +258,15 @@ export class Skills extends Context.Service<
 
                 if (parentId === undefined || parentId === null) return null;
 
-                const tree = yield* treeOf(tx, userId);
-                const parent = resolveInTree(tree, [parentId]).get(parentId);
-                const node = tree.find((each) => each.id === parent?.id);
+                const parent = (yield* treeOf(tx, userId)).find(parentId);
 
-                if (parent === undefined || parent.parentId !== null || node === undefined) {
+                if (parent === undefined || parent.subskill !== null) {
                   return yield* new SkillNotFound();
                 }
 
-                if (!parent.available) return yield* new SkillArchived();
+                const node = parent.skill;
+
+                if (!node.available) return yield* new SkillArchived();
 
                 // Under the user's own Skill of a matched node, whichever id was sent.
                 return node.inherited ? (node.otherId ?? node.id) : node.id;
@@ -300,7 +286,7 @@ export class Skills extends Context.Service<
         resolve: Effect.fn('Skills.resolve')(function* (userId: string, ids: readonly string[]) {
           if (ids.length === 0) return new Map<string, ResolvedSkill>();
 
-          return resolveInTree(yield* treeOf(db, userId), ids);
+          return (yield* treeOf(db, userId)).resolve(ids);
         }),
       });
     }),

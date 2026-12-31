@@ -18,7 +18,7 @@ import {
   type UpdatePersona,
 } from '@roundtable/contract';
 import { Archetypes, checkArchetypes, inFileOrder } from './archetypes.js';
-import { lostExercises, readOwnExercises } from './exercises.js';
+import { readOwnExercises } from './exercises.js';
 import { Library, lockFor, type LibraryItem, type Reader, type Transaction } from './library.js';
 import {
   nameKey,
@@ -28,14 +28,7 @@ import {
   personas,
   skills,
 } from './schema.js';
-import {
-  canHide,
-  lostSubskills,
-  resolveInTree,
-  skillTree,
-  skillsOfPersona,
-  type PersonaInheritance,
-} from './skill-tree.js';
+import type { PersonaInheritance, SkillTree } from './skill-tree.js';
 import { readSkillTree } from './skills.js';
 
 /** A Persona's own row, as `findOwned` answers it: what an ownership check needs, and no more. */
@@ -160,7 +153,7 @@ export class Personas extends Context.Service<
             .orderBy(asc(nameKey(skills.name)), asc(skills.id))
             .pipe(Effect.orDie);
 
-          const { tree, personas: inheritance } = yield* readSkillTree(reader, userId, files);
+          const tree = yield* readSkillTree(reader, userId, files);
 
           // A Persona is never under another: the Library's `parentId` is always null here.
           return rows.map(({ parentId: _parentId, ...row }): Persona => {
@@ -168,17 +161,11 @@ export class Personas extends Context.Service<
               .filter((link) => link.personaId === row.id)
               .map((link) => link.skillId);
 
-            const own = inheritance.get(row.id.toLowerCase()) ?? {
-              id: row.id,
-              archetypeIds: [],
-              hiddenIds: [],
-            };
-
             return {
               ...row,
               skillIds,
-              archetypeIds: inFileOrder(files, own.archetypeIds),
-              ...skillsOfPersona(tree, files, own, skillIds),
+              archetypeIds: inFileOrder(files, tree.inheritanceOf(row.id).archetypeIds),
+              ...tree.ofPersona(row.id, skillIds),
             };
           });
         });
@@ -222,34 +209,36 @@ export class Personas extends Context.Service<
       /**
        * Changes what the user's Persona `id` inherits, under the personas lock and then the skills
        * lock, so no Skill or Exercise is added or archived in between. `next` answers what it
-       * would inherit after, from what it does now, or fails. When the tree after makes any of the
-       * user's own subskills or Exercises unavailable that are available before, it's
-       * `LosesOwnItems`, and nothing changes, unless `confirmed`; otherwise `save` stores it.
+       * would inherit after, from what it does now and the tree `before`, or fails. When the tree
+       * after makes any of the user's own subskills or Exercises unavailable that are available
+       * before, it's `LosesOwnItems`, and nothing changes, unless `confirmed`; otherwise `save`
+       * stores it.
        */
       const changingInheritance = <E>(
         userId: string,
         id: string,
         confirmed: boolean,
-        next: (current: PersonaInheritance) => Effect.Effect<PersonaInheritance, E>,
+        next: (
+          current: PersonaInheritance,
+          before: SkillTree,
+        ) => Effect.Effect<PersonaInheritance, E>,
         save: (tx: Transaction, after: PersonaInheritance) => Effect.Effect<void>,
       ) =>
         library.changing(userId, id, (tx) =>
           Effect.gen(function* () {
             yield* lockFor(tx, 'skills', userId);
 
-            const key = id.toLowerCase();
-            const { rows, personas: all, tree: before } = yield* readSkillTree(tx, userId, files);
-            const current = all.get(key) ?? { id, archetypeIds: [], hiddenIds: [] };
-            const after = yield* next(current);
-            const others = [...all.values()].filter((persona) => persona.id.toLowerCase() !== key);
-            const treeAfter = skillTree(rows, files, [...others, after]);
-            const subskills = lostSubskills(rows, before, treeAfter);
+            const before = yield* readSkillTree(tx, userId, files);
+            const after = yield* next(before.inheritanceOf(id), before);
 
             // Read under the skills lock, which every save of an Exercise holds too.
-            const lost = lostExercises(yield* readOwnExercises(tx, userId), before, treeAfter);
+            const { subskills, exercises } = before.lostOwnItems(
+              before.withInheritance(id, after),
+              yield* readOwnExercises(tx, userId),
+            );
 
-            if ((subskills.length > 0 || lost.length > 0) && !confirmed) {
-              return yield* new LosesOwnItems({ subskills, exercises: lost });
+            if ((subskills.length > 0 || exercises.length > 0) && !confirmed) {
+              return yield* new LosesOwnItems({ subskills, exercises });
             }
 
             yield* save(tx, after);
@@ -300,9 +289,9 @@ export class Personas extends Context.Service<
               // one's node must be available: an archived Skill that stands for an available
               // inherited one is (ADR-0138).
               if (!linked) {
-                const { tree } = yield* readSkillTree(tx, userId, files);
+                const tree = yield* readSkillTree(tx, userId, files);
 
-                if (resolveInTree(tree, [skillId]).get(skillId)?.available !== true) {
+                if (!tree.isAvailable(skillId)) {
                   return yield* new SkillArchived();
                 }
 
@@ -385,8 +374,8 @@ export class Personas extends Context.Service<
             userId,
             id,
             confirmed,
-            (current) =>
-              canHide(files, current, skillId)
+            (current, before) =>
+              before.canHide(id, skillId)
                 ? Effect.succeed({ ...current, hiddenIds: [...current.hiddenIds, skillId] })
                 : Effect.fail(new SkillNotFound()),
             (tx) =>

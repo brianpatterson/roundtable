@@ -213,6 +213,11 @@ English ones; the term itself never changes, in the code or in an error message.
   Skills, each with all its subskills but the ones hidden on that Persona. A Round names the Skills
   it tests: naming one that has subskills means any of them may come up, and naming subskills
   narrows it.
+- **Skill tree**: every Skill a user can name, each once: the Archetype files' Skills and the
+  user's own, with a Skill of theirs and the inherited one it stands for as one node, found by
+  either id, and whether each is available
+  ([ADR-0138](docs/adr/0138-how-inherited-skills-resolve-match-and-hide.md)). Worked out for each
+  request by personas; other modules and the web app ask it rather than deciding again.
 - **Suggestion**: one proposed edit to a Fork, made by the user's Claude through the
   Connector: a passage quoted from the Fork, the text to put in its place, and why, echoing the Job
   description's wording where it can, and it may quote the words of the Job description it echoes.

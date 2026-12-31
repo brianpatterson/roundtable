@@ -599,24 +599,30 @@ missing from it; ids compare ignoring case), and then, inside the transaction th
 the pure `checkNamedSkills(found, sent, already)` answers the ids to store or fails with
 `SkillNotFound` or `SkillArchived`, keeping an unavailable one only when the row names it already
 ([ADR-0044](adr/0044-links-between-modules.md) rule 1: no transaction spans two modules). What
-the tree holds and what's available is one pure function, `skillTree` in `skill-tree.ts`, from
-the user's own Skills, the Archetypes and hides of each of their Personas, and the **Archetype
-files** (`modules/personas/archetypes/`, ADR-0134): every Skill in the files is in the tree,
-available while a Persona based on an Archetype that holds it doesn't hide it. A Skill of the
-user's that stands for an inherited one (`PATCH /api/skills/:id` with `standsFor`, checked by the
-pure `checkMatch`) is one node with it, which either id finds, with the other as its `otherId`:
-the inherited one while it's available, the user's own while it isn't. So `Skills.resolve`, and
-with it `checkNamedSkills`, treats the two ids as one Skill. The files reach the
-services as the `Archetypes` service (`archetypes.ts`), which personas' `index.ts` builds from
-`ARCHETYPE_FILES`, so tests give the services a fixture instead (`archetype-fixture.ts`);
-`GET /api/archetypes` lists them. A Persona's `allSkills`, `hiddenSkillIds` and the
-`LosesOwnItems` check (the tree before and after a change, compared under the personas and skills
-locks) read that same tree (`skillsOfPersona`, `canHide`, `lostSubskills`). **Exercises**
-(`exercises.ts`) read it too: a Skill's are the files' that name its node or a subskill, by either
-id, then the user's own (`exercisesOfSkill`), and whether one is available (neither archived nor
-retired, and a Skill it names is) is one function, `isExerciseAvailable`, which the list and
-`LosesOwnItems` (`lostExercises`) both use. A save holds the skills lock, reads the tree inside
-it and stores `skillIds` through `checkNamedSkills`, as another module would.
+the tree holds and what's available is one pure, synchronous value, `SkillTree` in
+`skill-tree.ts`, built once per read by `SkillTree.of(rows, files, personas)` (`readSkillTree`
+in `skills.ts` reads the rows and returns it) from the user's own Skills, the Archetypes and
+hides of each of their Personas, and the **Archetype files** (`modules/personas/archetypes/`,
+ADR-0134): every Skill in the files is in the tree, available while a Persona based on an
+Archetype that holds it doesn't hide it. A Skill of the user's that stands for an inherited one
+(`PATCH /api/skills/:id` with `standsFor`, checked by `tree.checkMatch`) is one node with it,
+which either id finds, with the other as its `otherId`: the inherited one while it's available,
+the user's own while it isn't. The tree answers its own questions, so "either id", case-folding
+and "inherited or stands for" are decided only there: `nodes` (what `GET /api/skills/tree`
+answers), `find(id)` (the node and the Skill it's under), `resolve(ids)`, `isAvailable(id)`,
+`inheritedSkillOf(node)`, `ofPersona`, `canHide`, `checkMatch`, `withInheritance` and
+`lostOwnItems`. So `Skills.resolve`, and with it `checkNamedSkills`, treats the two ids as one
+Skill. The files reach the services as the `Archetypes` service (`archetypes.ts`), which
+personas' `index.ts` builds from `ARCHETYPE_FILES`, so tests give the services a fixture instead
+(`archetype-fixture.ts`); `GET /api/archetypes` lists them. A Persona's `allSkills` and
+`hiddenSkillIds` are `tree.ofPersona`, and the `LosesOwnItems` check compares the tree before a
+change with `tree.withInheritance(personaId, after)` through `tree.lostOwnItems`, under the
+personas and skills locks. **Exercises** (`exercises.ts`) read it too: a Skill's are the files'
+that name its node or a subskill, by either id, then the user's own (`exercisesOfSkill`), and
+whether one is available (neither archived nor retired, and a Skill it names is) is one rule,
+`tree.isExerciseAvailable`, which the list and `LosesOwnItems` both use. A save holds the skills
+lock, reads the tree inside it and stores `skillIds` through `checkNamedSkills`, as another
+module would.
 `Personas.findOwned(userId, id)` checks a Persona id, failing with `PersonaNotFound`; it answers
 the Persona's own row only, so a check never works out the tree.
 Skills and Personas are archived and restored, never deleted (rule 3). Both are a Library
