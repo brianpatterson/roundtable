@@ -383,7 +383,7 @@ jobs:
             .github/factory/protected-changes.sh .github/factory/requeue.sh .github/factory/merge-main.sh \
             .github/factory/claude-app-token.sh .github/factory/clean-merge.sh \
             .github/factory/batch-merge.sh .github/factory/merge-gates.sh \
-            .github/factory/other-lane-builds.sh .github/factory/classify-head.sh \
+            .github/factory/other-lane-builds.sh .github/factory/classify-head.sh .github/factory/pushed-branch.sh \
             .github/factory/dispatch.sh .github/factory/uncommitted-work.sh \
             .github/factory/sandbox-placeholders.sh "$RUNNER_TEMP/"
           mkdir -p "$RUNNER_TEMP/user-report"
@@ -539,7 +539,8 @@ jobs:
       # back to the owner instead of holding the queue. Not for a ticket the load step refused.
       # What the agent published, found without trusting what it says: every pull request the
       # Claude App opened since this run started, every branch for this ticket, and the branch it
-      # names. The checks and takedowns below cover all of them. Deliberately strict: the owner's
+      # names, unless GitHub shows it was never pushed (pushed-branch.sh). The checks and takedowns
+      # below cover all of them. Deliberately strict: the owner's
       # lane builds one ticket at a time and `@claude` works on existing pull requests, so another
       # pull request opened in this window is suspicious, even from another ticket's branch name,
       # which a misled agent could borrow. The exceptions are the tickets built at the same time
@@ -556,8 +557,9 @@ jobs:
         run: |
           start=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
           opened=$(gh pr list --state all --author app/claude --search "created:>=$start" --limit 50 --json number,headRefName)
+          named=$(jq -r '.branch // empty' <<<"${RESULT:-{\}}")
           heads=$( {
-            jq -r '.branch // empty' <<<"${RESULT:-{\}}"
+            "$RUNNER_TEMP/pushed-branch.sh" "$named"
             jq -r '.[].headRefName' <<<"$opened"
             gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq ".[].name | select(startswith(\"claude/issue-$ISSUE-\"))"
           } | sort -u | tr '\n' ' ')
