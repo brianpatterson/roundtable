@@ -85,6 +85,7 @@ import {
   type ImportDocument,
   type PaperSize,
   type Persona,
+  type PersonaSkill,
   type PutDocument,
   type PutJobDescription,
   type Round,
@@ -1552,6 +1553,21 @@ export function createFakeApi() {
       ),
     );
 
+  /**
+   * A Persona's `allSkills` with one of the user's own Skills added (`has`) or taken away, by name
+   * as the API lists them; what it inherits stays as seeded.
+   */
+  const withOwnSkill = (all: readonly PersonaSkill[], skillId: string, has: boolean) => {
+    const rest = all.filter((each) => each.inherited || each.id !== skillId);
+    const kept = all.find((each) => !each.inherited && each.id === skillId);
+    const next = has ? [...rest, kept ?? { id: skillId, inherited: false, subskillIds: [] }] : rest;
+    const nameOf = (id: string) => skillTree().find((node) => node.id === id)?.name ?? '';
+
+    return next.toSorted((a, b) =>
+      nameOf(a.id).localeCompare(nameOf(b.id), 'en', { sensitivity: 'base' }),
+    );
+  };
+
   // Personas: store what they're told, like the skill library. They enforce neither the name rule,
   // the limits nor archived Skills (the API does); a test that needs one overrides the endpoint.
   const PersonasFake = HttpApiBuilder.group(RoundtableApi, 'personas', (handlers) =>
@@ -1612,6 +1628,7 @@ export function createFakeApi() {
                   skillIds: existing.skillIds.includes(payload.skillId)
                     ? existing.skillIds
                     : bySkillName([...existing.skillIds, payload.skillId]),
+                  allSkills: withOwnSkill(existing.allSkills, payload.skillId, true),
                 })),
               ),
             ),
@@ -1626,13 +1643,14 @@ export function createFakeApi() {
                 changePersona(params.id, (existing) => ({
                   ...existing,
                   skillIds: existing.skillIds.filter((id) => id !== params.skillId),
+                  allSkills: withOwnSkill(existing.allSkills, params.skillId, false),
                 })),
               ),
             ),
           ),
 
         // What a Persona is based on and hides: stored as told. Nothing is worked out from it (its
-        // `allSkills` stays as seeded), and there's no LosesOwnItems: a test that needs one
+        // inherited `allSkills` stay as seeded), and there's no LosesOwnItems: a test that needs one
         // overrides the endpoint.
         setArchetypes: ({ params, payload }) =>
           answer(

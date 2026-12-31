@@ -83,6 +83,16 @@
   column-gap: var(--ds-space-4);
 }
 
+/* The Skills an open Round tests, wrapping between them. */
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--ds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .tasks {
   display: flex;
   flex-direction: column;

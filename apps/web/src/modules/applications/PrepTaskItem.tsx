@@ -1,32 +1,34 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Persona, PrepTask, Round, Skill } from '@roundtable/contract';
+import type { Persona, PrepTask, Round, SkillNode } from '@roundtable/contract';
 import { Alert, Button, Checkbox, Dialog, Select, TextField } from '../../design-system';
+import { findSkill, useSkillLabel } from '../personas';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
-import { NO_SKILL, skillGroups, skillIdOf, skillLabel, titleProblem, useRefreshPrep } from './prep';
+import { NO_SKILL, skillGroups, skillIdOf, titleProblem, useRefreshPrep } from './prep';
 import styles from './Rounds.module.css';
 
 interface PrepTaskItemProps {
   round: Round;
   task: PrepTask;
-  /** The skill library from `useSkills()`; undefined until it loads. */
-  skills: readonly Skill[] | undefined;
+  /** The Skill tree from `useSkillTree()`; undefined until it loads, or when it failed. */
+  tree: readonly SkillNode[] | undefined;
   /** The application's Persona, whose Skills the picker lists first. */
   persona: Persona | undefined;
 }
 
 /**
- * One prep task: a Checkbox to mark it done, the Skill it practices, and buttons to edit it in a
- * dialog or delete it.
+ * One prep task: a Checkbox to mark it done, the Skill it practices as personas names it, and
+ * buttons to edit it in a dialog or delete it.
  */
-export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps) {
+export function PrepTaskItem({ round, task, tree, persona }: PrepTaskItemProps) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
+  const skillLabel = useSkillLabel();
   const refresh = useRefreshPrep(round.applicationId);
-  const skill = skills?.find((s) => s.id === task.skillId);
+  const skill = tree && task.skillId !== null ? findSkill(tree, task.skillId) : undefined;
 
   const toggle = useMutation({
     mutationFn: (done: boolean) =>
@@ -43,7 +45,7 @@ export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps
   const done = toggle.isPending ? toggle.variables : task.completedAt !== null;
 
   const editor = useDialog((dialog) => (
-    <EditPrepTask dialog={dialog} round={round} task={task} skills={skills} persona={persona} />
+    <EditPrepTask dialog={dialog} round={round} task={task} tree={tree} persona={persona} />
   ));
 
   const error = toggle.error ?? remove.error;
@@ -62,7 +64,7 @@ export function PrepTaskItem({ round, task, skills, persona }: PrepTaskItemProps
             }}
           />
         </div>
-        {skill && <span className={styles.skill}>{skillLabel(skill, t)}</span>}
+        {skill && <span className={styles.skill}>{skillLabel(skill)}</span>}
         <span className={styles.actions}>
           <Button
             variant="text"
@@ -95,11 +97,12 @@ function EditPrepTask({
   dialog,
   round,
   task,
-  skills,
+  tree,
   persona,
 }: PrepTaskItemProps & { readonly dialog: DialogState<void> }) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
+  const skillLabel = useSkillLabel();
   const refresh = useRefreshPrep(round.applicationId);
   const [title, setTitle] = useState(task.title);
   const [choice, setChoice] = useState(task.skillId ?? NO_SKILL);
@@ -151,8 +154,7 @@ function EditPrepTask({
       />
       <Select
         label={t('common.skill')}
-        // Stryker disable next-line ArrayDeclaration: skillGroups lists no entry without an id or archivedAt, so any filler acts as []
-        groups={skillGroups(skills ?? [], persona, task.skillId, t)}
+        groups={skillGroups(tree, persona, task.skillId, skillLabel, t)}
         value={choice}
         onValueChange={setChoice}
       />

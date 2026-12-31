@@ -208,6 +208,7 @@ export function NextStep({
     <AddRound
       dialog={plain(dialog)}
       applicationId={application.id}
+      personaId={application.personaId}
       returnFocusTo={dialog.subject.returnTo}
     />
   ));
