@@ -43,7 +43,7 @@ export function PreviewDialog({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Backdrop className={styles.backdrop} data-scrim="" />
         <Dialog.Popup className={styles.popup} finalFocus={returnFocusTo}>
           <Dialog.Title id={titleId} className={styles.title}>
             {title}

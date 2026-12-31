@@ -147,10 +147,10 @@ export function SkillPicker({
       const groupId = `${labelId}-${skill.id}`;
 
       return (
-        <div key={skill.id} className={styles.skill}>
-          {box({ skill, subskill: null }, skill.name, skill.id)}
-          {subskills.length > 0 && (
-            <>
+        <div key={skill.id}>
+          <div className={styles.skill}>
+            {box({ skill, subskill: null }, skill.name, skill.id)}
+            {subskills.length > 0 && (
               <Button
                 variant="text"
                 aria-expanded={open}
@@ -160,14 +160,12 @@ export function SkillPicker({
               >
                 {t('skillPicker.subskills')}
               </Button>
-              {open && (
-                <div id={groupId} role="group" aria-label={skill.name} className={styles.subskills}>
-                  {subskills.map((subskill) =>
-                    box({ skill, subskill }, subskill.name, subskill.id),
-                  )}
-                </div>
-              )}
-            </>
+            )}
+          </div>
+          {subskills.length > 0 && open && (
+            <div id={groupId} role="group" aria-label={skill.name} className={styles.subskills}>
+              {subskills.map((subskill) => box({ skill, subskill }, subskill.name, subskill.id))}
+            </div>
           )}
         </div>
       );
