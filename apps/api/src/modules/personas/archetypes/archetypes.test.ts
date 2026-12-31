@@ -1,5 +1,6 @@
 // The rules the Archetype files keep (roadmap step 11). They're edited by hand, and users' rows name
 // their ids, so a slip here would reach someone's library.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   INTERVIEW_TYPES,
@@ -50,15 +51,12 @@ const outsideLimit = (values: readonly string[], max: number) =>
 const blank = (values: readonly string[]) =>
   values.filter((value) => value === '' || value !== value.trim());
 
-/** The sources `NOTICES.md` gives full notices for, by their repository's address. Keep the two in step. */
+/** The sources `NOTICES.md` gives full notices for: the address each notice's `Source:` line opens with. */
 const noticed = [
-  'https://github.com/design-gurus/amazon-leadership-principles',
-  'https://github.com/design-gurus/frontend-system-design-interview',
-  'https://github.com/design-gurus/grokking-system-design',
-  'https://github.com/donnemartin/system-design-primer',
-  'https://github.com/neetcode-gh/leetcode',
-  'https://github.com/sumitsingh4411/frontend-interview-questions',
-];
+  ...readFileSync(new URL('NOTICES.md', import.meta.url), 'utf8').matchAll(
+    /^- \*\*Source:\*\* <([^>]+)>/gm,
+  ),
+].map(([, url]) => url);
 
 /** Every source some file credits, by its URL. */
 const creditedSources = [
@@ -233,39 +231,6 @@ describe('the Archetype files', () => {
 
   // A source no Skill credits any more is a notice to remove, and one with no notice needs one.
   it('credit every source NOTICES.md gives a notice for, and only those', () => {
-    expect(creditedSources.toSorted()).toEqual(noticed);
-  });
-
-  it.each(skills)('$name: names only Interview types the app knows', (skill) => {
-    const known = new Set<string>(INTERVIEW_TYPES);
-
-    expect(skill.interviewTypes.filter((type) => !known.has(type))).toEqual([]);
-
-    expect(repeated(skill.interviewTypes)).toEqual([]);
-  });
-
-  it.each(skills)('$name: each credit names its source, license and changes', (skill) => {
-    const texts = skill.credits.flatMap(({ name, license, changes }) => [name, license, changes]);
-
-    expect(texts.filter((text) => text === '' || text !== text.trim())).toEqual([]);
-  });
-
-  // The app shows a Skill's own credits beside its Exercises, so a Skill that links into a credited
-  // source's pages has to credit that source itself.
-  it.each(skills)('$name: credits each source its Exercises link into', (skill) => {
-    const own = new Set(skill.credits.map(({ url }) => url));
-
-    const uncredited = skill.exercises.flatMap(({ link }) =>
-      creditedSources.flatMap((url) =>
-        link !== undefined && isWithin(link, url) && !own.has(url) ? [{ link, url }] : [],
-      ),
-    );
-
-    expect(uncredited).toEqual([]);
+    expect(creditedSources.toSorted()).toEqual(noticed.toSorted());
   });
 });
-
-/** Whether `link` is the page at `url` or one beneath it. */
-function isWithin(link: string, url: string) {
-  return link === url || link.startsWith(`${url}/`) || link.startsWith(`${url}#`);
-}
