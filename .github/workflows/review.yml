@@ -670,7 +670,10 @@ jobs:
           [ -n "$CI_RUN" ] || { echo "No CI run to take screenshots from."; exit 0; }
           gh run download "$CI_RUN" -R "$GITHUB_REPOSITORY" -n browser-tests -D "$RUNNER_TEMP/browser-tests" ||
             { echo "No browser-tests artifact on run $CI_RUN."; exit 0; }
-          { gh pr diff "$PR" -R "$GITHUB_REPOSITORY" --name-only || true; } |
+          # The file list, not `gh pr diff`: GitHub refuses a diff past 20,000 lines, which a Batch
+          # reaches, and its review then got the first screenshots by name.
+          { gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename' ||
+            echo "::warning::Couldn't list the files #$PR changes, so its own screenshots don't come first." >&2; } |
             "$RUNNER_TEMP/preferred-screenshots.sh" pr >"$RUNNER_TEMP/preferred-screenshots.txt" || true
           "$RUNNER_TEMP/load-screenshots.sh" "$RUNNER_TEMP/browser-tests" screenshots "$RUNNER_TEMP/preferred-screenshots.txt"
 

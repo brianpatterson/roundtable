@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the screenshot files a pull request's review should see first, one per line, for
 # load-screenshots.sh to copy before any other (ADR-0066):
-#   gh pr diff <n> --name-only | preferred-screenshots.sh <pull request checkout>
+#   gh api --paginate repos/<repo>/pulls/<n>/files --jq '.[].filename' | preferred-screenshots.sh <pull request checkout>
 #
 # Reads the changed paths on stdin. First come the screenshots of the `apps/web/e2e/*.spec.ts` files
 # it changed. Then those of the specs that cover a module it changed, under

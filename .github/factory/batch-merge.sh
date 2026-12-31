@@ -48,6 +48,10 @@
 # after a hand-over, `merge` records it instead, the same way, and closes the Ticket (ADR-0088):
 # the Conductor starts it for an open Ticket whose pull request merged into its Batch.
 #
+# A Ticket can join after the Batch pull request opened: the architecture review `pr` starts files one
+# (ADR-0095). So `merge`, once it has closed a Ticket, writes its row into the table of an open Batch
+# pull request's description. The merge is done by then, so a row it can't write is only a warning.
+#
 # `update` hands the Batch over, naming the files, when merging main conflicts, and when main brings
 # in changes to `.github/workflows/`: GitHub refuses a push of those, even commits main already has,
 # from a token without the `workflows` permission, which the batch merger's lacks on purpose. Both
@@ -231,6 +235,35 @@ Merged into batch/$2 as $4, from #$3.
   "$GH" issue close "$1" -R "$repo" --reason completed >/dev/null
   # No longer in flight: its Batch carries it (ADR-0082).
   "$GH" issue edit "$1" -R "$repo" --remove-label building >/dev/null || true
+  list_in_batch_pr "$@" ||
+    echo "::warning::Merged #$1, but couldn't list it in the open Batch pull request of batch/$2: add its row by hand."
+}
+
+# What a Ticket merged as, from the batch merger's marked comment, for the Batch pull request's table.
+merged_as() {
+  "$GH" api --paginate "repos/$repo/issues/$1/comments?per_page=100" \
+    --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .body | split(\"\n\")[1]] | last // \"closed by hand\""
+}
+
+ticket_row() { printf '| #%s | %s |' "$1" "${2//|/\\|}"; } # ticket_row <ticket> <merged as>
+
+# Adds a Ticket just merged to the table in its open Batch pull request's description, or replaces
+# its row. The rest of the description is kept: the Owner may have written in it.
+list_in_batch_pr() { # list_in_batch_pr <ticket> <spec> <pr> <commit>
+  local open number body row
+  open=$("$GH" pr list -R "$repo" --head "batch/$2" --base main --state open --json number,body) || return 1
+  number=$(jq -r '.[0].number // empty' <<<"$open")
+  [ -n "$number" ] || return 0
+  row=$(ticket_row "$1" "Merged into batch/$2 as $4, from #$3.")
+  body=$(jq -r --arg ticket "$1" --arg row "$row" '.[0].body | gsub("\r"; "") | split("\n")
+    | (map(startswith("| #\($ticket) |")) | index(true)) as $own
+    | (map(test("^\\| (#[0-9]+|---) \\|")) | rindex(true)) as $last
+    | if $own != null then .[$own] = $row
+      elif $last != null then .[:$last + 1] + [$row] + .[$last + 1:]
+      else error("no Ticket table") end
+    | join("\n")' <<<"$open") || return 1
+  as_merger api -X PATCH "repos/$repo/pulls/$number" -f body="$body" >/dev/null || return 1
+  say "#$1: listed in the Batch pull request #$number"
 }
 
 merge_ticket() {
@@ -425,9 +458,8 @@ The Batch of #$spec ([ADR-0082](../blob/main/docs/adr/0082-batch-branches-throug
 | --- | --- |"
   while read -r number; do
     local merged
-    merged=$("$GH" api --paginate "repos/$repo/issues/$number/comments?per_page=100" \
-      --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .body | split(\"\n\")[1]] | last // \"closed by hand\"")
-    body+=$'\n'"| #$number | ${merged//|/\\|} |"
+    merged=$(merged_as "$number")
+    body+=$'\n'$(ticket_row "$number" "$merged")
   done < <(jq -r '.subIssues.nodes[].number' <<<"$tickets")
 
   # Only batch-update's hold, and every Ticket is closed: main isn't needed any more (ADR-0128). Read
