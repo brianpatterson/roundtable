@@ -1917,8 +1917,8 @@ label }`, the revision the Draft's save left, and the page picks `document` out 
     - **Later:** PDF back in Export (minor: the menu item and its print call); a link that opens a chat in Claude's mobile
       app, if one is documented; edits to the consent flow once there are other users (ADR-0129).
 
-11. ✅ **Skills to practice** (built 2026-12-31, [#866](https://github.com/brianpatterson/roundtable/issues/866), merged as Batch [#907](https://github.com/brianpatterson/roundtable/pull/907);
-    steps 11 to 14 designed 2026-12-27, this one planned 2026-12-28; terms in `GLOSSARY.md`;
+11. **Skills to practice** (steps 11 to 14 designed 2026-12-27, this one planned 2026-12-28, and
+    **built next, before step 6**; terms in `GLOSSARY.md`;
     [ADR-0134](adr/0134-personas-inherit-from-archetypes.md),
     [ADR-0137](adr/0137-ship-a-new-enum-value-in-two-releases.md),
     [ADR-0138](adr/0138-how-inherited-skills-resolve-match-and-hide.md)). The app can't recommend
