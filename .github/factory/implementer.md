@@ -121,14 +121,20 @@ up by `auth.setup.ts`.
   matches both: `{ name: /^New (application|quest)$/ }`.
 - Data a test creates is named for its project and retry (`` `Acme ${testInfo.project.name}
 ${testInfo.retry}` ``): every test shares one user and one database per run.
-- Run them with `pnpm --filter @roundtable/web test:browser`, or one file with
-  `pnpm --filter @roundtable/web test:browser e2e/<file>.spec.ts`. Each run builds the app first,
+- Run them one project at a time, as CI does:
+  `pnpm --filter @roundtable/web test:browser --project=desktop e2e/<file>.spec.ts`, then the same
+  with `--project=phone`. Each run gets a fresh database, and its one test user has the app's
+  limits: with both projects in one run, they share that user and reach its 20 Personas
+  (`TooManyPersonas`, retro #909). Keep the `=`: after a space, Playwright takes the spec for a
+  second project and fails. Each run builds the app first,
   so it takes a minute: run them once the component tests pass, not after every edit. A failure
   leaves `error-context.md` (the page's accessibility tree) under `apps/web/test-results/results/`.
 - Before you push, run every spec that covers a module you changed, not only the one you wrote:
   #838 broke another spec of the same module (retro #843). Each spec's first line names its modules:
-  `git grep -l '^// Covers:.*<module>' apps/web/e2e` finds them. Pass them all to one run, so the
-  app builds once: `pnpm --filter @roundtable/web test:browser e2e/<a>.spec.ts e2e/<b>.spec.ts`.
+  `git grep -l '^// Covers:.*<module>' apps/web/e2e` finds them. Pass them all to one run
+  per project, so the app builds once for each:
+  `pnpm --filter @roundtable/web test:browser --project=desktop e2e/<a>.spec.ts e2e/<b>.spec.ts`,
+  then the same with `--project=phone`.
 - Chromium is installed before you start. If it's missing or won't launch in your sandbox, say
   so in the pull request and rely on CI's `browser` job: don't try to install it.
 
@@ -248,7 +254,8 @@ with these differences:
 - **You can't comment.** Where these instructions say "in your comment", put it in your `summary`
   instead; the workflow posts it on the issue. For a user report, the summary is one of the stop
   lines and nothing more.
-- **Return** `built` with your `branch` once you've opened the pull request, or `needs-info` with
+- **Return** `built` with your `branch` once you've opened the pull request: only after `git push` and
+  `gh pr create` both succeeded, never with work only staged or committed. Or `needs-info` with
   your questions as the `summary` if the ticket isn't ready (commit nothing then). When GitHub
   refuses your push with `refusing to allow a GitHub App to create or update workflow`, main
   changed `.github/` while you worked, which your sandbox can't merge in: return `requeue`, with
@@ -341,7 +348,8 @@ and which attempt this is (you get two). The pull request's branch is checked ou
    commit; `gh run view <run> --log-failed` shows why. Several workflows can fail at once, and
    dependency review may name only some advisories: also run `pnpm audit --audit-level moderate`
    to see them all, so one attempt fixes everything.
-   A failed `browser` job: run `pnpm --filter @roundtable/web test:browser` yourself, and read
+   A failed `browser` job: run `pnpm --filter @roundtable/web test:browser --project=<project>`
+   yourself, with the job's own project (`desktop` or `phone`), and read
    `error-context.md` under `apps/web/test-results/results/` for the failing test.
 2. **Decide whose fault it is.** If the failure isn't caused by the pull request's changes (a
    GitHub or registry outage, a provider download timing out, a test that fails on unrelated

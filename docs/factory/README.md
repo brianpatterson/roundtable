@@ -38,6 +38,9 @@ current state as a whole.
   lane builds at once, [ADR-0123](../adr/0123-mutation-lane-runs-unattended.md)), and `classify-head.sh` sorts each branch into the ticket's
   own, that ticket's (checked against the base it was built on) or foreign
   ([ADR-0080](../adr/0080-mutation-tickets-in-parallel-and-merged-by-the-factory.md)).
+  A branch the agent named but never pushed published nothing (`protected-changes.sh` exits 3): a
+  build that says `built` is built again once, then handed over, and one that stopped goes back with
+  the agent's reason. `test-build-result.sh` runs the step.
 - `.github/workflows/resolve-conflicts.yml` merges main into a factory PR that conflicts with it,
   after every merge and when the sweeper finds one, and has the implementer resolve it;
   `pnpm check:adrs` catches two ADRs taking one number, the usual cause
