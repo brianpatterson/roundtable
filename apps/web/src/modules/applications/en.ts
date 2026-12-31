@@ -324,17 +324,28 @@ export const en = {
     // What a closed Round says of its Outcome and its Prep.
     outcome: 'Outcome: {{outcome}}',
     prepProgress: 'Prep {{done}} of {{total}} done',
-    editSchedule: 'Edit schedule',
-    editScheduleOf: 'Edit schedule of {{name}}',
+    editRound: 'Edit round',
+    editRoundOf: 'Edit round {{name}}',
     deleteRound: 'Delete {{name}}',
     addRoundTitle: 'Add a round',
     interviewType: 'Interview type',
     add: 'Add round',
     added: 'Round added.',
-    scheduleTitle: 'Schedule {{name}}',
-    scheduleDescription: 'When it happens, when it’s due, or not scheduled yet.',
+    editTitle: 'Edit {{name}}',
     deleteTitle: 'Delete round?',
     deleteDescription: '{{name}} will be deleted. You can’t undo this.',
+  },
+  // The Skills a Round tests: its picker in Add round and Edit round (`round-skills.ts`), and the
+  // list an open Round shows (`RoundSkills.tsx`).
+  roundSkills: {
+    label: 'Skills it tests',
+    forType: '{{persona}}: {{type}}',
+    personaOthers: '{{persona}}: other skills',
+    otherSkills: 'Other skills',
+    full: 'A round can test at most {{count}} skills.',
+    loading: 'Loading skills…',
+    loadFailed: 'Couldn’t load the skills to pick from. {{error}}',
+    shown: 'Skills it tests',
   },
   // A Round's schedule as a form edits it. "Not scheduled yet" is `common`'s.
   schedule: {
@@ -421,7 +432,8 @@ export const en = {
   // The Skill picker's options and the task title rule (`prep.ts`).
   prep: {
     noSkill: 'No skill',
-    archived: '{{name}} (archived)',
+    // A task's Skill the tree doesn't have, or while the tree loads or has failed.
+    unknownSkill: 'Unknown skill',
     otherSkills: 'Other skills',
     enterTask: 'Enter a task.',
     tooLong: 'A task can be at most {{max}} characters.',

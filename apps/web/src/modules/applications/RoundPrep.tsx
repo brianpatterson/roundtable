@@ -8,7 +8,7 @@ import {
   type CreatePrepTask,
   type Persona,
   type Round,
-  type Skill,
+  type SkillNode,
 } from '@roundtable/contract';
 import {
   Alert,
@@ -19,7 +19,7 @@ import {
   TextArea,
   TextField,
 } from '../../design-system';
-import { usePersonas, useSkillLibraryDialog, useSkills } from '../personas';
+import { usePersonas, useSkillLabel, useSkillLibraryDialog, useSkillTree } from '../personas';
 import { api } from '../../shared/api';
 import { useDialog, useDialogMutation, type DialogState } from '../../shared/dialog';
 import { useErrorText } from '../../shared/i18n';
@@ -49,13 +49,13 @@ interface RoundPrepProps {
 
 /**
  * A Round's Prep (GLOSSARY.md): its notes, and its checklist of prep tasks with how many are done,
- * each optionally naming a Skill from the skill library, which the personas module owns. The
- * Persona is found in `usePersonas()` by id, so a Skill ticked on its page shows here at once.
+ * each optionally naming a Skill or subskill from the Skill tree, which the personas module owns.
+ * The Persona is found in `usePersonas()` by id, so a Skill ticked on its page shows here at once.
  */
 export function RoundPrep({ round, name, personaId, open, onOpenChange }: RoundPrepProps) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
-  const skills = useSkills();
+  const tree = useSkillTree();
   const personas = usePersonas();
   const persona = personas.data?.find((p) => p.id === personaId);
   const refresh = useRefreshPrep(round.applicationId);
@@ -93,18 +93,18 @@ export function RoundPrep({ round, name, personaId, open, onOpenChange }: RoundP
                   key={task.id}
                   round={round}
                   task={task}
-                  skills={skills.data}
+                  tree={tree.data}
                   persona={persona}
                 />
               ))}
             </ul>
           )}
-          {skills.isError && <Alert tone="error">{errorText(skills.error)}</Alert>}
+          {tree.isError && <Alert tone="error">{errorText(tree.error)}</Alert>}
           <AddPrepTask
             round={round}
             name={name}
             refresh={refresh}
-            skills={skills.data}
+            tree={tree.data}
             persona={persona}
           />
         </div>
@@ -120,8 +120,8 @@ interface PartProps {
 }
 
 interface AddPrepTaskProps extends PartProps {
-  /** The skill library from `useSkills()`; undefined until it loads. */
-  skills: readonly Skill[] | undefined;
+  /** The Skill tree from `useSkillTree()`; undefined until it loads, or when it failed. */
+  tree: readonly SkillNode[] | undefined;
   persona: Persona | undefined;
 }
 
@@ -213,9 +213,10 @@ function EditPrepNotes({
  * opens personas' skill library in place (enabled even when full), and a Skill added there is
  * offered in the picker at once.
  */
-function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps) {
+function AddPrepTask({ round, name, refresh, tree, persona }: AddPrepTaskProps) {
   const { t } = useTranslation('applications');
   const errorText = useErrorText();
+  const skillLabel = useSkillLabel();
   const [title, setTitle] = useState('');
   const [choice, setChoice] = useState(NO_SKILL);
   const [problem, setProblem] = useState<string>();
@@ -261,8 +262,7 @@ function AddPrepTask({ round, name, refresh, skills, persona }: AddPrepTaskProps
         />
         <Select
           label={t('common.skill')}
-          // Stryker disable next-line ArrayDeclaration: skillGroups lists only Skill objects that aren't archived, so a string in the fallback is never listed
-          groups={skillGroups(skills ?? [], persona, null, t)}
+          groups={skillGroups(tree, persona, null, skillLabel, t)}
           value={choice}
           disabled={full}
           onValueChange={setChoice}

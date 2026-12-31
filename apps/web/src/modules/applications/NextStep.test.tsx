@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import type { Application, ApplicationStatus, Suggestion } from '@roundtable/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { serverError, setUpFakeApi, treeNode } from '../../shared/testing/fake-api';
 import { freshModules } from '../../shared/testing/fresh-modules';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { unzipText } from '../../shared/testing/unzip';
@@ -1568,6 +1568,40 @@ describe('NextStep: interviewing', () => {
     await closed('dialog', 'Add a round');
     expect(await action('Prepare for Recruiter screen 1')).toBeDefined();
     await expectHeadingFocused();
+  });
+
+  it('gives Add round the Application’s Persona, so it picks its one Skill for the type', async () => {
+    const design = treeNode({ name: 'System design', interviewTypes: ['system_design'] });
+
+    fake.seedSkillTree([design, treeNode({ name: 'SQL' })]);
+    seedSent('applied');
+
+    const persona = fake.seedPersona({
+      name: 'Platform',
+      allSkills: [{ id: design.id, inherited: true, subskillIds: [] }],
+    });
+
+    fake.changeApplication(ACME_ID, { personaId: persona.id });
+    renderPage();
+    await opened();
+    await press('Add round');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add a round' });
+
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Interview type' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'System design' }));
+
+    const skills = await within(dialog).findByRole('group', { name: 'Platform: System design' });
+
+    expect(
+      within(skills).getByRole('checkbox', { name: 'System design' }).getAttribute('aria-checked'),
+    ).toBe('true');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add round' }));
+    await closed('dialog', 'Add a round');
+    expect(fake.received('applications.createRound')).toEqual([
+      expect.objectContaining({ interviewType: 'system_design', skillIds: [design.id] }),
+    ]);
   });
 
   it.each([

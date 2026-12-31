@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { InterviewType, Round } from '@roundtable/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { serverError, setUpFakeApi } from '../../shared/testing/fake-api';
+import { serverError, setUpFakeApi, subskillNode, treeNode } from '../../shared/testing/fake-api';
 import { createTestRouter, TestRouterProvider } from '../../shared/testing/router';
 import { statusShown } from './testing';
 import { signedInPages } from './testing-pages';
@@ -52,7 +52,16 @@ const added = () =>
     return body;
   });
 
-const scheduled = () => fake.received('applications.scheduleRound');
+/** What Edit round sent. */
+const updated = () => fake.received('applications.updateRound');
+
+/** The schedules Edit round sent, without the type and Skills sent with each. */
+const scheduled = () =>
+  updated().map((payload) => {
+    const { interviewType: _, skillIds: __, ...when } = payload;
+
+    return when;
+  });
 
 const ratings = () => fake.received('applications.rateRound');
 
@@ -187,14 +196,19 @@ const pickWhen = async (scope: HTMLElement, label: string) => {
 const fill = (scope: HTMLElement, label: string, value: string) =>
   fireEvent.change(within(scope).getByLabelText(label), { target: { value } });
 
-const openScheduleDialog = async (name: string) => {
-  await userEvent.click(await screen.findByRole('button', { name: `Edit schedule of ${name}` }));
-  const dialog = await screen.findByRole('alertdialog', { name: `Schedule ${name}` });
+/** Opens Edit round for the Round named `name`, once focus has moved into it. */
+const openEditDialog = async (name: string) => {
+  await userEvent.click(await screen.findByRole('button', { name: `Edit round ${name}` }));
+  const dialog = await screen.findByRole('dialog', { name: `Edit ${name}` });
 
   await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
   return dialog;
 };
+
+/** Waits for Edit round to close. */
+const editDialogClosed = () =>
+  waitFor(() => expect(screen.queryByRole('dialog', { name: /^Edit / })).toBeNull());
 
 /** The page's Rounds section. */
 const roundsRegion = () => screen.getByRole('region', { name: 'Rounds' });
@@ -888,7 +902,7 @@ describe('a Round’s schedule', () => {
     seed(round(1, 'coding', { startsAt: '2026-11-26T01:30:00.000Z', durationMinutes: 45 }));
     await renderPage();
 
-    const dialog = await openScheduleDialog('Coding 1');
+    const dialog = await openEditDialog('Coding 1');
 
     expect(within(dialog).getByRole('combobox', { name: 'When' }).textContent).toBe('At a time');
     expect(within(dialog).getByLabelText<HTMLInputElement>('Starts').value).toBe(
@@ -901,7 +915,7 @@ describe('a Round’s schedule', () => {
     seed(round(1, 'take_home', { dueOn: '2026-12-01' }));
     await renderPage();
 
-    const dialog = await openScheduleDialog('Take-home 1');
+    const dialog = await openEditDialog('Take-home 1');
 
     expect(within(dialog).getByRole('combobox', { name: 'When' }).textContent).toBe(
       'Due by a date',
@@ -913,7 +927,7 @@ describe('a Round’s schedule', () => {
     seed(round(1, 'coding'));
     await renderPage();
 
-    let dialog = await openScheduleDialog('Coding 1');
+    let dialog = await openEditDialog('Coding 1');
 
     expect(within(dialog).getByRole('combobox', { name: 'When' }).textContent).toBe(
       'Not scheduled yet',
@@ -922,17 +936,17 @@ describe('a Round’s schedule', () => {
     fill(dialog, 'Starts', '2026-11-25T09:15');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await editDialogClosed();
     expect(await whenListed()).toEqual(['Nov 25, 2026, 9:15 AM']);
 
-    dialog = await openScheduleDialog('Coding 1');
+    dialog = await openEditDialog('Coding 1');
     await pickWhen(dialog, 'Due by a date');
     fill(dialog, 'Due date', '2026-11-30');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(async () => expect(await whenListed()).toEqual(['Due Nov 30, 2026']));
 
-    dialog = await openScheduleDialog('Coding 1');
+    dialog = await openEditDialog('Coding 1');
     await pickWhen(dialog, 'Not scheduled yet');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -948,12 +962,12 @@ describe('a Round’s schedule', () => {
     seed(round(1, 'take_home', { dueOn: '2026-12-01' }));
     await renderPage();
 
-    const dialog = await openScheduleDialog('Take-home 1');
+    const dialog = await openEditDialog('Take-home 1');
 
     fill(dialog, 'Due date', '2026-12-05');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await editDialogClosed();
     expect(scheduled()).toEqual([]);
     expect(await whenListed()).toEqual(['Due Dec 1, 2026']);
   });
@@ -962,7 +976,7 @@ describe('a Round’s schedule', () => {
     seed(round(1, 'coding'));
     await renderPage();
 
-    const dialog = await openScheduleDialog('Coding 1');
+    const dialog = await openEditDialog('Coding 1');
 
     await pickWhen(dialog, 'At a time');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -977,12 +991,12 @@ describe('a Round’s schedule', () => {
     seed(round(1, 'take_home', { dueOn: '2026-12-01' }));
     await renderPage();
 
-    const dialog = await openScheduleDialog('Take-home 1');
+    const dialog = await openEditDialog('Take-home 1');
 
     fill(dialog, 'Due date', '2026-12-05');
     await userEvent.keyboard('{Escape}');
 
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await editDialogClosed();
     expect(scheduled()).toEqual([]);
     expect(await whenListed()).toEqual(['Due Dec 1, 2026']);
   });
@@ -990,20 +1004,27 @@ describe('a Round’s schedule', () => {
   it.each([
     [500, 'Something went wrong. Please try again.'],
     [404, 'That round no longer exists.'],
-  ])('keeps the editor open with the error when saving fails (%i)', async (code, message) => {
-    seed(round(1, 'coding'));
-    await renderPage();
+  ])(
+    'keeps the editor open with the error and what was entered when saving fails (%i)',
+    async (code, message) => {
+      seed(round(1, 'coding'));
+      await renderPage();
 
-    const dialog = await openScheduleDialog('Coding 1');
+      const dialog = await openEditDialog('Coding 1');
 
-    if (code === 404) fake.removeRound(roundId(1));
-    else fake.on('applications.scheduleRound', serverError);
+      if (code === 404) fake.removeRound(roundId(1));
+      else fake.on('applications.updateRound', serverError);
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await pickType(dialog, 'Behavioral');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
-    expect(screen.getByRole('alertdialog')).toBe(dialog);
-  });
+      expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
+      expect(screen.getByRole('dialog', { name: 'Edit Coding 1' })).toBe(dialog);
+      expect(within(dialog).getByRole('combobox', { name: 'Interview type' }).textContent).toBe(
+        'Behavioral',
+      );
+    },
+  );
 
   it('orders a take-home by its due day in the user’s time zone, not by midnight UTC', async () => {
     // 5 PM on Nov 30 here is 01:00 UTC on Dec 1, after the server's midnight for a take-home due
@@ -1031,7 +1052,7 @@ describe('a Round’s schedule', () => {
     expect(await listed()).toEqual(['Coding 2', 'Coding 1']);
     expect(await whenListed()).toEqual(['Not scheduled yet', 'Dec 1, 2026, 10:00 AM']);
 
-    const dialog = await openScheduleDialog('Coding 2');
+    const dialog = await openEditDialog('Coding 2');
 
     await pickWhen(dialog, 'At a time');
     fill(dialog, 'Starts', '2026-11-20T09:00');
@@ -1043,7 +1064,7 @@ describe('a Round’s schedule', () => {
     expect(await listed()).toEqual(['Coding 2', 'Coding 1']);
 
     // "Coding 1" is now the Round that moved.
-    const moved = await openScheduleDialog('Coding 1');
+    const moved = await openEditDialog('Coding 1');
 
     expect(within(moved).getByLabelText<HTMLInputElement>('Starts').value).toBe('2026-11-20T09:00');
   });
@@ -1563,7 +1584,7 @@ describe('the Agenda, when a Round changes', () => {
     await renderWithAgenda();
     await waitFor(() => expect(agendaDays()).toEqual(['Not scheduled yet']));
 
-    const dialog = await openScheduleDialog('Coding 1');
+    const dialog = await openEditDialog('Coding 1');
 
     await pickWhen(dialog, 'Due by a date');
     fill(dialog, 'Due date', '2099-01-02');
@@ -1733,20 +1754,27 @@ describe('which Rounds are open', () => {
     },
   );
 
-  it('offers a Round’s schedule and Delete only while it’s open', async () => {
+  it('offers Edit round and Delete only while a Round is open', async () => {
     seed(round(1, 'coding'), round(2, 'behavioral'));
     await renderPage();
     await items();
 
+    expect(screen.queryByRole('button', { name: 'Edit round Behavioral 1' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete Behavioral 1' })).toBeNull();
 
     await userEvent.click(toggle('Behavioral 1'));
 
-    expect(screen.getByRole('button', { name: 'Edit schedule of Behavioral 1' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Delete Behavioral 1' })).toBeDefined();
+    const edit = screen.getByRole('button', { name: 'Edit round Behavioral 1' });
+    const remove = screen.getByRole('button', { name: 'Delete Behavioral 1' });
+
+    expect(edit.textContent).toBe('Edit round');
+    // In Edit schedule's place: before Delete.
+    expect(edit.compareDocumentPosition(remove)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByRole('button', { name: /Edit schedule/ })).toBeNull();
 
     await userEvent.click(toggle('Behavioral 1'));
 
+    expect(screen.queryByRole('button', { name: 'Edit round Behavioral 1' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete Behavioral 1' })).toBeNull();
   });
 
@@ -1788,5 +1816,394 @@ describe('which Rounds are open', () => {
     // It asks once: closing the Prep afterwards isn't undone.
     await userEvent.click(toggle('Prep'));
     expect(await folds()).toEqual(['Coding 1: open', 'Prep: closed', `${RESULT}: closed`]);
+  });
+});
+
+describe('the Skills a Round tests', () => {
+  const skillId = (n: number) => `00000000-0000-4000-8000-${String(500 + n).padStart(12, '0')}`;
+  const DESIGN = skillId(1);
+  const CACHING = skillId(2);
+  const API = skillId(3);
+  const ALGORITHMS = skillId(4);
+  const SQL = skillId(5);
+  const PERL = skillId(6);
+
+  /** The user's own id for System design, matched to the inherited one. */
+  const MY_DESIGN = skillId(7);
+
+  /** An id no node of the tree has. */
+  const GONE = skillId(8);
+
+  // By name, as the API sends it: two Skills System design tests, one Coding does, one neither does,
+  // and one no longer available.
+  const tree = [
+    treeNode({ id: ALGORITHMS, name: 'Algorithms', interviewTypes: ['coding', 'algorithms'] }),
+    treeNode({ id: API, name: 'API design', interviewTypes: ['system_design'] }),
+    treeNode({ id: PERL, name: 'Perl', available: false, archivedAt: new Date('2026-11-01') }),
+    treeNode({ id: SQL, name: 'SQL' }),
+    treeNode({
+      id: DESIGN,
+      name: 'System design',
+      inherited: true,
+      otherId: MY_DESIGN,
+      interviewTypes: ['system_design'],
+      subskills: [subskillNode({ id: CACHING, name: 'Caching', inherited: true })],
+    }),
+  ];
+
+  beforeEach(() => {
+    fake.seedSkillTree(tree);
+  });
+
+  /** Makes Acme's Persona "Backend engineer", with these Skills of the tree. */
+  const givePersona = (...ids: string[]) => {
+    const persona = fake.seedPersona({
+      name: 'Backend engineer',
+      allSkills: ids.map((id) => ({ id, inherited: true, subskillIds: [] })),
+    });
+
+    fake.changeApplication(ACME_ID, { personaId: persona.id });
+  };
+
+  /** The Skills picker in `dialog`, once it has loaded. */
+  const picker = async (dialog: HTMLElement) => {
+    const group = await within(dialog).findByRole('group', { name: 'Skills it tests' });
+
+    await within(group).findAllByRole('checkbox');
+
+    return group;
+  };
+
+  /** The boxes in `scope`, each by its label. */
+  const boxes = (scope: HTMLElement) =>
+    within(scope)
+      .getAllByRole('checkbox')
+      .map((each) => each.closest('label')?.textContent);
+
+  /** The labels of the boxes ticked in `scope`. */
+  const ticked = (scope: HTMLElement) =>
+    within(scope)
+      .getAllByRole('checkbox')
+      .filter((each) => each.getAttribute('aria-checked') === 'true')
+      .map((each) => each.closest('label')?.textContent);
+
+  const box = (scope: HTMLElement, name: string) => within(scope).getByRole('checkbox', { name });
+
+  /** The Skills the open Round `name` lists, as their links read, with where each goes. */
+  const skillsShown = (name: string) => {
+    const item = screen.getByRole('heading', { name, level: 4 }).closest('li');
+    const list = item && within(item).queryByRole('list', { name: 'Skills it tests' });
+
+    return list
+      ? within(list)
+          .getAllByRole('link')
+          .map((link) => [link.textContent, link.getAttribute('href')])
+      : [];
+  };
+
+  describe('in Add round', () => {
+    it('groups the Persona’s Skills the type tests, then its others, then every other Skill', async () => {
+      givePersona(ALGORITHMS, DESIGN);
+      await renderPage();
+
+      const dialog = await openAddDialog();
+
+      await pickType(dialog, 'System design');
+
+      const skills = await picker(dialog);
+
+      const forType = within(skills).getByRole('group', {
+        name: 'Backend engineer: System design',
+      });
+
+      const others = within(skills).getByRole('group', { name: 'Backend engineer: other skills' });
+      const rest = within(skills).getByRole('group', { name: 'Other skills' });
+
+      expect(within(skills).getAllByRole('group')).toEqual([forType, others, rest]);
+      expect(boxes(forType)).toEqual(['System design']);
+      expect(boxes(others)).toEqual(['Algorithms']);
+      expect(boxes(rest)).toEqual(['API design', 'SQL']);
+
+      // Each with all its available subskills.
+      await userEvent.click(
+        within(forType).getByRole('button', { name: 'Subskills of System design' }),
+      );
+      expect(boxes(forType)).toEqual(['System design', 'Caching']);
+    });
+
+    it('is one group with no heading without a Persona', async () => {
+      await renderPage();
+
+      const skills = await picker(await openAddDialog());
+
+      expect(within(skills).queryAllByRole('group')).toEqual([]);
+      expect(boxes(skills)).toEqual(['Algorithms', 'API design', 'SQL', 'System design']);
+    });
+
+    it('is one group with no heading when the Persona has no available Skills', async () => {
+      givePersona(PERL);
+      await renderPage();
+
+      const skills = await picker(await openAddDialog());
+
+      expect(within(skills).queryAllByRole('group')).toEqual([]);
+      expect(boxes(skills)).toEqual(['Algorithms', 'API design', 'SQL', 'System design']);
+    });
+
+    it('picks the Persona’s one Skill for the type, again on each type, until none matches', async () => {
+      givePersona(ALGORITHMS, DESIGN);
+      await renderPage();
+
+      const dialog = await openAddDialog();
+
+      // It opens on Recruiter screen, which none of them tests.
+      expect(ticked(await picker(dialog))).toEqual([]);
+
+      await pickType(dialog, 'System design');
+      expect(ticked(await picker(dialog))).toEqual(['System design']);
+
+      await pickType(dialog, 'Coding');
+      expect(ticked(await picker(dialog))).toEqual(['Algorithms']);
+
+      await pickType(dialog, 'Behavioral');
+      expect(ticked(await picker(dialog))).toEqual([]);
+
+      await pickType(dialog, 'System design');
+      await userEvent.click(addButtonIn(dialog));
+
+      await addDialogClosed();
+      expect(added()).toEqual([{ interviewType: 'system_design', skillIds: [DESIGN] }]);
+    });
+
+    it('picks nothing when the Persona has two Skills for the type', async () => {
+      givePersona(API, DESIGN);
+      await renderPage();
+
+      const dialog = await openAddDialog();
+
+      await pickType(dialog, 'System design');
+
+      expect(ticked(await picker(dialog))).toEqual([]);
+    });
+
+    it('leaves the Skills alone once the user changes them', async () => {
+      givePersona(ALGORITHMS, DESIGN);
+      await renderPage();
+
+      const dialog = await openAddDialog();
+
+      await pickType(dialog, 'System design');
+      await userEvent.click(box(await picker(dialog), 'SQL'));
+      await pickType(dialog, 'Coding');
+
+      expect(ticked(await picker(dialog))).toEqual(['System design', 'SQL']);
+
+      await userEvent.click(addButtonIn(dialog));
+
+      await addDialogClosed();
+      expect(added()).toEqual([{ interviewType: 'coding', skillIds: [DESIGN, SQL] }]);
+    });
+
+    it('disables the rest at 10, with a note that says 10 is the most', async () => {
+      const many = Array.from({ length: 11 }, (_, i) =>
+        treeNode({ id: skillId(20 + i), name: `Skill ${String(i + 1).padStart(2, '0')}` }),
+      );
+
+      fake.seedSkillTree(many);
+      await renderPage();
+
+      const dialog = await openAddDialog();
+      const skills = await picker(dialog);
+
+      for (const each of many.slice(0, 10)) await userEvent.click(box(skills, each.name));
+
+      expect(within(skills).getByText('A round can test at most 10 skills.')).toBeDefined();
+      expect(box(skills, 'Skill 11').hasAttribute('data-disabled')).toBe(true);
+      expect(box(skills, 'Skill 10').hasAttribute('data-disabled')).toBe(false);
+    });
+
+    it('says the Skills are loading, and still adds the Round without any', async () => {
+      givePersona(DESIGN);
+      fake.hold('skills.tree');
+      await renderPage();
+
+      const dialog = await openAddDialog();
+
+      await pickType(dialog, 'System design');
+
+      expect(within(dialog).getByText('Loading skills…')).toBeDefined();
+      expect(within(dialog).queryByRole('group', { name: 'Skills it tests' })).toBeNull();
+
+      await userEvent.click(addButtonIn(dialog));
+
+      await addDialogClosed();
+      expect(added()).toEqual([{ interviewType: 'system_design' }]);
+    });
+
+    it.each(['skills.tree', 'personas.list'] as const)(
+      'says why the Skills couldn’t be loaded when %s fails, and still adds the Round',
+      async (endpoint) => {
+        givePersona(DESIGN);
+        fake.on(endpoint, serverError);
+        await renderPage();
+
+        const dialog = await openAddDialog();
+
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(
+          'Couldn’t load the skills to pick from. Something went wrong. Please try again.',
+        );
+        await pickType(dialog, 'System design');
+        await userEvent.click(addButtonIn(dialog));
+
+        await addDialogClosed();
+        expect(added()).toEqual([{ interviewType: 'system_design' }]);
+      },
+    );
+  });
+
+  describe('in Edit round', () => {
+    it('opens on the Round’s type, Skills and schedule, and saves all three together', async () => {
+      givePersona(ALGORITHMS, DESIGN);
+      seed(round(1, 'coding', { skillIds: [ALGORITHMS], dueOn: '2026-12-01' }));
+      await renderPage();
+
+      const dialog = await openEditDialog('Coding 1');
+
+      expect(within(dialog).getByRole('combobox', { name: 'Interview type' }).textContent).toBe(
+        'Coding',
+      );
+      expect(ticked(await picker(dialog))).toEqual(['Algorithms']);
+      expect(within(dialog).getByLabelText<HTMLInputElement>('Due date').value).toBe('2026-12-01');
+
+      // Changing the type leaves the Skills alone: System design isn't picked for it.
+      await pickType(dialog, 'System design');
+      expect(ticked(await picker(dialog))).toEqual(['Algorithms']);
+
+      await userEvent.click(box(await picker(dialog), 'SQL'));
+      fill(dialog, 'Due date', '2026-12-05');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await editDialogClosed();
+      expect(updated()).toEqual([
+        { interviewType: 'system_design', skillIds: [ALGORITHMS, SQL], dueOn: '2026-12-05' },
+      ]);
+      expect(fake.received('applications.scheduleRound')).toEqual([]);
+      await waitFor(async () => expect(await listed()).toEqual(['System design 1']));
+    });
+
+    it('lists what the Round names that’s no longer available, ticked and marked, and keeps it', async () => {
+      seed(round(1, 'coding', { skillIds: [PERL, SQL] }));
+      await renderPage();
+
+      const dialog = await openEditDialog('Coding 1');
+      const skills = await picker(dialog);
+      const unavailable = within(skills).getByRole('group', { name: 'No longer available' });
+
+      expect(boxes(unavailable)).toEqual(['Perl (archived)']);
+      expect(ticked(skills)).toEqual(['SQL', 'Perl (archived)']);
+
+      await pickWhen(dialog, 'Due by a date');
+      fill(dialog, 'Due date', '2026-12-05');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await editDialogClosed();
+      expect(updated()).toEqual([
+        { interviewType: 'coding', skillIds: [PERL, SQL], dueOn: '2026-12-05' },
+      ]);
+    });
+
+    it('unticks a Skill that’s no longer available', async () => {
+      seed(round(1, 'coding', { skillIds: [PERL] }));
+      await renderPage();
+
+      const dialog = await openEditDialog('Coding 1');
+
+      await userEvent.click(box(await picker(dialog), 'Perl (archived)'));
+      // Still listed, so it can be ticked again.
+      expect(boxes(await picker(dialog))).toContain('Perl (archived)');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await editDialogClosed();
+      expect(updated()).toEqual([{ interviewType: 'coding', skillIds: [] }]);
+    });
+
+    it.each(['skills.tree', 'personas.list'] as const)(
+      'sends the Round’s Skills back as they are when %s fails',
+      async (endpoint) => {
+        fake.on(endpoint, serverError);
+        seed(round(1, 'coding', { skillIds: [PERL, GONE] }));
+        await renderPage();
+
+        const dialog = await openEditDialog('Coding 1');
+
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(
+          'Couldn’t load the skills to pick from. Something went wrong. Please try again.',
+        );
+        await pickType(dialog, 'Behavioral');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        await editDialogClosed();
+        expect(updated()).toEqual([{ interviewType: 'behavioral', skillIds: [PERL, GONE] }]);
+      },
+    );
+
+    it('sends the Round’s Skills back as they are while the tree hasn’t loaded', async () => {
+      fake.hold('skills.tree');
+      seed(round(1, 'coding', { skillIds: [SQL, GONE] }));
+      await renderPage();
+
+      const dialog = await openEditDialog('Coding 1');
+
+      expect(within(dialog).getByText('Loading skills…')).toBeDefined();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await editDialogClosed();
+      expect(updated()).toEqual([{ interviewType: 'coding', skillIds: [SQL, GONE] }]);
+    });
+  });
+
+  describe('on an open Round', () => {
+    it('lists its Skills in the order saved, each once and linked to its page', async () => {
+      seed(round(1, 'coding', { skillIds: [SQL, MY_DESIGN, GONE, DESIGN, CACHING, PERL] }));
+      await renderPage();
+      await openAll();
+
+      await waitFor(() =>
+        expect(skillsShown('Coding 1')).toEqual([
+          ['SQL', `/skills/${SQL}`],
+          ['System design', `/skills/${DESIGN}`],
+          ['System design: Caching', `/skills/${CACHING}`],
+          ['Perl (archived)', `/skills/${PERL}`],
+        ]),
+      );
+    });
+
+    it('shows none for a Round without Skills', async () => {
+      seed(round(1, 'coding'));
+      await renderPage();
+      await openAll();
+
+      expect(skillsShown('Coding 1')).toEqual([]);
+    });
+
+    it('shows none while the tree has failed', async () => {
+      fake.on('skills.tree', serverError);
+      seed(round(1, 'coding', { skillIds: [SQL] }));
+      await renderPage();
+      await openAll();
+
+      expect(skillsShown('Coding 1')).toEqual([]);
+    });
+
+    it('shows none on a closed Round', async () => {
+      seed(round(1, 'coding', { skillIds: [SQL] }));
+      await renderPage();
+      await openAll();
+      await waitFor(() => expect(skillsShown('Coding 1')).toHaveLength(1));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Coding 1' }));
+
+      expect(screen.queryByRole('list', { name: 'Skills it tests' })).toBeNull();
+    });
   });
 });

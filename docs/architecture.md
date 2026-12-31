@@ -5,7 +5,7 @@
 > choice lives in [ADRs](adr/README.md). Each dependency's alternatives are in
 > [dependencies.md](dependencies.md).
 
-_Last updated: 2026-12-30_
+_Last updated: 2026-12-31_
 
 ## 1. What the system does
 
@@ -273,16 +273,19 @@ archive, restore, a match and its Undo) then calls `useRefreshSkills()`, which i
 prefix and the Personas list, so the tree, the library and Personas' Skill counts refresh
 together. `findSkill(tree, id)` finds a node by its own id or its matched partner's, and
 `useSkillLabel()` names a node with whether it's archived or unavailable; the personas module
-exports all four from its `index.ts`. A Persona's checkboxes and a Round's Skill picker leave
-subskills out.
-A Round's Prep on its application's page is the first such reader: its prep tasks show their
-Skill's name from `useSkills()`, and its Skill picker offers the active Skills. When the
-application's Persona (found in `usePersonas()` by its `personaId`, archived or not) has active
-Skills, the picker lists "No skill", then a group named after the Persona with its Skills in its
-order, then "Other skills" by name (left out when empty); otherwise it's one flat list. The add
-and the edit form build it with one function (`skillGroups` in `applications/prep.ts`), and a
-Skill ticked on the Persona's page shows there on the next open. Every change to
-Prep invalidates the Round's list and the Agenda, which carries each Round's prep tasks.
+exports all four from its `index.ts`. A Persona's checkboxes leave subskills out.
+A Round's Prep on its application's page reads the tree too: its prep tasks show their Skill by
+`useSkillLabel()`, and its Skill picker (a `Select`) offers every available Skill, each followed by
+its available subskills ("Algorithms: Graphs"). When the application's Persona (found in
+`usePersonas()` by its `personaId`, archived or not) has available Skills in its `allSkills`, the
+picker lists "No skill", then a group named after the Persona with its Skills, each followed by the
+subskills in its `subskillIds`, then "Other skills" (left out when empty); otherwise it's one flat
+list. A task's Skill that isn't available is listed last, marked, with no heading; an id the tree
+doesn't have, or any while the tree loads or has failed, is "Unknown skill", and saving sends the
+id back. The add and the edit form build it with one function (`skillGroups` in
+`applications/prep.ts`), and a Skill ticked on the Persona's page shows there on the next open.
+Every change to Prep invalidates the Round's list and the Agenda, which carries each Round's prep
+tasks.
 Applications reads Personas the same way, through `usePersonas()`: the new-application form has a
 "Persona" picker (None and the active Personas) when the user has an active one, and the
 application page has a "Persona" row whose picker also keeps the Application's own Persona if
@@ -314,10 +317,20 @@ key `['applications', id]`, so a change in the table (which invalidates `['appli
 refreshes it. A malformed id, a missing one and another user's all show the same "Application
 not found"; a malformed one is never sent. Its Rounds come from `GET /api/applications/:id/rounds`
 under `['applications', id, 'rounds']`; adding one invalidates `['applications']`, since the
-first Round can move the application to interviewing. A Round is added with its schedule, if it
-has one, from the Add round dialog beside the Rounds heading, which closes once the list has
-refreshed and confirms it in a snackbar; its schedule is changed or cleared from a dialog (`PUT …/rounds/:roundId/schedule`,
-which replaces it as a whole). The page turns the browser's local date and time into the instant
+first Round can move the application to interviewing. A Round is added with its Interview type,
+its Skills and its schedule, if it has one, from the Add round dialog beside the Rounds heading
+(or the Next step's), which closes once the list has refreshed and confirms it in a snackbar.
+"Edit round" opens a `FormDialog` on its type, Skills and schedule, saved together through
+`PUT …/rounds/:roundId` (`updateRound`, which replaces them as a whole); the web app no longer
+calls `…/schedule`. Both dialogs hold personas' `SkillPicker`, up to `MAX_ROUND_SKILLS`, grouped by
+`roundSkillGroups` (`applications/round-skills.ts`): the Persona's Skills the type tests, its
+others, then every other Skill, or one group without a Persona. Add round starts with the
+Persona's one Skill for the type (`startingSkillIds`, which reads the same `personaSkillsFor`) and
+picks again on each type until the user changes the Skills; in Edit round the type leaves them
+alone. While the tree or the Personas load, or when either failed, a message stands in the
+picker's place: Add round sends no Skills and Edit round sends the Round's back as they are. An
+open Round lists its Skills (`RoundSkillList`) by `useSkillLabel()`, each a link to its page, in
+the order saved and each node once; the Agenda doesn't. The page turns the browser's local date and time into the instant
 it sends, and shows starts in the browser's time zone; a due date is a calendar date, shown as
 that day wherever the user is. Adding or removing a Round's Tag invalidates only its Rounds, and
 so does rating one: a dialog sets, changes or clears its Self-rating and note together

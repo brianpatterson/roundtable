@@ -190,9 +190,9 @@ describe('a Round’s Prep section', () => {
     expect(within(prep()).getByText('2 of 5 done')).toBeDefined();
   });
 
-  it('says why the skill library couldn’t be loaded, and still adds a task', async () => {
+  it('says why the Skill tree couldn’t be loaded, and still adds a task', async () => {
     seedRound();
-    fake.on('skills.list', serverError);
+    fake.on('skills.tree', serverError);
     await renderPage();
 
     expect((await within(prep()).findByRole('alert')).textContent).toBe(
@@ -438,8 +438,9 @@ describe('adding a prep task', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it('leaves subskills out of the picker, active or not', async () => {
-    fake.seedSkill({ name: 'Caching', parentId: SYSTEM_DESIGN });
+  it('offers each available Skill followed by its available subskills, and adds a task naming one', async () => {
+    const caching = fake.seedSkill({ name: 'Caching', parentId: SYSTEM_DESIGN });
+
     fake.seedSkill({ name: 'Trees', parentId: ALGORITHMS, archivedAt: new Date() });
     seedRound();
     await renderPage();
@@ -449,7 +450,20 @@ describe('adding a prep task', () => {
       ),
     );
 
-    expect(await skillOptionsShown(addForm())).toEqual(['No skill', 'Algorithms', 'System design']);
+    expect(await skillOptionsShown(addForm())).toEqual([
+      'No skill',
+      'Algorithms',
+      'System design',
+      'System design: Caching',
+    ]);
+
+    await addTask('Cache a feed', 'System design: Caching');
+
+    await waitFor(() => expect(tasksShown()).toEqual(['Cache a feed']));
+    expect(fake.received('applications.addPrepTask')).toEqual([
+      { title: 'Cache a feed', skillId: caching.id },
+    ]);
+    expect(within(taskItem('Cache a feed')).getByText('System design: Caching')).toBeDefined();
   });
 
   it('offers a Skill added in the skill library, without submitting the prep task form', async () => {
@@ -712,15 +726,15 @@ describe('a prep task', () => {
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Edit prep task' });
 
-    // The archived Skill already on the task stays selectable; other archived ones don't show.
+    // The archived Skill already on the task stays selectable, last; other archived ones don't show.
     expect(within(dialog).getByRole('combobox', { name: 'Skill' }).textContent).toBe(
       'Graphs (archived)',
     );
     expect(await skillOptionsShown(dialog)).toEqual([
       'No skill',
       'Algorithms',
-      'Graphs (archived)',
       'System design',
+      'Graphs (archived)',
     ]);
 
     const title = within(dialog).getByRole('textbox', { name: 'Title' });
@@ -974,9 +988,14 @@ describe('the Skill picker, with the application’s Persona', () => {
     fake.seedSkill({ id: BEHAVIORAL, name: 'Behavioral' });
   });
 
-  /** Makes Acme's Persona one with these Skills, in this order. */
+  /** Makes Acme's Persona one with these Skills of the user's own, in this order (by name). */
   const givePersona = (skillIds: string[], archivedAt: Date | null = null) => {
-    const persona = fake.seedPersona({ name: 'Backend engineer', skillIds, archivedAt });
+    const persona = fake.seedPersona({
+      name: 'Backend engineer',
+      skillIds,
+      allSkills: skillIds.map((id) => ({ id, inherited: false, subskillIds: [] })),
+      archivedAt,
+    });
 
     fake.changeApplication(ACME_ID, { personaId: persona.id });
 
@@ -1050,7 +1069,7 @@ describe('the Skill picker, with the application’s Persona', () => {
     );
   });
 
-  it('groups the edit form’s picker too, keeping a task’s archived Skill in the Persona’s place', async () => {
+  it('groups the edit form’s picker too, keeping a task’s archived Skill last, marked, with no heading', async () => {
     givePersona([GRAPHS, SQL, SYSTEM_DESIGN]);
     seedRound([task(1, { skillId: GRAPHS })]);
     await renderPage();
@@ -1063,31 +1082,12 @@ describe('the Skill picker, with the application’s Persona', () => {
     );
 
     const listbox = await openPicker(dialog);
+    const persona = within(listbox).getByRole('group', { name: 'Backend engineer' });
+    const others = within(listbox).getByRole('group', { name: 'Other skills' });
 
-    expect(optionsIn(within(listbox).getByRole('group', { name: 'Backend engineer' }))).toEqual([
-      'Graphs (archived)',
-      'SQL',
-      'System design',
-    ]);
-    expect(optionsIn(within(listbox).getByRole('group', { name: 'Other skills' }))).toEqual([
-      'Algorithms',
-      'Behavioral',
-    ]);
-  });
-
-  it('keeps a task’s archived Skill the Persona lacks among the other Skills, by name', async () => {
-    givePersona([SQL, SYSTEM_DESIGN]);
-    seedRound([task(1, { skillId: GRAPHS })]);
-    await renderPage();
-    await personaShown();
-
-    const listbox = await openPicker(await editDialog('Task 1'));
-
-    expect(optionsIn(within(listbox).getByRole('group', { name: 'Other skills' }))).toEqual([
-      'Algorithms',
-      'Behavioral',
-      'Graphs (archived)',
-    ]);
+    expect(within(listbox).getAllByRole('group')).toEqual([persona, others]);
+    expect(optionsIn(persona)).toEqual(['SQL', 'System design']);
+    expect(optionsIn(others)).toEqual(['Algorithms', 'Behavioral']);
     expect(optionsIn(listbox)).toEqual([
       'No skill',
       'SQL',
@@ -1096,6 +1096,104 @@ describe('the Skill picker, with the application’s Persona', () => {
       'Behavioral',
       'Graphs (archived)',
     ]);
+  });
+
+  it('lists the Persona’s subskills after each of its Skills, and the rest under Other skills', async () => {
+    const caching = fake.seedSkill({ name: 'Caching', parentId: SYSTEM_DESIGN });
+    const sharding = fake.seedSkill({ name: 'Sharding', parentId: SYSTEM_DESIGN });
+
+    const persona = fake.seedPersona({
+      name: 'Backend engineer',
+      skillIds: [SYSTEM_DESIGN],
+      allSkills: [{ id: SYSTEM_DESIGN, inherited: false, subskillIds: [caching.id] }],
+    });
+
+    fake.changeApplication(ACME_ID, { personaId: persona.id });
+    seedRound();
+    await renderPage();
+    await personaShown();
+
+    const listbox = await openPicker(addForm());
+
+    expect(optionsIn(within(listbox).getByRole('group', { name: 'Backend engineer' }))).toEqual([
+      'System design',
+      'System design: Caching',
+    ]);
+    expect(optionsIn(within(listbox).getByRole('group', { name: 'Other skills' }))).toEqual([
+      'Algorithms',
+      'Behavioral',
+      'SQL',
+      'System design: Sharding',
+    ]);
+    await closePicker();
+
+    await addTask('Shard a table', 'System design: Sharding');
+    await waitFor(() =>
+      expect(fake.received('applications.addPrepTask')).toEqual([
+        { title: 'Shard a table', skillId: sharding.id },
+      ]),
+    );
+  });
+
+  it('offers "Unknown skill" for an id the tree doesn’t have, and sends it back on save', async () => {
+    const gone = '00000000-0000-4000-8000-0000000000ff';
+
+    seedRound([task(1, { skillId: gone })]);
+    await renderPage();
+
+    const dialog = await editDialog('Task 1');
+
+    expect(within(dialog).getByRole('combobox', { name: 'Skill' }).textContent).toBe(
+      'Unknown skill',
+    );
+
+    const listbox = await openPicker(dialog);
+
+    expect(optionsIn(listbox)).toEqual([
+      'No skill',
+      'Algorithms',
+      'Behavioral',
+      'SQL',
+      'System design',
+      'Unknown skill',
+    ]);
+    expect(within(listbox).queryByText(gone)).toBeNull();
+    await closePicker();
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), ' again');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(fake.received('applications.updatePrepTask')).toEqual([
+        { title: 'Task 1 again', skillId: gone },
+      ]),
+    );
+    expect(within(taskItem('Task 1 again')).queryByText(gone)).toBeNull();
+  });
+
+  it('offers only "Unknown skill" for a task’s Skill while the tree has failed, and sends it back', async () => {
+    fake.on('skills.tree', serverError);
+    seedRound([task(1, { skillId: ALGORITHMS })]);
+    await renderPage();
+    await within(prep()).findByRole('alert');
+
+    // Nothing names it on the task while the tree is missing.
+    expect(within(taskItem('Task 1')).queryByText('Algorithms')).toBeNull();
+
+    const dialog = await editDialog('Task 1');
+
+    expect(within(dialog).getByRole('combobox', { name: 'Skill' }).textContent).toBe(
+      'Unknown skill',
+    );
+    expect(await skillOptionsShown(dialog)).toEqual(['No skill', 'Unknown skill']);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(fake.received('applications.updatePrepTask')).toEqual([
+        { title: 'Task 1', skillId: ALGORITHMS },
+      ]),
+    );
   });
 
   it('is one flat list when the application has no Persona', async () => {
@@ -1181,9 +1279,9 @@ describe('the Skill picker, with the application’s Persona', () => {
       'No skill',
       'Algorithms',
       'Behavioral',
-      'Graphs (archived)',
       'SQL',
       'System design',
+      'Graphs (archived)',
     ]);
   });
 

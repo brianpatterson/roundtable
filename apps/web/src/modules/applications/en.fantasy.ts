@@ -57,7 +57,12 @@ export const enFantasy = {
     addRoundTitle: 'Add a trial',
     add: 'Add trial',
     added: 'Trial added.',
+    editRound: 'Edit trial',
+    editRoundOf: 'Edit trial {{name}}',
     deleteTitle: 'Delete trial?',
+  },
+  roundSkills: {
+    full: 'A trial can test at most {{count}} skills.',
   },
   roundPrep: {
     heading: 'Training',
