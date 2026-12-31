@@ -2,6 +2,8 @@
 // The one place that decides both, from the Archetype files and the user's rows, so other modules
 // and the web app ask for its answer instead of deciding again. Pure: the caller reads the rows.
 // A Skill of the user's that stands for an inherited one is one node with it (ADR-0138's Matching).
+// `SkillTree` is its interface: which node an id means, by either id and ignoring case, and what
+// is or stands for what are decided here and nowhere else.
 import { Effect } from 'effect';
 import {
   SkillAlreadyMatched,
@@ -32,6 +34,50 @@ export interface PersonaInheritance {
   readonly id: string;
   readonly archetypeIds: readonly string[];
   readonly hiddenIds: readonly string[];
+}
+
+/** What an Exercise's availability depends on, whether it's the user's own or the files'. */
+export interface ExerciseState {
+  readonly skillIds: readonly string[];
+  readonly archivedAt?: Date | null;
+  readonly retired?: true;
+}
+
+/** One of the user's own Exercises, as far as `LosesOwnItems` goes. */
+export interface OwnExercise extends ExerciseState {
+  readonly id: string;
+  readonly title: string;
+}
+
+/** What a change to a Persona would cost the user (`LosesOwnItems`). */
+export interface LostOwnItems {
+  readonly subskills: { readonly id: string; readonly name: string }[];
+  readonly exercises: { readonly id: string; readonly title: string }[];
+}
+
+/** The node an id means, and the top-level Skill it is or is under. */
+export interface FoundSkill {
+  /** The top-level Skill: the node itself, or the one its subskill is under. */
+  readonly skill: SkillNode;
+  /** The subskill, when the id means one; null for a top-level Skill. */
+  readonly subskill: SubskillNode | null;
+}
+
+/**
+ * What `Skills.resolve` answers for an id in the user's tree: its node's `id` and `otherId`, the
+ * node id of the Skill it's under (null at the top), and whether it's available.
+ */
+export interface ResolvedSkill {
+  readonly id: string;
+  readonly otherId: string | null;
+  readonly parentId: string | null;
+  readonly available: boolean;
+}
+
+/** What a Persona answers about its Skills beyond its own `skillIds`. */
+export interface SkillsOfPersona {
+  readonly hiddenSkillIds: string[];
+  readonly allSkills: PersonaSkill[];
 }
 
 /** The files' items by id, in lower case, as Postgres compares uuids. */
@@ -113,16 +159,9 @@ const hasSubskill = (inherits: Inherits, skillId: string, subskill: FileSubskill
   subskill.retired !== true &&
   !inherits.hidden.has(subskill.id.toLowerCase());
 
-/**
- * What `Skills.resolve` answers for an id in the user's tree: its node's `id` and `otherId`, the
- * node id of the Skill it's under (null at the top), and whether it's available.
- */
-export interface ResolvedSkill {
-  readonly id: string;
-  readonly otherId: string | null;
-  readonly parentId: string | null;
-  readonly available: boolean;
-}
+/** A node's ids, its own and its `otherId`, in lower case. */
+const keysOf = (node: SubskillNode): string[] =>
+  (node.otherId === null ? [node.id] : [node.id, node.otherId]).map((id) => id.toLowerCase());
 
 /** By name ignoring case, then by id, so two names that differ only in case keep one order. */
 const byName = (a: { readonly name: string; readonly id: string }, b: typeof a) => {
@@ -174,13 +213,12 @@ const matchesOf = (rows: readonly SkillRow[], accepts: (key: string) => boolean)
  * stands for an inherited subskill of the same node is one with it in the same way, but listed
  * where the one it shows as goes. A `standsFor` that isn't such an item is ignored.
  */
-export const skillTree = (
+const nodesOf = (
   rows: readonly SkillRow[],
+  index: FileIndex,
   files: ArchetypeFiles,
-  personas: readonly PersonaInheritance[],
+  inherits: readonly Inherits[],
 ): SkillNode[] => {
-  const index = indexOf(files);
-  const inherits = personas.map((persona) => inheritsOf(index, persona));
   const subskillsOf = new Map<string, SkillRow[]>();
 
   for (const row of rows) {
@@ -318,251 +356,319 @@ export const skillTree = (
   return [...inherited, ...own].toSorted(byName);
 };
 
-/** The id in the files of `node`, a top-level node of a tree worked out from `files`, if any. */
-const inheritedIdOf = (index: FileIndex, node: SubskillNode): string | undefined => {
-  if (node.inherited) return node.id;
-
-  return node.otherId !== null && index.skills.has(node.otherId.toLowerCase())
-    ? node.otherId
-    : undefined;
-};
-
-/** The file's item of `sub`, a subskill of a tree worked out from `files`, if any. */
-const fileSubskillOf = (index: FileIndex, sub: SubskillNode): FileSubskill | undefined =>
-  index.subskills.get(sub.id.toLowerCase())?.subskill ??
-  (sub.otherId === null ? undefined : index.subskills.get(sub.otherId.toLowerCase())?.subskill);
-
-/** What a Persona answers about its Skills beyond its own `skillIds`. */
-export interface SkillsOfPersona {
-  readonly hiddenSkillIds: string[];
-  readonly allSkills: PersonaSkill[];
-}
-
 /**
- * What a Persona answers about its Skills (ADR-0138), from the user's `tree` and the `persona`'s
- * Archetypes and hides, with `skillIds`, the user's own Skills added to it:
- *
- * - `hiddenSkillIds`: what it hides that it would otherwise inherit. A hidden Skill it inherits,
- *   and a hidden subskill, not retired, of a Skill it inherits and doesn't hide. A kept hide (of a
- *   Skill no Archetype of its holds) isn't one.
- * - `allSkills`: the Skills it inherits and doesn't hide, then its own `skillIds`, all in the
- *   tree's order, each once by its node's id, with the ids of its available subskills except those
- *   this Persona hides.
- *
- * A node of a matched Skill is inherited by the Persona when it inherits the inherited one, and
- * then a hide of it hides it, even when the user's own was added too. A hidden inherited subskill
- * hides the user's own that stands for it there too. Hides apply only to what it inherits.
+ * The user's Skill tree (ADR-0138), worked out once from their own Skills (`rows`), the Archetype
+ * `files` and the inheritance of each of their Personas (`personas`), by `SkillTree.of`. It
+ * answers every question about the tree itself: `nodes` is what `GET /api/skills/tree` answers,
+ * and `find` the node an id means, by either of its node's ids and ignoring case. Pure and
+ * synchronous, so tests build one and ask it.
  */
-export const skillsOfPersona = (
-  tree: readonly SkillNode[],
-  files: ArchetypeFiles,
-  persona: PersonaInheritance,
-  skillIds: readonly string[],
-): SkillsOfPersona => {
-  const index = indexOf(files);
-  const inherits = inheritsOf(index, persona);
-  const added = new Set(skillIds.map((id) => id.toLowerCase()));
-  const hiddenSkillIds: string[] = [];
-  const allSkills: PersonaSkill[] = [];
+export class SkillTree {
+  /** Every node, in the tree's order: what `GET /api/skills/tree` answers. */
+  readonly nodes: readonly SkillNode[];
 
-  /** The inherited subskill `sub` is, or stands for, when this Persona hides it. */
-  const hiddenFileSubskill = (sub: SubskillNode) => {
-    const file = fileSubskillOf(index, sub);
+  private readonly rows: readonly SkillRow[];
+  private readonly files: ArchetypeFiles;
+  private readonly index: FileIndex;
+  private readonly personas: ReadonlyMap<string, PersonaInheritance>;
+  private readonly byKey: ReadonlyMap<string, FoundSkill>;
+  private readonly available: ReadonlySet<string>;
 
-    return file !== undefined && file.retired !== true && inherits.hidden.has(file.id.toLowerCase())
-      ? file
-      : undefined;
-  };
+  private constructor(
+    rows: readonly SkillRow[],
+    files: ArchetypeFiles,
+    personas: readonly PersonaInheritance[],
+  ) {
+    this.rows = rows;
+    this.files = files;
+    this.index = indexOf(files);
+    this.personas = new Map(personas.map((persona) => [persona.id.toLowerCase(), persona]));
 
-  const shown = (node: SkillNode, inherited: boolean) =>
-    node.subskills
-      .filter((sub) => sub.available && !(inherited && hiddenFileSubskill(sub) !== undefined))
-      .map((sub) => sub.id);
+    this.nodes = nodesOf(
+      rows,
+      this.index,
+      files,
+      [...this.personas.values()].map((persona) => inheritsOf(this.index, persona)),
+    );
 
-  for (const node of tree) {
-    const inheritedId = inheritedIdOf(index, node);
-    const ownId = node.inherited ? node.otherId : node.id;
+    const byKey = new Map<string, FoundSkill>();
+    const available = new Set<string>();
 
-    if (inheritedId !== undefined && inherits.skills.has(inheritedId.toLowerCase())) {
-      if (inherits.hidden.has(inheritedId.toLowerCase())) {
-        hiddenSkillIds.push(inheritedId);
-      } else {
-        allSkills.push({ id: node.id, inherited: true, subskillIds: shown(node, true) });
+    const add = (found: FoundSkill) => {
+      const node = found.subskill ?? found.skill;
 
-        for (const sub of node.subskills) {
-          const file = hiddenFileSubskill(sub);
+      for (const key of keysOf(node)) {
+        byKey.set(key, found);
 
-          if (file !== undefined) hiddenSkillIds.push(file.id);
-        }
+        if (node.available) available.add(key);
       }
-    } else if (ownId !== null && added.has(ownId.toLowerCase())) {
-      allSkills.push({ id: node.id, inherited: false, subskillIds: shown(node, false) });
+    };
+
+    for (const skill of this.nodes) {
+      add({ skill, subskill: null });
+
+      for (const subskill of skill.subskills) add({ skill, subskill });
     }
+
+    this.byKey = byKey;
+    this.available = available;
   }
 
-  return { hiddenSkillIds, allSkills };
-};
-
-/**
- * Whether `persona` may hide `skillId`: a Skill it inherits, or a subskill, not retired, of a
- * Skill it inherits and doesn't hide, whether it hides that subskill already or not. Anything
- * else, the user's own Skills and kept hides included, it can't.
- */
-export const canHide = (
-  files: ArchetypeFiles,
-  persona: PersonaInheritance,
-  skillId: string,
-): boolean => {
-  const index = indexOf(files);
-  const inherits = inheritsOf(index, persona);
-  const id = skillId.toLowerCase();
-
-  if (inherits.skills.has(id)) return true;
-
-  const file = index.subskills.get(id);
-
-  return (
-    file !== undefined &&
-    file.subskill.retired !== true &&
-    hasSkill(inherits, file.skill.id.toLowerCase())
-  );
-};
-
-/**
- * The user's own subskills, of `rows`, that aren't archived and whose node, found by either id, is
- * available in `before` and isn't in `after`, two trees of those rows, in `before`'s order: what a
- * change to a Persona would cost them (`LosesOwnItems`). One that goes on as a node of its own,
- * available, isn't lost. Each is named as the user named it.
- */
-export const lostSubskills = (
-  rows: readonly SkillRow[],
-  before: readonly SkillNode[],
-  after: readonly SkillNode[],
-): { readonly id: string; readonly name: string }[] => {
-  const own = new Map(
-    rows.flatMap((row) =>
-      row.parentId !== null && row.archivedAt === null
-        ? [[row.id.toLowerCase(), row] as const]
-        : [],
-    ),
-  );
-
-  const availableAfter = new Set(
-    after.flatMap((node) =>
-      node.subskills.flatMap((sub) => {
-        if (!sub.available) return [];
-
-        return (sub.otherId === null ? [sub.id] : [sub.id, sub.otherId]).map((id) =>
-          id.toLowerCase(),
-        );
-      }),
-    ),
-  );
-
-  return before.flatMap((node) =>
-    node.subskills.flatMap((sub) => {
-      const row = own.get((sub.inherited ? (sub.otherId ?? '') : sub.id).toLowerCase());
-
-      return row !== undefined && sub.available && !availableAfter.has(row.id.toLowerCase())
-        ? [{ id: row.id, name: row.name }]
-        : [];
-    }),
-  );
-};
-
-/**
- * What `tree` holds for each of `ids`: a map from each id given that's in it, by either of its
- * node's ids and ignoring case, to what it resolves to. An id the tree doesn't hold isn't in it.
- */
-export const resolveInTree = (
-  tree: readonly SkillNode[],
-  ids: readonly string[],
-): ReadonlyMap<string, ResolvedSkill> => {
-  const byId = new Map<string, ResolvedSkill>();
-
-  const add = (node: Omit<ResolvedSkill, 'parentId'>, parentId: string | null) => {
-    const resolved = { id: node.id, otherId: node.otherId, parentId, available: node.available };
-
-    byId.set(node.id.toLowerCase(), resolved);
-
-    if (node.otherId !== null) byId.set(node.otherId.toLowerCase(), resolved);
-  };
-
-  for (const node of tree) {
-    add(node, null);
-
-    for (const sub of node.subskills) add(sub, node.id);
+  /** The tree of the user's own Skills `rows`, the Archetype `files` and their `personas`. */
+  static of(
+    rows: readonly SkillRow[],
+    files: ArchetypeFiles,
+    personas: readonly PersonaInheritance[],
+  ): SkillTree {
+    return new SkillTree(rows, files, personas);
   }
 
-  const found = new Map<string, ResolvedSkill>();
-
-  for (const id of ids) {
-    const resolved = byId.get(id.toLowerCase());
-
-    if (resolved) found.set(id, resolved);
+  /**
+   * The node `id` means, by either of its node's ids and ignoring case, with the top-level Skill
+   * it is or is under; undefined when the tree doesn't hold it.
+   */
+  find(id: string): FoundSkill | undefined {
+    return this.byKey.get(id.toLowerCase());
   }
 
-  return found;
-};
+  /**
+   * What the tree holds for each of `ids`: a map from each id given that's in it, by either of its
+   * node's ids and ignoring case, to what it resolves to. An id the tree doesn't hold isn't in it.
+   */
+  resolve(ids: readonly string[]): ReadonlyMap<string, ResolvedSkill> {
+    const found = new Map<string, ResolvedSkill>();
 
-/**
- * Whether the user's Skill `skill`, one of `rows`, may newly stand for `target` (ADR-0138's
- * Matching), from `tree`, the user's tree of `rows` and `files`, or the reason it can't, in this
- * order:
- *
- * - `SkillNotFound` unless `target` is in the files and, for a top-level Skill, is a top-level
- *   Skill there, or, for a subskill, a subskill of the inherited Skill of the node it's under. An
- *   id of the user's own, or another user's, is never in the files.
- * - `SkillArchived` unless `target` is available.
- * - `SkillAlreadyMatched` when another of `rows` stands for it already.
- * - `SkillNameTaken`, not archived, when it would put two of the user's own subskills with one name
- *   under one node: the top-level Skill's own and those under `target`.
- */
-export const checkMatch = (
-  files: ArchetypeFiles,
-  tree: readonly SkillNode[],
-  rows: readonly SkillRow[],
-  skill: SkillRow,
-  target: string,
-): Effect.Effect<void, SkillNotFound | SkillArchived | SkillAlreadyMatched | SkillNameTaken> =>
-  Effect.gen(function* () {
-    const index = indexOf(files);
+    for (const id of ids) {
+      const each = this.find(id);
+
+      if (each !== undefined) {
+        const node = each.subskill ?? each.skill;
+
+        found.set(id, {
+          id: node.id,
+          otherId: node.otherId,
+          parentId: each.subskill === null ? null : each.skill.id,
+          available: node.available,
+        });
+      }
+    }
+
+    return found;
+  }
+
+  /** The ids, by either of its node's and in lower case, of every available node. */
+  get availableIds(): ReadonlySet<string> {
+    return this.available;
+  }
+
+  /** Whether `id` means an available node, by either of its ids and ignoring case. */
+  isAvailable(id: string): boolean {
+    return this.available.has(id.toLowerCase());
+  }
+
+  /**
+   * Whether an Exercise is available: it's neither archived nor retired, and one Skill or subskill
+   * it names is available, by either id of its node. The one rule, for the list and
+   * `LosesOwnItems` alike.
+   */
+  isExerciseAvailable(exercise: ExerciseState): boolean {
+    return (
+      (exercise.archivedAt ?? null) === null &&
+      exercise.retired !== true &&
+      exercise.skillIds.some((id) => this.isAvailable(id))
+    );
+  }
+
+  /** The Skill in the files that `node`, a top-level node of this tree, is or stands for, if any. */
+  inheritedSkillOf(node: SkillNode): FileSkill | undefined {
+    if (node.inherited) return this.index.skills.get(node.id.toLowerCase());
+
+    return node.otherId === null ? undefined : this.index.skills.get(node.otherId.toLowerCase());
+  }
+
+  /** The user's own Skill `id`, ignoring case, if it's one of their rows. */
+  ownRow(id: string): SkillRow | undefined {
+    const key = id.toLowerCase();
+
+    return this.rows.find((row) => row.id.toLowerCase() === key);
+  }
+
+  /** The user's own subskills stored under either id of `skill`, a top-level node of this tree. */
+  ownSubskillsOf(skill: SkillNode): readonly SkillRow[] {
+    const keys = new Set(keysOf(skill));
+
+    return this.rows.filter((row) => row.parentId !== null && keys.has(row.parentId.toLowerCase()));
+  }
+
+  /**
+   * The Persona `personaId`'s Archetypes and hides, as the tree was worked out from them: none of
+   * either for one it doesn't know.
+   */
+  inheritanceOf(personaId: string): PersonaInheritance {
+    return (
+      this.personas.get(personaId.toLowerCase()) ?? {
+        id: personaId,
+        archetypeIds: [],
+        hiddenIds: [],
+      }
+    );
+  }
+
+  /**
+   * What the Persona `personaId` answers about its Skills (ADR-0138), from its Archetypes and
+   * hides, with `skillIds`, the user's own Skills added to it:
+   *
+   * - `hiddenSkillIds`: what it hides that it would otherwise inherit. A hidden Skill it inherits,
+   *   and a hidden subskill, not retired, of a Skill it inherits and doesn't hide. A kept hide (of a
+   *   Skill no Archetype of its holds) isn't one.
+   * - `allSkills`: the Skills it inherits and doesn't hide, then its own `skillIds`, all in the
+   *   tree's order, each once by its node's id, with the ids of its available subskills except those
+   *   this Persona hides.
+   *
+   * A node of a matched Skill is inherited by the Persona when it inherits the inherited one, and
+   * then a hide of it hides it, even when the user's own was added too. A hidden inherited subskill
+   * hides the user's own that stands for it there too. Hides apply only to what it inherits.
+   */
+  ofPersona(personaId: string, skillIds: readonly string[]): SkillsOfPersona {
+    const index = this.index;
+    const inherits = inheritsOf(index, this.inheritanceOf(personaId));
+    const added = new Set(skillIds.map((id) => id.toLowerCase()));
+    const hiddenSkillIds: string[] = [];
+    const allSkills: PersonaSkill[] = [];
+
+    /** The inherited subskill `sub` is, or stands for, when this Persona hides it. */
+    const hiddenFileSubskill = (sub: SubskillNode) => {
+      const file =
+        index.subskills.get(sub.id.toLowerCase())?.subskill ??
+        (sub.otherId === null
+          ? undefined
+          : index.subskills.get(sub.otherId.toLowerCase())?.subskill);
+
+      return file !== undefined &&
+        file.retired !== true &&
+        inherits.hidden.has(file.id.toLowerCase())
+        ? file
+        : undefined;
+    };
+
+    const shown = (node: SkillNode, inherited: boolean) =>
+      node.subskills
+        .filter((sub) => sub.available && !(inherited && hiddenFileSubskill(sub) !== undefined))
+        .map((sub) => sub.id);
+
+    for (const node of this.nodes) {
+      const inheritedId = this.inheritedSkillOf(node)?.id;
+      const ownId = node.inherited ? node.otherId : node.id;
+
+      if (inheritedId !== undefined && inherits.skills.has(inheritedId.toLowerCase())) {
+        if (inherits.hidden.has(inheritedId.toLowerCase())) {
+          hiddenSkillIds.push(inheritedId);
+        } else {
+          allSkills.push({ id: node.id, inherited: true, subskillIds: shown(node, true) });
+
+          for (const sub of node.subskills) {
+            const file = hiddenFileSubskill(sub);
+
+            if (file !== undefined) hiddenSkillIds.push(file.id);
+          }
+        }
+      } else if (ownId !== null && added.has(ownId.toLowerCase())) {
+        allSkills.push({ id: node.id, inherited: false, subskillIds: shown(node, false) });
+      }
+    }
+
+    return { hiddenSkillIds, allSkills };
+  }
+
+  /**
+   * Whether the Persona `personaId` may hide `id`: a Skill it inherits, or a subskill, not retired,
+   * of a Skill it inherits and doesn't hide, whether it hides that subskill already or not.
+   * Anything else, the user's own Skills and kept hides included, it can't.
+   */
+  canHide(personaId: string, id: string): boolean {
+    const inherits = inheritsOf(this.index, this.inheritanceOf(personaId));
+    const key = id.toLowerCase();
+
+    if (inherits.skills.has(key)) return true;
+
+    const file = this.index.subskills.get(key);
+
+    return (
+      file !== undefined &&
+      file.subskill.retired !== true &&
+      hasSkill(inherits, file.skill.id.toLowerCase())
+    );
+  }
+
+  /**
+   * Whether the user's Skill `skillId` may newly stand for `target` (ADR-0138's Matching), or the
+   * reason it can't, in this order:
+   *
+   * - `SkillNotFound` unless `skillId` is one of the user's own, and `target` is in the files and,
+   *   for a top-level Skill, is a top-level Skill there, or, for a subskill, a subskill of the
+   *   inherited Skill of the node it's under. An id of the user's own, or another user's, is never
+   *   in the files.
+   * - `SkillArchived` unless `target` is available.
+   * - `SkillAlreadyMatched` when another of the user's Skills stands for it already.
+   * - `SkillNameTaken`, not archived, when it would put two of the user's own subskills with one name
+   *   under one node: the top-level Skill's own and those under `target`.
+   */
+  checkMatch(
+    skillId: string,
+    target: string,
+  ): Effect.Effect<void, SkillNotFound | SkillArchived | SkillAlreadyMatched | SkillNameTaken> {
+    const refused = this.matchRefused(skillId, target);
+
+    return refused === undefined ? Effect.void : Effect.fail(refused);
+  }
+
+  /** Why `checkMatch` refuses, or undefined when it doesn't. */
+  private matchRefused(
+    skillId: string,
+    target: string,
+  ): SkillNotFound | SkillArchived | SkillAlreadyMatched | SkillNameTaken | undefined {
+    const skill = this.ownRow(skillId);
     const key = target.toLowerCase();
 
-    if (skill.parentId === null) {
-      if (!index.skills.has(key)) return yield* new SkillNotFound();
-    } else {
-      const parent = resolveInTree(tree, [skill.parentId]).get(skill.parentId);
-      const node = tree.find((each) => each.id === parent?.id);
-      const inheritedId = node === undefined ? undefined : inheritedIdOf(index, node);
-      const file = index.subskills.get(key);
+    if (skill === undefined) return new SkillNotFound();
 
-      if (
-        file === undefined ||
-        inheritedId === undefined ||
-        file.skill.id.toLowerCase() !== inheritedId.toLowerCase()
-      ) {
-        return yield* new SkillNotFound();
+    if (skill.parentId === null) {
+      if (!this.index.skills.has(key)) return new SkillNotFound();
+    } else {
+      const parent = this.find(skill.parentId);
+
+      const inherited =
+        parent === undefined || parent.subskill !== null
+          ? undefined
+          : this.inheritedSkillOf(parent.skill);
+
+      const file = this.index.subskills.get(key);
+
+      if (file === undefined || inherited === undefined || file.skill !== inherited) {
+        return new SkillNotFound();
       }
     }
 
     // While it's available, its node shows as it, whoever stands for it.
-    const resolved = resolveInTree(tree, [target]).get(target);
+    const resolved = this.find(target);
+    const node = resolved === undefined ? undefined : (resolved.subskill ?? resolved.skill);
 
-    if (resolved === undefined || resolved.id.toLowerCase() !== key || !resolved.available) {
-      return yield* new SkillArchived();
+    if (node === undefined || node.id.toLowerCase() !== key || !node.available) {
+      return new SkillArchived();
     }
 
     const self = skill.id.toLowerCase();
 
-    if (rows.some((row) => row.id.toLowerCase() !== self && row.standsFor?.toLowerCase() === key)) {
-      return yield* new SkillAlreadyMatched();
+    if (
+      this.rows.some((row) => row.id.toLowerCase() !== self && row.standsFor?.toLowerCase() === key)
+    ) {
+      return new SkillAlreadyMatched();
     }
 
     if (skill.parentId === null) {
       const namesUnder = (id: string) =>
         new Set(
-          rows.flatMap((row) =>
+          this.rows.flatMap((row) =>
             row.parentId?.toLowerCase() === id ? [row.name.toLowerCase()] : [],
           ),
         );
@@ -570,10 +676,72 @@ export const checkMatch = (
       const theirs = namesUnder(key);
 
       if ([...namesUnder(self)].some((name) => theirs.has(name))) {
-        return yield* new SkillNameTaken({ archived: false });
+        return new SkillNameTaken({ archived: false });
       }
     }
-  });
+
+    return undefined;
+  }
+
+  /**
+   * The tree after the Persona `personaId`'s Archetypes and hides become `next`, the user's own
+   * Skills and the other Personas as they are.
+   */
+  withInheritance(personaId: string, next: PersonaInheritance): SkillTree {
+    const key = personaId.toLowerCase();
+
+    const others = [...this.personas.values()].filter(
+      (persona) => persona.id.toLowerCase() !== key,
+    );
+
+    return new SkillTree(this.rows, this.files, [...others, next]);
+  }
+
+  /**
+   * What going from this tree to `after`, a tree of the same user's Skills, would cost them
+   * (`LosesOwnItems`):
+   *
+   * - `subskills`: their own subskills that aren't archived and whose node, found by either id, is
+   *   available here and isn't in `after`, in this tree's order. One that goes on as a node of its
+   *   own, available, isn't lost. Each is named as the user named it.
+   * - `exercises`: of `ownExercises`, theirs in the order added, those available here
+   *   (`isExerciseAvailable`) and not in `after`. One archived, or unavailable already, isn't lost.
+   */
+  lostOwnItems(after: SkillTree, ownExercises: readonly OwnExercise[]): LostOwnItems {
+    const own = new Map(
+      this.rows.flatMap((row) =>
+        row.parentId !== null && row.archivedAt === null
+          ? [[row.id.toLowerCase(), row] as const]
+          : [],
+      ),
+    );
+
+    const subskills = this.nodes.flatMap((node) =>
+      node.subskills.flatMap((sub) => {
+        const row = own.get((sub.inherited ? (sub.otherId ?? '') : sub.id).toLowerCase());
+
+        return row !== undefined && sub.available && !after.isSubskillAvailable(row.id)
+          ? [{ id: row.id, name: row.name }]
+          : [];
+      }),
+    );
+
+    const exercises = ownExercises.flatMap((exercise) =>
+      this.isExerciseAvailable(exercise) && !after.isExerciseAvailable(exercise)
+        ? [{ id: exercise.id, title: exercise.title }]
+        : [],
+    );
+
+    return { subskills, exercises };
+  }
+
+  /** Whether `id` means an available subskill, by either of its ids and ignoring case. */
+  private isSubskillAvailable(id: string): boolean {
+    const found = this.find(id);
+
+    return found?.subskill?.available === true;
+  }
+}
 
 /**
  * The ids to store, of the Skills `sent` for something that names Skills, or the reason it can't:

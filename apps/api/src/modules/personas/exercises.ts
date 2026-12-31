@@ -13,7 +13,6 @@ import {
   type CreateExercise,
   type Exercise,
   type SkillExercises,
-  type SkillNode,
   type UpdateExercise,
 } from '@roundtable/contract';
 import { Database } from '../../platform/database/effect.js';
@@ -21,7 +20,7 @@ import { Archetypes } from './archetypes.js';
 import type { ArchetypeFiles, FileExercise } from './archetypes/types.js';
 import { lockFor, type Reader, type Transaction } from './library.js';
 import { exercises } from './schema.js';
-import { checkNamedSkills, resolveInTree } from './skill-tree.js';
+import { checkNamedSkills, type SkillTree } from './skill-tree.js';
 import { readSkillTree } from './skills.js';
 
 /** One of the user's own Exercises, as the `exercises` table holds it. */
@@ -33,57 +32,6 @@ export interface ExerciseRow {
   readonly skillIds: readonly string[];
   readonly archivedAt: Date | null;
 }
-
-/** What an Exercise's availability depends on, whether it's the user's own or the files'. */
-interface ExerciseState {
-  readonly skillIds: readonly string[];
-  readonly archivedAt?: Date | null;
-  readonly retired?: true;
-}
-
-/** The ids, by either of its node's and in lower case, of every available node of `tree`. */
-export const availableSkillIds = (tree: readonly SkillNode[]): ReadonlySet<string> =>
-  new Set(
-    tree
-      .flatMap((node) => [node, ...node.subskills])
-      .flatMap((node) => {
-        if (!node.available) return [];
-
-        return (node.otherId === null ? [node.id] : [node.id, node.otherId]).map((id) =>
-          id.toLowerCase(),
-        );
-      }),
-  );
-
-/**
- * Whether an Exercise is available: it's neither archived nor retired, and one Skill or subskill
- * it names is available, by either id of its node (`availableSkillIds` of the user's tree). The
- * one rule, for the list and `LosesOwnItems` alike.
- */
-export const isExerciseAvailable = (available: ReadonlySet<string>, exercise: ExerciseState) =>
-  (exercise.archivedAt ?? null) === null &&
-  exercise.retired !== true &&
-  exercise.skillIds.some((id) => available.has(id.toLowerCase()));
-
-/**
- * The user's own Exercises, of `rows`, that are available in `before` and aren't in `after`, two
- * trees of the user's, in the order they were added: what a change to a Persona would cost them
- * (`LosesOwnItems`). One that's archived, or unavailable already, isn't lost.
- */
-export const lostExercises = (
-  rows: readonly ExerciseRow[],
-  before: readonly SkillNode[],
-  after: readonly SkillNode[],
-): { readonly id: string; readonly title: string }[] => {
-  const availableBefore = availableSkillIds(before);
-  const availableAfter = availableSkillIds(after);
-
-  return rows.flatMap((row) =>
-    isExerciseAvailable(availableBefore, row) && !isExerciseAvailable(availableAfter, row)
-      ? [{ id: row.id, title: row.title }]
-      : [],
-  );
-};
 
 const columns = {
   id: exercises.id,
@@ -131,35 +79,30 @@ const noteOf = (note: string | null) => (note === null || note.trim() === '' ? n
  */
 export const exercisesOfSkill = (
   files: ArchetypeFiles,
-  tree: readonly SkillNode[],
+  tree: SkillTree,
   own: readonly ExerciseRow[],
   skillId: string,
 ): Effect.Effect<SkillExercises, SkillNotFound> =>
   Effect.gen(function* () {
-    const resolved = resolveInTree(tree, [skillId]).get(skillId);
-    const node = tree.find((each) => each.id === (resolved?.parentId ?? resolved?.id));
+    const found = tree.find(skillId);
 
-    if (resolved === undefined || node === undefined) return yield* new SkillNotFound();
+    if (found === undefined) return yield* new SkillNotFound();
 
-    const named =
-      resolved.parentId === null
-        ? [node, ...node.subskills]
-        : node.subskills.filter((sub) => sub.id === resolved.id);
+    const { skill: node, subskill } = found;
+    const named = new Set(subskill === null ? [node, ...node.subskills] : [subskill]);
 
-    const ids = new Set(
-      named.flatMap((each) =>
-        (each.otherId === null ? [each.id] : [each.id, each.otherId]).map((id) => id.toLowerCase()),
-      ),
-    );
+    /** Whether `skillIds` names one of `named`, by either id of its node. */
+    const names = (skillIds: readonly string[]) =>
+      skillIds.some((id) => {
+        const each = tree.find(id);
 
-    const names = (skillIds: readonly string[]) => skillIds.some((id) => ids.has(id.toLowerCase()));
-
-    const available = availableSkillIds(tree);
+        return each !== undefined && named.has(each.subskill ?? each.skill);
+      });
 
     const inherited = files.skills.flatMap((skill) =>
       skill.exercises.flatMap((exercise) =>
         names(exercise.subskillIds) &&
-        isExerciseAvailable(available, { ...exercise, skillIds: exercise.subskillIds })
+        tree.isExerciseAvailable({ ...exercise, skillIds: exercise.subskillIds })
           ? [inheritedExercise(exercise)]
           : [],
       ),
@@ -167,15 +110,9 @@ export const exercisesOfSkill = (
 
     const mine = own.flatMap((row) => (names(row.skillIds) ? [ownExercise(row)] : []));
 
-    const nodeIds = new Set(
-      [node.id, node.otherId].flatMap((id) => (id === null ? [] : [id.toLowerCase()])),
-    );
-
-    const fileSkill = files.skills.find((skill) => nodeIds.has(skill.id.toLowerCase()));
-
     return {
       exercises: [...inherited, ...mine],
-      credits: (fileSkill?.credits ?? []).map((credit) => ({ ...credit })),
+      credits: (tree.inheritedSkillOf(node)?.credits ?? []).map((credit) => ({ ...credit })),
     };
   });
 
@@ -237,9 +174,9 @@ export class Exercises extends Context.Service<
         already: readonly string[],
       ) =>
         Effect.gen(function* () {
-          const { tree } = yield* readSkillTree(tx, userId, files);
+          const tree = yield* readSkillTree(tx, userId, files);
 
-          return yield* checkNamedSkills(resolveInTree(tree, sent), sent, already);
+          return yield* checkNamedSkills(tree.resolve(sent), sent, already);
         });
 
       return Exercises.of({
@@ -247,7 +184,7 @@ export class Exercises extends Context.Service<
           userId: string,
           skillId: string,
         ) {
-          const { tree } = yield* readSkillTree(db, userId, files);
+          const tree = yield* readSkillTree(db, userId, files);
           const own = yield* readOwnExercises(db, userId);
 
           return yield* exercisesOfSkill(files, tree, own, skillId);

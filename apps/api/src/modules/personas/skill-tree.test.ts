@@ -1,5 +1,6 @@
-// The Skill tree's pure rules (skill-tree.ts): what the tree holds, and `checkNamedSkills`, which
-// every module that names Skills uses as it is.
+// The Skill tree (skill-tree.ts), through its interface: one `SkillTree` built from rows, the
+// fixture's Archetype files and Personas, asked what it holds; and `checkNamedSkills`, which every
+// module that names Skills uses as it is.
 import { describe, expect, it } from 'vitest';
 import { Cause, Effect, Exit } from 'effect';
 import {
@@ -11,13 +12,9 @@ import {
 import { FIXTURE, IDS, UNKNOWN } from './archetype-fixture.js';
 import type { ArchetypeFiles } from './archetypes/types.js';
 import {
-  canHide,
-  checkMatch,
+  SkillTree,
   checkNamedSkills,
-  lostSubskills,
-  resolveInTree,
-  skillTree,
-  skillsOfPersona,
+  type OwnExercise,
   type PersonaInheritance,
   type ResolvedSkill,
   type SkillRow,
@@ -38,7 +35,7 @@ const row = (fields: Partial<SkillRow> & Pick<SkillRow, 'id' | 'name'>): SkillRo
 });
 
 /** The tree of the user's own `rows` alone, with no files and no Personas. */
-const ownTree = (rows: readonly SkillRow[]) => skillTree(rows, NO_FILES, []);
+const ownTree = (rows: readonly SkillRow[]) => SkillTree.of(rows, NO_FILES, []);
 
 const persona = (fields: Partial<PersonaInheritance> = {}): PersonaInheritance => ({
   id: crypto.randomUUID(),
@@ -49,20 +46,27 @@ const persona = (fields: Partial<PersonaInheritance> = {}): PersonaInheritance =
 
 /** The fixture's tree for the user's `rows` and `personas`. */
 const tree = (personas: readonly PersonaInheritance[], rows: readonly SkillRow[] = []) =>
-  skillTree(rows, FIXTURE, personas);
+  SkillTree.of(rows, FIXTURE, personas);
 
-/** Each node of `nodes` and each subskill's id, with whether it's available. */
-const availability = (nodes: ReturnType<typeof tree>) =>
+/** The nodes of the fixture's tree for the user's `rows` and `personas`. */
+const nodesOf = (personas: readonly PersonaInheritance[], rows: readonly SkillRow[] = []) =>
+  tree(personas, rows).nodes;
+
+/** Each node of `of` and each subskill's id, with whether it's available. */
+const availability = (of: SkillTree) =>
   Object.fromEntries(
-    nodes.flatMap((node) => [
+    of.nodes.flatMap((node) => [
       [node.id, node.available],
       ...node.subskills.map((sub) => [sub.id, sub.available] as const),
     ]),
   );
 
-describe('skillTree with the Archetype files', () => {
+const failure = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+
+describe('the Skill tree’s nodes, with the Archetype files', () => {
   it('holds every Skill in the files, unavailable with no Persona based on one', () => {
-    const nodes = tree([]);
+    const nodes = nodesOf([]);
 
     expect(nodes.map((node) => node.name)).toEqual([
       'Accessibility',
@@ -91,7 +95,7 @@ describe('skillTree with the Archetype files', () => {
   });
 
   it('puts the user’s own subskills after the file’s, by name, and sorts every Skill by name', () => {
-    const nodes = tree(
+    const nodes = nodesOf(
       [persona({ archetypeIds: [IDS.backend] })],
       [
         row({ id: A, name: 'zebra', parentId: IDS.design }),
@@ -117,9 +121,7 @@ describe('skillTree with the Archetype files', () => {
   });
 
   it('makes what a Persona inherits available, archived Personas too, but nothing retired', () => {
-    const nodes = tree([persona({ archetypeIds: [IDS.backend] })]);
-
-    expect(availability(nodes)).toMatchObject({
+    expect(availability(tree([persona({ archetypeIds: [IDS.backend] })]))).toMatchObject({
       [IDS.design]: true,
       [IDS.queues]: true,
       [IDS.caching]: true,
@@ -140,12 +142,12 @@ describe('skillTree with the Archetype files', () => {
   });
 
   it('makes nothing available that every Persona with it hides', () => {
-    const nodes = tree([
+    const hidden = tree([
       persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.design] }),
       persona({ archetypeIds: [IDS.frontend] }),
     ]);
 
-    expect(availability(nodes)).toMatchObject({
+    expect(availability(hidden)).toMatchObject({
       [IDS.design]: false,
       [IDS.caching]: false,
       [IDS.algorithms]: true,
@@ -154,12 +156,12 @@ describe('skillTree with the Archetype files', () => {
 
   it('makes a subskill available only through a Persona that has its Skill and doesn’t hide it', () => {
     // One hides the subskill, the other its Skill: neither has the subskill.
-    const nodes = tree([
+    const hidden = tree([
       persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.caching] }),
       persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.design.toUpperCase()] }),
     ]);
 
-    expect(availability(nodes)).toMatchObject({
+    expect(availability(hidden)).toMatchObject({
       [IDS.design]: true,
       [IDS.caching]: false,
       [IDS.queues]: true,
@@ -180,7 +182,7 @@ describe('skillTree with the Archetype files', () => {
   });
 
   it('leaves out what a saved id the files don’t have would give, and a row under it', () => {
-    const nodes = tree(
+    const nodes = nodesOf(
       [persona({ archetypeIds: [UNKNOWN], hiddenIds: [UNKNOWN] })],
       [row({ id: A, name: 'Orphan', parentId: UNKNOWN })],
     );
@@ -203,7 +205,7 @@ describe('a Skill of the user’s matched to an inherited one', () => {
   ];
 
   it('is one node, the inherited one, while that one is available, even with mine archived', () => {
-    const node = tree([backend], rows).find((each) => each.id === IDS.design);
+    const node = nodesOf([backend], rows).find((each) => each.id === IDS.design);
 
     expect(node).toEqual({
       id: IDS.design,
@@ -256,11 +258,11 @@ describe('a Skill of the user’s matched to an inherited one', () => {
         },
       ],
     });
-    expect(tree([backend], rows).some((each) => each.id === A)).toBe(false);
+    expect(nodesOf([backend], rows).some((each) => each.id === A)).toBe(false);
   });
 
   it('is mine while the inherited one isn’t available, with its Interview types and its subskills unavailable', () => {
-    const node = tree([], rows).find((each) => each.id === A);
+    const node = nodesOf([], rows).find((each) => each.id === A);
 
     expect(node).toEqual({
       id: A,
@@ -313,7 +315,7 @@ describe('a Skill of the user’s matched to an inherited one', () => {
         },
       ],
     });
-    expect(tree([], rows).some((each) => each.id === IDS.design)).toBe(false);
+    expect(nodesOf([], rows).some((each) => each.id === IDS.design)).toBe(false);
   });
 
   it('keeps mine available, with mine, when it isn’t archived', () => {
@@ -329,7 +331,7 @@ describe('a Skill of the user’s matched to an inherited one', () => {
 
   it('shows a matched subskill as mine, where mine go, while the inherited one is hidden', () => {
     const hider = persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.caching] });
-    const node = tree([hider], rows).find((each) => each.id === IDS.design);
+    const node = nodesOf([hider], rows).find((each) => each.id === IDS.design);
 
     expect(node?.subskills.map((sub) => [sub.id, sub.otherId, sub.available])).toEqual([
       [IDS.queues, null, true],
@@ -344,14 +346,14 @@ describe('a Skill of the user’s matched to an inherited one', () => {
     ['an id the files don’t have', UNKNOWN],
     ['a subskill', IDS.caching],
   ])('ignores a top-level Skill’s standsFor of %s', (_case, standsFor) => {
-    const nodes = tree([backend], [row({ id: A, name: 'Mine', standsFor })]);
+    const nodes = nodesOf([backend], [row({ id: A, name: 'Mine', standsFor })]);
 
     expect(nodes.find((each) => each.id === A)).toMatchObject({ otherId: null, inherited: false });
     expect(nodes.find((each) => each.id === IDS.design)?.otherId).toBeNull();
   });
 
   it('ignores a subskill’s standsFor of another node’s subskill, and a second match by id', () => {
-    const nodes = tree(
+    const nodes = nodesOf(
       [backend],
       [
         row({ id: A, name: 'Mine', standsFor: IDS.design }),
@@ -366,7 +368,7 @@ describe('a Skill of the user’s matched to an inherited one', () => {
   });
 
   it('resolves either id to the node', () => {
-    const found = resolveInTree(tree([backend], rows), [A, D]);
+    const found = tree([backend], rows).resolve([A, D]);
 
     expect(found.get(A)).toEqual({ id: IDS.design, otherId: A, parentId: null, available: true });
     expect(found.get(D)).toEqual({
@@ -376,17 +378,76 @@ describe('a Skill of the user’s matched to an inherited one', () => {
       available: true,
     });
   });
+
+  it.each([
+    ['its own id', IDS.design],
+    ['its own id in upper case', IDS.design.toUpperCase()],
+    ['the other id', A],
+    ['the other id in upper case', A.toUpperCase()],
+  ])('finds the node and nothing above it by %s', (_case, id) => {
+    const matched = tree([backend], rows);
+    const found = matched.find(id);
+
+    expect(found?.skill.id).toBe(IDS.design);
+    expect(found?.subskill).toBeNull();
+  });
+
+  it.each([
+    ['the inherited subskill’s id', IDS.caching],
+    ['mine that stands for it', D.toUpperCase()],
+  ])('finds a matched subskill and the Skill it’s under by %s', (_case, id) => {
+    const matched = tree([backend], rows);
+
+    expect(matched.find(id)?.skill.id).toBe(IDS.design);
+    expect(matched.find(id)?.subskill?.id).toBe(IDS.caching);
+  });
+
+  it('finds the same node by either id while it shows as mine', () => {
+    const mineShowing = tree([], rows);
+
+    expect(mineShowing.find(IDS.design)?.skill.id).toBe(A);
+    expect(mineShowing.find(A)?.skill.id).toBe(A);
+    expect(mineShowing.find(IDS.caching)?.subskill?.id).toBe(D);
+  });
+
+  it('finds nothing for an id it doesn’t hold', () => {
+    expect(tree([backend], rows).find(UNKNOWN)).toBeUndefined();
+  });
+
+  it('answers the Skill in the files the node is or stands for', () => {
+    const shown = tree([backend], rows);
+    const mineShowing = tree([], rows);
+    const design = shown.find(A)?.skill;
+    const mine = mineShowing.find(A)?.skill;
+    const ownOnly = ownTree([row({ id: B, name: 'Own' })]);
+    const own = ownOnly.find(B)?.skill;
+
+    expect(design && shown.inheritedSkillOf(design)?.id).toBe(IDS.design);
+    expect(mine && mineShowing.inheritedSkillOf(mine)?.id).toBe(IDS.design);
+    expect(own).toBeDefined();
+    expect(own && ownOnly.inheritedSkillOf(own)).toBeUndefined();
+  });
+
+  it('is available by either id, ignoring case, while its node is', () => {
+    const shown = tree([backend], rows);
+
+    expect(shown.isAvailable(A.toUpperCase())).toBe(true);
+    expect(shown.isAvailable(IDS.design)).toBe(true);
+    expect(shown.isAvailable(IDS.sharding)).toBe(false);
+    expect(shown.isAvailable(UNKNOWN)).toBe(false);
+    expect(shown.availableIds.has(D)).toBe(true);
+    expect(tree([], rows).isAvailable(A)).toBe(false);
+  });
 });
 
-describe('skillsOfPersona with a matched Skill', () => {
+describe('ofPersona with a matched Skill', () => {
   const mine = row({ id: A, name: 'Design', standsFor: IDS.design });
   const myCaching = row({ id: B, name: 'My caching', parentId: A, standsFor: IDS.caching });
 
   it('has it once, by its node’s id, inherited and added', () => {
     const backend = persona({ archetypeIds: [IDS.backend] });
-    const nodes = tree([backend], [mine, myCaching]);
 
-    expect(skillsOfPersona(nodes, FIXTURE, backend, [A]).allSkills).toEqual([
+    expect(tree([backend], [mine, myCaching]).ofPersona(backend.id, [A]).allSkills).toEqual([
       { id: IDS.algorithms, inherited: true, subskillIds: [IDS.graphs] },
       { id: IDS.design, inherited: true, subskillIds: [IDS.queues, IDS.caching] },
     ]);
@@ -396,7 +457,7 @@ describe('skillsOfPersona with a matched Skill', () => {
     const other = persona({ archetypeIds: [IDS.backend] });
     const own = persona();
 
-    expect(skillsOfPersona(tree([other, own], [mine]), FIXTURE, own, [A]).allSkills).toEqual([
+    expect(tree([other, own], [mine]).ofPersona(own.id, [A]).allSkills).toEqual([
       { id: IDS.design, inherited: false, subskillIds: [IDS.queues, IDS.caching] },
     ]);
   });
@@ -404,7 +465,7 @@ describe('skillsOfPersona with a matched Skill', () => {
   it('keeps a hidden inherited Skill hidden though mine was added, by the inherited id', () => {
     const hider = persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.design] });
 
-    expect(skillsOfPersona(tree([hider], [mine]), FIXTURE, hider, [A])).toEqual({
+    expect(tree([hider], [mine]).ofPersona(hider.id, [A])).toEqual({
       hiddenSkillIds: [IDS.design],
       allSkills: [{ id: IDS.algorithms, inherited: true, subskillIds: [IDS.graphs] }],
     });
@@ -412,7 +473,7 @@ describe('skillsOfPersona with a matched Skill', () => {
 
   it('hides mine that stands for a subskill it hides', () => {
     const hider = persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.caching] });
-    const result = skillsOfPersona(tree([hider], [mine, myCaching]), FIXTURE, hider, []);
+    const result = tree([hider], [mine, myCaching]).ofPersona(hider.id, []);
 
     expect(result.hiddenSkillIds).toEqual([IDS.caching]);
     expect(result.allSkills.find((each) => each.id === IDS.design)?.subskillIds).toEqual([
@@ -424,7 +485,7 @@ describe('skillsOfPersona with a matched Skill', () => {
     const retiredMine = row({ id: C, name: 'Old', standsFor: IDS.retiredSkill });
     const hider = persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.retiredSkill] });
 
-    expect(skillsOfPersona(tree([hider], [retiredMine]), FIXTURE, hider, [C])).toMatchObject({
+    expect(tree([hider], [retiredMine]).ofPersona(hider.id, [C])).toMatchObject({
       hiddenSkillIds: [],
       allSkills: expect.arrayContaining([{ id: C, inherited: false, subskillIds: [] }]),
     });
@@ -439,16 +500,7 @@ describe('checkMatch', () => {
     skillId: string,
     target: string,
     personas = [backend],
-  ) => {
-    const skill = rows.find((each) => each.id === skillId);
-
-    if (skill === undefined) throw new Error(`no row ${skillId}`);
-
-    return Effect.runSyncExit(checkMatch(FIXTURE, tree(personas, rows), rows, skill, target));
-  };
-
-  const failure = (exit: Exit.Exit<unknown, unknown>) =>
-    Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+  ) => Effect.runSyncExit(tree(personas, rows).checkMatch(skillId, target));
 
   it('takes an available inherited Skill for a top-level Skill, in any case', () => {
     expect(check([row({ id: A, name: 'Mine' })], A, IDS.design.toUpperCase())).toEqual(Exit.void);
@@ -471,6 +523,7 @@ describe('checkMatch', () => {
     ['a subskill, for a Skill', A, IDS.caching],
     ['a Skill, for a subskill', C, IDS.design],
     ['a subskill of another node', C, IDS.graphs],
+    ['anything, for a Skill that isn’t one of the user’s', D, IDS.design],
   ])('refuses %s with SkillNotFound', (_case, skillId, target) => {
     const rows = [
       row({ id: A, name: 'Mine' }),
@@ -537,7 +590,7 @@ describe('checkMatch', () => {
   });
 });
 
-describe('skillsOfPersona', () => {
+describe('ofPersona', () => {
   it('answers what it inherits and doesn’t hide and its own Skills, by name, each with its subskills', () => {
     const backend = persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.caching] });
 
@@ -547,7 +600,7 @@ describe('skillsOfPersona', () => {
       row({ id: C, name: 'Mine', parentId: IDS.design }),
     ];
 
-    expect(skillsOfPersona(tree([backend], rows), FIXTURE, backend, [A])).toEqual({
+    expect(tree([backend], rows).ofPersona(backend.id, [A])).toEqual({
       hiddenSkillIds: [IDS.caching],
       allSkills: [
         { id: IDS.algorithms, inherited: true, subskillIds: [IDS.graphs] },
@@ -560,9 +613,9 @@ describe('skillsOfPersona', () => {
 
   it('leaves out a subskill this Persona hides that another makes available', () => {
     const hider = persona({ archetypeIds: [IDS.frontend], hiddenIds: [IDS.graphs] });
-    const nodes = tree([hider, persona({ archetypeIds: [IDS.frontend] })]);
+    const both = tree([hider, persona({ archetypeIds: [IDS.frontend] })]);
 
-    expect(skillsOfPersona(nodes, FIXTURE, hider, []).allSkills).toEqual([
+    expect(both.ofPersona(hider.id, []).allSkills).toEqual([
       { id: IDS.algorithms, inherited: true, subskillIds: [] },
     ]);
   });
@@ -573,7 +626,7 @@ describe('skillsOfPersona', () => {
       hiddenIds: [IDS.algorithms, IDS.graphs, IDS.design, IDS.sharding, UNKNOWN],
     });
 
-    expect(skillsOfPersona(tree([backend]), FIXTURE, backend, [])).toEqual({
+    expect(tree([backend]).ofPersona(backend.id, [])).toEqual({
       hiddenSkillIds: [IDS.algorithms],
       allSkills: [],
     });
@@ -582,7 +635,23 @@ describe('skillsOfPersona', () => {
   it('lists no retired subskill it hides', () => {
     const backend = persona({ archetypeIds: [IDS.backend], hiddenIds: [IDS.sharding] });
 
-    expect(skillsOfPersona(tree([backend]), FIXTURE, backend, []).hiddenSkillIds).toEqual([]);
+    expect(tree([backend]).ofPersona(backend.id, []).hiddenSkillIds).toEqual([]);
+  });
+
+  it('finds the Persona ignoring case, and answers nothing inherited for one it doesn’t know', () => {
+    const backend = persona({ archetypeIds: [IDS.backend] });
+    const rows = [row({ id: A, name: 'Behavioral' })];
+
+    expect(tree([backend], rows).ofPersona(backend.id.toUpperCase(), []).allSkills).toHaveLength(2);
+    expect(tree([backend], rows).ofPersona(UNKNOWN, [A])).toEqual({
+      hiddenSkillIds: [],
+      allSkills: [{ id: A, inherited: false, subskillIds: [] }],
+    });
+    expect(tree([backend], rows).inheritanceOf(UNKNOWN)).toEqual({
+      id: UNKNOWN,
+      archetypeIds: [],
+      hiddenIds: [],
+    });
   });
 });
 
@@ -594,7 +663,7 @@ describe('canHide', () => {
     ['a Skill it hides already', IDS.algorithms],
     ['a subskill of a Skill it has', IDS.caching.toUpperCase()],
   ])('takes %s', (_case, id) => {
-    expect(canHide(FIXTURE, backend, id)).toBe(true);
+    expect(tree([backend]).canHide(backend.id, id)).toBe(true);
   });
 
   it.each([
@@ -604,22 +673,27 @@ describe('canHide', () => {
     ['a Skill of an Archetype it isn’t based on', IDS.accessibility],
     ['an id the files don’t have', UNKNOWN],
   ])('refuses %s', (_case, id) => {
-    expect(canHide(FIXTURE, backend, id)).toBe(false);
+    expect(tree([backend]).canHide(backend.id, id)).toBe(false);
+  });
+
+  it('refuses anything for a Persona it doesn’t know', () => {
+    expect(tree([backend]).canHide(UNKNOWN, IDS.design)).toBe(false);
   });
 });
 
-describe('lostSubskills', () => {
+describe('lostOwnItems, after withInheritance', () => {
   it('lists the user’s own subskills that go from available to unavailable, and nothing inherited', () => {
     const rows = [
       row({ id: A, name: 'Mine', parentId: IDS.design }),
       row({ id: B, name: 'Under algorithms', parentId: IDS.algorithms }),
     ];
 
-    const before = tree([persona({ archetypeIds: [IDS.backend] })], rows);
-    const after = tree([persona({ archetypeIds: [IDS.frontend] })], rows);
+    const backend = persona({ archetypeIds: [IDS.backend] });
+    const before = tree([backend], rows);
+    const after = before.withInheritance(backend.id, { ...backend, archetypeIds: [IDS.frontend] });
 
-    expect(lostSubskills(rows, before, after)).toEqual([{ id: A, name: 'Mine' }]);
-    expect(lostSubskills(rows, after, before)).toEqual([]);
+    expect(before.lostOwnItems(after, []).subskills).toEqual([{ id: A, name: 'Mine' }]);
+    expect(after.lostOwnItems(before, []).subskills).toEqual([]);
   });
 
   it('finds a matched subskill of the user’s by either id, and leaves out an archived one', () => {
@@ -628,10 +702,11 @@ describe('lostSubskills', () => {
       row({ id: B, name: 'Old', parentId: IDS.design, archivedAt: new Date() }),
     ];
 
-    const before = tree([persona({ archetypeIds: [IDS.backend] })], rows);
-    const after = tree([], rows);
+    const backend = persona({ archetypeIds: [IDS.backend] });
+    const before = tree([backend], rows);
+    const after = before.withInheritance(backend.id, { ...backend, archetypeIds: [] });
 
-    expect(lostSubskills(rows, before, after)).toEqual([{ id: A, name: 'My queues' }]);
+    expect(before.lostOwnItems(after, []).subskills).toEqual([{ id: A, name: 'My queues' }]);
   });
 
   it('doesn’t list one that goes on as a node of its own', () => {
@@ -639,27 +714,85 @@ describe('lostSubskills', () => {
     const queues = row({ id: A, name: 'My queues', parentId: C, standsFor: IDS.queues });
     const backend = persona({ archetypeIds: [IDS.backend] });
     const before = tree([backend], [design, queues]);
-    const after = tree([{ ...backend, hiddenIds: [IDS.queues] }], [design, queues]);
+    const after = before.withInheritance(backend.id, { ...backend, hiddenIds: [IDS.queues] });
 
-    expect(lostSubskills([design, queues], before, after)).toEqual([]);
+    expect(before.lostOwnItems(after, []).subskills).toEqual([]);
 
     // With its Skill's node unavailable too, it's lost.
     const archived = tree([], [{ ...design, archivedAt: new Date() }, queues]);
 
-    expect(lostSubskills([design, queues], before, archived)).toEqual([
-      { id: A, name: 'My queues' },
-    ]);
+    expect(before.lostOwnItems(archived, []).subskills).toEqual([{ id: A, name: 'My queues' }]);
+  });
+
+  it('lists the user’s own Exercises that go from available to unavailable, in the order given', () => {
+    const rows = [row({ id: A, name: 'Behavioral' })];
+    const backend = persona({ archetypeIds: [IDS.backend] });
+    const before = tree([backend], rows);
+    const after = before.withInheritance(backend.id, { ...backend, hiddenIds: [IDS.caching] });
+
+    const exercise = (fields: Partial<OwnExercise> & Pick<OwnExercise, 'id'>): OwnExercise => ({
+      title: `Exercise ${fields.id}`,
+      skillIds: [IDS.caching.toUpperCase()],
+      archivedAt: null,
+      ...fields,
+    });
+
+    const own = [
+      exercise({ id: D }),
+      exercise({ id: C, skillIds: [IDS.caching, IDS.queues] }),
+      exercise({ id: B, archivedAt: new Date() }),
+      exercise({ id: A, skillIds: [IDS.sharding] }),
+      exercise({ id: UNKNOWN, skillIds: [A] }),
+      exercise({ id: IDS.designCache }),
+    ];
+
+    expect(before.lostOwnItems(after, own)).toEqual({
+      subskills: [],
+      exercises: [
+        { id: D, title: `Exercise ${D}` },
+        { id: IDS.designCache, title: `Exercise ${IDS.designCache}` },
+      ],
+    });
+    expect(after.lostOwnItems(before, own).exercises).toEqual([]);
+  });
+
+  it('keeps the other Personas as they are', () => {
+    const hider = persona({ archetypeIds: [IDS.backend] });
+    const other = persona({ archetypeIds: [IDS.backend] });
+    const before = tree([hider, other], [row({ id: A, name: 'Mine', parentId: IDS.design })]);
+
+    const after = before.withInheritance(hider.id.toUpperCase(), {
+      ...hider,
+      hiddenIds: [IDS.design],
+    });
+
+    expect(after.isAvailable(IDS.design)).toBe(true);
+    expect(after.inheritanceOf(hider.id).hiddenIds).toEqual([IDS.design]);
+    expect(before.lostOwnItems(after, []).subskills).toEqual([]);
   });
 });
 
-describe('skillTree', () => {
+describe('isExerciseAvailable', () => {
+  const available = tree([persona({ archetypeIds: [IDS.backend] })]);
+
+  it.each([
+    ['names an available subskill, in any case', { skillIds: [IDS.caching.toUpperCase()] }, true],
+    ['names only unavailable ones', { skillIds: [IDS.sharding, UNKNOWN] }, false],
+    ['is archived', { skillIds: [IDS.caching], archivedAt: new Date() }, false],
+    ['is retired', { skillIds: [IDS.caching], retired: true as const }, false],
+  ])('answers whether one that %s is available', (_case, exercise, expected) => {
+    expect(available.isExerciseAvailable(exercise)).toBe(expected);
+  });
+});
+
+describe('the tree of the user’s own Skills', () => {
   it('leaves out a row whose parent isn’t a top-level Skill', () => {
     const nodes = ownTree([
       row({ id: A, name: 'System design' }),
       row({ id: B, name: 'Caching', parentId: A }),
       row({ id: C, name: 'Under a subskill', parentId: B }),
       row({ id: D, name: 'Orphan', parentId: '00000000-0000-4000-8000-000000000000' }),
-    ]);
+    ]).nodes;
 
     expect(nodes.map((node) => [node.id, node.subskills.map((sub) => sub.id)])).toEqual([[A, [B]]]);
   });
@@ -668,30 +801,54 @@ describe('skillTree', () => {
     const nodes = ownTree([
       row({ id: A, name: 'System design' }),
       row({ id: B, name: 'Caching', parentId: A.toUpperCase() }),
-    ]);
+    ]).nodes;
 
     expect(nodes[0]?.subskills.map((sub) => sub.id)).toEqual([B]);
   });
 
   it('orders names that differ only in case by id', () => {
-    const nodes = ownTree([row({ id: B, name: 'sql' }), row({ id: A, name: 'SQL' })]);
+    const nodes = ownTree([row({ id: B, name: 'sql' }), row({ id: A, name: 'SQL' })]).nodes;
 
     expect(nodes.map((node) => node.id)).toEqual([A, B]);
   });
-});
 
-describe('resolveInTree', () => {
-  it('answers each id by its node, ignoring case, keyed as given', () => {
-    const nodes = ownTree([
+  it('resolves each id by its node, ignoring case, keyed as given', () => {
+    const own = ownTree([
       row({ id: A, name: 'System design', archivedAt: new Date() }),
       row({ id: B, name: 'Caching', parentId: A }),
     ]);
 
-    const found = resolveInTree(nodes, [B.toUpperCase(), C]);
-
-    expect([...found]).toEqual([
+    expect([...own.resolve([B.toUpperCase(), C])]).toEqual([
       [B.toUpperCase(), { id: B, otherId: null, parentId: A, available: false }],
     ]);
+  });
+
+  it('finds a subskill and the Skill it’s under, ignoring case', () => {
+    const own = ownTree([
+      row({ id: A, name: 'System design' }),
+      row({ id: B, name: 'Caching', parentId: A }),
+    ]);
+
+    expect(own.find(B.toUpperCase())).toEqual({
+      skill: expect.objectContaining({ id: A }),
+      subskill: expect.objectContaining({ id: B }),
+    });
+  });
+
+  it('answers the user’s own rows by id, and those under either id of a node, ignoring case', () => {
+    const rows = [
+      row({ id: A, name: 'Design', standsFor: IDS.design }),
+      row({ id: B, name: 'Under mine', parentId: A }),
+      row({ id: C, name: 'Under theirs', parentId: IDS.design.toUpperCase() }),
+      row({ id: D, name: 'Elsewhere', parentId: IDS.algorithms }),
+    ];
+
+    const matched = tree([persona({ archetypeIds: [IDS.backend] })], rows);
+    const design = matched.find(IDS.design)?.skill;
+
+    expect(matched.ownRow(A.toUpperCase())?.name).toBe('Design');
+    expect(matched.ownRow(UNKNOWN)).toBeUndefined();
+    expect(design && matched.ownSubskillsOf(design).map((each) => each.id)).toEqual([B, C]);
   });
 });
 
@@ -715,9 +872,6 @@ describe('checkNamedSkills', () => {
     sent: readonly string[],
     already: readonly string[] = [],
   ) => Effect.runSyncExit(checkNamedSkills(found, sent, already));
-
-  const failure = (exit: Exit.Exit<unknown, unknown>) =>
-    Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
 
   it('keeps every available id, in the order sent', () => {
     const exit = run(
