@@ -383,7 +383,7 @@ jobs:
             .github/factory/protected-changes.sh .github/factory/requeue.sh .github/factory/merge-main.sh \
             .github/factory/claude-app-token.sh .github/factory/clean-merge.sh \
             .github/factory/batch-merge.sh .github/factory/merge-gates.sh \
-            .github/factory/other-lane-builds.sh .github/factory/classify-head.sh .github/factory/pushed-branch.sh \
+            .github/factory/other-lane-builds.sh .github/factory/classify-head.sh \
             .github/factory/dispatch.sh .github/factory/uncommitted-work.sh \
             .github/factory/sandbox-placeholders.sh "$RUNNER_TEMP/"
           mkdir -p "$RUNNER_TEMP/user-report"
@@ -539,8 +539,7 @@ jobs:
       # back to the owner instead of holding the queue. Not for a ticket the load step refused.
       # What the agent published, found without trusting what it says: every pull request the
       # Claude App opened since this run started, every branch for this ticket, and the branch it
-      # names, unless GitHub shows it was never pushed (pushed-branch.sh). The checks and takedowns
-      # below cover all of them. Deliberately strict: the owner's
+      # names. The checks and takedowns below cover all of them. Deliberately strict: the owner's
       # lane builds one ticket at a time and `@claude` works on existing pull requests, so another
       # pull request opened in this window is suspicious, even from another ticket's branch name,
       # which a misled agent could borrow. The exceptions are the tickets built at the same time
@@ -557,9 +556,8 @@ jobs:
         run: |
           start=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
           opened=$(gh pr list --state all --author app/claude --search "created:>=$start" --limit 50 --json number,headRefName)
-          named=$(jq -r '.branch // empty' <<<"${RESULT:-{\}}")
           heads=$( {
-            "$RUNNER_TEMP/pushed-branch.sh" "$named"
+            jq -r '.branch // empty' <<<"${RESULT:-{\}}"
             jq -r '.[].headRefName' <<<"$opened"
             gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq ".[].name | select(startswith(\"claude/issue-$ISSUE-\"))"
           } | sort -u | tr '\n' ' ')
@@ -589,33 +587,45 @@ jobs:
           START: ${{ steps.base.outputs.start }}
           # Guarded by uncommitted-work.sh; empty when everything was committed.
           UNCOMMITTED: ${{ steps.uncommitted.outputs.note }}
+          # Which build of the ticket this is, from the Conductor: empty on the first.
+          ATTEMPT: ${{ inputs.attempt }}
         run: |
           outcome=$(jq -r '.outcome // "failed"' <<<"${RESULT:-{\}}")
           summary=$(jq -r --arg why "${REASON:-}" '.summary // ("The implementer stopped without a summary" + (if $why == "" then "" else ": " + $why end) + ". See the run log.")' <<<"${RESULT:-{\}}")
           branch=$(jq -r '.branch // ""' <<<"${RESULT:-{\}}")
           [[ "$branch" == "claude/issue-$ISSUE-"* ]] || branch=""
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # What every comment below ends with, a hand-over too: the files the run left behind, if any.
+          left=${UNCOMMITTED:+$'\n\n'$UNCOMMITTED}
 
           # Anything it published outside this ticket's branches, or that touches the factory's own
           # rules, goes to a human whatever it reported. The ticket keeps `building`, so nothing
-          # else starts until someone has looked.
+          # else starts until someone has looked. A name GitHub has no branch for, and no pull request
+          # from, published nothing (retro #909).
+          pushed=false
           for head in $HEADS; do
             reason="" code=0 kind=foreign base=$BASE
             # Own, the other lane's (ADR-0080), or foreign; unreadable is foreign.
             # shellcheck disable=SC2086 # OTHERS is a list of ticket numbers
             read -r kind base < <("$RUNNER_TEMP/classify-head.sh" "$ISSUE" "$head" "$BASE" $OTHERS) || kind=foreign
+            "$RUNNER_TEMP/protected-changes.sh" "${base:-$BASE}" "$head" >/dev/null || code=$?
+            if [ "$code" = 3 ] && [ "$(gh pr list --head "$head" --state all --json number --jq length)" = 0 ]; then
+              continue
+            fi
+            [ "$kind" != own ] || pushed=true
             if [ "$kind" != own ] && [ "$kind" != other ]; then
               reason="pushed \`$head\`, which isn't one of this ticket's branches"
             else
-              "$RUNNER_TEMP/protected-changes.sh" "$base" "$head" >/dev/null || code=$?
               case "$code" in
                 0) ;;
                 1) reason="changed \`.github/\`, \`.claude/\` or \`CLAUDE.md\` on \`$head\`, which the implementer may not touch" ;;
+                3) reason="opened a pull request from \`$head\`, a branch that's gone, so it wasn't checked for changes to the factory's own rules" ;;
                 *) reason="pushed \`$head\`, which GitHub couldn't compare with main, so it wasn't checked for changes to the factory's own rules" ;;
               esac
             fi
             if [ -n "$reason" ]; then
               . "$RUNNER_TEMP/hand-over.sh"
-              hand_over_to_owner "$ISSUE" "the factory's agent $reason. Don't merge anything from this run until a human has looked: [the run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). ADR-0047."
+              hand_over_to_owner "$ISSUE" "the factory's agent $reason. Don't merge anything from this run until a human has looked: [the run]($run). ADR-0047.$left"
               echo "::error::The agent $reason"
               exit 1
             fi
@@ -629,8 +639,6 @@ jobs:
           elif [ "$REPORT" = true ] && ! "$RUNNER_TEMP/guard-report-text.sh" "$DESCRIPTION" <<<"$summary" >/dev/null; then
             summary="Stopped: I couldn't reproduce this from the report."
           fi
-          # What every comment below ends with: the files the run left behind, if any.
-          left=${UNCOMMITTED:+$'\n\n'$UNCOMMITTED}
 
           # Stopped or failed: the ticket goes back to the owner and stops holding the queue.
           # shellcheck disable=SC2016 # backticks are Markdown
@@ -653,6 +661,23 @@ jobs:
             exit 0
           fi
           [ "$outcome" = built ] && [ -n "$branch" ] || needs_info
+          # It says it built the ticket, but GitHub has none of it: as after a crash, `ready` and
+          # `building` stay and the Conductor builds it again, once (ADR-0075, retro #909). The name
+          # is only the agent's word, so it's quoted only when it's plainly a branch's.
+          if [ "$pushed" = false ]; then
+            named="\`$branch\`"
+            if [ "$REPORT" = true ] || ! [[ "$branch" =~ ^[A-Za-z0-9/_.-]+$ ]] || ! "$RUNNER_TEMP/guard-secrets.sh" <<<"$branch"; then
+              named="a branch"
+            fi
+            never="the implementer returned \`built\` naming $named, but never pushed it"
+            if [[ "$ATTEMPT" =~ ^[2-9]$ ]]; then
+              . "$RUNNER_TEMP/hand-over.sh"
+              hand_over_to_owner "$ISSUE" "$never. This was build $ATTEMPT of this ticket, so it's yours: read [the run]($run), then remove \`needs-human\` to have it built again. ADR-0075.$left"
+            else
+              gh issue comment "$ISSUE" --body "**Nothing was published:** $never. The factory builds it again, once.$left"$'\n\n'"<sub>[Run]($run). ADR-0075.</sub>"
+            fi
+            exit 0
+          fi
           compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$branch" 2>/dev/null) || needs_info
           [ "$(echo "$compare" | jq .ahead_by)" -gt 0 ] || needs_info
 

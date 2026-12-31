@@ -248,7 +248,8 @@ with these differences:
 - **You can't comment.** Where these instructions say "in your comment", put it in your `summary`
   instead; the workflow posts it on the issue. For a user report, the summary is one of the stop
   lines and nothing more.
-- **Return** `built` with your `branch` once you've opened the pull request, or `needs-info` with
+- **Return** `built` with your `branch` once you've opened the pull request: only after `git push` and
+  `gh pr create` both succeeded, never with work only staged or committed. Or `needs-info` with
   your questions as the `summary` if the ticket isn't ready (commit nothing then). When GitHub
   refuses your push with `refusing to allow a GitHub App to create or update workflow`, main
   changed `.github/` while you worked, which your sandbox can't merge in: return `requeue`, with
