@@ -53,6 +53,7 @@ for attempt in '' 1; do
 done
 check built claude/issue-5-x 2
 expect_in "the second goes to the owner" "$calls" "--add-label needs-human"
+expect_in "no longer building, so handing it back starts the count again" "$calls" "--remove-label building"
 expect_in "saying it was never pushed" "$calls" "@o, $never"
 expect_in "with what was left" "$calls" "1 file left"
 lacks "not that GitHub couldn't compare" "$calls" "couldn't compare"

@@ -673,6 +673,9 @@ jobs:
             never="the implementer returned \`built\` naming $named, but never pushed it"
             if [[ "$ATTEMPT" =~ ^[2-9]$ ]]; then
               . "$RUNNER_TEMP/hand-over.sh"
+              # The Conductor counts builds while it's `building`, and takes that off at its next
+              # pass. Off now, handing the ticket back before then starts the count again too.
+              gh issue edit "$ISSUE" --remove-label building || true
               hand_over_to_owner "$ISSUE" "$never. This was build $ATTEMPT of this ticket, so it's yours: read [the run]($run), then remove \`needs-human\` to have it built again. ADR-0075.$left"
             else
               gh issue comment "$ISSUE" --body "**Nothing was published:** $never. The factory builds it again, once.$left"$'\n\n'"<sub>[Run]($run). ADR-0075.</sub>"
