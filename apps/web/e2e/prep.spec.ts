@@ -190,8 +190,9 @@ test('adds a Skill in the skill library beside the picker, then picks it', async
 
 test('picks a subskill for a prep task', async ({ page }, testInfo) => {
   const suffix = `${testInfo.project.name} ${testInfo.retry}`;
-  const skillName = `Algorithms ${suffix}`;
-  const subskillName = `Graphs ${suffix}`;
+  // Named for this test: every spec shares one user, and skills.spec.ts adds "Algorithms …".
+  const skillName = `Graph theory ${suffix}`;
+  const subskillName = `Breadth-first search ${suffix}`;
   const label = `${skillName}: ${subskillName}`;
 
   // Added through the API with the signed-in user's cookies, as the pages would.
