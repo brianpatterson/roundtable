@@ -15,7 +15,7 @@ chmod +x "$work/dispatch.sh"
 # Each write is recorded with the token it was made with: `merger` is the batch merger App's.
 fake_gh <<'ROUTES'
   "api -X PUT repos/o/r/pulls/"*"/merge"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls"; answer merge.json ;;
-  "api -X POST"* | "pr create"* | "pr ready"* | "workflow run"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls" ;;
+  "api -X POST"* | "api -X PATCH"* | "pr create"* | "pr ready"* | "workflow run"*) printf '%s %s\n' "$GH_TOKEN" "$CALL" >>"$GH_FIXTURES/calls" ;;
   "issue view 50 -R o/r --json state"*) answer spec-state.json ;;
   "issue view "*"--json labels"*) answer "labels-$3.json" ;;
   "api repos/o/r/git/ref/heads/batch/"*) answer "ref-${2##*/}.json" ;;
@@ -64,6 +64,7 @@ good() {
     '[{user:{login:"github-actions[bot]"},body:$b}]' >"$work/comments-52.json"
   echo '[]' >"$work/comments-10.json"
   echo '[]' >"$work/comments-50.json"
+  echo '[]' >"$work/pr-list.json"
   jq -n --arg sha "$MERGED" '{sha:$sha}' >"$work/merge.json"
   rm -f "$work/reads-52"
 }
@@ -89,6 +90,37 @@ Merged into batch/50 as $MERGED, from #52."
 expect_in "as completed" "$(calls)" "issue close 10 -R o/r --reason completed"
 expect_in "and takes building off" "$(calls)" "issue edit 10 -R o/r --remove-label building"
 
+expect_out() { [[ $2 != *"$3"* ]] || fail "$1: found [$3] in [$2]"; }
+
+# A Ticket that merges once the Batch pull request is open, as the architecture review's does (the
+# review of #907 found #908 missing), joins the table in its description.
+batch_pr() { jq -n --arg b "$1" '[{number:60,body:$b}]' >"$work/pr-list.json"; } # batch_pr <body>
+table=$'Closes #50\n\n| Ticket | Merged as |\n| --- | --- |'
+row="| #10 | Merged into batch/50 as $MERGED, from #52. |"
+patched="merger api -X PATCH repos/o/r/pulls/60 -f body="
+good
+batch_pr "$table"$'\n| #9 | closed by hand |\n\nThe Owner\'s note, about #10.'
+output=$(run merge 10 "$SHA")
+expect_in "listed in the open Batch pull request, after the last row, the rest kept" "$(calls)" \
+  "$patched$table"$'\n| #9 | closed by hand |\n'"$row"$'\n\nThe Owner\'s note, about #10.'
+expect_in "and says so" "$output" "#10: listed in the Batch pull request #60"
+batch_pr "$table"$'\r\n| #10 | closed by hand |\r\n| #100 | closed by hand |'
+run merge 10 "$SHA" >/dev/null
+expect_in "a row it already has is replaced, whatever line ends GitHub's editor left" "$(calls)" \
+  "$patched$table"$'\n'"$row"$'\n| #100 | closed by hand |'
+batch_pr "$table"
+run merge 10 "$SHA" >/dev/null
+expect_in "a table with no rows yet gets its first" "$(calls)" "$patched$table"$'\n'"$row"
+batch_pr 'Rewritten by the Owner.'
+status=0 && output=$(run merge 10 "$SHA") || status=$?
+expect "a description with no table doesn't fail a merge that's done" 0 "$status"
+expect_in "it warns" "$output" "::warning::Merged #10, but couldn't list it"
+expect_out "and leaves the description alone" "$(calls)" "api -X PATCH"
+echo '[]' >"$work/pr-list.json"
+output=$(run merge 10 "$SHA")
+expect_out "no Batch pull request yet: nothing to list it in" "$(calls)" "api -X PATCH"
+expect_out "and no warning" "$output" "::warning::"
+
 # The Owner merged its pull request into the Batch by hand after a hand-over: the batch merger
 # records that merge, which the Conductor starts it on, whatever gate stopped it (ADR-0088).
 hand_merged() { # hand_merged <ref> <merged_at> <merge commit>
@@ -105,7 +137,6 @@ expect_in "with the marked comment naming its merge commit" "$(calls)" \
 Merged into batch/50 as $MERGED, from #52."
 expect_in "the Ticket closed" "$(calls)" "issue close 10 -R o/r --reason completed"
 expect_in "and building taken off" "$(calls)" "issue edit 10 -R o/r --remove-label building"
-expect_out() { [[ $2 != *"$3"* ]] || fail "$1: found [$3] in [$2]"; }
 expect_out "nothing merged again" "$(calls)" "pulls/52/merge"
 for case in "closed unmerged|claude/issue-10-documents||$MERGED" \
   "another Ticket's|claude/issue-11-other|2026-12-01T12:00:00Z|$MERGED" \

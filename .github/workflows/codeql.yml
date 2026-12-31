@@ -51,7 +51,10 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           CATEGORY: /language:${{ matrix.language }}
         run: |
-          changed=$(gh pr diff "$PR" -R "$GITHUB_REPOSITORY" --name-only | jq -R . | jq -s .)
+          # The file list, not `gh pr diff`: GitHub refuses a diff past 20,000 lines, which a Batch
+          # reaches, and no files would read as no findings. Not piped, so a failed read fails the step.
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          changed=$(jq -R . <<<"$files" | jq -s .)
           alerts=$(gh api --paginate --jq '.[]' \
             "repos/$GITHUB_REPOSITORY/code-scanning/alerts?ref=refs/pull/$PR/merge&state=open&tool_name=CodeQL&per_page=100")
           findings=$(jq -rs --argjson changed "$changed" --arg category "$CATEGORY" '

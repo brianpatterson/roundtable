@@ -71,7 +71,8 @@ current state as a whole.
   App's token) opens it, merges each reviewed ticket into it once every gate passes and it touches
   no path in `.github/factory/owner-paths`, merges main in while its tickets build (the owner does when main changed a
   workflow), and opens the batch pull request the owner merges once, as soon as the last ticket
-  closes, whether or not the branch contains main
+  closes, whether or not the branch contains main. A ticket merged after that, such as the
+  architecture review's, is added to the table in its description
   ([ADR-0082](../adr/0082-batch-branches-through-the-conductor.md),
   [ADR-0091](../adr/0091-open-the-batch-pull-request-without-main.md)).
 
