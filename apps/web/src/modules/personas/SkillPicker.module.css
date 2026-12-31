@@ -41,19 +41,21 @@
   font: var(--ds-type-title-medium);
 }
 
-/* A Skill: its box with the Subskills toggle beside it, and its subskills under them. */
+/* A Skill's box with the Subskills toggle beside it: a long name wraps, never the toggle. */
 .skill {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--ds-space-2);
+  gap: var(--ds-space-2);
+
+  & > button {
+    flex: none;
+  }
 }
 
-/* Indented under their Skill, on a line of their own. */
+/* Indented under their Skill. */
 .subskills {
   display: flex;
   flex-direction: column;
-  flex-basis: 100%;
   gap: var(--ds-space-1);
   padding-inline-start: var(--ds-space-6);
 }

@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import tokensCss from '../../tokens/tokens.css?raw';
 import { Button } from '../Button/Button';
+import { Dialog } from '../Dialog/Dialog';
+import { FormDialog } from '../FormDialog/FormDialog';
+import { PreviewDialog } from '../PreviewDialog/PreviewDialog';
 import snackbarCss from './Snackbar.module.css?raw';
 import { SNACKBAR_TIMEOUT_MS, SnackbarProvider, createSnackbars, useSnackbar } from './Snackbar';
 
@@ -153,6 +156,38 @@ describe('Snackbar', () => {
 
     expect(element.props.snackbars).toBe(lookalike);
   });
+
+  it.each([
+    [
+      'Dialog',
+      <Dialog
+        open
+        onOpenChange={() => {}}
+        title="Archive?"
+        description="It goes."
+        actions={null}
+      />,
+    ],
+    [
+      'FormDialog',
+      <FormDialog open onOpenChange={() => {}} title="Add" actions={null} onSubmit={() => {}}>
+        {null}
+      </FormDialog>,
+    ],
+    [
+      'PreviewDialog',
+      <PreviewDialog open onOpenChange={() => {}} title="Preview" actions={null}>
+        {null}
+      </PreviewDialog>,
+    ],
+  ])('shows at the top while a %s is open, clear of its actions', (_name, dialog) => {
+    render(dialog);
+
+    // What the stylesheet looks for: jsdom doesn't apply it, so skills.spec.ts checks the places.
+    expect(document.querySelector('body:has([data-scrim][data-open])')).not.toBeNull();
+    expect(snackbarCss).toContain(':global(body):has([data-scrim][data-open]) .viewport {');
+  });
+
   // jsdom applies no stylesheets, so the styles are checked as text (ADR-0024: tokens, not values).
   it("uses Material's inverse surface, defined for light and dark themes", () => {
     const snackbar = /\.snackbar \{[^}]*\}/.exec(snackbarCss)?.[0] ?? '';

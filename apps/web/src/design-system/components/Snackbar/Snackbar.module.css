@@ -13,6 +13,14 @@
   outline: none;
 }
 
+/* A tall dialog reaches down to where snackbars show, and they'd cover its actions: while one is
+   open they show at the top instead, over its title at most. The dialogs mark their scrim. */
+:global(body):has([data-scrim][data-open]) .viewport {
+  top: var(--ds-space-4);
+  bottom: auto;
+  flex-direction: column;
+}
+
 /* Material 3's snackbar: the inverse surface, so it stands out in either theme. */
 .snackbar {
   --ds-color-primary: var(--ds-color-inverse-primary);

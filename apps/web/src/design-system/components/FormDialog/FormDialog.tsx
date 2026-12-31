@@ -62,7 +62,7 @@ export function FormDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Backdrop className={styles.backdrop} data-scrim="" />
         <Dialog.Popup className={styles.popup} finalFocus={returnFocusTo}>
           <Dialog.Title className={styles.title}>{title}</Dialog.Title>
           {description === undefined ? null : (
