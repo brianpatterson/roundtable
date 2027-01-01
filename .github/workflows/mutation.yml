@@ -14,8 +14,9 @@
 # The cache key hashes everything else the results depend on (dependencies, config, test helpers,
 # the contract, migrations, files left out of `mutate`), and a run restores results for the same
 # hash if there are any, else the shard's latest (ADR-0078): those can be stale until Sunday. Sunday's
-# run, and a manual run with `full`, skip the cache, which corrects them, along with the results
-# incremental mode keeps after a new test kills an old survivor.
+# run, and a manual run with `full`, skip the cache, which corrects them. Before each incremental run,
+# `tools/stryker/prune-incremental.mjs` drops results that would file tickets nobody can fix
+# (ADR-0139): files that moved to another shard, and static survivors, which Stryker never retests.
 #
 # It also runs on pull requests that change this file, so a change to it is tested before it lands,
 # except Dependabot's: a bump of an action used here gets its first run the next night (ADR-0062).
@@ -88,6 +89,8 @@ jobs:
           restore-keys: |
             ${{ steps.key.outputs.prefix }}
             ${{ steps.key.outputs.shard }}
+      - name: Drop the results this run must not reuse
+        run: node tools/stryker/prune-incremental.mjs apps/web
       - name: Mutate the web app
         run: pnpm --filter @roundtable/web test:mutation
       - name: Report the score and the survivors
@@ -172,7 +175,8 @@ jobs:
             ${{ hashFiles('pnpm-lock.yaml', '.node-version', 'tsconfig.base.json',
             'packages/contract/src/**', 'apps/api/*', 'apps/api/test/**', 'apps/api/drizzle/**',
             'apps/api/src/main.ts', 'apps/api/src/migrate.ts', 'apps/api/src/**/index.ts',
-            'apps/api/src/**/schema.ts', 'apps/api/src/platform/database/columns.ts') }}
+            'apps/api/src/**/schema.ts', 'apps/api/src/platform/database/columns.ts',
+            'apps/api/src/**/*-fixture.ts') }}
           SHARD: mutation-api-${{ matrix.shard }}of5-
         run: |
           echo "shard=$SHARD" >> "$GITHUB_OUTPUT"
@@ -186,6 +190,8 @@ jobs:
           restore-keys: |
             ${{ steps.key.outputs.prefix }}
             ${{ steps.key.outputs.shard }}
+      - name: Drop the results this run must not reuse
+        run: node tools/stryker/prune-incremental.mjs apps/api
       - name: Mutate the API
         run: pnpm --filter @roundtable/api test:mutation
       - name: Report the score and the survivors

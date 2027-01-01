@@ -1,7 +1,8 @@
 // A Stryker ignorer (ADR-0027) for Effect names that nothing can observe:
 // - a service key, `Context.Service<…>()('roundtable/Mailer')`: Effect finds a service by its
 //   class, so an emptied key changes nothing unless two services collide;
-// - a span name, `Effect.fn('Mailer.send')`: only a tracer sees it, and the API has none.
+// - a span name, `Effect.fn('Mailer.send')` or `Effect.withSpan('Library.create')`: only a tracer
+//   sees it, and the API has none.
 // Every such string survives, so leaving them in only lowers the score without pointing at a test
 // to write. Error tags (`Schema.TaggedError`) stay mutated: they show up in error reports.
 import { PluginKind, declareValuePlugin } from '@stryker-mutator/api/plugin';
@@ -16,7 +17,8 @@ const isFirstArgumentOf = (path, matches) =>
 const isServiceKey = (callee) =>
   callee.isCallExpression() && callee.get('callee').matchesPattern('Context.Service');
 
-const isSpanName = (callee) => callee.matchesPattern('Effect.fn');
+const isSpanName = (callee) =>
+  callee.matchesPattern('Effect.fn') || callee.matchesPattern('Effect.withSpan');
 
 export const strykerPlugins = [
   declareValuePlugin(PluginKind.Ignore, 'effect-names', {

@@ -185,6 +185,10 @@ current state as a whole.
   ([ADR-0069](../adr/0069-stryker-on-mutation-pull-requests.md)), on the lines of the ticket's own
   mutants (`tools/stryker/ticket-mutants.mjs`,
   [ADR-0120](../adr/0120-mutate-only-the-tickets-mutants.md)).
+- Most nights reuse the last run's results
+  ([ADR-0062](../adr/0062-incremental-nightly-mutation-testing.md)), less the ones that would file a
+  ticket nobody can fix, which `tools/stryker/prune-incremental.mjs` drops first
+  ([ADR-0139](../adr/0139-drop-results-that-file-unfixable-mutation-tickets.md)).
 - It then tops up to five open tests-only `mutation` tickets, one per file, through
   `.github/factory/file-mutation-issue.sh`, labeled `ready` by the workflow, which the dispatcher
   accepts on that kind of ticket only ([ADR-0051](../adr/0051-nightly-mutation-tickets.md),
