@@ -123,6 +123,27 @@ expect_in "the ticket says it covers only the first ones" "$output" "covers the 
 refute "the third mutant waits for the next ticket" "$output" "Page.tsx:7"
 [ ! -s "$work/created" ] || fail "a dry run filed a ticket"
 
+# More survivors than one argument can hold (128 KB), with another report after them, still file.
+cp "$work/api.json" "$work/api.orig.json"
+jq -nc '{files: {"src/many.ts": {mutants: [range(1500) | {status: "Survived", mutatorName: "StringLiteral",
+  replacement: "replacement \(.) \("x" * 60)", location: {start: {line: (. + 1), column: 1}}}]}}}' >"$work/api.json"
+run
+expect "files from a very long list" 0 "$status"
+expect_in "its file's ticket" "$(cat "$work/created")" 'left 1500 mutants in `apps/api/src/many.ts`'
+jq -c '[.files[].mutants[] | "apps/api/src/many.ts StringLiteral \(.replacement)"] | tojson | @base64
+  | [{title: "Mutation: test `apps/api/src/many.ts`", stateReason: "COMPLETED", body: "<!-- mutants: \(.) -->"}]' \
+  "$work/api.json" >"$work/closed.json"
+run
+expect_in "with all of them asked for, the next file is filed" "$(cat "$work/created")" 'Mutation: test `apps/web/src/Page.tsx`'
+echo '[]' >"$work/closed.json"
+cp "$work/api.orig.json" "$work/api.json"
+
+# A report that can't be read stops the filer, rather than leave its files out quietly.
+echo '{' >"$work/api.json"
+run
+[ "$status" -ne 0 ] || fail "an unreadable report was skipped"
+cp "$work/api.orig.json" "$work/api.json"
+
 # Nothing left to file.
 echo '{"files":{}}' >"$work/api.json"
 echo '{"files":{}}' >"$work/web.json"
