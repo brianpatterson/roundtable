@@ -14,7 +14,7 @@ awk '/- name: Fail on findings in changed files/ { step = 1 }
 grep -q 'code-scanning/alerts' "$work/step.sh" || fail "the step's script isn't where this test looks"
 
 fake_gh <<'ROUTES'
-  "pr diff 7 "*) cat "$GH_FIXTURES/changed" ;;
+  "api --paginate repos/o/r/pulls/7/files"*) answer files.json ;;
   "api --paginate --jq .[] repos/o/r/code-scanning/alerts?ref=refs/pull/7/merge"*) answer alerts.json ;;
 ROUTES
 
@@ -30,7 +30,7 @@ step() {
   PATH=$work:$PATH GITHUB_REPOSITORY=o/r PR=7 CATEGORY=/language:javascript-typescript bash -e "$work/step.sh" 2>&1 || status=$?
 }
 
-printf '%s\n' src/a.ts '::warning::x.ts' 'b,c:d%.ts' >"$work/changed"
+jq -n '[$ARGS.positional[] | {filename: .}]' --args src/a.ts '::warning::x.ts' 'b,c:d%.ts' >"$work/files.json"
 {
   alert src/a.ts 60 'This does not escape backslashes.'
   alert src/old.ts 3 'An older alert.'
@@ -58,5 +58,11 @@ expect_in "a property and a message are escaped as the runner reads them" "$outp
 echo '[]' >"$work/alerts.json"
 output=$(step) && status=$(step >/dev/null; echo "$status")
 expect "no finding passes" "0 No CodeQL findings in the files this pull request changed." "$status $output"
+
+# No file list isn't an empty one: #907's diff was too long for GitHub, and the step passed unread.
+rm "$work/files.json"
+output=$(step) && status=$(step >/dev/null; echo "$status")
+expect "a file list GitHub refuses fails the step" 1 "$status"
+expect "and never says there are no findings" "" "$(grep 'No CodeQL findings' <<<"$output" || true)"
 
 finish "CodeQL's findings are readable in the log, and start no workflow command"

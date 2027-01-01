@@ -57,7 +57,7 @@ export function Dialog({
       }}
     >
       <AlertDialog.Portal>
-        <AlertDialog.Backdrop className={styles.backdrop} />
+        <AlertDialog.Backdrop className={styles.backdrop} data-scrim="" />
         <AlertDialog.Popup className={styles.popup} finalFocus={returnFocusTo}>
           <AlertDialog.Title className={styles.title}>{title}</AlertDialog.Title>
           <AlertDialog.Description className={styles.description}>

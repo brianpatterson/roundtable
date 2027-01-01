@@ -230,6 +230,24 @@ test('adds an Exercise on a Skill’s page, edits it keeping an archived subskil
   };
 
   await openEdit();
+
+  // The snackbars left from the steps above don't cover the dialog's actions.
+  const notice = page
+    .getByRole('region', { name: 'Notifications' })
+    .getByText('Archived Graphs.', { exact: true });
+
+  await expect(notice).toBeVisible();
+  await expect
+    .poll(async () => {
+      const shown = await notice.boundingBox();
+      const cancel = await editor.getByRole('button', { name: 'Cancel' }).boundingBox();
+
+      if (shown === null || cancel === null) return false;
+
+      return shown.y + shown.height <= cancel.y || shown.y >= cancel.y + cancel.height;
+    })
+    .toBe(true);
+
   await checkLooks(page, testInfo, 'exercise-dialog-unavailable-subskill', openEdit);
   await editor.getByRole('textbox', { name: 'Title' }).fill(renamed);
   await editor.getByRole('button', { name: 'Save' }).click();

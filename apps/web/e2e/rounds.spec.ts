@@ -240,11 +240,30 @@ test.describe('a Round’s Skills', () => {
       .getByRole('group', { name: 'No longer available' })
       .getByRole('checkbox', { name: marked });
 
+    const longName = 'Frontend system design';
+    const longBox = editDialog.getByRole('checkbox', { name: longName, exact: true });
+    const longToggle = editDialog.getByRole('button', { name: `Subskills of ${longName}` });
+
     const openEdit = async () => {
       await page
         .getByRole('button', { name: new RegExp(`^Edit (round|trial) ${roundName}$`) })
         .click();
       await expect(unavailable).toBeChecked();
+
+      // A long name wraps at phone width; its Subskills toggle stays beside the box, never under
+      // it. In every Theme, and in its own font: a fallback may be narrow enough not to wrap.
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      await expect
+        .poll(async () => {
+          const [left, right] = [await longBox.boundingBox(), await longToggle.boundingBox()];
+
+          if (left === null || right === null) return false;
+
+          return right.y < left.y + left.height && left.y < right.y + right.height;
+        })
+        .toBe(true);
     };
 
     await openEdit();

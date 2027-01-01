@@ -584,7 +584,7 @@ The shell's `Providers` mounts the `SnackbarProvider` once (on Base UI's toast),
 reports a failed change without moving the page: a mutation opts in with
 `meta: { errorSnackbar: true }` (applications does this for status changes), and `useSnackbar()`
 stays for anything else. A snackbar is announced as an alert, stacks, and goes after 6 seconds or on
-Dismiss. `useSnackbar()`'s `status` tone confirms something worked instead ("Archived System
+Dismiss. While a dialog is open it shows at the top, clear of the dialog's actions, though it may cover the dialog's top. `useSnackbar()`'s `status` tone confirms something worked instead ("Archived System
 design."), announced politely rather than as an alert. Errors tied to a form or dialog stay inline,
 as an `Alert` or the field's own error.
 
