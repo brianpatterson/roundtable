@@ -40,6 +40,9 @@ export default {
   // on a slow runner, counting them as killed and hiding 12 survivors. A real infinite loop
   // (one so far) now waits about a minute instead.
   timeoutFactor: 4,
+  // The initial run of the whole suite, in minutes. It took 4:42 on a runner on 2027-01-01, just
+  // under Stryker's default of 5, past which the shard fails and files nothing.
+  dryRunTimeoutMinutes: 15,
   // Reuses the last run's results for code and tests that haven't changed.
   incremental: true,
   incrementalFile: 'reports/stryker-incremental.json',
