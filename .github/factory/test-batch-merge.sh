@@ -111,6 +111,11 @@ expect_in "a row it already has is replaced, whatever line ends GitHub's editor 
 batch_pr "$table"
 run merge 10 "$SHA" >/dev/null
 expect_in "a table with no rows yet gets its first" "$(calls)" "$patched$table"$'\n'"$row"
+theirs=$'\n\n| Follow-up | Why |\n| --- | --- |\n| #10 | later |'
+batch_pr "$table"$'\n| #9 | closed by hand |'"$theirs"
+run merge 10 "$SHA" >/dev/null
+expect_in "a table the Owner added below is left alone" "$(calls)" \
+  "$patched$table"$'\n| #9 | closed by hand |\n'"$row$theirs"
 batch_pr 'Rewritten by the Owner.'
 status=0 && output=$(run merge 10 "$SHA") || status=$?
 expect "a description with no table doesn't fail a merge that's done" 0 "$status"

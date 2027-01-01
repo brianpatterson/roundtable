@@ -256,11 +256,13 @@ list_in_batch_pr() { # list_in_batch_pr <ticket> <spec> <pr> <commit>
   [ -n "$number" ] || return 0
   row=$(ticket_row "$1" "Merged into batch/$2 as $4, from #$3.")
   body=$(jq -r --arg ticket "$1" --arg row "$row" '.[0].body | gsub("\r"; "") | split("\n")
-    | (map(startswith("| #\($ticket) |")) | index(true)) as $own
-    | (map(test("^\\| (#[0-9]+|---) \\|")) | rindex(true)) as $last
-    | if $own != null then .[$own] = $row
-      elif $last != null then .[:$last + 1] + [$row] + .[$last + 1:]
-      else error("no Ticket table") end
+    | (index("| Ticket | Merged as |") // error("no Ticket table")) as $top
+    # The table ends at the first line after its header that is not a row: one the Owner added
+    # further down is theirs.
+    | (first(range($top; length + 1) as $i | select((.[$i] // "") | startswith("|") | not) | $i)) as $end
+    | (.[$top:$end] | map(startswith("| #\($ticket) |")) | index(true)) as $own
+    | if $own != null then .[$top + $own] = $row
+      else .[:$end] + [$row] + .[$end:] end
     | join("\n")' <<<"$open") || return 1
   as_merger api -X PATCH "repos/$repo/pulls/$number" -f body="$body" >/dev/null || return 1
   say "#$1: listed in the Batch pull request #$number"

@@ -14,7 +14,8 @@
 }
 
 /* A tall dialog reaches down to where snackbars show, and they'd cover its actions: while one is
-   open they show at the top instead, over its title at most. The dialogs mark their scrim. */
+   open they show at the top instead. They may cover the top of the dialog, its first field too when
+   several stack, until they go or are dismissed. The dialogs mark their scrim. */
 :global(body):has([data-scrim][data-open]) .viewport {
   top: var(--ds-space-4);
   bottom: auto;
