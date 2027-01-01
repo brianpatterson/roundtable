@@ -23,6 +23,8 @@ export default {
       // these, so a mutant here changes nothing at run time; CI's schema drift check is their test.
       '!src/**/schema.ts',
       '!src/platform/database/columns.ts',
+      // Data only tests import: no test checks a fixture, so every mutant in one survives.
+      '!src/**/*-fixture.ts',
     ],
     import.meta.dirname,
   ),
