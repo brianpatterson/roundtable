@@ -53,4 +53,4 @@ The API's Stryker config also leaves out `*-fixture.ts`, and its ignorer covers 
   as completed settles it ([ADR-0068](0068-mutation-disables-that-would-hide-too-much.md)); closing
   it as not planned stops tickets for the whole file.
 - A fixture must be named `*-fixture.ts` to be left out.
-- Revisit if static survivors grow enough to push a shard towards its time limit.
+- Revisit if an API shard's incremental run passes 60 of its 90 minutes.

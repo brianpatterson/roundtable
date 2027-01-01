@@ -11,7 +11,7 @@
 //   mutant a new test kills stayed a survivor.
 //
 // Every other result stays. With no incremental file (a full run, or nothing cached) it does nothing.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import console from 'node:console';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -54,14 +54,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { default: config } = await import(pathToFileURL(resolve(app, 'stryker.config.mjs')).href);
   const path = join(app, config.incrementalFile);
 
-  if (existsSync(path)) {
-    const report = JSON.parse(readFileSync(path, 'utf8'));
-    const { files, survivors } = prune(report, config.mutate);
-    writeFileSync(path, JSON.stringify(report));
-    console.log(
-      `Dropped ${files} files another shard mutates now, and ${survivors} static survivors to test again.`,
-    );
-  } else {
+  let text;
+
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     console.log('No earlier results to prune.');
+    process.exit(0);
   }
+
+  const report = JSON.parse(text);
+  const { files, survivors } = prune(report, config.mutate);
+  writeFileSync(path, JSON.stringify(report));
+  console.log(
+    `Dropped ${files} files another shard mutates now, and ${survivors} static survivors to test again.`,
+  );
 }
