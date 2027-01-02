@@ -94,6 +94,49 @@ describe('the Skill tree’s nodes, with the Archetype files', () => {
     });
   });
 
+  it('answers each Skill with every Interview type and subskill its file gives, retired ones too', () => {
+    const nodes = nodesOf([persona({ archetypeIds: [IDS.frontend] })]);
+
+    expect(nodes.find((node) => node.id === IDS.algorithms)).toEqual({
+      id: IDS.algorithms,
+      name: 'Algorithms',
+      inherited: true,
+      available: true,
+      archivedAt: null,
+      interviewTypes: ['algorithms', 'coding'],
+      otherId: null,
+      subskills: [
+        {
+          id: IDS.graphs,
+          name: 'Graphs',
+          inherited: true,
+          available: true,
+          archivedAt: null,
+          otherId: null,
+        },
+      ],
+    });
+    expect(nodes.find((node) => node.id === IDS.retiredSkill)).toEqual({
+      id: IDS.retiredSkill,
+      name: 'Retired skill',
+      inherited: true,
+      available: false,
+      archivedAt: null,
+      interviewTypes: [],
+      otherId: null,
+      subskills: [
+        {
+          id: IDS.underRetired,
+          name: 'Under retired',
+          inherited: true,
+          available: false,
+          archivedAt: null,
+          otherId: null,
+        },
+      ],
+    });
+  });
+
   it('puts the user’s own subskills after the file’s, by name, and sorts every Skill by name', () => {
     const nodes = nodesOf(
       [persona({ archetypeIds: [IDS.backend] })],
