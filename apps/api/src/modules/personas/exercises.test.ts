@@ -23,6 +23,7 @@ import { Archetypes } from './archetypes.js';
 import { ARCHETYPE_FILES } from './archetypes/index.js';
 import type { ArchetypeFiles } from './archetypes/types.js';
 import { Exercises } from './exercises.js';
+import { lockFor } from './library.js';
 import { Personas } from './personas.js';
 import { exercises } from './schema.js';
 import { Skills } from './skills.js';
@@ -244,6 +245,16 @@ describe('a Skill’s Exercises', () => {
     expect(answer.exercises[1]?.archivedAt).toBeInstanceOf(Date);
   });
 
+  it('lists mine that also name an id the tree doesn’t hold, by the Skills they name that it does', async () => {
+    await persona([IDS.backend]);
+
+    const kept = await stored([UNKNOWN, IDS.caching]);
+
+    await stored([UNKNOWN]);
+
+    expect(await listed(IDS.design)).toEqual([IDS.designCache, IDS.designQueue, kept]);
+  });
+
   it('answers an inherited one with no link with a null link', async () => {
     await persona([IDS.frontend]);
 
@@ -462,6 +473,32 @@ describe('changing an Exercise', () => {
     expect(value(await update(created.id, { archived: false })).archivedAt).toBeNull();
   });
 
+  it('changes only the fields sent, so an archived one stays archived and keeps its link and note', async () => {
+    const sql = await skill('SQL');
+
+    const created = value(
+      await create({
+        title: 'Old',
+        link: 'https://example.com/old',
+        note: 'Old note',
+        skillIds: [sql.id],
+      }),
+    );
+
+    const archived = value(await update(created.id, { archived: true }));
+
+    expect(value(await update(created.id, { title: 'New' }))).toEqual({
+      ...archived,
+      title: 'New',
+    });
+    expect(await rowOf(created.id)).toMatchObject({
+      title: 'New',
+      link: 'https://example.com/old',
+      note: 'Old note',
+      archivedAt: archived.archivedAt,
+    });
+  });
+
   it('keeps a Skill it names already, unavailable or unknown, but refuses a newly named one', async () => {
     const sql = await skill('SQL');
     const archived = await skill('Archived');
@@ -501,6 +538,62 @@ describe('changing an Exercise', () => {
     expect(await rowOf(theirs.id)).toMatchObject({ title: 'Theirs', archivedAt: null });
   });
 });
+
+describe('while a change to my Skills is in progress', () => {
+  it('adding or changing an Exercise waits for it, so a hide or an archive can’t come in between', async () => {
+    const sql = await skill('SQL');
+    const existing = await own('Existing', [sql.id]);
+    const released = gate();
+    const locked = gate();
+
+    // What every change to the user's Skills and Personas holds while it reads and writes.
+    const holding = Effect.runPromise(
+      Effect.gen(function* () {
+        const db = yield* Database;
+
+        yield* db.transaction((tx) =>
+          lockFor(tx, 'skills', userId).pipe(
+            Effect.andThen(Effect.sync(locked.open)),
+            Effect.andThen(Effect.promise(() => released.opened)),
+          ),
+        );
+      }).pipe(Effect.provide(Database.layer(env.DATABASE_URL))),
+    );
+
+    try {
+      await locked.opened;
+
+      const creating = create({ title: 'New', skillIds: [sql.id] });
+      const updating = update(existing.id, { title: 'Changed' });
+
+      const first = await Promise.race([
+        creating.then(() => 'an Exercise saved'),
+        updating.then(() => 'an Exercise saved'),
+        new Promise((resolve) => setTimeout(() => resolve('both waiting'), 1000)),
+      ]);
+
+      expect(first).toBe('both waiting');
+      released.open();
+      await holding;
+      expect(Exit.isSuccess(await creating)).toBe(true);
+      expect(Exit.isSuccess(await updating)).toBe(true);
+    } finally {
+      released.open();
+      await holding;
+    }
+  });
+});
+
+/** A promise, `opened`, that settles once `open` is called. */
+function gate() {
+  let open = () => {};
+
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+
+  return { opened, open: () => open() };
+}
 
 describe('LosesOwnItems with Exercises', () => {
   it('lists mine a hide would leave with no available Skill, in the order added, and saves once confirmed', async () => {
