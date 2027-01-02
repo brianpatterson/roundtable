@@ -157,6 +157,30 @@ describe('the Archetype ids a Persona stores', () => {
   });
 });
 
+describe('the Archetypes listed', () => {
+  it('are every one in the files, in their order, each with its name and Skills, retired ones marked', async () => {
+    const listed = await Effect.runPromise(
+      Archetypes.use((service) => service.list()).pipe(Effect.provide(Archetypes.layer(FIXTURE))),
+    );
+
+    expect(listed).toEqual([
+      {
+        id: IDS.backend,
+        name: 'Backend',
+        skillIds: [IDS.design, IDS.algorithms, IDS.retiredSkill],
+        retired: false,
+      },
+      { id: IDS.frontend, name: 'Frontend', skillIds: [IDS.algorithms], retired: false },
+      {
+        id: IDS.retiredArchetype,
+        name: 'Old kind',
+        skillIds: [IDS.accessibility],
+        retired: true,
+      },
+    ]);
+  });
+});
+
 describe('a Persona based on Archetypes', () => {
   it('is based on those it’s created with, and answers what it has', async () => {
     const created = await persona('Backend', [IDS.backend]);

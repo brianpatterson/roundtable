@@ -43,6 +43,7 @@ const skill = (
   fields: Omit<FileSkill, 'exercises' | 'credits'> &
     Partial<Pick<FileSkill, 'exercises' | 'credits'>>,
 ): FileSkill => ({
+  // Stryker disable next-line ArrayDeclaration: every Skill in the fixture gives its own exercises, which replace this default
   exercises: [],
   credits: [],
   ...fields,
