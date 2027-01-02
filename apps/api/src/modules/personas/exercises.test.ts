@@ -21,6 +21,7 @@ import { env, setupTestApp, signUp, type InjectResponse, type Json } from '#test
 import { DESIGN_CREDIT, FIXTURE, IDS, UNKNOWN } from './archetype-fixture.js';
 import { Archetypes } from './archetypes.js';
 import { ARCHETYPE_FILES } from './archetypes/index.js';
+import type { ArchetypeFiles } from './archetypes/types.js';
 import { Exercises } from './exercises.js';
 import { lockFor } from './library.js';
 import { Personas } from './personas.js';
@@ -107,6 +108,35 @@ const list = async (skillId: string, owner = userId) => value(await listExit(ski
 /** The ids of the Exercises listed for `skillId`, in order. */
 const listed = async (skillId: string, owner = userId) =>
   (await list(skillId, owner)).exercises.map((each) => each.id);
+
+/** `item` as it would be if it weren't retired. */
+const unretired = <T extends { readonly retired?: true }>({ retired: _retired, ...rest }: T) =>
+  rest;
+
+/** The fixture with nothing in it retired. */
+const UNRETIRED: ArchetypeFiles = {
+  archetypes: FIXTURE.archetypes.map(unretired),
+  skills: FIXTURE.skills.map((each) => ({
+    ...unretired(each),
+    subskills: each.subskills.map(unretired),
+    exercises: each.exercises.map(unretired),
+  })),
+};
+
+/** What `listForSkill` answers for `skillId` with services built on `UNRETIRED`. */
+const listUnretired = async (skillId: string) =>
+  value(
+    await Effect.runPromiseExit(
+      Exercises.use((service) => service.listForSkill(userId, skillId)).pipe(
+        Effect.provide(
+          Exercises.layer.pipe(
+            Layer.provide(Archetypes.layer(UNRETIRED)),
+            Layer.provide(Database.layer(env.DATABASE_URL)),
+          ),
+        ),
+      ),
+    ),
+  );
 
 /** Stores an Exercise of `owner`'s as a row, past the service's checks: a saved id it couldn't take now. */
 const stored = async (skillIds: string[], owner = userId, title = 'Stored') => {
@@ -223,6 +253,49 @@ describe('a Skill’s Exercises', () => {
     await stored([UNKNOWN]);
 
     expect(await listed(IDS.design)).toEqual([IDS.designCache, IDS.designQueue, kept]);
+  });
+
+  it('answers an inherited one with no link with a null link', async () => {
+    await persona([IDS.frontend]);
+
+    expect((await list(IDS.algorithms)).exercises).toEqual([
+      {
+        id: IDS.shortestPath,
+        title: 'Shortest path',
+        link: null,
+        note: null,
+        skillIds: [IDS.graphs],
+        inherited: true,
+        archivedAt: null,
+      },
+    ]);
+  });
+
+  it('answers a Skill’s credit with every field its file gives', async () => {
+    expect((await list(IDS.design)).credits).toEqual([
+      {
+        name: 'Some source',
+        url: 'https://example.com/source',
+        license: 'CC BY 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+        changes: 'Titles shortened.',
+      },
+    ]);
+  });
+
+  it('leaves out the retired ones only for being retired: the same files with nothing retired list them', async () => {
+    await persona([IDS.backend]);
+
+    const titles = async (skillId: string) =>
+      (await listUnretired(skillId)).exercises.map((each) => [each.id, each.title]);
+
+    expect(await titles(IDS.design)).toEqual([
+      [IDS.designCache, 'Design a cache'],
+      [IDS.designQueue, 'Design a queue'],
+      [IDS.retiredExercise, 'Retired exercise'],
+      [IDS.shardTable, 'Shard a table'],
+    ]);
+    expect(await titles(IDS.retiredSkill)).toEqual([[IDS.underRetiredExercise, 'Under retired']]);
   });
 
   it('of a Skill no Persona inherits lists no inherited ones, but still its credits', async () => {
