@@ -42,8 +42,8 @@ declined=$(jq -c '[.[] | select(.stateReason == "NOT_PLANNED") | .title]' <<<"$c
 asked=$(jq -c '[.[] | select(.stateReason != "NOT_PLANNED") | .body // ""
   | capture("<!-- mutants: (?<k>[A-Za-z0-9+/=]+) -->").k? // "" | (@base64d | fromjson)? // [] | .[]]' <<<"$closed")
 
-# Lists grow past what one argument may hold (128 KB), so they go to jq through stdin and files,
-# never --argjson.
+# The lists of mutants grow past what one argument may hold (128 KB), so they go to jq through stdin
+# and files, never --argjson.
 mutants=$(for pair in "$@"; do
   app=${pair%%=*}
   report=${pair#*=}

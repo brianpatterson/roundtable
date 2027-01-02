@@ -48,11 +48,12 @@ env:
 jobs:
   # The web app, in twenty shards, ten at a time so other workflows still get runners (ADR-0140). A
   # full run has to finish: a shard that doesn't saves no results, so every night after it is full
-  # too. The slowest shard takes around two hours then, and most nights reuse results and are short.
+  # too. The slowest shard takes around four hours then (the others, under two), and most nights
+  # reuse results and are short. A change to the number of shards changes `file`'s count too.
   web:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       max-parallel: 10
