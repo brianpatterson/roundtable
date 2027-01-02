@@ -161,11 +161,13 @@ export class Exercises extends Context.Service<
             Effect.gen(function* () {
               yield* lockFor(tx, 'skills', userId);
 
+              // Stryker disable StringLiteral: only BEGIN or COMMIT can fail with a SqlError below, which no test can make happen, and one let through is a 500 as the defect is
               return yield* change(tx);
             }),
           )
           .pipe(Effect.catchTag('SqlError', Effect.die));
 
+      // Stryker restore StringLiteral
       /** The ids to store of `sent`, given those the Exercise holds `already`, under the lock. */
       const skillIdsToStore = (
         tx: Transaction,
@@ -193,6 +195,7 @@ export class Exercises extends Context.Service<
         create: (userId, exercise) =>
           locked(userId, (tx) =>
             Effect.gen(function* () {
+              // Stryker disable next-line ArrayDeclaration: Skill ids are UUIDs, so no id sent is ever the string a mutant would put in the list
               const skillIds = yield* skillIdsToStore(tx, userId, exercise.skillIds, []);
 
               const [owned] = yield* tx
@@ -217,6 +220,7 @@ export class Exercises extends Context.Service<
                 .returning(columns)
                 .pipe(Effect.orDie);
 
+              // Stryker disable next-line StringLiteral: an insert with returning always returns its row, so the message is never used
               if (!created) return yield* Effect.die(new Error('insert returned no row'));
 
               return ownExercise(created);
@@ -259,6 +263,7 @@ export class Exercises extends Context.Service<
                 .returning(columns)
                 .pipe(Effect.orDie);
 
+              // Stryker disable next-line StringLiteral: the row was just read in this transaction, and Exercises are deleted only with their user, so the update returns it and the message is never used
               if (!updated) return yield* Effect.die(new Error('update returned no row'));
 
               return ownExercise(updated);
