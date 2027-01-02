@@ -42,22 +42,23 @@ declined=$(jq -c '[.[] | select(.stateReason == "NOT_PLANNED") | .title]' <<<"$c
 asked=$(jq -c '[.[] | select(.stateReason != "NOT_PLANNED") | .body // ""
   | capture("<!-- mutants: (?<k>[A-Za-z0-9+/=]+) -->").k? // "" | (@base64d | fromjson)? // [] | .[]]' <<<"$closed")
 
-mutants='[]'
-for pair in "$@"; do
+# The lists of mutants grow past what one argument may hold (128 KB), so they go to jq through stdin
+# and files, never --argjson.
+mutants=$(for pair in "$@"; do
   app=${pair%%=*}
   report=${pair#*=}
-  mutants=$(jq -c --argjson acc "$mutants" --arg app "$app" '
-    $acc + [.files | to_entries[] | .key as $f | .value.mutants[]
+  jq -c --arg app "$app" '
+    [.files | to_entries[] | .key as $f | .value.mutants[]
       | select(.status == "Survived" or .status == "NoCoverage")
       | {app: $app, file: $f, line: .location.start.line, status, mutator: .mutatorName,
          replacement: ((.replacement // "") | gsub("\\s+"; " ") | .[0:80])}
-      | .key = "\(.app)/\(.file) \(.mutator) \(.replacement)"]' "$report")
-done
+      | .key = "\(.app)/\(.file) \(.mutator) \(.replacement)"]' "$report" || exit
+done | jq -sc 'add // []')
 
 # The files with the most undetected mutants, as many as there are free slots, leaving out files the
 # owner declined and files that already have an open ticket.
-picks=$(jq -c --argjson skip "$(jq -c --argjson o "$open" '. + $o' <<<"$declined")" --argjson asked "$asked" --argjson slots "$slots" '
-  ($asked | group_by(.) | map({key: .[0], value: length}) | from_entries) as $times
+picks=$(jq -c --argjson skip "$(jq -c --argjson o "$open" '. + $o' <<<"$declined")" --slurpfile asked <(printf '%s' "$asked") --argjson slots "$slots" '
+  ($asked[0] | group_by(.) | map({key: .[0], value: length}) | from_entries) as $times
   | group_by(.key) | map(sort_by(.line) | .[($times[.[0].key] // 0):]) | add // []
   | group_by(.app + "/" + .file)
   | map({path: (.[0].app + "/" + .[0].file), mutants: (. | sort_by(.line))})

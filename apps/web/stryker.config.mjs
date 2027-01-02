@@ -18,12 +18,22 @@ export default {
       '!src/shared/testing/**',
       '!src/main.tsx',
       '!src/**/index.ts',
+      // The word catalogs. Each mutant there reran the whole suite, and nearly all only blank a text,
+      // which i18n.test.ts refuses (ADR-0140).
+      '!src/**/en.ts',
+      '!src/**/en.*.ts',
     ],
     import.meta.dirname,
   ),
   // TypeScript 7 has no JavaScript compiler API, so Stryker's TypeScript checker can't run, and
   // mutants that wouldn't compile still run (Vitest strips types). They mostly fail tests anyway.
   coverageAnalysis: 'perTest',
+  // The initial run of the whole suite, in minutes. It passed Stryker's default of 5 on a runner in
+  // December 2026, and the shard then fails.
+  dryRunTimeoutMinutes: 15,
+  // As for the API: at the default (1.5), mutants that rerun the whole suite timed out on a runner,
+  // four side by side, which counts them as killed and hides survivors (ADR-0140).
+  timeoutFactor: 4,
   // Reuses the last run's results for code and tests that haven't changed.
   incremental: true,
   incrementalFile: 'reports/stryker-incremental.json',

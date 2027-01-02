@@ -178,7 +178,8 @@ current state as a whole.
 ## Mutation testing
 
 - `.github/workflows/mutation.yml`: Stryker on the web app and the API, nightly on main in shards
-  (`tools/stryker/shard.mjs`, [ADR-0078](../adr/0078-shard-the-nightly-mutation-run.md)), advisory;
+  (`tools/stryker/shard.mjs`, [ADR-0078](../adr/0078-shard-the-nightly-mutation-run.md),
+  [ADR-0140](../adr/0140-fit-a-full-web-mutation-run-in-its-time-limit.md)), advisory;
   not on pull requests ([ADR-0027](../adr/0027-mutation-testing-stryker.md),
   [ADR-0039](../adr/0039-nightly-mutation-and-security-audit.md)), except CI's run on a mutation
   ticket's one file, which the reviewer reads

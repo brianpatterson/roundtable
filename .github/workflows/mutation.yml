@@ -46,18 +46,21 @@ env:
   FULL: ${{ github.event.schedule == '17 3 * * 0' || inputs.full == true }}
 
 jobs:
-  # The web app, in four shards. A full run had 2,028 mutants on 2026-11-28 and no longer fit 45
-  # minutes in one job; a shard's full run takes a quarter of that, or a third for the largest.
+  # The web app, in twenty shards, ten at a time so other workflows still get runners (ADR-0140). A
+  # full run has to finish: a shard that doesn't saves no results, so every night after it is full
+  # too. The slowest shard takes around four hours then (the others, under two), and most nights
+  # reuse results and are short. A change to the number of shards changes `file`'s count too.
   web:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 330
     strategy:
       fail-fast: false
+      max-parallel: 10
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     env:
-      MUTATION_SHARD: ${{ matrix.shard }}/4
+      MUTATION_SHARD: ${{ matrix.shard }}/20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,8 +78,9 @@ jobs:
             ${{ hashFiles('pnpm-lock.yaml', '.node-version', 'tsconfig.base.json',
             'packages/contract/src/**', 'apps/web/*', 'apps/web/src/**/*.css',
             'apps/web/src/test-setup.ts', 'apps/web/src/shared/testing/**',
-            'apps/web/src/main.tsx', 'apps/web/src/**/index.ts') }}
-          SHARD: mutation-web-${{ matrix.shard }}of4-
+            'apps/web/src/main.tsx', 'apps/web/src/**/index.ts',
+            'apps/web/src/**/en.ts', 'apps/web/src/**/en.*.ts') }}
+          SHARD: mutation-web-${{ matrix.shard }}of20-
         run: |
           echo "shard=$SHARD" >> "$GITHUB_OUTPUT"
           echo "prefix=$SHARD$UNSEEN-" >> "$GITHUB_OUTPUT"
@@ -283,7 +287,7 @@ jobs:
             app=${report#reports/}
             reports+=("apps/${app%%-mutation-report-*}=$report")
           done
-          echo "Reports from ${#reports[@]} of 9 shards."
+          echo "Reports from ${#reports[@]} of 25 shards."
           if [ "${#reports[@]}" -eq 0 ]; then
             echo "::warning::No shard finished: no mutation tickets tonight."
             exit 0
